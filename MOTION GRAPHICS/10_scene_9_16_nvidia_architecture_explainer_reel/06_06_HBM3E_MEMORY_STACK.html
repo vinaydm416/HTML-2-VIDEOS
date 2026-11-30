@@ -1,0 +1,1321 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>10-Scene 9:16 NVIDIA Architecture Explainer Reel</title>
+  <style>
+    /* Reset and dark hardware-lab viewport */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #050608;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+
+    /* Outer layout shell holding the 9:16 preview stage + external Next button */
+    #viewport-shell {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      max-width: 100%;
+      max-height: 100%;
+    }
+
+    /* Strict 9:16 vertical preview pane */
+    #reel-stage {
+      position: relative;
+      height: min(calc(100vh - 28px), calc((100vw - 140px) * 16 / 9));
+      width: calc(min(calc(100vh - 28px), calc((100vw - 140px) * 16 / 9)) * 9 / 16);
+      min-height: 460px;
+      min-width: 258.75px;
+      background: #0a0c10;
+      border-radius: 18px;
+      overflow: hidden;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(118, 185, 0, 0.22);
+    }
+
+    @media (max-width: 560px) {
+      #viewport-shell {
+        flex-direction: column;
+        gap: 12px;
+      }
+      #reel-stage {
+        height: min(calc(100vh - 86px), calc((100vw - 28px) * 16 / 9));
+        width: calc(min(calc(100vh - 86px), calc((100vw - 28px) * 16 / 9)) * 9 / 16);
+        min-height: 360px;
+        min-width: 202.5px;
+      }
+    }
+
+    /* 10-Segment Top Progress Bar */
+    #progress-bar {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      height: 3.5px;
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 4px;
+      z-index: 40;
+      pointer-events: none;
+    }
+
+    .progress-seg {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.24);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 0%;
+      background: #76B900;
+      border-radius: 99px;
+      will-change: width;
+    }
+
+    #reel-stage.light-ui .progress-seg {
+      background: rgba(15, 23, 42, 0.18);
+    }
+    #reel-stage.light-ui .progress-fill {
+      background: #15803D;
+    }
+
+    /* Card Number & Topic Name Header */
+    #card-header {
+      position: absolute;
+      top: 22px;
+      left: 12px;
+      right: 12px;
+      z-index: 40;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    #card-label {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: clamp(10.5px, 1.65vh, 13px);
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #ffffff;
+      padding: 5px 10px;
+      border-radius: 7px;
+      background: rgba(8, 11, 16, 0.56);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(118, 185, 0, 0.35);
+      transition: all 0.25s ease;
+    }
+
+    #reel-stage.light-ui #card-label {
+      color: #0f172a;
+      background: rgba(255, 255, 255, 0.78);
+      border-color: rgba(21, 128, 61, 0.35);
+    }
+
+    /* Full-bleed Canvas */
+    #stage-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* External "Next" Button placed outside the 9:16 preview pane */
+    #next-btn {
+      appearance: none;
+      border: 1px solid rgba(118, 185, 0, 0.45);
+      background: linear-gradient(145deg, #171d14, #0d110c);
+      color: #ecfccb;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      padding: 14px 18px;
+      border-radius: 14px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(118, 185, 0, 0.22);
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, border-color 0.2s ease;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      flex-shrink: 0;
+    }
+
+    #next-btn:hover {
+      background: linear-gradient(145deg, #212c1c, #131911);
+      border-color: #76B900;
+      transform: translateY(-2px);
+    }
+
+    #next-btn:active {
+      transform: translateY(1px) scale(0.97);
+    }
+
+    #next-btn svg {
+      width: 16px;
+      height: 16px;
+      stroke: #76B900;
+      stroke-width: 2.5;
+      fill: none;
+      transition: transform 0.2s ease;
+    }
+
+    #next-btn:hover svg {
+      transform: translateX(3px);
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport-shell">
+    <!-- 9:16 Vertical Preview Stage -->
+    <div id="reel-stage" title="Click stage to pause/resume">
+      <!-- 10-Segment Top Progress Bar -->
+      <div id="progress-bar" aria-hidden="true">
+        <div class="progress-seg"><div class="progress-fill"></div></div>
+        <div class="progress-seg"><div class="progress-fill"></div></div>
+        <div class="progress-seg"><div class="progress-fill"></div></div>
+        <div class="progress-seg"><div class="progress-fill"></div></div>
+        <div class="progress-seg"><div class="progress-fill"></div></div>
+        <div class="progress-seg"><div class="progress-fill"></div></div>
+        <div class="progress-seg"><div class="progress-fill"></div></div>
+        <div class="progress-seg"><div class="progress-fill"></div></div>
+        <div class="progress-seg"><div class="progress-fill"></div></div>
+        <div class="progress-seg"><div class="progress-fill"></div></div>
+      </div>
+
+      <!-- Card Number & NVIDIA Topic Name -->
+      <div id="card-header">
+        <div id="card-label">01 // CUDA PARALLEL CORES</div>
+      </div>
+
+      <!-- High-DPI 540x960 Motion Graphics Canvas -->
+      <canvas id="stage-canvas"></canvas>
+    </div>
+
+    <!-- External "Next" Control Button Outside the 9:16 Preview -->
+    <button id="next-btn" type="button" aria-label="Next scene">
+      <span>Next</span>
+      <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="9 18 15 12 9 6"></polyline>
+      </svg>
+    </button>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 10 NVIDIA EXPLAINER SCENES (10 SECONDS EACH) WITH BESPOKE VISUAL STYLES
+      // =========================================================================
+      const SCENE_DURATION_MS = 10000;
+      const TOTAL_SCENES = 10;
+      const TOTAL_CYCLE_MS = SCENE_DURATION_MS * TOTAL_SCENES;
+
+      const SCENES = [
+        { label: '01 // CUDA PARALLEL CORES', lightUI: true },      // Swiss Architectural Drafting Grid
+        { label: '02 // TENSOR CORE MATRIX', lightUI: false },     // Iridescent Silicon Wafer Lithography
+        { label: '03 // DLSS FRAME GEN', lightUI: false },         // Split-Screen Optical Flow Wireframe
+        { label: '04 // RT CORE BVH RAYS', lightUI: false },        // Obsidian Laser Prism Ray-Bounce
+        { label: '05 // NVLINK MESH FABRIC', lightUI: false },     // Isometric Data-Center PCB Traces
+        { label: '06 // HBM3E MEMORY STACK', lightUI: true },      // Tactile Cutaway Architectural Model
+        { label: '07 // TRANSFORMER ENGINE FP4', lightUI: false }, // Phosphor Oscilloscope Precision Dial
+        { label: '08 // OMNIVERSE DIGITAL TWIN', lightUI: true },  // Technical Cyanotype CAD Blueprint
+        { label: '09 // CUDA SIMT WARP SCHEDULER', lightUI: false },// Brutalist Monochrome & NVIDIA Lime
+        { label: '10 // ISAAC ROBOTICS SIM', lightUI: false }      // LIDAR Point-Cloud Spatial Telemetry
+      ];
+
+      const stageEl = document.getElementById('reel-stage');
+      const cardLabelEl = document.getElementById('card-label');
+      const nextBtn = document.getElementById('next-btn');
+      const progressFills = Array.from(document.querySelectorAll('.progress-fill'));
+      const canvas = document.getElementById('stage-canvas');
+      const ctx = canvas.getContext('2d');
+
+      // Virtual 9:16 stage dimensions (540 x 960)
+      const VW = 540;
+      const VH = 960;
+
+      function resizeCanvas() {
+        const rect = stageEl.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.round(rect.width * dpr));
+        canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      }
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+
+      // =========================================================================
+      // EASING & SHARED EXPLAINER DIAGRAM PRIMITIVES
+      // =========================================================================
+      const clamp01 = (v) => Math.max(0, Math.min(1, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeOutCubic = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+      const easeInOutCubic = (t) => {
+        const x = clamp01(t);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      };
+
+      function drawExplainerCaption(kicker, headline, bodyLine, theme) {
+        const boxX = 30;
+        const boxY = 752;
+        const boxW = VW - 60;
+        const boxH = 172;
+
+        ctx.save();
+        ctx.fillStyle = theme.cardBg;
+        ctx.strokeStyle = theme.cardBorder;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, boxW, boxH, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        // Accent pill bar
+        ctx.fillStyle = theme.accent;
+        ctx.beginPath();
+        ctx.roundRect(boxX + 18, boxY + 20, 4, 24, 2);
+        ctx.fill();
+
+        // Kicker
+        ctx.fillStyle = theme.accent;
+        ctx.font = '700 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(kicker.toUpperCase(), boxX + 32, boxY + 36);
+
+        // Concept Headline
+        ctx.fillStyle = theme.titleColor;
+        ctx.font = '800 23px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillText(headline, boxX + 18, boxY + 74);
+
+        // Concise Explainer Copy
+        ctx.fillStyle = theme.bodyColor;
+        ctx.font = '500 15px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        bodyLine.split('\n').forEach((ln, idx) => {
+          ctx.fillText(ln, boxX + 18, boxY + 106 + idx * 24);
+        });
+        ctx.restore();
+      }
+
+      function drawCalloutPin(px, py, lx, ly, label, color) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(lx, ly);
+        ctx.lineTo(lx + (lx >= px ? 38 : -38), ly);
+        ctx.stroke();
+
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(px, py, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = '700 11px ui-monospace, monospace';
+        ctx.textAlign = lx >= px ? 'left' : 'right';
+        ctx.fillText(label, lx + (lx >= px ? 6 : -6), ly - 6);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // SCENE 01: CUDA PARALLEL CORES (Swiss Architectural Drafting Grid)
+      // =========================================================================
+      function renderCudaParallel(p) {
+        ctx.fillStyle = '#F4F3EE';
+        ctx.fillRect(0, 0, VW, VH);
+
+        // Fine drafting grid
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.08)';
+        ctx.lineWidth = 1;
+        for (let x = 24; x < VW; x += 24) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, VH); ctx.stroke();
+        }
+        for (let y = 24; y < VH; y += 24) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(VW, y); ctx.stroke();
+        }
+
+        // Top section: CPU Sequential Serial Queue (4 large cores processing 1-by-1)
+        ctx.fillStyle = '#1E293B';
+        ctx.font = '800 13px ui-monospace, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('CPU: SERIAL LATENCY-OPTIMIZED (4 CORES)', 42, 130);
+
+        const cpuTaskIdx = Math.floor((p * 16) % 16);
+        for (let i = 0; i < 4; i++) {
+          const bx = 42 + i * 116;
+          const by = 148;
+          ctx.fillStyle = '#E2E8F0';
+          ctx.strokeStyle = '#64748B';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, 102, 68, 10);
+          ctx.fill();
+          ctx.stroke();
+
+          // Serial task token moving sequentially
+          const active = (cpuTaskIdx % 4) === i;
+          if (active) {
+            ctx.fillStyle = '#F97316';
+            ctx.beginPath();
+            ctx.roundRect(bx + 14, by + 16, 74, 36, 6);
+            ctx.fill();
+          }
+          ctx.fillStyle = active ? '#FFFFFF' : '#475569';
+          ctx.font = '700 11px ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(active ? 'EXEC #1' : 'WAIT', bx + 51, by + 38);
+        }
+
+        // Bottom section: NVIDIA GPU Streaming Multiprocessor (16x12 = 192 CUDA cores firing simultaneously)
+        ctx.fillStyle = '#15803D';
+        ctx.font = '800 13px ui-monospace, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('NVIDIA GPU: MASSIVE SIMT PARALLELISM', 42, 276);
+
+        const waveFront = ((p * 2.4) % 1.35);
+        const cols = 16;
+        const rows = 13;
+        const cellW = 26;
+        const cellH = 26;
+        const startX = 42;
+        const startY = 294;
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const x = startX + c * (cellW + 2.5);
+            const y = startY + r * (cellH + 2.5);
+            const diag = (r + c) / (rows + cols);
+            const fired = diag <= waveFront;
+
+            ctx.fillStyle = fired ? '#76B900' : '#DCE4D5';
+            ctx.beginPath();
+            ctx.roundRect(x, y, cellW, cellH, 4);
+            ctx.fill();
+          }
+        }
+
+        drawCalloutPin(440, 460, 320, 680, 'THOUSANDS OF CORES IN LOCKSTEP', '#15803D');
+
+        drawExplainerCaption(
+          'GPU COMPUTE ARCHITECTURE',
+          'Serial CPU vs. Parallel CUDA Cores',
+          'CPUs optimize a few complex threads sequentially;\nGPUs execute thousands of math tasks at once.',
+          {
+            cardBg: '#FFFFFF',
+            cardBorder: 'rgba(21, 128, 61, 0.32)',
+            accent: '#76B900',
+            titleColor: '#0F172A',
+            bodyColor: '#475569'
+          }
+        );
+      }
+
+      // =========================================================================
+      // SCENE 02: TENSOR CORE MATRIX (Iridescent Silicon Wafer Lithography)
+      // =========================================================================
+      function renderTensorMatrix(p) {
+        ctx.fillStyle = '#07090E';
+        ctx.fillRect(0, 0, VW, VH);
+
+        // Silicon wafer lithography interference rings in background
+        ctx.strokeStyle = 'rgba(118, 185, 0, 0.1)';
+        ctx.lineWidth = 1;
+        for (let r = 40; r < 460; r += 36) {
+          ctx.beginPath();
+          ctx.arc(VW * 0.5, 410, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // 4x4 Matrix Multiply-Accumulate: D = A × B + C
+        const size = 4;
+        const cell = 34;
+        const gap = 5;
+        const matW = size * (cell + gap) - gap;
+
+        // Sweep active row/col dot-product across 16 output tiles
+        const step = Math.floor(p * 16) % 16;
+        const activeRow = Math.floor(step / 4);
+        const activeCol = step % 4;
+
+        function drawMat(ox, oy, label, mode) {
+          ctx.fillStyle = '#94A3B8';
+          ctx.font = '700 12px ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(label, ox + matW * 0.5, oy - 12);
+
+          for (let r = 0; r < size; r++) {
+            for (let c = 0; c < size; c++) {
+              const x = ox + c * (cell + gap);
+              const y = oy + r * (cell + gap);
+              let isLit = false;
+              let color = 'rgba(30, 41, 59, 0.85)';
+              let border = 'rgba(148, 163, 184, 0.3)';
+
+              if (mode === 'A' && r === activeRow) {
+                isLit = true; color = 'rgba(56, 189, 248, 0.35)'; border = '#38BDF8';
+              } else if (mode === 'B' && c === activeCol) {
+                isLit = true; color = 'rgba(168, 85, 247, 0.35)'; border = '#C084FC';
+              } else if (mode === 'D') {
+                const idx = r * 4 + c;
+                if (idx < step) {
+                  color = 'rgba(118, 185, 0, 0.25)'; border = '#76B900';
+                } else if (idx === step) {
+                  isLit = true; color = '#76B900'; border = '#ECFCCB';
+                }
+              }
+
+              ctx.fillStyle = color;
+              ctx.strokeStyle = border;
+              ctx.lineWidth = isLit ? 2 : 1;
+              ctx.beginPath();
+              ctx.roundRect(x, y, cell, cell, 6);
+              ctx.fill();
+              ctx.stroke();
+            }
+          }
+        }
+
+        // Matrix A (left) × Matrix B (right) -> Output Matrix D (center below)
+        drawMat(56, 175, 'MATRIX A (FP8)', 'A');
+        drawMat(332, 175, 'MATRIX B (FP8)', 'B');
+
+        ctx.fillStyle = '#E2E8F0';
+        ctx.font = '800 26px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('×', VW * 0.5, 262);
+
+        // Converging dot-product laser beams into D[activeRow, activeCol]
+        const targetX = 194 + activeCol * (cell + gap) + cell * 0.5;
+        const targetY = 425 + activeRow * (cell + gap) + cell * 0.5;
+        ctx.strokeStyle = 'rgba(118, 185, 0, 0.6)';
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(130, 175 + activeRow * (cell + gap) + 17);
+        ctx.lineTo(targetX, targetY);
+        ctx.moveTo(332 + activeCol * (cell + gap) + 17, 250);
+        ctx.lineTo(targetX, targetY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        drawMat(194, 425, 'ACCUMULATOR D = A×B + C', 'D');
+
+        drawExplainerCaption(
+          'AI MATRIX ACCELERATION',
+          'How Tensor Cores Multiply in 1 Clock',
+          'Dedicated systolic hardware fuses entire 4×4\nmatrix dot-products in a single GPU clock cycle.',
+          {
+            cardBg: 'rgba(13, 18, 28, 0.92)',
+            cardBorder: 'rgba(118, 185, 0, 0.4)',
+            accent: '#76B900',
+            titleColor: '#F8FAFC',
+            bodyColor: '#CBD5E1'
+          }
+        );
+      }
+
+      // =========================================================================
+      // SCENE 03: DLSS FRAME GEN (Split-Screen Optical Flow Wireframe)
+      // =========================================================================
+      function renderDlssFrameGen(p) {
+        ctx.fillStyle = '#090D16';
+        ctx.fillRect(0, 0, VW, VH);
+
+        // Timeline bar showing Frame N (Rendered), Frame N+0.5 (AI Generated), Frame N+1 (Rendered)
+        const stageY = 395;
+        const wipeX = lerp(70, VW - 70, easeInOutCubic(Math.sin(p * Math.PI * 2) * 0.5 + 0.5));
+
+        // Left half: Native Low-Res + Motion Vectors
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(40, 150, wipeX - 40, 490);
+        ctx.clip();
+
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(40, 150, VW - 80, 490);
+
+        // Coarse pixel grid representing native sub-sampled render
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.lineWidth = 1;
+        for (let x = 40; x < VW - 40; x += 28) {
+          ctx.beginPath(); ctx.moveTo(x, 150); ctx.lineTo(x, 640); ctx.stroke();
+        }
+        for (let y = 150; y < 640; y += 28) {
+          ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(VW - 40, y); ctx.stroke();
+        }
+
+        // Optical Flow Velocity Arrows
+        for (let r = 0; r < 6; r++) {
+          for (let c = 0; c < 5; c++) {
+            const vx = 85 + c * 85;
+            const vy = 210 + r * 72;
+            const dx = 28 + Math.sin(p * 6 + r) * 8;
+            ctx.strokeStyle = '#38BDF8';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(vx, vy);
+            ctx.lineTo(vx + dx, vy - 10);
+            ctx.lineTo(vx + dx - 6, vy - 14);
+            ctx.moveTo(vx + dx, vy - 10);
+            ctx.lineTo(vx + dx - 4, vy - 4);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+
+        // Right half: Crisp AI-Reconstructed High-FPS Output
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(wipeX, 150, (VW - 40) - wipeX, 490);
+        ctx.clip();
+
+        const aiGrad = ctx.createLinearGradient(40, 150, VW - 40, 640);
+        aiGrad.addColorStop(0, '#0F291E');
+        aiGrad.addColorStop(1, '#143818');
+        ctx.fillStyle = aiGrad;
+        ctx.fillRect(40, 150, VW - 80, 490);
+
+        // Smooth reconstructed geometric hero subject
+        const objX = VW * 0.5 + Math.sin(p * Math.PI * 2) * 35;
+        ctx.fillStyle = '#76B900';
+        ctx.beginPath();
+        ctx.arc(objX, stageY, 96, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ECFCCB';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.restore();
+
+        // Vertical DLSS Comparison Divider Handle
+        ctx.strokeStyle = '#76B900';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(wipeX, 145);
+        ctx.lineTo(wipeX, 645);
+        ctx.stroke();
+
+        ctx.fillStyle = '#76B900';
+        ctx.beginPath();
+        ctx.arc(wipeX, stageY, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#05080A';
+        ctx.font = '900 11px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('AI', wipeX, stageY + 4);
+
+        // Top badges
+        ctx.fillStyle = '#38BDF8';
+        ctx.font = '700 11px ui-monospace, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('OPTICAL FLOW VECTORS', 52, 174);
+        ctx.fillStyle = '#A3E635';
+        ctx.textAlign = 'right';
+        ctx.fillText('DLSS 4X AI FRAME', VW - 52, 174);
+
+        drawExplainerCaption(
+          'NEURAL GRAPHICS RENDERING',
+          'How DLSS Synthesizes Extra Frames',
+          'Optical flow accelerators track pixel motion\nbetween frames so AI predicts intermediate ones.',
+          {
+            cardBg: 'rgba(12, 18, 28, 0.92)',
+            cardBorder: 'rgba(118, 185, 0, 0.4)',
+            accent: '#76B900',
+            titleColor: '#F8FAFC',
+            bodyColor: '#CBD5E1'
+          }
+        );
+      }
+
+      // =========================================================================
+      // SCENE 04: RT CORE BVH RAYS (Obsidian Laser Prism Ray-Bounce)
+      // =========================================================================
+      function renderRtCoreBvh(p) {
+        ctx.fillStyle = '#05060A';
+        ctx.fillRect(0, 0, VW, VH);
+
+        // Bounding Volume Hierarchy (BVH) nested wireframe boxes
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+        ctx.setLineDash([5, 5]);
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(110, 175, 320, 410); // Root BVH
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+        ctx.strokeRect(135, 200, 145, 165); // Left Child Box
+        ctx.strokeStyle = 'rgba(118, 185, 0, 0.55)';
+        ctx.strokeRect(250, 345, 160, 210); // Hit Child Box
+        ctx.setLineDash([]);
+
+        // Target Triangle Mesh inside Hit BVH Box
+        const tri = [
+          { x: 330, y: 375 },
+          { x: 390, y: 520 },
+          { x: 268, y: 495 }
+        ];
+        ctx.fillStyle = 'rgba(118, 185, 0, 0.2)';
+        ctx.strokeStyle = '#76B900';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(tri[0].x, tri[0].y);
+        ctx.lineTo(tri[1].x, tri[1].y);
+        ctx.lineTo(tri[2].x, tri[2].y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Sweeping Camera Ray bouncing off triangle surface toward Light Source
+        const sweep = Math.sin(p * Math.PI * 2) * 0.5 + 0.5;
+        const camX = 75;
+        const camY = 560;
+        const hitX = lerp(295, 355, sweep);
+        const hitY = lerp(440, 465, sweep);
+        const lightX = 435;
+        const lightY = 145;
+
+        // Primary Ray
+        ctx.strokeStyle = '#38BDF8';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(camX, camY);
+        ctx.lineTo(hitX, hitY);
+        ctx.stroke();
+
+        // Reflected / Shadow Ray to Light
+        ctx.strokeStyle = '#FACC15';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(hitX, hitY);
+        ctx.lineTo(lightX, lightY);
+        ctx.stroke();
+
+        // Photon pulse along ray path
+        const rayT = (p * 3) % 1;
+        const px = rayT < 0.5 ? lerp(camX, hitX, rayT * 2) : lerp(hitX, lightX, (rayT - 0.5) * 2);
+        const py = rayT < 0.5 ? lerp(camY, hitY, rayT * 2) : lerp(hitY, lightY, (rayT - 0.5) * 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(px, py, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Light bulb node
+        ctx.fillStyle = '#FACC15';
+        ctx.beginPath();
+        ctx.arc(lightX, lightY, 14, 0, Math.PI * 2);
+        ctx.fill();
+
+        drawCalloutPin(135, 200, 120, 145, 'BVH TREE PRUNES EMPTY SPACE', '#38BDF8');
+        drawCalloutPin(hitX, hitY, 175, 625, 'RT CORE RAY-TRIANGLE HIT', '#76B900');
+
+        drawExplainerCaption(
+          'HARDWARE RAY TRACING',
+          'How RT Cores Accelerate Light Rays',
+          'BVH bounding boxes skip empty space so RT Cores\ntest triangle intersections in hardware.',
+          {
+            cardBg: 'rgba(12, 15, 24, 0.92)',
+            cardBorder: 'rgba(56, 189, 248, 0.35)',
+            accent: '#38BDF8',
+            titleColor: '#F8FAFC',
+            bodyColor: '#CBD5E1'
+          }
+        );
+      }
+
+      // =========================================================================
+      // SCENE 05: NVLINK MESH FABRIC (Isometric Data-Center PCB Traces)
+      // =========================================================================
+      function renderNvlinkFabric(p) {
+        ctx.fillStyle = '#07110C';
+        ctx.fillRect(0, 0, VW, VH);
+
+        // Gold PCB circuit trace background grid
+        ctx.strokeStyle = 'rgba(118, 185, 0, 0.14)';
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 12; i++) {
+          const y = 130 + i * 52;
+          ctx.beginPath(); ctx.moveTo(30, y); ctx.lineTo(VW - 30, y); ctx.stroke();
+        }
+
+        // 4 GPU nodes connected all-to-all via central NVLink Switch Fabric
+        const gpus = [
+          { x: 135, y: 230, name: 'GPU 0' },
+          { x: 405, y: 230, name: 'GPU 1' },
+          { x: 135, y: 540, name: 'GPU 2' },
+          { x: 405, y: 540, name: 'GPU 3' }
+        ];
+        const sw = { x: VW * 0.5, y: 385 };
+
+        // High-bandwidth NVLink bidirectional lanes
+        gpus.forEach((g, idx) => {
+          ctx.strokeStyle = 'rgba(118, 185, 0, 0.42)';
+          ctx.lineWidth = 8;
+          ctx.beginPath();
+          ctx.moveTo(g.x, g.y);
+          ctx.lineTo(sw.x, sw.y);
+          ctx.stroke();
+
+          // High-speed 1.8 TB/s data packets surging both ways
+          for (let k = 0; k < 3; k++) {
+            const t1 = (p * 3.5 + idx * 0.25 + k * 0.33) % 1;
+            const px1 = lerp(g.x, sw.x, t1);
+            const py1 = lerp(g.y, sw.y, t1);
+            ctx.fillStyle = '#ECFCCB';
+            ctx.beginPath();
+            ctx.arc(px1, py1, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            const px2 = lerp(sw.x, g.x, t1);
+            const py2 = lerp(sw.y, g.y, t1);
+            ctx.fillStyle = '#38BDF8';
+            ctx.beginPath();
+            ctx.arc(px2, py2, 4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // GPU Die Package
+          ctx.fillStyle = '#111827';
+          ctx.strokeStyle = '#76B900';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.roundRect(g.x - 54, g.y - 42, 108, 84, 12);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#F8FAFC';
+          ctx.font = '800 14px ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(g.name, g.x, g.y + 5);
+        });
+
+        // Central NVLink Switch Chip
+        ctx.fillStyle = '#76B900';
+        ctx.beginPath();
+        ctx.roundRect(sw.x - 66, sw.y - 38, 132, 76, 14);
+        ctx.fill();
+
+        ctx.fillStyle = '#05080A';
+        ctx.font = '900 13px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('NVLINK SWITCH', sw.x, sw.y - 2);
+        ctx.font = '700 11px ui-monospace, monospace';
+        ctx.fillText('1.8 TB/s ALL-TO-ALL', sw.x, sw.y + 16);
+
+        drawExplainerCaption(
+          'MULTI-GPU INTERCONNECT',
+          'Unifying GPUs into One Giant Chip',
+          'NVLink bypasses slow PCIe bottlenecks so\nmultiple GPUs share memory at 1.8 TB/s.',
+          {
+            cardBg: 'rgba(10, 20, 15, 0.92)',
+            cardBorder: 'rgba(118, 185, 0, 0.45)',
+            accent: '#76B900',
+            titleColor: '#F8FAFC',
+            bodyColor: '#CBD5E1'
+          }
+        );
+      }
+
+      // =========================================================================
+      // SCENE 06: HBM3E MEMORY STACK (Tactile Cutaway Architectural Model)
+      // =========================================================================
+      function renderHbm3eStack(p) {
+        ctx.fillStyle = '#EFECE4';
+        ctx.fillRect(0, 0, VW, VH);
+
+        const cx = VW * 0.5;
+        const baseY = 580;
+
+        // Silicon Interposer Base Substrate
+        ctx.fillStyle = '#1E293B';
+        ctx.beginPath();
+        ctx.roundRect(65, baseY, VW - 130, 38, 8);
+        ctx.fill();
+
+        ctx.fillStyle = '#94A3B8';
+        ctx.font = '700 11px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('CoWoS SILICON INTERPOSER (1024-BIT BUS)', cx, baseY + 23);
+
+        // GPU Logic Die on Left
+        ctx.fillStyle = '#76B900';
+        ctx.beginPath();
+        ctx.roundRect(92, baseY - 125, 135, 118, 12);
+        ctx.fill();
+        ctx.fillStyle = '#05080A';
+        ctx.font = '900 16px ui-monospace, monospace';
+        ctx.fillText('GPU DIE', 159, baseY - 62);
+
+        // 8-High HBM3e DRAM Stack on Right with TSV vertical pillars
+        const layers = 8;
+        const explode = Math.sin(p * Math.PI) * 14;
+        const stackX = 278;
+        const stackW = 170;
+
+        for (let i = 0; i < layers; i++) {
+          const ly = baseY - 26 - i * (28 + explode * 0.45);
+          ctx.fillStyle = i % 2 === 0 ? '#0284C7' : '#0369A1';
+          ctx.strokeStyle = '#E0F2FE';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(stackX, ly, stackW, 22, 5);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Through-Silicon Vias (TSV) vertical data elevators
+        for (let v = 0; v < 5; v++) {
+          const vx = stackX + 24 + v * 30;
+          ctx.strokeStyle = '#FACC15';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(vx, baseY);
+          ctx.lineTo(vx, baseY - 245);
+          ctx.stroke();
+
+          // Moving data pulse up/down TSV
+          const py = baseY - ((p * 420 + v * 45) % 245);
+          ctx.fillStyle = '#FEF08A';
+          ctx.beginPath();
+          ctx.arc(vx, py, 3.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Horizontal Interposer data highway between HBM3e and GPU Die
+        for (let k = 0; k < 4; k++) {
+          const hx = lerp(320, 180, (p * 3 + k * 0.25) % 1);
+          ctx.fillStyle = '#76B900';
+          ctx.beginPath();
+          ctx.arc(hx, baseY + 6, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        drawCalloutPin(448, 410, 325, 220, '8-HI VERTICAL DRAM + TSVs', '#0369A1');
+
+        drawExplainerCaption(
+          'HIGH-BANDWIDTH MEMORY',
+          'Why HBM3e Stacks Memory Vertically',
+          'Stacking DRAM dies directly atop a silicon\ninterposer unlocks >8 TB/s to feed AI models.',
+          {
+            cardBg: '#FFFFFF',
+            cardBorder: 'rgba(2, 132, 199, 0.35)',
+            accent: '#0284C7',
+            titleColor: '#0F172A',
+            bodyColor: '#475569'
+          }
+        );
+      }
+
+      // =========================================================================
+      // SCENE 07: TRANSFORMER ENGINE FP4 (Phosphor Oscilloscope Precision Dial)
+      // =========================================================================
+      function renderTransformerEngine(p) {
+        ctx.fillStyle = '#060A08';
+        ctx.fillRect(0, 0, VW, VH);
+
+        // Oscilloscope graticule
+        ctx.strokeStyle = 'rgba(118, 185, 0, 0.14)';
+        ctx.lineWidth = 1;
+        for (let x = 30; x <= VW - 30; x += 40) {
+          ctx.beginPath(); ctx.moveTo(x, 120); ctx.lineTo(x, 650); ctx.stroke();
+        }
+        for (let y = 120; y <= 650; y += 40) {
+          ctx.beginPath(); ctx.moveTo(30, y); ctx.lineTo(VW - 30, y); ctx.stroke();
+        }
+
+        // Dynamic precision switching between FP16, FP8, and FP4 across transformer layers
+        const phaseIdx = Math.floor(p * 3) % 3;
+        const modes = [
+          { name: 'FP16 (16-BIT)', bits: 16, speed: '1X BASELINE', color: '#38BDF8' },
+          { name: 'FP8 (8-BIT)', bits: 8, speed: '2X THROUGHPUT', color: '#FACC15' },
+          { name: 'NVFP4 (4-BIT)', bits: 4, speed: '4X AI COMPUTE', color: '#76B900' }
+        ];
+        const activeMode = modes[phaseIdx];
+
+        // Mode selector pills
+        modes.forEach((m, i) => {
+          const px = 42 + i * 156;
+          const isSel = i === phaseIdx;
+          ctx.fillStyle = isSel ? m.color : 'rgba(255,255,255,0.06)';
+          ctx.beginPath();
+          ctx.roundRect(px, 155, 144, 42, 10);
+          ctx.fill();
+
+          ctx.fillStyle = isSel ? '#05080A' : '#94A3B8';
+          ctx.font = '800 12px ui-monospace, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(m.name, px + 72, 181);
+        });
+
+        // Quantized Bell-Curve Tensor Distribution Waveform
+        const midY = 445;
+        const quantLevels = activeMode.bits === 16 ? 64 : (activeMode.bits === 8 ? 16 : 6);
+        ctx.strokeStyle = activeMode.color;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        for (let x = 50; x <= VW - 50; x += 4) {
+          const nx = (x - VW * 0.5) / 145;
+          const rawVal = Math.exp(-nx * nx * 1.8) * 185;
+          const snapped = Math.round((rawVal / 185) * quantLevels) * (185 / quantLevels);
+          const y = midY - snapped;
+          if (x === 50) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        // Throughput badge
+        ctx.fillStyle = activeMode.color;
+        ctx.font = '900 22px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(activeMode.speed, VW * 0.5, 560);
+
+        drawExplainerCaption(
+          'BLACKWELL TRANSFORMER ENGINE',
+          'Dynamic FP8 & FP4 Micro-Scaling',
+          'Automatically shifts per-layer numeric precision\nto double or quadruple LLM token speed safely.',
+          {
+            cardBg: 'rgba(10, 16, 13, 0.92)',
+            cardBorder: 'rgba(118, 185, 0, 0.42)',
+            accent: '#76B900',
+            titleColor: '#F8FAFC',
+            bodyColor: '#CBD5E1'
+          }
+        );
+      }
+
+      // =========================================================================
+      // SCENE 08: OMNIVERSE DIGITAL TWIN (Technical Cyanotype CAD Blueprint)
+      // =========================================================================
+      function renderOmniverseTwin(p) {
+        ctx.fillStyle = '#0B2D48';
+        ctx.fillRect(0, 0, VW, VH);
+
+        // White CAD blueprint grid
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.14)';
+        ctx.lineWidth = 1;
+        for (let x = 30; x < VW; x += 30) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, VH); ctx.stroke();
+        }
+        for (let y = 30; y < VH; y += 30) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(VW, y); ctx.stroke();
+        }
+
+        // Top half: Physical Factory Robotic Arm
+        // Bottom half: Real-Time USD Physics Digital Twin
+        const armAngle = Math.sin(p * Math.PI * 2) * 0.55;
+
+        function drawRoboticCell(cy, label, isVirtual) {
+          ctx.strokeStyle = isVirtual ? '#76B900' : '#BAE6FD';
+          ctx.fillStyle = isVirtual ? 'rgba(118, 185, 0, 0.12)' : 'rgba(186, 230, 253, 0.1)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(52, cy - 95, VW - 104, 190, 14);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = isVirtual ? '#A3E635' : '#E0F2FE';
+          ctx.font = '700 11px ui-monospace, monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(label, 68, cy - 70);
+
+          // Articulated Robot Arm
+          const baseX = 165;
+          const baseY = cy + 68;
+          const elbowX = baseX + Math.cos(-1.1 + armAngle * 0.5) * 85;
+          const elbowY = baseY + Math.sin(-1.1 + armAngle * 0.5) * 85;
+          const tipX = elbowX + Math.cos(0.1 + armAngle) * 80;
+          const tipY = elbowY + Math.sin(0.1 + armAngle) * 80;
+
+          ctx.strokeStyle = isVirtual ? '#76B900' : '#FFFFFF';
+          ctx.lineWidth = 8;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(baseX, baseY);
+          ctx.lineTo(elbowX, elbowY);
+          ctx.lineTo(tipX, tipY);
+          ctx.stroke();
+
+          ctx.fillStyle = isVirtual ? '#ECFCCB' : '#38BDF8';
+          ctx.beginPath();
+          ctx.arc(elbowX, elbowY, 7, 0, Math.PI * 2);
+          ctx.arc(tipX, tipY, 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        drawRoboticCell(250, 'PHYSICAL FACTORY FLOOR (IOT SENSORS)', false);
+        drawRoboticCell(535, 'OMNIVERSE OPENUSD DIGITAL TWIN', true);
+
+        // Live bidirectional telemetry sync beam between Physical & Virtual
+        const syncY = lerp(345, 440, (p * 4) % 1);
+        ctx.strokeStyle = '#76B900';
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(VW * 0.5, 345);
+        ctx.lineTo(VW * 0.5, 440);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#ECFCCB';
+        ctx.beginPath();
+        ctx.arc(VW * 0.5, syncY, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        drawExplainerCaption(
+          'INDUSTRIAL SIMULATION',
+          'Real-Time Physics Digital Twins',
+          'OpenUSD links live factory sensors with RTX\nsimulation to test layouts before physical build.',
+          {
+            cardBg: 'rgba(7, 32, 52, 0.92)',
+            cardBorder: 'rgba(118, 185, 0, 0.45)',
+            accent: '#76B900',
+            titleColor: '#F0F9FF',
+            bodyColor: '#BAE6FD'
+          }
+        );
+      }
+
+      // =========================================================================
+      // SCENE 09: CUDA SIMT WARP SCHEDULER (Brutalist Monochrome & NVIDIA Lime)
+      // =========================================================================
+      function renderWarpScheduler(p) {
+        ctx.fillStyle = '#09090B';
+        ctx.fillRect(0, 0, VW, VH);
+
+        // 4 Warps of 32 threads each; scheduler swaps warps in 1 cycle whenever a warp stalls on memory
+        const activeWarp = Math.floor(p * 8) % 4;
+
+        ctx.fillStyle = '#E4E4E7';
+        ctx.font = '800 13px ui-monospace, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('ZERO-OVERHEAD WARP CONTEXT SWITCHING', 42, 138);
+
+        for (let w = 0; w < 4; w++) {
+          const wy = 165 + w * 124;
+          const isRunning = w === activeWarp;
+          const isStalled = w === ((activeWarp + 3) % 4);
+
+          ctx.fillStyle = isRunning ? 'rgba(118, 185, 0, 0.16)' : '#141418';
+          ctx.strokeStyle = isRunning ? '#76B900' : (isStalled ? '#EF4444' : '#27272A');
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(42, wy, VW - 84, 102, 12);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = isRunning ? '#A3E635' : (isStalled ? '#F87171' : '#A1A1AA');
+          ctx.font = '800 12px ui-monospace, monospace';
+          ctx.textAlign = 'left';
+          const status = isRunning ? 'ACTIVE ON ALU PIPELINE' : (isStalled ? 'STALLED ON DRAM FETCH' : 'READY IN REGISTER FILE');
+          ctx.fillText(`WARP 0${w} (32 THREADS) — ${status}`, 58, wy + 28);
+
+          // 32 individual SIMT thread bars
+          for (let t = 0; t < 32; t++) {
+            const tx = 58 + t * 13.4;
+            ctx.fillStyle = isRunning ? '#76B900' : (isStalled ? '#7F1D1D' : '#3F3F46');
+            ctx.fillRect(tx, wy + 44, 9.5, 40);
+          }
+        }
+
+        drawExplainerCaption(
+          'SIMT LATENCY HIDING',
+          'How Warps Hide Memory Delays',
+          'When one 32-thread warp waits on RAM, the GPU\nswitches to a ready warp in a single clock.',
+          {
+            cardBg: '#121216',
+            cardBorder: 'rgba(118, 185, 0, 0.45)',
+            accent: '#76B900',
+            titleColor: '#FAFAFA',
+            bodyColor: '#D4D4D8'
+          }
+        );
+      }
+
+      // =========================================================================
+      // SCENE 10: ISAAC ROBOTICS SIM (LIDAR Point-Cloud Spatial Telemetry)
+      // =========================================================================
+      function renderIsaacRobotics(p) {
+        ctx.fillStyle = '#04080A';
+        ctx.fillRect(0, 0, VW, VH);
+
+        const robotX = 135;
+        const robotY = 445;
+
+        // Sweeping 360° LIDAR radar cone
+        const scanAng = Math.sin(p * Math.PI * 2) * 0.65;
+        const coneGrad = ctx.createRadialGradient(robotX, robotY, 10, robotX, robotY, 340);
+        coneGrad.addColorStop(0, 'rgba(118, 185, 0, 0.35)');
+        coneGrad.addColorStop(1, 'rgba(118, 185, 0, 0)');
+        ctx.fillStyle = coneGrad;
+        ctx.beginPath();
+        ctx.moveTo(robotX, robotY);
+        ctx.arc(robotX, robotY, 340, scanAng - 0.42, scanAng + 0.42);
+        ctx.closePath();
+        ctx.fill();
+
+        // Warehouse obstacle contours rendered as LIDAR point clouds
+        const obstacles = [
+          { x: 290, y: 210, w: 140, h: 65 },
+          { x: 330, y: 390, w: 110, h: 110 },
+          { x: 245, y: 575, w: 175, h: 60 }
+        ];
+
+        obstacles.forEach((ob) => {
+          for (let px = ob.x; px <= ob.x + ob.w; px += 10) {
+            [ob.y, ob.y + ob.h].forEach((py) => {
+              const angToPt = Math.atan2(py - robotY, px - robotX);
+              const lit = Math.abs(angToPt - scanAng) < 0.35;
+              ctx.fillStyle = lit ? '#ECFCCB' : 'rgba(56, 189, 248, 0.45)';
+              ctx.beginPath();
+              ctx.arc(px, py, lit ? 3 : 2, 0, Math.PI * 2);
+              ctx.fill();
+            });
+          }
+        });
+
+        // Planned Collision-Free A* Path Curve
+        ctx.strokeStyle = '#76B900';
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(robotX, robotY);
+        ctx.bezierCurveTo(230, 445, 220, 315, 455, 315);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Autonomous AMR Robot Chassis
+        ctx.fillStyle = '#76B900';
+        ctx.beginPath();
+        ctx.roundRect(robotX - 24, robotY - 24, 48, 48, 12);
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        drawCalloutPin(345, 322, 295, 165, 'REINFORCEMENT LEARNING PATH', '#76B900');
+
+        drawExplainerCaption(
+          'PHYSICAL AI & ROBOTICS',
+          'Training Robot Brains in Simulation',
+          'NVIDIA Isaac trains robot policies across thousands\nof parallel virtual worlds before deployment.',
+          {
+            cardBg: 'rgba(8, 16, 20, 0.92)',
+            cardBorder: 'rgba(118, 185, 0, 0.45)',
+            accent: '#76B900',
+            titleColor: '#F8FAFC',
+            bodyColor: '#CBD5E1'
+          }
+        );
+      }
+
+      // =========================================================================
+      // MASTER DISPATCHER, PAUSE/RESUME & EXTERNAL "NEXT" BUTTON
+      // =========================================================================
+      const RENDERERS = [
+        renderCudaParallel,
+        renderTensorMatrix,
+        renderDlssFrameGen,
+        renderRtCoreBvh,
+        renderNvlinkFabric,
+        renderHbm3eStack,
+        renderTransformerEngine,
+        renderOmniverseTwin,
+        renderWarpScheduler,
+        renderIsaacRobotics
+      ];
+
+      let isPaused = false;
+      let accumulatedMs = 0;
+      let lastFrameTime = performance.now();
+      let currentSceneIdx = -1;
+
+      stageEl.addEventListener('click', () => {
+        isPaused = !isPaused;
+        if (!isPaused) {
+          lastFrameTime = performance.now();
+        }
+      });
+
+      nextBtn.addEventListener('click', () => {
+        const currentIdx = 5;
+        const nextIdx = (currentIdx + 1) % TOTAL_SCENES;
+        accumulatedMs = nextIdx * SCENE_DURATION_MS;
+        lastFrameTime = performance.now();
+      });
+
+      function updateUI(sceneIdx, sceneProgress) {
+        if (sceneIdx !== currentSceneIdx) {
+          currentSceneIdx = sceneIdx;
+          const meta = SCENES[sceneIdx];
+          cardLabelEl.textContent = meta.label;
+          stageEl.classList.toggle('light-ui', meta.lightUI);
+        }
+
+        for (let i = 0; i < TOTAL_SCENES; i++) {
+          if (i < sceneIdx) {
+            progressFills[i].style.width = '100%';
+          } else if (i === sceneIdx) {
+            progressFills[i].style.width = `${(sceneProgress * 100).toFixed(2)}%`;
+          } else {
+            progressFills[i].style.width = '0%';
+          }
+        }
+      }
+
+      function loop(now) {
+        if (!isPaused) {
+          const dt = Math.max(0, Math.min(100, now - lastFrameTime));
+          accumulatedMs = (accumulatedMs + dt) % TOTAL_CYCLE_MS;
+        }
+        lastFrameTime = now;
+
+        const rawIdx = Math.floor(accumulatedMs / SCENE_DURATION_MS);
+        const sceneIdx = 5;
+        const sceneElapsedMs = Math.max(0, accumulatedMs % SCENE_DURATION_MS);
+        const sceneProgress = clamp01(sceneElapsedMs / SCENE_DURATION_MS);
+
+        updateUI(sceneIdx, sceneProgress);
+
+        ctx.save();
+        ctx.scale(canvas.width / VW, canvas.height / VH);
+        const renderFn = RENDERERS[sceneIdx];
+        if (typeof renderFn === 'function') {
+          renderFn(sceneProgress, sceneElapsedMs);
+        }
+        ctx.restore();
+
+        requestAnimationFrame(loop);
+      }
+
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
