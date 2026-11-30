@@ -1,0 +1,1268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neural Knowledge Map Brain</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap');
+
+    /* Base reset and visual defaults for a clean dark neural viewport */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #05070d;
+      color: #e6eefc;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+    }
+
+    /* Full-screen stage centering a strict 16:9 widescreen viewport */
+    #viewport-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(24, 42, 82, 0.24) 0%, rgba(5, 7, 13, 0.98) 72%);
+      padding: 12px;
+    }
+
+    /* Locked 16:9 aspect ratio container that scales smoothly to any screen */
+    #stage-16x9 {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      width: min(100%, calc((100vh - 24px) * 16 / 9));
+      height: auto;
+      max-height: 100%;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #060913;
+      box-shadow:
+        0 0 0 1px rgba(130, 175, 255, 0.14),
+        0 28px 90px rgba(0, 0, 0, 0.85),
+        inset 0 0 120px rgba(16, 28, 58, 0.45);
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Minimal floating controls in corner */
+    .zoom-controls {
+      position: absolute;
+      bottom: 18px;
+      right: 18px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 12px;
+      background: rgba(10, 15, 28, 0.65);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(145, 185, 255, 0.16);
+      z-index: 10;
+    }
+
+    .zoom-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      border: 1px solid rgba(145, 185, 255, 0.12);
+      background: rgba(20, 30, 54, 0.65);
+      color: #dbe8ff;
+      font-size: 16px;
+      font-weight: 400;
+      line-height: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+    }
+
+    .zoom-btn:hover {
+      background: rgba(52, 92, 175, 0.45);
+      border-color: rgba(130, 190, 255, 0.42);
+    }
+
+    .zoom-btn:active {
+      transform: scale(0.95);
+    }
+
+    .zoom-reset {
+      width: auto;
+      padding: 0 12px;
+      font-size: 12px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    /* Subtle thought label badge only when zoomed in on a concept node */
+    #thought-focus {
+      position: absolute;
+      top: 18px;
+      left: 18px;
+      pointer-events: none;
+      padding: 8px 14px;
+      border-radius: 10px;
+      background: rgba(10, 15, 28, 0.62);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(145, 185, 255, 0.15);
+      color: #dceaff;
+      font-size: 13px;
+      letter-spacing: 0.02em;
+      opacity: 0;
+      transform: translateY(-4px);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+      z-index: 10;
+    }
+
+    #thought-focus.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <!-- Main 16:9 widescreen stage -->
+  <div id="viewport-shell">
+    <div id="stage-16x9">
+      <canvas id="brain-canvas"></canvas>
+
+      <!-- Subtle concept focus indicator -->
+      <div id="thought-focus"></div>
+
+      <!-- Minimal zoom & pan controls -->
+      <div class="zoom-controls" aria-label="Zoom controls">
+        <button id="zoom-in-btn" class="zoom-btn" type="button" title="Zoom In" aria-label="Zoom In">+</button>
+        <button id="zoom-out-btn" class="zoom-btn" type="button" title="Zoom Out" aria-label="Zoom Out">−</button>
+        <button id="zoom-reset-btn" class="zoom-btn zoom-reset" type="button" title="Reset View" aria-label="Reset View">Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Architectural Overview:
+     * - Renders a massive, layered 3D-projected knowledge map brain inside a strict 16:9 canvas.
+     * - Generates an anatomical multi-lobe brain volume (left/right hemispheres, frontal, parietal,
+     *   temporal, occipital lobes, cerebellum, and brainstem) populated with dense micro-neurons,
+     *   conceptual thought hubs, and multi-layered synaptic pathways.
+     * - Simulates continuous autonomous thinking: thought waves and action potentials originate at
+     *   knowledge nodes and propagate along connected synapses, lighting up connected neurons,
+     *   axons/dendrites, and downstream thought clusters with additive glow.
+     * - Supports smooth zoom in/out (wheel, pinch-to-zoom, buttons), drag-to-pan, and click-to-fire
+     *   a thought cascade from any neuron or knowledge hub.
+     */
+    (function () {
+      'use strict';
+
+      // Logical 16:9 reference coordinate system for crisp widescreen layout
+      const BASE_WIDTH = 1920;
+      const BASE_HEIGHT = 1080;
+
+      // Camera & zoom boundaries
+      const MIN_ZOOM = 0.65;
+      const MAX_ZOOM = 38.0;
+      const DEFAULT_ZOOM = 1.0;
+
+      // Population counts scaled up for billions-scale density with 10,000+ additional neurons
+      const HUB_COUNT = 260;            // Conceptual thought nodes with thought labels
+      const MICRO_NEURON_COUNT = 12600; // 10,000+ additional micro-neurons forming dense clusters
+      const SYNAPSE_COUNT = 15200;      // Inter-neuron & cross-lobe thought connections
+      const MAX_IMPULSES = 140;         // Signals triggered strictly along user-touched pathways
+
+      // Semantic thought concepts grouped by brain regions
+      const THOUGHT_TOPICS = {
+        frontal: [
+          'Abstract Reasoning', 'Future Modeling', 'Intent & Volition', 'Causal Synthesis',
+          'Strategic Planning', 'Hypotheses', 'Decision Matrix', 'Moral Judgment',
+          'Counterfactuals', 'Creative Sparks', 'Working Synthesis', 'Goal Architecture'
+        ],
+        parietal: [
+          'Spatial Topology', 'Pattern Geometry', 'Coordinate Mapping', 'Sensory Integration',
+          'Scale & Proportion', 'Mental Rotation', 'Relational Links', 'Field Awareness',
+          'Structural Symmetry', 'Context Weaving', 'Kinesthetic Sense', 'Frame Alignment'
+        ],
+        temporal: [
+          'Episodic Memory', 'Semantic Web', 'Language & Syntax', 'Narrative Threads',
+          'Sound & Rhythm', 'Symbol Lexicon', 'Associative Recall', 'Cultural Lore',
+          'Meaning Resonance', 'Concept Metaphors', 'Timelines', 'Voice & Cadence'
+        ],
+        occipital: [
+          'Visual Form', 'Chromatic Spectrum', 'Depth & Parallax', 'Light & Shadow',
+          'Motion Vectors', 'Contour Detection', 'Scene Gestalt', 'Imagery Flux',
+          'Optical Memory', 'Visual Metaphor', 'Perspective Shift', 'Edge Harmony'
+        ],
+        cerebellum: [
+          'Fluid Timing', 'Precision Tuning', 'Motor Harmony', 'Rhythm Calibration',
+          'Subtle Balance', 'Reflexive Flow', 'Graceful Adaptation', 'Tempo Lock'
+        ],
+        brainstem: [
+          'Core Vitality', 'Alertness Pulse', 'Baseline Rhythm', 'Autonomic Flow',
+          'Wakefulness Tide', ' primal Resonance'
+        ]
+      };
+
+      const canvas = document.getElementById('brain-canvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const focusBadge = document.getElementById('thought-focus');
+      const zoomInBtn = document.getElementById('zoom-in-btn');
+      const zoomOutBtn = document.getElementById('zoom-out-btn');
+      const zoomResetBtn = document.getElementById('zoom-reset-btn');
+
+      // Camera state (world space centered at [0, 0, 0])
+      const camera = {
+        zoom: DEFAULT_ZOOM,
+        targetZoom: DEFAULT_ZOOM,
+        panX: 0,
+        panY: 0,
+        targetPanX: 0,
+        targetPanY: 0,
+        rotY: -0.22,
+        targetRotY: -0.22,
+        rotX: 0.14,
+        targetRotX: 0.14
+      };
+
+      // Active touch/hover selection state: only relevant connected neurons & pathways glow
+      const activeSelection = {
+        primaryId: -1,
+        connectedIds: new Set(),
+        connectedSynapses: new Set(),
+        pointerActive: false,
+        lastPointerX: BASE_WIDTH * 0.5,
+        lastPointerY: BASE_HEIGHT * 0.5
+      };
+
+      // Deterministic pseudo-random generator for consistent anatomical brain structure
+      function createRng(seed) {
+        let state = seed >>> 0;
+        return function () {
+          state = (1664525 * state + 1013904223) >>> 0;
+          return state / 4294967296;
+        };
+      }
+
+      const neurons = [];
+      const thoughtHubs = [];
+      const synapses = [];
+      const adjacency = new Map();
+      const impulses = [];
+
+      const rng = createRng(20261201);
+
+      /**
+       * Samples a 3D point inside an anatomical brain silhouette (two hemispheres,
+       * longitudinal fissure gap, sulci/gyri folding ripples, cerebellum, and brainstem).
+       * Coordinates are normalized around [-1, 1] before scaling to world units.
+       */
+      function sampleBrainPoint(forceRegion) {
+        const roll = forceRegion ? null : rng();
+        const region = forceRegion || (
+          roll < 0.08 ? 'cerebellum' :
+          roll < 0.13 ? 'brainstem' :
+          'cortex'
+        );
+
+        if (region === 'brainstem') {
+          // Tapered column descending beneath the mid-posterior brain
+          const t = rng(); // 0 top near midbrain, 1 bottom
+          const angle = rng() * Math.PI * 2;
+          const radius = (0.11 - t * 0.035) * Math.sqrt(rng());
+          return {
+            x: Math.cos(angle) * radius * 0.85,
+            y: 0.42 + t * 0.46,
+            z: -0.06 - t * 0.08 + Math.sin(angle) * radius * 0.85,
+            region: 'brainstem',
+            lobe: 'brainstem'
+          };
+        }
+
+        if (region === 'cerebellum') {
+          // Two rounded tucked lobes at the lower posterior base
+          const side = rng() < 0.5 ? -1 : 1;
+          const u = rng() * Math.PI * 2;
+          const v = Math.acos(2 * rng() - 1);
+          const r = Math.cbrt(rng());
+          const rx = 0.25 * r * Math.sin(v) * Math.cos(u);
+          const ry = 0.16 * r * Math.cos(v);
+          const rz = 0.20 * r * Math.sin(v) * Math.sin(u);
+          return {
+            x: side * (0.17 + Math.abs(rx)),
+            y: 0.36 + ry,
+            z: -0.34 + rz,
+            region: 'cerebellum',
+            lobe: 'cerebellum'
+          };
+        }
+
+        // Main cerebrum: two distinct hemispheres separated by the longitudinal fissure
+        const side = rng() < 0.5 ? -1 : 1;
+
+        // Rejection sampling inside an elongated brain lobe volume
+        let nx = 0, ny = 0, nz = 0;
+        for (let attempt = 0; attempt < 24; attempt++) {
+          const u = rng() * Math.PI * 2;
+          const v = Math.acos(2 * rng() - 1);
+          const rad = Math.cbrt(rng());
+
+          // Base ellipsoid in hemisphere local space
+          let lx = Math.sin(v) * Math.cos(u) * rad;
+          let ly = Math.cos(v) * rad;
+          let lz = Math.sin(v) * Math.sin(u) * rad;
+
+          // Taper frontal pole slightly and round occipital/temporal contours
+          const frontFactor = lz > 0 ? 1 - lz * 0.18 : 1 + lz * 0.08;
+          lx *= frontFactor;
+
+          // Flatten the flat medial wall facing the center fissure
+          if (lx < 0) {
+            lx *= 0.32;
+          }
+
+          // Temporal lobe bulge extending downward and forward on outer side
+          if (lx > 0.15 && ly > -0.1 && lz > -0.35 && lz < 0.25) {
+            ly += 0.22 * Math.sin(((lz + 0.35) / 0.6) * Math.PI) * Math.min(1, lx * 1.6);
+            lx += 0.08;
+          }
+
+          // Flatten underside slightly
+          if (ly > 0.32) {
+            ly = 0.32 + (ly - 0.32) * 0.45;
+          }
+
+          // Gyri & sulci cortical wave folding near the outer surface
+          const shellFactor = Math.max(0, (rad - 0.52) / 0.48);
+          const fold =
+            Math.sin(lz * 13.5 + ly * 7.0) *
+            Math.cos(ly * 14.0 - lx * 9.0) *
+            0.055 * shellFactor;
+
+          const worldX = side * (0.048 + Math.max(0.01, lx) * 0.44 + fold * 0.7);
+          const worldY = ly * 0.44 + fold * 0.8;
+          const worldZ = lz * 0.56 + fold * 0.6;
+
+          nx = worldX;
+          ny = worldY;
+          nz = worldZ;
+          break;
+        }
+
+        // Determine anatomical lobe for semantic thought topics
+        let lobe = 'frontal';
+        if (nz >= 0.14 && ny <= 0.22) {
+          lobe = 'frontal';
+        } else if (nz < -0.24 && ny <= 0.16) {
+          lobe = 'occipital';
+        } else if (ny > 0.14 && Math.abs(nx) > 0.18) {
+          lobe = 'temporal';
+        } else {
+          lobe = 'parietal';
+        }
+
+        return {
+          x: nx,
+          y: ny,
+          z: nz,
+          region: 'cortex',
+          lobe: lobe
+        };
+      }
+
+      /**
+       * Maps a brain lobe to a refined neural hue palette
+       * (electric cyan, luminous sapphire, violet-indigo, warm gold-amber, emerald-teal).
+       */
+      function getLobePalette(lobe) {
+        switch (lobe) {
+          case 'frontal':
+            return { h: 198, s: 94, l: 64, hex: '#4ecbff' };   // Electric cyan-blue
+          case 'parietal':
+            return { h: 222, s: 92, l: 68, hex: '#6ba0ff' };   // Luminous sapphire
+          case 'temporal':
+            return { h: 264, s: 88, l: 70, hex: '#a47bff' };   // Synaptic violet
+          case 'occipital':
+            return { h: 174, s: 86, l: 58, hex: '#38e2c4' };   // Luminous teal
+          case 'cerebellum':
+            return { h: 38,  s: 95, l: 64, hex: '#ffb84d' };   // Warm gold-amber
+          case 'brainstem':
+          default:
+            return { h: 190, s: 85, l: 60, hex: '#47d7f5' };   // Core pulse cyan
+        }
+      }
+
+      /**
+       * Builds the neuron network, thought hubs, and synaptic pathways.
+       */
+      function buildKnowledgeBrain() {
+        neurons.length = 0;
+        thoughtHubs.length = 0;
+        synapses.length = 0;
+        adjacency.clear();
+
+        const scaleX = 760;
+        const scaleY = 640;
+        const scaleZ = 780;
+
+        // Track used thought titles per lobe to keep knowledge nodes diverse
+        const topicIndices = {
+          frontal: 0,
+          parietal: 0,
+          temporal: 0,
+          occipital: 0,
+          cerebellum: 0,
+          brainstem: 0
+        };
+
+        // 1. Create semantic Thought Hubs distributed across regions
+        for (let i = 0; i < HUB_COUNT; i++) {
+          const pt = sampleBrainPoint();
+          const palette = getLobePalette(pt.lobe);
+          const topicList = THOUGHT_TOPICS[pt.lobe] || THOUGHT_TOPICS.frontal;
+          const baseTitle = topicList[topicIndices[pt.lobe] % topicList.length];
+          topicIndices[pt.lobe]++;
+
+          const idx = neurons.length;
+          const node = {
+            id: idx,
+            x: pt.x * scaleX,
+            y: pt.y * scaleY,
+            z: pt.z * scaleZ,
+            lobe: pt.lobe,
+            region: pt.region,
+            isHub: true,
+            title: baseTitle,
+            radius: 3.4 + rng() * 2.1,
+            palette: palette,
+            activation: rng() * 0.45, // Current glow intensity [0..1+]
+            pulsePhase: rng() * Math.PI * 2,
+            lastFired: -10
+          };
+
+          neurons.push(node);
+          thoughtHubs.push(node);
+          adjacency.set(idx, []);
+        }
+
+        // 2. Create dense micro-neurons filling the 3D brain structure
+        for (let i = 0; i < MICRO_NEURON_COUNT; i++) {
+          const pt = sampleBrainPoint();
+          const palette = getLobePalette(pt.lobe);
+          const idx = neurons.length;
+
+          const node = {
+            id: idx,
+            x: pt.x * scaleX,
+            y: pt.y * scaleY,
+            z: pt.z * scaleZ,
+            lobe: pt.lobe,
+            region: pt.region,
+            isHub: false,
+            title: '',
+            radius: 1.05 + rng() * 1.45,
+            palette: palette,
+            activation: rng() * 0.25,
+            pulsePhase: rng() * Math.PI * 2,
+            lastFired: -10
+          };
+
+          neurons.push(node);
+          adjacency.set(idx, []);
+        }
+
+        // Helper to connect two neurons with a curved 3D synaptic pathway
+        function addSynapse(aIdx, bIdx, weight) {
+          if (aIdx === bIdx) return;
+          const a = neurons[aIdx];
+          const b = neurons[bIdx];
+
+          // Midpoint with subtle organic curve offset so pathways look like dendrites/tracts
+          const mx = (a.x + b.x) * 0.5 + (rng() - 0.5) * 42;
+          const my = (a.y + b.y) * 0.5 + (rng() - 0.5) * 42;
+          const mz = (a.z + b.z) * 0.5 + (rng() - 0.5) * 42;
+
+          const synapse = {
+            from: aIdx,
+            to: bIdx,
+            cx: mx,
+            cy: my,
+            cz: mz,
+            weight: weight || 1.0,
+            glow: 0,
+            palette: a.isHub ? a.palette : b.palette
+          };
+
+          synapses.push(synapse);
+          adjacency.get(aIdx).push({ target: bIdx, synapse });
+          adjacency.get(bIdx).push({ target: aIdx, synapse });
+        }
+
+        // 3. Connect Thought Hubs to each other to form a rich semantic knowledge web
+        for (let i = 0; i < thoughtHubs.length; i++) {
+          const hubA = thoughtHubs[i];
+          const neighbors = [];
+
+          for (let j = 0; j < thoughtHubs.length; j++) {
+            if (i === j) continue;
+            const hubB = thoughtHubs[j];
+            const dx = hubA.x - hubB.x;
+            const dy = hubA.y - hubB.y;
+            const dz = hubA.z - hubB.z;
+            const distSq = dx * dx + dy * dy + dz * dz;
+            neighbors.push({ id: hubB.id, distSq });
+          }
+
+          neighbors.sort((p, q) => p.distSq - q.distSq);
+          const linkCount = 3 + Math.floor(rng() * 3);
+          for (let k = 0; k < Math.min(linkCount, neighbors.length); k++) {
+            addSynapse(hubA.id, neighbors[k].id, 1.35);
+          }
+
+          // Also add 1 long-range associative connection across lobes
+          const farHub = thoughtHubs[Math.floor(rng() * thoughtHubs.length)];
+          if (farHub.id !== hubA.id) {
+            addSynapse(hubA.id, farHub.id, 1.15);
+          }
+        }
+
+        // 4. Connect micro-neurons locally and to nearby thought hubs
+        // Use spatial grid buckets for fast neighbor search across 12,800+ neurons
+        const cellSize = 95;
+        const grid = new Map();
+
+        function cellKey(x, y, z) {
+          const gx = Math.floor(x / cellSize);
+          const gy = Math.floor(y / cellSize);
+          const gz = Math.floor(z / cellSize);
+          return `${gx},${gy},${gz}`;
+        }
+
+        for (let i = 0; i < neurons.length; i++) {
+          const n = neurons[i];
+          const key = cellKey(n.x, n.y, n.z);
+          if (!grid.has(key)) grid.set(key, []);
+          grid.get(key).push(i);
+        }
+
+        let created = 0;
+        for (let i = 0; i < neurons.length && created < SYNAPSE_COUNT; i++) {
+          const n = neurons[i];
+          const gx = Math.floor(n.x / cellSize);
+          const gy = Math.floor(n.y / cellSize);
+          const gz = Math.floor(n.z / cellSize);
+
+          const candidates = [];
+          for (let dx = -1; dx <= 1; dx++) {
+            for (let dy = -1; dy <= 1; dy++) {
+              for (let dz = -1; dz <= 1; dz++) {
+                const list = grid.get(`${gx + dx},${gy + dy},${gz + dz}`);
+                if (!list) continue;
+                for (let m = 0; m < list.length; m++) {
+                  const candId = list[m];
+                  if (candId === i) continue;
+                  const c = neurons[candId];
+                  const distSq =
+                    (n.x - c.x) * (n.x - c.x) +
+                    (n.y - c.y) * (n.y - c.y) +
+                    (n.z - c.z) * (n.z - c.z);
+                  if (distSq < 118 * 118) {
+                    candidates.push({ id: candId, distSq, isHub: c.isHub });
+                  }
+                }
+              }
+            }
+          }
+
+          if (candidates.length === 0) continue;
+          candidates.sort((a, b) => a.distSq - b.distSq);
+
+          const branches = n.isHub ? 5 : (1 + (rng() < 0.35 ? 1 : 0));
+          for (let b = 0; b < branches && created < SYNAPSE_COUNT; b++) {
+            const pickIndex = Math.min(
+              candidates.length - 1,
+              Math.floor(Math.pow(rng(), 1.35) * Math.min(candidates.length, 9))
+            );
+            const targetId = candidates[pickIndex].id;
+            addSynapse(i, targetId, candidates[pickIndex].isHub ? 1.2 : 0.85);
+            created++;
+          }
+        }
+      }
+
+      /**
+       * Finds the neuron closest to a screen position and gathers its relevant
+       * connected neurons and connecting thought pathways so only those glow.
+       */
+      function selectRelevantNetworkAt(logicalX, logicalY, triggerPulse, nowSec) {
+        let bestId = -1;
+        let bestDistSq = 135 * 135;
+
+        for (let i = 0; i < projectedNeurons.length; i++) {
+          const p = projectedNeurons[i];
+          if (!p) continue;
+          const dx = p.sx - logicalX;
+          const dy = p.sy - logicalY;
+          const dSq = dx * dx + dy * dy;
+          const weight = neurons[i].isHub ? 0.62 : 1.0;
+          if (dSq * weight < bestDistSq) {
+            bestDistSq = dSq * weight;
+            bestId = i;
+          }
+        }
+
+        const nextConnectedIds = new Set();
+        const nextConnectedSynapses = new Set();
+
+        if (bestId !== -1) {
+          nextConnectedIds.add(bestId);
+          const firstEdges = adjacency.get(bestId) || [];
+
+          // Direct connected neurons and connecting pathways (1st hop)
+          for (let i = 0; i < firstEdges.length; i++) {
+            const edge1 = firstEdges[i];
+            nextConnectedIds.add(edge1.target);
+            if (edge1.synapse) {
+              nextConnectedSynapses.add(edge1.synapse);
+            }
+
+            // Secondary linked thought/neuron branches (2nd hop) for rich relevant path glow
+            const secondEdges = adjacency.get(edge1.target) || [];
+            const hopLimit = Math.min(secondEdges.length, 4);
+            for (let j = 0; j < hopLimit; j++) {
+              const edge2 = secondEdges[j];
+              nextConnectedIds.add(edge2.target);
+              if (edge2.synapse) {
+                nextConnectedSynapses.add(edge2.synapse);
+              }
+            }
+          }
+
+          if (triggerPulse) {
+            for (let i = 0; i < firstEdges.length; i++) {
+              const edge = firstEdges[i];
+              spawnImpulse(bestId, edge.target, edge.synapse, 1, 1.1, nowSec);
+            }
+          }
+        }
+
+        activeSelection.primaryId = bestId;
+        activeSelection.connectedIds = nextConnectedIds;
+        activeSelection.connectedSynapses = nextConnectedSynapses;
+      }
+
+      function clearSelection() {
+        activeSelection.primaryId = -1;
+        activeSelection.connectedIds.clear();
+        activeSelection.connectedSynapses.clear();
+        activeSelection.pointerActive = false;
+      }
+
+      /**
+       * Launches a glowing thought impulse along a synapse and illuminates connected neurons.
+       */
+      function spawnImpulse(fromId, toId, synapse, generation, speedMult, nowSec) {
+        if (impulses.length >= MAX_IMPULSES) {
+          impulses.shift();
+        }
+
+        const fromNode = neurons[fromId];
+        const toNode = neurons[toId];
+        if (!fromNode || !toNode) return;
+
+        fromNode.activation = Math.min(1.6, fromNode.activation + (fromNode.isHub ? 0.95 : 0.72));
+        fromNode.lastFired = nowSec;
+        if (synapse) {
+          synapse.glow = Math.min(1.5, synapse.glow + 1.15);
+        }
+
+        const dx = toNode.x - fromNode.x;
+        const dy = toNode.y - fromNode.y;
+        const dz = toNode.z - fromNode.z;
+        const dist = Math.max(20, Math.sqrt(dx * dx + dy * dy + dz * dz));
+
+        impulses.push({
+          fromId,
+          toId,
+          synapse,
+          progress: 0,
+          speed: ((195 + rng() * 115) / dist) * (speedMult || 1),
+          generation: generation || 0,
+          palette: synapse ? synapse.palette : fromNode.palette
+        });
+      }
+
+      /**
+       * Advances active user-triggered impulses and smoothly settles glow when untouched.
+       */
+      function updateThinking(dt, nowSec) {
+        if (activeSelection.pointerActive && activeSelection.primaryId !== -1) {
+          selectRelevantNetworkAt(
+            activeSelection.lastPointerX,
+            activeSelection.lastPointerY,
+            false,
+            nowSec
+          );
+        }
+
+        // Advance active impulses traveling along touched synapses
+        for (let i = impulses.length - 1; i >= 0; i--) {
+          const imp = impulses[i];
+          imp.progress += imp.speed * dt;
+
+          const fromNode = neurons[imp.fromId];
+          const toNode = neurons[imp.toId];
+          if (!fromNode || !toNode) {
+            impulses.splice(i, 1);
+            continue;
+          }
+
+          if (imp.synapse) {
+            imp.synapse.glow = Math.max(imp.synapse.glow, 0.85 * (1 - imp.progress * 0.45));
+          }
+          fromNode.activation = Math.max(fromNode.activation, (1 - imp.progress) * 0.75);
+
+          if (imp.progress >= 1) {
+            toNode.activation = Math.min(1.6, toNode.activation + (toNode.isHub ? 1.05 : 0.82));
+            toNode.lastFired = nowSec;
+
+            if (imp.generation > 0) {
+              const nextEdges = adjacency.get(imp.toId) || [];
+              const spreadCount = Math.min(nextEdges.length, 2);
+              for (let k = 0; k < spreadCount; k++) {
+                const candidate = nextEdges[Math.floor(rng() * nextEdges.length)];
+                if (candidate && candidate.target !== imp.fromId) {
+                  spawnImpulse(
+                    imp.toId,
+                    candidate.target,
+                    candidate.synapse,
+                    imp.generation - 1,
+                    1.0,
+                    nowSec
+                  );
+                }
+              }
+            }
+
+            impulses.splice(i, 1);
+          }
+        }
+
+        // Illuminate only neurons in the currently touched/hovered connected network
+        const neuronDecay = Math.exp(-dt * 4.2);
+        for (let i = 0; i < neurons.length; i++) {
+          const n = neurons[i];
+          const isSelectedPrimary = i === activeSelection.primaryId;
+          const isConnected = activeSelection.connectedIds.has(i);
+          const targetAct = isSelectedPrimary ? 1.55 : (isConnected ? 0.92 : 0.05);
+          n.activation = targetAct + (n.activation - targetAct) * neuronDecay;
+        }
+
+        // Illuminate only connecting thought pathways in the active connected set
+        const synDecay = Math.exp(-dt * 4.8);
+        for (let i = 0; i < synapses.length; i++) {
+          const s = synapses[i];
+          const isPathActive = activeSelection.connectedSynapses.has(s);
+          const targetGlow = isPathActive ? 1.15 : 0;
+          s.glow = targetGlow + (s.glow - targetGlow) * synDecay;
+        }
+      }
+
+      /**
+       * Projects a 3D world point through camera rotation, pan, and zoom onto
+       * the 1920x1080 logical 16:9 canvas.
+       */
+      function project3D(x, y, z, cosY, sinY, cosX, sinX) {
+        // Rotate around Y axis
+        const x1 = x * cosY - z * sinY;
+        const z1 = x * sinY + z * cosY;
+
+        // Rotate around X axis
+        const y2 = y * cosX - z1 * sinX;
+        const z2 = y * sinX + z1 * cosX;
+
+        const perspective = 1480;
+        const depth = perspective + z2;
+        const perspScale = perspective / Math.max(240, depth);
+
+        const screenX = BASE_WIDTH * 0.5 + (x1 + camera.panX) * camera.zoom * perspScale;
+        const screenY = BASE_HEIGHT * 0.5 + (y2 + camera.panY) * camera.zoom * perspScale;
+
+        return {
+          sx: screenX,
+          sy: screenY,
+          zDepth: z2,
+          scale: camera.zoom * perspScale
+        };
+      }
+
+      /**
+       * Evaluates quadratic Bezier position along a synapse for traveling thought pulses.
+       */
+      function evalBezier3D(p0, p1, p2, t) {
+        const inv = 1 - t;
+        return {
+          x: inv * inv * p0.x + 2 * inv * t * p1.x + t * t * p2.x,
+          y: inv * inv * p0.y + 2 * inv * t * p1.y + t * t * p2.y,
+          z: inv * inv * p0.z + 2 * inv * t * p1.z + t * t * p2.z
+        };
+      }
+
+      // Reusable projected coordinate buffers to avoid per-frame allocations
+      const projectedNeurons = new Array(HUB_COUNT + MICRO_NEURON_COUNT);
+
+      /**
+       * Renders the entire 16:9 neural knowledge map brain frame.
+       */
+      function render(nowSec) {
+        // Smoothly interpolate camera zoom, pan, and gentle ambient rotation
+        camera.targetRotY += 0.0016;
+        camera.zoom += (camera.targetZoom - camera.zoom) * 0.14;
+        camera.panX += (camera.targetPanX - camera.panX) * 0.14;
+        camera.panY += (camera.targetPanY - camera.panY) * 0.14;
+        camera.rotY += (camera.targetRotY - camera.rotY) * 0.08;
+        camera.rotX += (camera.targetRotX - camera.rotX) * 0.08;
+
+        const cosY = Math.cos(camera.rotY);
+        const sinY = Math.sin(camera.rotY);
+        const cosX = Math.cos(camera.rotX);
+        const sinX = Math.sin(camera.rotX);
+
+        // Clear background with subtle deep-space radial gradient
+        ctx.globalCompositeOperation = 'source-over';
+        const bgGrad = ctx.createRadialGradient(
+          BASE_WIDTH * 0.5,
+          BASE_HEIGHT * 0.45,
+          60,
+          BASE_WIDTH * 0.5,
+          BASE_HEIGHT * 0.5,
+          BASE_WIDTH * 0.72
+        );
+        bgGrad.addColorStop(0, '#0b1224');
+        bgGrad.addColorStop(0.55, '#060a14');
+        bgGrad.addColorStop(1, '#04060c');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
+
+        // Project all neurons once per frame
+        for (let i = 0; i < neurons.length; i++) {
+          const n = neurons[i];
+          projectedNeurons[i] = project3D(n.x, n.y, n.z, cosY, sinY, cosX, sinX);
+        }
+
+        // Draw synapses (connections between neurons); only touched/connected paths glow
+        ctx.lineCap = 'round';
+        for (let i = 0; i < synapses.length; i++) {
+          const s = synapses[i];
+          const pA = projectedNeurons[s.from];
+          const pB = projectedNeurons[s.to];
+
+          // Cull off-screen synapses for speed
+          if (
+            (pA.sx < -160 && pB.sx < -160) ||
+            (pA.sx > BASE_WIDTH + 160 && pB.sx > BASE_WIDTH + 160) ||
+            (pA.sy < -160 && pB.sy < -160) ||
+            (pA.sy > BASE_HEIGHT + 160 && pB.sy > BASE_HEIGHT + 160)
+          ) {
+            continue;
+          }
+
+          const pMid = project3D(s.cx, s.cy, s.cz, cosY, sinY, cosX, sinX);
+          const avgDepth = (pA.zDepth + pB.zDepth) * 0.5;
+          const depthFade = Math.max(0.14, Math.min(1, (avgDepth + 680) / 1280));
+          const activeGlow = Math.max(0, s.glow);
+          const isHighlighted = activeSelection.connectedSynapses.has(s) || activeGlow > 0.08;
+
+          // Calm unlit baseline for unrelated pathways; bright glow for touched connections
+          const baseAlpha = isHighlighted
+            ? Math.min(0.96, (0.25 + activeGlow * 0.65) * Math.max(0.45, depthFade))
+            : 0.042 * depthFade;
+
+          ctx.strokeStyle = isHighlighted
+            ? `hsla(${s.palette.h}, ${s.palette.s}%, ${Math.min(92, s.palette.l + activeGlow * 22)}%, ${baseAlpha})`
+            : `rgba(88, 132, 214, ${baseAlpha.toFixed(3)})`;
+
+          ctx.lineWidth = isHighlighted
+            ? (1.35 + activeGlow * 2.1) * Math.min(3.2, Math.max(0.7, camera.zoom * 0.65))
+            : 0.55 * Math.min(2.2, Math.max(0.5, camera.zoom * 0.55));
+          ctx.beginPath();
+          ctx.moveTo(pA.sx, pA.sy);
+          ctx.quadraticCurveTo(pMid.sx, pMid.sy, pB.sx, pB.sy);
+          ctx.stroke();
+        }
+
+        // Additive glow pass for active thought impulses and glowing connected neurons
+        ctx.globalCompositeOperation = 'lighter';
+
+        // 1. Traveling thought impulses along touched synapses
+        for (let i = 0; i < impulses.length; i++) {
+          const imp = impulses[i];
+          if (imp.synapse && !activeSelection.connectedSynapses.has(imp.synapse)) {
+            continue;
+          }
+          const fromNode = neurons[imp.fromId];
+          const toNode = neurons[imp.toId];
+          if (!fromNode || !toNode) continue;
+
+          const ctrl = imp.synapse
+            ? { x: imp.synapse.cx, y: imp.synapse.cy, z: imp.synapse.cz }
+            : {
+                x: (fromNode.x + toNode.x) * 0.5,
+                y: (fromNode.y + toNode.y) * 0.5,
+                z: (fromNode.z + toNode.z) * 0.5
+              };
+
+          const pos3 = evalBezier3D(fromNode, ctrl, toNode, Math.min(1, Math.max(0, imp.progress)));
+          const proj = project3D(pos3.x, pos3.y, pos3.z, cosY, sinY, cosX, sinX);
+
+          const sparkRadius = Math.max(2.5, (5.2 * proj.scale));
+          const grad = ctx.createRadialGradient(proj.sx, proj.sy, 0, proj.sx, proj.sy, sparkRadius * 2.6);
+          grad.addColorStop(0, `hsla(${imp.palette.h}, 100%, 92%, 0.95)`);
+          grad.addColorStop(0.35, `hsla(${imp.palette.h}, ${imp.palette.s}%, ${imp.palette.l}%, 0.65)`);
+          grad.addColorStop(1, `hsla(${imp.palette.h}, ${imp.palette.s}%, ${imp.palette.l}%, 0)`);
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(proj.sx, proj.sy, sparkRadius * 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Sort neurons back-to-front by zDepth for clean layering
+        const order = new Array(neurons.length);
+        for (let i = 0; i < neurons.length; i++) order[i] = i;
+        order.sort((a, b) => projectedNeurons[a].zDepth - projectedNeurons[b].zDepth);
+
+        let closestFocusedHub = null;
+        let closestDist = 110;
+
+        for (let k = 0; k < order.length; k++) {
+          const idx = order[k];
+          const n = neurons[idx];
+          const p = projectedNeurons[idx];
+
+          if (
+            p.sx < -90 || p.sx > BASE_WIDTH + 90 ||
+            p.sy < -90 || p.sy > BASE_HEIGHT + 90
+          ) {
+            continue;
+          }
+
+          const depthFactor = Math.max(0.22, Math.min(1.15, (p.zDepth + 680) / 1150));
+          const act = Math.max(0, n.activation);
+          const isConnected = activeSelection.connectedIds.has(idx);
+          const isPrimary = idx === activeSelection.primaryId;
+          const r = Math.max(0.9, n.radius * Math.min(6.5, p.scale) * (0.85 + act * 0.35));
+
+          // Outer glow halo only when touched/connected or actively firing
+          if (isConnected || isPrimary || act > 0.32) {
+            const haloRadius = r * (2.6 + act * 4.0);
+            const haloAlpha = Math.min(0.92, (0.24 + act * 0.55) * Math.max(0.45, depthFactor));
+            const haloGrad = ctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, haloRadius);
+            haloGrad.addColorStop(0, `hsla(${n.palette.h}, ${n.palette.s}%, ${Math.min(94, n.palette.l + act * 22)}%, ${haloAlpha})`);
+            haloGrad.addColorStop(1, `hsla(${n.palette.h}, ${n.palette.s}%, ${n.palette.l}%, 0)`);
+
+            ctx.fillStyle = haloGrad;
+            ctx.beginPath();
+            ctx.arc(p.sx, p.sy, haloRadius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Neuron soma core: glowing for connected neurons, calm/muted for uninvolved ones
+          const coreLightness = isConnected || isPrimary
+            ? Math.min(97, n.palette.l + act * 28)
+            : Math.max(36, n.palette.l - 16);
+          const coreAlpha = isConnected || isPrimary
+            ? Math.min(1, (0.65 + act * 0.35) * Math.max(0.55, depthFactor))
+            : Math.min(0.42, 0.24 * depthFactor);
+          ctx.fillStyle = `hsla(${n.palette.h}, ${isConnected ? n.palette.s : n.palette.s * 0.65}%, ${coreLightness}%, ${coreAlpha})`;
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Track active or zoomed-in thought hub for subtle focus badge
+          if (n.isHub && (isPrimary || isConnected || camera.zoom >= 2.2)) {
+            const dxCenter = p.sx - BASE_WIDTH * 0.5;
+            const dyCenter = p.sy - BASE_HEIGHT * 0.5;
+            const distFromCenter = isPrimary ? 0 : Math.hypot(dxCenter, dyCenter);
+            if (distFromCenter < closestDist) {
+              closestDist = distFromCenter;
+              closestFocusedHub = { node: n, proj: p };
+            }
+          }
+        }
+
+        ctx.globalCompositeOperation = 'source-over';
+
+        // Draw thought labels for touched/connected hubs or when zoomed into dense clusters
+        if (camera.zoom >= 1.8 || activeSelection.connectedIds.size > 0) {
+          const zoomAlpha = camera.zoom >= 1.8 ? Math.min(0.95, (camera.zoom - 1.8) * 0.45) : 0;
+          ctx.font = `${Math.round(Math.min(24, 12 + camera.zoom * 1.1))}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+
+          for (let i = 0; i < thoughtHubs.length; i++) {
+            const hub = thoughtHubs[i];
+            const isHubActive = hub.id === activeSelection.primaryId || activeSelection.connectedIds.has(hub.id);
+            const alpha = isHubActive ? 0.96 : zoomAlpha * 0.55;
+            if (alpha <= 0.04) continue;
+
+            const p = projectedNeurons[hub.id];
+            if (
+              p.sx < 40 || p.sx > BASE_WIDTH - 40 ||
+              p.sy < 40 || p.sy > BASE_HEIGHT - 40
+            ) {
+              continue;
+            }
+            ctx.fillStyle = `rgba(232, 243, 255, ${alpha.toFixed(3)})`;
+            ctx.fillText(hub.title, p.sx, p.sy - Math.max(7, hub.radius * Math.min(5.5, p.scale) + 5));
+          }
+        }
+
+        // Update minimal corner focus badge when a thought hub is touched or closely zoomed
+        if (closestFocusedHub && (activeSelection.primaryId !== -1 || camera.zoom >= 2.4)) {
+          focusBadge.textContent = closestFocusedHub.node.title;
+          focusBadge.classList.add('visible');
+        } else {
+          focusBadge.classList.remove('visible');
+        }
+      }
+
+      /**
+       * Keeps canvas backing resolution crisp while respecting the 16:9 stage.
+       */
+      function resizeCanvas() {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.round(rect.width * dpr));
+        canvas.height = Math.max(1, Math.round(rect.height * dpr));
+
+        // Scale logical 1920x1080 coordinates to fill the exact 16:9 canvas
+        ctx.setTransform(canvas.width / BASE_WIDTH, 0, 0, canvas.height / BASE_HEIGHT, 0, 0);
+      }
+
+      /**
+       * Converts client pointer coordinates to logical 1920x1080 canvas coordinates.
+       */
+      function clientToLogical(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const nx = (clientX - rect.left) / Math.max(1, rect.width);
+        const ny = (clientY - rect.top) / Math.max(1, rect.height);
+        return {
+          x: nx * BASE_WIDTH,
+          y: ny * BASE_HEIGHT
+        };
+      }
+
+      /**
+       * Zooms smoothly toward a target point in logical canvas space.
+       */
+      function zoomAtPoint(factor, anchorX, anchorY) {
+        const prevZoom = camera.targetZoom;
+        const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, prevZoom * factor));
+        if (Math.abs(nextZoom - prevZoom) < 0.0001) return;
+
+        const cx = anchorX !== undefined ? anchorX : BASE_WIDTH * 0.5;
+        const cy = anchorY !== undefined ? anchorY : BASE_HEIGHT * 0.5;
+
+        // Adjust target pan so the point under the cursor/anchor stays anchored
+        const dx = (cx - BASE_WIDTH * 0.5) / prevZoom - (cx - BASE_WIDTH * 0.5) / nextZoom;
+        const dy = (cy - BASE_HEIGHT * 0.5) / prevZoom - (cy - BASE_HEIGHT * 0.5) / nextZoom;
+
+        camera.targetZoom = nextZoom;
+        camera.targetPanX += dx * 0.65;
+        camera.targetPanY += dy * 0.65;
+      }
+
+      function resetCamera() {
+        camera.targetZoom = DEFAULT_ZOOM;
+        camera.targetPanX = 0;
+        camera.targetPanY = 0;
+        camera.targetRotX = 0.14;
+      }
+
+      // Pointer & wheel interactions for pan, zoom, pinch, and thought ignition
+      let isDragging = false;
+      let dragMoved = false;
+      let lastX = 0;
+      let lastY = 0;
+      let pinchStartDist = 0;
+      let pinchStartZoom = 1;
+
+      canvas.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        const pt = clientToLogical(e.clientX, e.clientY);
+        const zoomFactor = e.deltaY < 0 ? 1.14 : 1 / 1.14;
+        zoomAtPoint(zoomFactor, pt.x, pt.y);
+      }, { passive: false });
+
+      canvas.addEventListener('pointerdown', function (e) {
+        isDragging = true;
+        dragMoved = false;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        canvas.setPointerCapture(e.pointerId);
+
+        const pt = clientToLogical(e.clientX, e.clientY);
+        activeSelection.pointerActive = true;
+        activeSelection.lastPointerX = pt.x;
+        activeSelection.lastPointerY = pt.y;
+        selectRelevantNetworkAt(pt.x, pt.y, true, performance.now() * 0.001);
+      });
+
+      canvas.addEventListener('pointermove', function (e) {
+        const pt = clientToLogical(e.clientX, e.clientY);
+        activeSelection.pointerActive = true;
+        activeSelection.lastPointerX = pt.x;
+        activeSelection.lastPointerY = pt.y;
+
+        if (!isDragging) {
+          // Hovering/touching over a neuron lights up its connected neurons and pathways
+          selectRelevantNetworkAt(pt.x, pt.y, false, performance.now() * 0.001);
+          return;
+        }
+
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        if (Math.abs(dx) + Math.abs(dy) > 3) {
+          dragMoved = true;
+        }
+        lastX = e.clientX;
+        lastY = e.clientY;
+
+        const rect = canvas.getBoundingClientRect();
+        const scaleToLogical = BASE_WIDTH / Math.max(1, rect.width);
+
+        camera.targetPanX += (dx * scaleToLogical) / Math.max(0.8, camera.zoom * 0.85);
+        camera.targetPanY += (dy * scaleToLogical) / Math.max(0.8, camera.zoom * 0.85);
+
+        if (camera.zoom < 3.0) {
+          camera.targetRotY += dx * 0.0045;
+          camera.targetRotX = Math.max(-0.65, Math.min(0.65, camera.targetRotX + dy * 0.0035));
+        }
+      });
+
+      function endPointerDrag(e) {
+        if (!isDragging) return;
+        isDragging = false;
+        if (e && canvas.hasPointerCapture && canvas.hasPointerCapture(e.pointerId)) {
+          canvas.releasePointerCapture(e.pointerId);
+        }
+
+        if (!dragMoved && e) {
+          const clickPt = clientToLogical(e.clientX, e.clientY);
+          selectRelevantNetworkAt(clickPt.x, clickPt.y, true, performance.now() * 0.001);
+        }
+      }
+
+      canvas.addEventListener('pointerup', endPointerDrag);
+      canvas.addEventListener('pointercancel', endPointerDrag);
+      canvas.addEventListener('pointerleave', function () {
+        if (!isDragging) {
+          clearSelection();
+        }
+      });
+
+      // Touch pinch-to-zoom and single-finger touch glow support
+      canvas.addEventListener('touchstart', function (e) {
+        if (e.touches.length === 1) {
+          const pt = clientToLogical(e.touches[0].clientX, e.touches[0].clientY);
+          activeSelection.pointerActive = true;
+          activeSelection.lastPointerX = pt.x;
+          activeSelection.lastPointerY = pt.y;
+          selectRelevantNetworkAt(pt.x, pt.y, true, performance.now() * 0.001);
+        } else if (e.touches.length === 2) {
+          const t0 = e.touches[0];
+          const t1 = e.touches[1];
+          pinchStartDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          pinchStartZoom = camera.targetZoom;
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('touchmove', function (e) {
+        if (e.touches.length === 1) {
+          const pt = clientToLogical(e.touches[0].clientX, e.touches[0].clientY);
+          activeSelection.pointerActive = true;
+          activeSelection.lastPointerX = pt.x;
+          activeSelection.lastPointerY = pt.y;
+          selectRelevantNetworkAt(pt.x, pt.y, false, performance.now() * 0.001);
+        } else if (e.touches.length === 2 && pinchStartDist > 0) {
+          e.preventDefault();
+          const t0 = e.touches[0];
+          const t1 = e.touches[1];
+          const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          const ratio = dist / pinchStartDist;
+          camera.targetZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, pinchStartZoom * ratio));
+        }
+      }, { passive: false });
+
+      canvas.addEventListener('touchend', function (e) {
+        if (e.touches.length < 2) {
+          pinchStartDist = 0;
+        }
+        if (e.touches.length === 0) {
+          clearSelection();
+        }
+      }, { passive: true });
+
+      // Button controls
+      zoomInBtn.addEventListener('click', function () {
+        zoomAtPoint(1.45);
+      });
+
+      zoomOutBtn.addEventListener('click', function () {
+        zoomAtPoint(1 / 1.45);
+      });
+
+      zoomResetBtn.addEventListener('click', resetCamera);
+
+      window.addEventListener('resize', resizeCanvas);
+
+      // Initialize network and start animation loop
+      window.addEventListener('load', function () {
+        buildKnowledgeBrain();
+        resizeCanvas();
+
+        let lastTime = performance.now();
+        function frame(now) {
+          const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+          lastTime = now;
+          const nowSec = now / 1000;
+
+          try {
+            updateThinking(dt, nowSec);
+            render(nowSec);
+          } catch (err) {
+            console.error('Neural render error:', err);
+          }
+
+          requestAnimationFrame(frame);
+        }
+
+        requestAnimationFrame(frame);
+      });
+    })();
+  </script>
+</body>
+</html>

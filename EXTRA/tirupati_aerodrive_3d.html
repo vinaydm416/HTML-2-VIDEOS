@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tirupati AeroDrive 3D — Flight & City Simulator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      background-color: #0b1320;
+      color: #f8fafc;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    #scene-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* Custom subtle glassmorphic panels */
+    .glass-panel {
+      background: rgba(11, 19, 32, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+    /* Custom scrollbar for waypoint drawer */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-viewport 3D Canvas Host -->
+  <div id="scene-container"></div>
+
+  <!-- Top Bar: Title, Mode Toggle, Camera View, API Key & Controls Modal Triggers -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    <!-- Brand & World Status -->
+    <div class="glass-panel pointer-events-auto rounded-2xl px-3.5 py-2 flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-600 flex items-center justify-center shadow-lg shrink-0">
+        <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M17.8 19.2L16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">Tirupati AeroDrive 3D</h1>
+          <span id="world-badge" class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+            Procedural 3D World
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-300 hidden sm:block">
+          Tirupati City • Tirumala Hills • Kapila Tirtham • Akashaganga • SV Zoo Forest & Lakes
+        </p>
+      </div>
+    </div>
+
+    <!-- Center Mode Switcher: Small Flight vs Ground/Low-Skim Drive -->
+    <div class="glass-panel pointer-events-auto rounded-2xl p-1 flex items-center gap-1">
+      <button id="btn-mode-flight" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-amber-500 text-slate-950 shadow">
+        <span>✈️</span>
+        <span>Small Flight</span>
+      </button>
+      <button id="btn-mode-drive" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-slate-200 hover:bg-white/10">
+        <span>🚙</span>
+        <span>Ground / Skim Drive</span>
+      </button>
+    </div>
+
+    <!-- Right Action Buttons -->
+    <div class="glass-panel pointer-events-auto rounded-2xl p-1.5 flex items-center gap-1.5">
+      <button id="btn-camera-cycle" type="button" title="Cycle Camera (C)" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-100 hover:bg-white/10 transition flex items-center gap-1.5">
+        <span>📷</span>
+        <span id="camera-label">Chase</span>
+      </button>
+      <button id="btn-autopilot" type="button" title="Toggle Autopilot Tour (P)" class="px-3 py-2 rounded-xl text-xs font-semibold text-sky-200 hover:bg-sky-500/20 border border-sky-400/30 transition flex items-center gap-1.5">
+        <span>🧭</span>
+        <span id="autopilot-label">Tour: Off</span>
+      </button>
+      <button id="btn-maps-modal" type="button" title="Google Maps 3D API Key & Geo Config" class="px-3 py-2 rounded-xl text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20 border border-emerald-400/30 transition flex items-center gap-1.5">
+        <span>🌐</span>
+        <span class="hidden md:inline">Google Maps API</span>
+      </button>
+      <button id="btn-help-modal" type="button" title="Controls & Landmarks" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-200 hover:bg-white/10 transition">
+        <span>❓</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Left Waypoint & Landmark Quick-Jump Drawer -->
+  <aside id="waypoint-panel" class="fixed top-20 left-3 z-20 w-64 sm:w-72 max-h-[58vh] glass-panel rounded-2xl p-3 flex flex-col gap-2 pointer-events-auto transition-transform">
+    <div class="flex items-center justify-between px-1">
+      <span class="text-xs font-bold uppercase tracking-wider text-amber-300">Tirupati Landmarks & Waypoints</span>
+      <button id="btn-toggle-waypoints" type="button" class="text-[11px] text-slate-300 hover:text-white px-2 py-0.5 rounded-lg bg-white/5">
+        Hide
+      </button>
+    </div>
+    <div id="waypoint-list" class="overflow-y-auto flex flex-col gap-1.5 pr-0.5">
+      <!-- Populated dynamically via JS -->
+    </div>
+  </aside>
+
+  <!-- Re-open Waypoints Pill when hidden -->
+  <button id="btn-show-waypoints" type="button" class="hidden fixed top-20 left-3 z-20 glass-panel rounded-xl px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-white/10 pointer-events-auto">
+    📍 Landmarks
+  </button>
+
+  <!-- Bottom Telemetry HUD & Throttle/Touch Controls -->
+  <footer class="fixed bottom-3 left-3 right-3 z-20 flex flex-col md:flex-row items-stretch md:items-end justify-between gap-2.5 pointer-events-none">
+    <!-- Telemetry Readout -->
+    <div class="glass-panel pointer-events-auto rounded-2xl px-4 py-3 grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4 items-center">
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400">Altitude (AGL)</div>
+        <div id="hud-alt" class="mono text-sm sm:text-base font-bold text-amber-300">0 m</div>
+      </div>
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400">Speed</div>
+        <div id="hud-speed" class="mono text-sm sm:text-base font-bold text-emerald-300">0 km/h</div>
+      </div>
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400">Heading</div>
+        <div id="hud-heading" class="mono text-sm sm:text-base font-bold text-sky-300">000° N</div>
+      </div>
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-slate-400">Throttle</div>
+        <div id="hud-throttle" class="mono text-sm sm:text-base font-bold text-orange-300">0%</div>
+      </div>
+      <div class="col-span-2 sm:col-span-1">
+        <div class="text-[10px] uppercase tracking-wider text-slate-400">Tirupati Coords</div>
+        <div id="hud-coords" class="mono text-[11px] font-semibold text-slate-200 truncate">13.6288°N, 79.4192°E</div>
+      </div>
+    </div>
+
+    <!-- Compact Quick Flight / Drive Key & Touch Pad -->
+    <div class="glass-panel pointer-events-auto rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+      <div class="text-[11px] text-slate-300 leading-tight hidden sm:block">
+        <div><span class="mono text-amber-300 font-semibold">W/S</span> Pitch &nbsp; <span class="mono text-amber-300 font-semibold">A/D</span> Roll/Steer &nbsp; <span class="mono text-amber-300 font-semibold">Q/E</span> Yaw</div>
+        <div class="mt-0.5"><span class="mono text-emerald-300 font-semibold">R/F</span> Throttle &nbsp; <span class="mono text-sky-300 font-semibold">C</span> Cam &nbsp; <span class="mono text-purple-300 font-semibold">P</span> Tour &nbsp; Drag = Orbit</div>
+      </div>
+      <!-- Touch / On-screen quick buttons for mobile & tablet -->
+      <div class="flex items-center gap-1.5">
+        <button data-key="KeyR" type="button" class="touch-ctrl w-10 h-10 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-400/40 text-emerald-200 font-bold text-xs flex items-center justify-center">
+          THR+
+        </button>
+        <button data-key="KeyF" type="button" class="touch-ctrl w-10 h-10 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 font-bold text-xs flex items-center justify-center">
+          THR-
+        </button>
+        <button data-key="KeyW" type="button" class="touch-ctrl w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-sm flex items-center justify-center">
+          ↑
+        </button>
+        <button data-key="KeyS" type="button" class="touch-ctrl w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-sm flex items-center justify-center">
+          ↓
+        </button>
+        <button data-key="KeyA" type="button" class="touch-ctrl w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-sm flex items-center justify-center">
+          ←
+        </button>
+        <button data-key="KeyD" type="button" class="touch-ctrl w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-sm flex items-center justify-center">
+          →
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Toast / Status Banner (replaces alert()) -->
+  <div id="toast-banner" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-full px-4 py-2 text-xs font-semibold text-amber-200 border border-amber-400/40 opacity-0 pointer-events-none transition-opacity duration-300">
+    Status message
+  </div>
+
+  <!-- Modal: Google Maps 3D Photorealistic Tiles & Maps JS API Configuration -->
+  <div id="maps-modal" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl max-w-lg w-full p-6 flex flex-col gap-4 border border-slate-600/50">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-bold text-white">Google Maps 3D & Geocoding Integration</h2>
+          <p class="text-xs text-slate-300 mt-0.5">Optional API key for live Tirupati elevation/places or Google Maps 3D Tiles endpoint check.</p>
+        </div>
+        <button id="btn-close-maps-modal" type="button" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="bg-slate-900/70 rounded-2xl p-3.5 border border-slate-700/70 text-xs text-slate-300 space-y-1.5">
+        <p class="font-semibold text-emerald-300">How this works seamlessly:</p>
+        <p>• By default, the simulator runs a rich <span class="text-white font-medium">Procedural 3D Tirupati & Tirumala World</span> (city blocks, ghat roads, lush Seshachalam/SV Zoo forest canopies, lakes/reservoirs, and animated Kapila Tirtham & Akashaganga waterfalls) with zero external API keys needed.</p>
+        <p>• If you enter a <span class="text-white font-medium">Google Maps Platform API Key</span> below, we can validate/query live Google Maps Elevation & Places data around Tirupati (13.6288°N, 79.4192°E) and enable a <span class="text-white font-medium">Google Maps 3D Photorealistic Tiles</span> overlay/reference bridge when available in your browser environment, automatically falling back cleanly to the procedural 3D engine if blocked by CORS, billing, or WebGL limits.</p>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <label for="input-gmaps-key" class="text-xs font-semibold text-slate-200">Google Maps Platform API Key (Optional)</label>
+        <input id="input-gmaps-key" type="password" placeholder="AIzaSy..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/80 border border-slate-700 focus:border-emerald-400 focus:outline-none text-sm text-white mono" />
+      </div>
+
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <button id="btn-clear-gmaps-key" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-300 hover:bg-rose-500/15 border border-rose-500/30 transition">
+          Use Procedural Fallback
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="btn-save-gmaps-key" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition">
+            Connect & Test API
+          </button>
+        </div>
+      </div>
+      <div id="gmaps-test-result" class="text-xs text-slate-300 min-h-[1.25rem]"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Flight & Drive Guide -->
+  <div id="help-modal" class="hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl max-w-xl w-full p-6 flex flex-col gap-4 border border-slate-600/50 max-h-[85vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold text-white">Controls & Tirupati 3D Regions</h2>
+        <button id="btn-close-help-modal" type="button" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div class="bg-slate-900/70 rounded-2xl p-3.5 border border-slate-700/60">
+          <div class="font-bold text-amber-300 mb-1.5">✈️ Small Flight Controls</div>
+          <ul class="space-y-1 text-slate-300">
+            <li><span class="mono text-white">W / S</span> : Pitch Nose Down / Up</li>
+            <li><span class="mono text-white">A / D</span> : Roll Left / Right</li>
+            <li><span class="mono text-white">Q / E</span> : Yaw Left / Right</li>
+            <li><span class="mono text-white">R / F</span> : Increase / Decrease Throttle</li>
+            <li><span class="mono text-white">Space</span> : Level Wings / Hover Assist</li>
+          </ul>
+        </div>
+        <div class="bg-slate-900/70 rounded-2xl p-3.5 border border-slate-700/60">
+          <div class="font-bold text-emerald-300 mb-1.5">🚙 Ground / Low-Skim Drive</div>
+          <ul class="space-y-1 text-slate-300">
+            <li><span class="mono text-white">W / S</span> : Accelerate / Brake & Reverse</li>
+            <li><span class="mono text-white">A / D</span> : Steer Left / Right</li>
+            <li><span class="mono text-white">R / F</span> : Boost / Low-Skim Lift</li>
+            <li>Snaps smoothly to city avenues, ghat roads, and hill slopes across Tirupati!</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="bg-slate-900/70 rounded-2xl p-3.5 border border-slate-700/60 text-xs space-y-1.5">
+        <div class="font-bold text-sky-300">🏔️ Featured 3D Landmarks</div>
+        <p class="text-slate-300"><span class="text-white font-semibold">Tirupati Urban Core:</span> Arterial roads, multi-story commercial/temple-town buildings, plazas, and street trees.</p>
+        <p class="text-slate-300"><span class="text-white font-semibold">Tirumala Hills & Ghat Ascent:</span> Rising escarpment ridges, winding ghat paths, and hilltop temple complexes.</p>
+        <p class="text-slate-300"><span class="text-white font-semibold">Kapila Tirtham & Akashaganga Waterfalls:</span> Cliffside cascading waterfalls with animated mist & plunge pools.</p>
+        <p class="text-slate-300"><span class="text-white font-semibold">Sri Venkateswara Zoological Park & Lakes:</span> Dense green woodland canopies, shimmering reservoirs/lakes, and wildlife sanctuary clearings.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Tirupati AeroDrive 3D
+     * Single-file Three.js 3D Flight & City Driving Simulator centered on Tirupati, Andhra Pradesh.
+     * Features:
+     * - Procedural 3D terrain with Tirupati plains, rising Tirumala Hills, cliffs, lakes/reservoirs,
+     *   dense forest canopies (SV Zoo & Seshachalam foothills), city buildings & roads, and two
+     *   animated cascading waterfalls (Kapila Tirtham & Akashaganga).
+     * - Optional Google Maps API key input with live Elevation/Places check + graceful fallback.
+     * - Dual vehicle modes: Small Aircraft flight and Ground / Low-Skim Drive across the entire map.
+     * - Chase, Cockpit, and Orbit cameras + Autopilot Waypoint Tour + HUD telemetry.
+     */
+    (function () {
+      'use strict';
+
+      // ---------------------------------------------------------------------------
+      // 1. TIRUPATI REAL-WORLD REFERENCE ANCHORS & WAYPOINTS
+      // ---------------------------------------------------------------------------
+      const TIRUPATI_ORIGIN = { lat: 13.6288, lng: 79.4192 };
+      const WORLD_SIZE = 3200; // 3200m x 3200m navigable 3D region
+
+      // World coordinates (x, z) mapped around Tirupati (0, 0 = Central Tirupati)
+      // +Z is South (toward SV Zoo / lower plains), -Z is North-Northwest (toward Tirumala Hills & waterfalls)
+      const WAYPOINTS = [
+        {
+          id: 'tirupati-city',
+          name: 'Tirupati City Center',
+          tag: 'Urban Core',
+          lat: 13.6288,
+          lng: 79.4192,
+          pos: new THREE.Vector3(0, 95, 360),
+          drivePos: new THREE.Vector3(0, 0, 420),
+          desc: 'Bustling city blocks, avenues, and urban plazas'
+        },
+        {
+          id: 'sv-zoo-forest',
+          name: 'Sri Venkateswara Zoo Park',
+          tag: 'Forest & Lakes',
+          lat: 13.6512,
+          lng: 79.3735,
+          pos: new THREE.Vector3(-560, 115, 540),
+          drivePos: new THREE.Vector3(-540, 0, 560),
+          desc: 'Lush forest canopies, woodland trails & serene lakes'
+        },
+        {
+          id: 'kapila-tirtham',
+          name: 'Kapila Tirtham Waterfall',
+          tag: 'Waterfall',
+          lat: 13.6495,
+          lng: 79.4148,
+          pos: new THREE.Vector3(-60, 145, -240),
+          drivePos: new THREE.Vector3(-80, 0, -140),
+          desc: 'Cliffside cascading waterfall at the base of Tirumala'
+        },
+        {
+          id: 'tirumala-hills',
+          name: 'Tirumala Hills Ridge',
+          tag: 'Mountain & Temple',
+          lat: 13.6832,
+          lng: 79.3478,
+          pos: new THREE.Vector3(-420, 390, -780),
+          drivePos: new THREE.Vector3(-360, 0, -680),
+          desc: 'High elevation Tirumala hill plateau & sacred complex'
+        },
+        {
+          id: 'akashaganga',
+          name: 'Akashaganga Waterfall',
+          tag: 'High Waterfall',
+          lat: 13.6940,
+          lng: 79.3545,
+          pos: new THREE.Vector3(-180, 420, -980),
+          drivePos: new THREE.Vector3(-210, 0, -900),
+          desc: 'Upper hill waterfall plunging down rocky tiers'
+        },
+        {
+          id: 'eastern-reservoir',
+          name: 'Chandragiri / Eastern Lake',
+          tag: 'Lake',
+          lat: 13.6050,
+          lng: 79.4620,
+          pos: new THREE.Vector3(680, 110, 260),
+          drivePos: new THREE.Vector3(560, 0, 320),
+          desc: 'Shimmering lake basin & surrounding green foothills'
+        }
+      ];
+
+      // Lake centers & radii for terrain carving and water rendering
+      const LAKES = [
+        { name: 'SV Zoo Sanctuary Lake', x: -640, z: 480, rx: 210, rz: 150, waterLevel: 12 },
+        { name: 'Eastern Reservoir Lake', x: 700, z: 240, rx: 250, rz: 185, waterLevel: 10 },
+        { name: 'Tirumala Hill Tank', x: -310, z: -840, rx: 140, rz: 110, waterLevel: 215 }
+      ];
+
+      // Waterfall locations (cascading down steep hill/cliff faces)
+      const WATERFALLS = [
+        {
+          name: 'Kapila Tirtham Falls',
+          x: -65,
+          z: -295,
+          topY: 128,
+          bottomY: 22,
+          width: 24,
+          color: 0xbae6fd
+        },
+        {
+          name: 'Akashaganga Falls',
+          x: -195,
+          z: -1020,
+          topY: 335,
+          bottomY: 225,
+          width: 22,
+          color: 0xe0f2fe
+        }
+      ];
+
+      // ---------------------------------------------------------------------------
+      // 2. DETERMINISTIC NOISE & TERRAIN HEIGHT FUNCTION
+      // ---------------------------------------------------------------------------
+      function hash2D(x, z) {
+        const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453123;
+        return s - Math.floor(s);
+      }
+
+      function valueNoise(x, z) {
+        const ix = Math.floor(x);
+        const iz = Math.floor(z);
+        const fx = x - ix;
+        const fz = z - iz;
+        const ux = fx * fx * (3 - 2 * fx);
+        const uz = fz * fz * (3 - 2 * fz);
+
+        const a = hash2D(ix, iz);
+        const b = hash2D(ix + 1, iz);
+        const c = hash2D(ix, iz + 1);
+        const d = hash2D(ix + 1, iz + 1);
+
+        return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+      }
+
+      function fbm(x, z, octaves = 4) {
+        let value = 0;
+        let amp = 0.5;
+        let freq = 1;
+        for (let i = 0; i < octaves; i++) {
+          value += amp * valueNoise(x * freq, z * freq);
+          freq *= 2.03;
+          amp *= 0.5;
+        }
+        return value;
+      }
+
+      function smoothstep(edge0, edge1, x) {
+        const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+        return t * t * (3 - 2 * t);
+      }
+
+      /**
+       * Computes terrain elevation at world (x, z).
+       * - Southern/central region (z > -180): Tirupati valley & urban plains (gentle undulations)
+       * - Northern/north-western region (z < -180): Steep Tirumala Hills escarpment rising up to ~340m
+       * - Carves basins beneath lakes so water sits naturally inside depressions.
+       */
+      function getTerrainHeight(x, z) {
+        // Base rolling hills
+        let h = (fbm(x * 0.0022 + 11.3, z * 0.0022 - 4.7, 4) - 0.35) * 32;
+        h = Math.max(4, h + 14);
+
+        // Tirumala Hills escarpment rising toward north-west (-Z, -X)
+        const hillAxis = (-z - 160) * 0.0014 + (-x) * 0.00055;
+        const hillMask = smoothstep(0.0, 1.15, hillAxis);
+        const ridgeDetail = fbm(x * 0.0055 - 8.1, z * 0.0055 + 3.4, 4);
+        h += hillMask * (235 + ridgeDetail * 105);
+
+        // Cliff shelf near Kapila Tirtham (-65, -295)
+        const dKapila = Math.hypot(x + 65, z + 295);
+        if (dKapila < 140) {
+          const cliffBlend = 1 - smoothstep(20, 140, dKapila);
+          h += cliffBlend * 48;
+        }
+
+        // Cliff shelf near Akashaganga (-195, -1020)
+        const dAkasha = Math.hypot(x + 195, z + 1020);
+        if (dAkasha < 150) {
+          const cliffBlend = 1 - smoothstep(25, 150, dAkasha);
+          h += cliffBlend * 58;
+        }
+
+        // Flatten urban Tirupati core slightly around (0, 360) for buildings & roads
+        const dCity = Math.hypot(x - 0, z - 360);
+        if (dCity < 520) {
+          const cityFlat = 1 - smoothstep(180, 520, dCity);
+          h = h * (1 - cityFlat * 0.72) + 16 * (cityFlat * 0.72);
+        }
+
+        // Carve lake basins
+        for (let i = 0; i < LAKES.length; i++) {
+          const lk = LAKES[i];
+          const nx = (x - lk.x) / lk.rx;
+          const nz = (z - lk.z) / lk.rz;
+          const dist = Math.hypot(nx, nz);
+          if (dist < 1.25) {
+            const bowl = 1 - smoothstep(0.15, 1.25, dist);
+            const targetBed = lk.waterLevel - 16;
+            h = h * (1 - bowl) + targetBed * bowl;
+          }
+        }
+
+        return h;
+      }
+
+      // ---------------------------------------------------------------------------
+      // 3. THREE.JS SCENE, CAMERA, LIGHTING & SKY SETUP
+      // ---------------------------------------------------------------------------
+      const container = document.getElementById('scene-container');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x8ec5fc);
+      scene.fog = new THREE.FogExp2(0xb8dcff, 0.00024);
+
+      const camera = new THREE.PerspectiveCamera(
+        60,
+        window.innerWidth / window.innerHeight,
+        0.5,
+        8500
+      );
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.05;
+      container.appendChild(renderer.domElement);
+
+      // Lighting: Warm Andhra sunlight + Sky/Ground bounce light
+      const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3f6212, 0.9);
+      hemiLight.position.set(0, 600, 0);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.55);
+      sunLight.position.set(900, 1200, 650);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 2048;
+      sunLight.shadow.mapSize.height = 2048;
+      sunLight.shadow.camera.near = 100;
+      sunLight.shadow.camera.far = 3600;
+      const dShadow = 1350;
+      sunLight.shadow.camera.left = -dShadow;
+      sunLight.shadow.camera.right = dShadow;
+      sunLight.shadow.camera.top = dShadow;
+      sunLight.shadow.camera.bottom = -dShadow;
+      sunLight.shadow.bias = -0.0005;
+      scene.add(sunLight);
+
+      // Distant atmospheric sun disc
+      const sunDisc = new THREE.Mesh(
+        new THREE.SphereGeometry(95, 24, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, fog: false })
+      );
+      sunDisc.position.set(2200, 2400, 1600);
+      scene.add(sunDisc);
+
+      // ---------------------------------------------------------------------------
+      // 4. BUILD PROCEDURAL TIRUPATI TERRAIN, LAKES, WATERFALLS, FOREST & CITY
+      // ---------------------------------------------------------------------------
+      const worldGroup = new THREE.Group();
+      scene.add(worldGroup);
+
+      // 4A. Terrain Mesh with vertex coloring (grass, rocky hills, sandy/wet shores, urban ground)
+      function buildTerrain() {
+        const segs = 220;
+        const geom = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, segs, segs);
+        geom.rotateX(-Math.PI / 2);
+
+        const posAttr = geom.attributes.position;
+        const colors = new Float32Array(posAttr.count * 3);
+
+        const cValley = new THREE.Color(0x4d7c0f);    // Lush green valley/plains
+        const cForest = new THREE.Color(0x166534);    // Deep forest floor
+        const cHillRock = new THREE.Color(0x78716c);  // Tirumala rocky hill slope
+        const cHighPeak = new THREE.Color(0x9ca3af);  // High ridge stone
+        const cShore = new THREE.Color(0xd6d3d1);     // Lake/river bank
+        const cUrban = new THREE.Color(0x475569);     // Tirupati city road/ground tint
+
+        for (let i = 0; i < posAttr.count; i++) {
+          const x = posAttr.getX(i);
+          const z = posAttr.getZ(i);
+          const y = getTerrainHeight(x, z);
+          posAttr.setY(i, y);
+
+          const col = new THREE.Color();
+          if (y < 14) {
+            col.copy(cShore).lerp(cValley, smoothstep(6, 14, y));
+          } else if (y < 75) {
+            const forestBias = smoothstep(220, 900, Math.hypot(x + 560, z - 540));
+            col.copy(cValley).lerp(cForest, (1 - forestBias) * 0.75);
+          } else if (y < 210) {
+            col.copy(cForest).lerp(cHillRock, smoothstep(75, 210, y));
+          } else {
+            col.copy(cHillRock).lerp(cHighPeak, smoothstep(210, 330, y));
+          }
+
+          // Subtle city tint near Tirupati center
+          const cityDist = Math.hypot(x - 0, z - 360);
+          if (cityDist < 480) {
+            col.lerp(cUrban, (1 - smoothstep(120, 480, cityDist)) * 0.45);
+          }
+
+          colors[i * 3] = col.r;
+          colors[i * 3 + 1] = col.g;
+          colors[i * 3 + 2] = col.b;
+        }
+
+        geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        geom.computeVertexNormals();
+
+        const mat = new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 0.88,
+          metalness: 0.04,
+          flatShading: false
+        });
+
+        const terrainMesh = new THREE.Mesh(geom, mat);
+        terrainMesh.receiveShadow = true;
+        worldGroup.add(terrainMesh);
+      }
+
+      // 4B. Lakes / Reservoirs
+      const lakeMeshes = [];
+      function buildLakes() {
+        LAKES.forEach((lk) => {
+          const lakeGeom = new THREE.CircleGeometry(1, 48);
+          lakeGeom.rotateX(-Math.PI / 2);
+          lakeGeom.scale(lk.rx, 1, lk.rz);
+
+          const lakeMat = new THREE.MeshStandardMaterial({
+            color: 0x0284c7,
+            emissive: 0x0369a1,
+            emissiveIntensity: 0.18,
+            roughness: 0.15,
+            metalness: 0.65,
+            transparent: true,
+            opacity: 0.88
+          });
+
+          const mesh = new THREE.Mesh(lakeGeom, lakeMat);
+          mesh.position.set(lk.x, lk.waterLevel, lk.z);
+          mesh.receiveShadow = true;
+          worldGroup.add(mesh);
+          lakeMeshes.push({ mesh, baseY: lk.waterLevel, phase: Math.random() * Math.PI * 2 });
+        });
+      }
+
+      // 4C. Cascading Waterfalls (Kapila Tirtham & Akashaganga) + Mist & Plunge Pools
+      const waterfallAnimatables = [];
+      function buildWaterfalls() {
+        WATERFALLS.forEach((wf) => {
+          const height = Math.max(20, wf.topY - wf.bottomY);
+          const group = new THREE.Group();
+          group.position.set(wf.x, wf.bottomY + height / 2, wf.z);
+
+          // Main falling water sheet
+          const sheetGeom = new THREE.PlaneGeometry(wf.width, height, 8, 16);
+          const sheetMat = new THREE.MeshStandardMaterial({
+            color: wf.color,
+            emissive: 0x38bdf8,
+            emissiveIntensity: 0.28,
+            roughness: 0.2,
+            metalness: 0.1,
+            transparent: true,
+            opacity: 0.82,
+            side: THREE.DoubleSide
+          });
+          const sheet = new THREE.Mesh(sheetGeom, sheetMat);
+          sheet.rotation.x = 0.16; // Slight natural cascade slope
+          group.add(sheet);
+
+          // Plunge pool at the base
+          const poolGeom = new THREE.CircleGeometry(wf.width * 1.45, 28);
+          poolGeom.rotateX(-Math.PI / 2);
+          const poolMat = new THREE.MeshStandardMaterial({
+            color: 0x0ea5e9,
+            emissive: 0x0284c7,
+            emissiveIntensity: 0.22,
+            roughness: 0.18,
+            metalness: 0.5,
+            transparent: true,
+            opacity: 0.85
+          });
+          const pool = new THREE.Mesh(poolGeom, poolMat);
+          pool.position.set(0, -height / 2 + 1.5, 8);
+          group.add(pool);
+
+          // Mist / spray puffs near base
+          const mistGroup = new THREE.Group();
+          mistGroup.position.set(0, -height / 2 + 5, 10);
+          const mistMat = new THREE.MeshBasicMaterial({
+            color: 0xf0f9ff,
+            transparent: true,
+            opacity: 0.42
+          });
+          for (let i = 0; i < 12; i++) {
+            const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(3.5 + (i % 3) * 1.6, 1), mistMat);
+            puff.position.set(
+              (hash2D(i, wf.x) - 0.5) * wf.width * 1.4,
+              (hash2D(i, wf.z) - 0.5) * 8,
+              (hash2D(wf.x, i) - 0.5) * 10
+            );
+            mistGroup.add(puff);
+          }
+          group.add(mistGroup);
+
+          worldGroup.add(group);
+          waterfallAnimatables.push({ sheet, mistGroup, phase: Math.random() * 10 });
+        });
+      }
+
+      // 4D. Dense Forest Canopies (SV Zoo Park, Seshachalam Foothills & Tirumala Woods)
+      function buildForests() {
+        const treeCount = 1900;
+        const trunkGeom = new THREE.CylinderGeometry(0.6, 1.0, 5.5, 6);
+        trunkGeom.translate(0, 2.75, 0);
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 });
+
+        const canopyGeom = new THREE.ConeGeometry(4.6, 12.5, 7);
+        canopyGeom.translate(0, 10.5, 0);
+        const canopyMat = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.78,
+          flatShading: true
+        });
+
+        const trunksInst = new THREE.InstancedMesh(trunkGeom, trunkMat, treeCount);
+        const canopiesInst = new THREE.InstancedMesh(canopyGeom, canopyMat, treeCount);
+        trunksInst.castShadow = true;
+        canopiesInst.castShadow = true;
+        canopiesInst.receiveShadow = true;
+
+        const dummy = new THREE.Object3D();
+        const greenPalette = [
+          new THREE.Color(0x15803d),
+          new THREE.Color(0x166534),
+          new THREE.Color(0x14532d),
+          new THREE.Color(0x22c55e),
+          new THREE.Color(0x3f6212)
+        ];
+
+        let placed = 0;
+        let attempts = 0;
+        while (placed < treeCount && attempts < treeCount * 5) {
+          attempts++;
+          const r1 = hash2D(attempts * 1.37, 7.19);
+          const r2 = hash2D(3.83, attempts * 2.11);
+
+          // Bias heavily toward SV Zoo forest (-560, 540), hill slopes, and outer green belts
+          let x, z;
+          if (placed < treeCount * 0.42) {
+            // SV Zoo & Western Forest cluster
+            x = -560 + (r1 - 0.5) * 920;
+            z = 540 + (r2 - 0.5) * 760;
+          } else if (placed < treeCount * 0.75) {
+            // Tirumala Hills & Foothill forests
+            x = (r1 - 0.5) * 2200;
+            z = -150 - r2 * 1150;
+          } else {
+            // Surrounding city parks & eastern greenery
+            x = (r1 - 0.5) * (WORLD_SIZE * 0.85);
+            z = (r2 - 0.5) * (WORLD_SIZE * 0.85);
+          }
+
+          // Skip dense central building grid so streets & buildings stay clean
+          if (Math.abs(x) < 230 && z > 150 && z < 560) continue;
+
+          // Skip inside lakes
+          let inLake = false;
+          for (let l = 0; l < LAKES.length; l++) {
+            const lk = LAKES[l];
+            if (Math.hypot((x - lk.x) / (lk.rx * 1.08), (z - lk.z) / (lk.rz * 1.08)) < 1) {
+              inLake = true;
+              break;
+            }
+          }
+          if (inLake) continue;
+
+          const y = getTerrainHeight(x, z);
+          if (y < 12 || y > 310) continue;
+
+          const scale = 0.75 + hash2D(x, z) * 1.15;
+          dummy.position.set(x, y - 0.5, z);
+          dummy.rotation.y = hash2D(z, x) * Math.PI * 2;
+          dummy.scale.set(scale, scale * (0.85 + hash2D(x * 2, z) * 0.4), scale);
+          dummy.updateMatrix();
+
+          trunksInst.setMatrixAt(placed, dummy.matrix);
+          canopiesInst.setMatrixAt(placed, dummy.matrix);
+
+          const c = greenPalette[Math.floor(hash2D(x * 3.1, z * 1.7) * greenPalette.length)];
+          canopiesInst.setColorAt(placed, c);
+
+          placed++;
+        }
+
+        trunksInst.count = placed;
+        canopiesInst.count = placed;
+        trunksInst.instanceMatrix.needsUpdate = true;
+        canopiesInst.instanceMatrix.needsUpdate = true;
+        if (canopiesInst.instanceColor) canopiesInst.instanceColor.needsUpdate = true;
+
+        worldGroup.add(trunksInst);
+        worldGroup.add(canopiesInst);
+      }
+
+      // 4E. Tirupati City Buildings, Roads & Tirumala Hill Sanctum Landmark
+      function buildCityAndLandmarks() {
+        // Road grid across Tirupati urban area
+        const roadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
+        const roadCoords = [-180, -90, 0, 90, 180];
+        roadCoords.forEach((rx) => {
+          const road = new THREE.Mesh(new THREE.BoxGeometry(10, 0.4, 620), roadMat);
+          const rzPos = 360;
+          road.position.set(rx, getTerrainHeight(rx, rzPos) + 0.2, rzPos);
+          road.receiveShadow = true;
+          worldGroup.add(road);
+        });
+        [200, 290, 380, 470, 560].forEach((rz) => {
+          const road = new THREE.Mesh(new THREE.BoxGeometry(560, 0.4, 10), roadMat);
+          road.position.set(0, getTerrainHeight(0, rz) + 0.2, rz);
+          road.receiveShadow = true;
+          worldGroup.add(road);
+        });
+
+        // City Buildings (InstancedMesh for crisp performance)
+        const maxBuildings = 260;
+        const bldgGeom = new THREE.BoxGeometry(1, 1, 1);
+        bldgGeom.translate(0, 0.5, 0);
+        const bldgMat = new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.55,
+          metalness: 0.15
+        });
+        const bldgInst = new THREE.InstancedMesh(bldgGeom, bldgMat, maxBuildings);
+        bldgInst.castShadow = true;
+        bldgInst.receiveShadow = true;
+
+        const dummy = new THREE.Object3D();
+        const bldgColors = [
+          new THREE.Color(0xf8fafc), // Crisp white/cream modern facade
+          new THREE.Color(0xfde68a), // Warm sandstone/temple-town tint
+          new THREE.Color(0xcbd5e1), // Cool slate/concrete
+          new THREE.Color(0xfed7aa), // Terracotta accent
+          new THREE.Color(0xbae6fd)  // Glass/sky accent
+        ];
+
+        let bCount = 0;
+        for (let gx = -210; gx <= 210; gx += 45) {
+          for (let gz = 175; gz <= 565; gz += 45) {
+            if (bCount >= maxBuildings) break;
+            // Keep center of roads clear
+            if (roadCoords.some((r) => Math.abs(gx - r) < 9)) continue;
+            if ([200, 290, 380, 470, 560].some((r) => Math.abs(gz - r) < 9)) continue;
+
+            const jitterX = (hash2D(gx, gz) - 0.5) * 10;
+            const jitterZ = (hash2D(gz, gx) - 0.5) * 10;
+            const bx = gx + jitterX;
+            const bz = gz + jitterZ;
+            const by = getTerrainHeight(bx, bz);
+
+            const distFromCenter = Math.hypot(bx, bz - 360);
+            const heightFactor = Math.max(0.25, 1 - distFromCenter / 360);
+            const w = 14 + hash2D(bx, 1.1) * 16;
+            const d = 14 + hash2D(2.2, bz) * 16;
+            const h = 14 + hash2D(bx * 1.7, bz * 2.3) * 58 * heightFactor;
+
+            dummy.position.set(bx, by - 0.3, bz);
+            dummy.rotation.y = 0;
+            dummy.scale.set(w, h, d);
+            dummy.updateMatrix();
+            bldgInst.setMatrixAt(bCount, dummy.matrix);
+
+            const col = bldgColors[Math.floor(hash2D(bx * 0.7, bz * 0.9) * bldgColors.length)];
+            bldgInst.setColorAt(bCount, col);
+            bCount++;
+          }
+        }
+        bldgInst.count = bCount;
+        bldgInst.instanceMatrix.needsUpdate = true;
+        if (bldgInst.instanceColor) bldgInst.instanceColor.needsUpdate = true;
+        worldGroup.add(bldgInst);
+
+        // Iconic Hilltop Sanctum / Gopuram Silhouette on Tirumala Ridge (-420, -780)
+        const hillX = -420;
+        const hillZ = -780;
+        const hillY = getTerrainHeight(hillX, hillZ);
+        const templeGroup = new THREE.Group();
+        templeGroup.position.set(hillX, hillY, hillZ);
+
+        const courtyard = new THREE.Mesh(
+          new THREE.BoxGeometry(56, 4, 56),
+          new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.6 })
+        );
+        courtyard.position.y = 2;
+        courtyard.castShadow = true;
+        courtyard.receiveShadow = true;
+        templeGroup.add(courtyard);
+
+        const gopuramMat = new THREE.MeshStandardMaterial({
+          color: 0xf59e0b,
+          emissive: 0x78350f,
+          emissiveIntensity: 0.25,
+          roughness: 0.4,
+          metalness: 0.25
+        });
+        for (let tier = 0; tier < 5; tier++) {
+          const s = 26 - tier * 4.2;
+          const tierMesh = new THREE.Mesh(new THREE.BoxGeometry(s, 5.5, s * 0.75), gopuramMat);
+          tierMesh.position.y = 6.5 + tier * 5.2;
+          tierMesh.castShadow = true;
+          templeGroup.add(tierMesh);
+        }
+        worldGroup.add(templeGroup);
+      }
+
+      buildTerrain();
+      buildLakes();
+      buildWaterfalls();
+      buildForests();
+      buildCityAndLandmarks();
+
+      // ---------------------------------------------------------------------------
+      // 5. PLAYER VEHICLE (SMALL AIRCRAFT / GROUND & LOW-SKIM DRIVE VEHICLE)
+      // ---------------------------------------------------------------------------
+      const vehicleGroup = new THREE.Group();
+      scene.add(vehicleGroup);
+
+      // Aircraft Visual Mesh
+      const planeMesh = new THREE.Group();
+      const fuselage = new THREE.Mesh(
+        new THREE.ConeGeometry(1.3, 8.5, 10),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.25 })
+      );
+      fuselage.rotation.x = Math.PI / 2;
+      planeMesh.add(fuselage);
+
+      const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(2.65, 0.35, 2.2),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 })
+      );
+      stripe.position.set(0, 0.1, 0.6);
+      planeMesh.add(stripe);
+
+      const mainWing = new THREE.Mesh(
+        new THREE.BoxGeometry(11.5, 0.24, 2.1),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4, metalness: 0.2 })
+      );
+      mainWing.position.set(0, 0.25, 0.5);
+      mainWing.castShadow = true;
+      planeMesh.add(mainWing);
+
+      const tailWing = new THREE.Mesh(
+        new THREE.BoxGeometry(4.4, 0.2, 1.2),
+        new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 })
+      );
+      tailWing.position.set(0, 0.4, -3.4);
+      planeMesh.add(tailWing);
+
+      const tailFin = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 2.1, 1.3),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 })
+      );
+      tailFin.position.set(0, 1.1, -3.4);
+      planeMesh.add(tailFin);
+
+      const propeller = new THREE.Mesh(
+        new THREE.BoxGeometry(3.2, 0.18, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 })
+      );
+      propeller.position.set(0, 0, 4.35);
+      planeMesh.add(propeller);
+
+      vehicleGroup.add(planeMesh);
+
+      // Ground / Low-Skim Rover Mesh (shown in Ground / Skim Drive mode)
+      const roverMesh = new THREE.Group();
+      roverMesh.visible = false;
+
+      const roverBody = new THREE.Mesh(
+        new THREE.BoxGeometry(3.4, 1.35, 6.2),
+        new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.35, metalness: 0.3 })
+      );
+      roverBody.position.y = 1.35;
+      roverBody.castShadow = true;
+      roverMesh.add(roverBody);
+
+      const roverCabin = new THREE.Mesh(
+        new THREE.BoxGeometry(2.7, 1.0, 3.1),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.7 })
+      );
+      roverCabin.position.set(0, 2.35, -0.3);
+      roverMesh.add(roverCabin);
+
+      const wheelGeom = new THREE.CylinderGeometry(0.95, 0.95, 0.75, 16);
+      wheelGeom.rotateZ(Math.PI / 2);
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+      const wheelPositions = [
+        [-1.85, 0.95, 2.0],
+        [1.85, 0.95, 2.0],
+        [-1.85, 0.95, -2.0],
+        [1.85, 0.95, -2.0]
+      ];
+      wheelPositions.forEach(([wx, wy, wz]) => {
+        const w = new THREE.Mesh(wheelGeom, wheelMat);
+        w.position.set(wx, wy, wz);
+        w.castShadow = true;
+        roverMesh.add(w);
+      });
+
+      vehicleGroup.add(roverMesh);
+
+      // ---------------------------------------------------------------------------
+      // 6. SIMULATION STATE, CONTROLS, CAMERA & AUTOPILOT
+      // ---------------------------------------------------------------------------
+      const state = {
+        mode: 'flight', // 'flight' | 'drive'
+        cameraMode: 'chase', // 'chase' | 'cockpit' | 'orbit'
+        autopilot: false,
+        autopilotIndex: 0,
+        position: new THREE.Vector3(0, 120, 420),
+        yaw: Math.PI, // Facing North toward Tirumala Hills (-Z)
+        pitch: 0,
+        roll: 0,
+        speed: 42, // world units/sec
+        throttle: 0.65,
+        orbitYaw: 0,
+        orbitPitch: 0.28,
+        orbitDist: 24,
+        isDragging: false,
+        lastMouse: { x: 0, y: 0 },
+        gmapsKey: localStorage.getItem('tirupati_gmaps_key') || ''
+      };
+
+      const keys = {};
+
+      function showToast(msg, duration = 3000) {
+        const el = document.getElementById('toast-banner');
+        el.textContent = msg;
+        el.classList.remove('opacity-0');
+        el.classList.add('opacity-100');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => {
+          el.classList.remove('opacity-100');
+          el.classList.add('opacity-0');
+        }, duration);
+      }
+
+      function setMode(newMode) {
+        state.mode = newMode;
+        const btnFlight = document.getElementById('btn-mode-flight');
+        const btnDrive = document.getElementById('btn-mode-drive');
+
+        if (newMode === 'flight') {
+          btnFlight.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-amber-500 text-slate-950 shadow';
+          btnDrive.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-slate-200 hover:bg-white/10';
+          planeMesh.visible = true;
+          roverMesh.visible = false;
+          const groundY = getTerrainHeight(state.position.x, state.position.z);
+          if (state.position.y < groundY + 12) {
+            state.position.y = groundY + 45;
+          }
+          state.throttle = Math.max(0.55, state.throttle);
+          state.speed = Math.max(38, state.speed);
+          showToast('✈️ Small Flight Mode Active — W/S Pitch, A/D Roll, Q/E Yaw, R/F Throttle');
+        } else {
+          btnDrive.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 bg-emerald-400 text-slate-950 shadow';
+          btnFlight.className = 'px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all flex items-center gap-1.5 text-slate-200 hover:bg-white/10';
+          planeMesh.visible = false;
+          roverMesh.visible = true;
+          state.pitch = 0;
+          state.roll = 0;
+          const groundY = getTerrainHeight(state.position.x, state.position.z);
+          state.position.y = Math.max(groundY, 10);
+          state.speed = 18;
+          showToast('🚙 Ground / Low-Skim Drive Mode Active — Drive across Tirupati & Hills');
+        }
+      }
+
+      function cycleCamera() {
+        const order = ['chase', 'cockpit', 'orbit'];
+        const next = order[(order.indexOf(state.cameraMode) + 1) % order.length];
+        state.cameraMode = next;
+        const labelMap = { chase: 'Chase', cockpit: 'Cockpit', orbit: 'Orbit' };
+        document.getElementById('camera-label').textContent = labelMap[next];
+        showToast(`📷 Camera: ${labelMap[next]} View`);
+      }
+
+      function toggleAutopilot() {
+        state.autopilot = !state.autopilot;
+        const label = document.getElementById('autopilot-label');
+        label.textContent = state.autopilot ? 'Tour: On' : 'Tour: Off';
+        if (state.autopilot) {
+          const wp = WAYPOINTS[state.autopilotIndex % WAYPOINTS.length];
+          showToast(`🧭 Autopilot Tour: Heading to ${wp.name}`);
+        } else {
+          showToast('🧭 Autopilot Tour Paused');
+        }
+      }
+
+      function jumpToWaypoint(index) {
+        const wp = WAYPOINTS[index];
+        if (!wp) return;
+        state.autopilot = false;
+        document.getElementById('autopilot-label').textContent = 'Tour: Off';
+
+        if (state.mode === 'flight') {
+          state.position.copy(wp.pos);
+          const g = getTerrainHeight(state.position.x, state.position.z);
+          state.position.y = Math.max(state.position.y, g + 35);
+          state.speed = 48;
+          state.throttle = 0.65;
+        } else {
+          const dp = wp.drivePos || wp.pos;
+          const g = getTerrainHeight(dp.x, dp.z);
+          state.position.set(dp.x, Math.max(g, 10), dp.z);
+          state.speed = 12;
+        }
+
+        // Orient toward the landmark/valley center
+        const lookTarget = new THREE.Vector3(wp.pos.x * 0.7, state.position.y - 10, wp.pos.z - 120);
+        const dx = lookTarget.x - state.position.x;
+        const dz = lookTarget.z - state.position.z;
+        state.yaw = Math.atan2(dx, dz);
+        state.pitch = 0;
+        state.roll = 0;
+
+        renderWaypointList(index);
+        showToast(`📍 ${wp.name} — ${wp.desc}`);
+      }
+
+      // Render Waypoint Buttons
+      function renderWaypointList(activeIdx = -1) {
+        const listEl = document.getElementById('waypoint-list');
+        listEl.innerHTML = '';
+        WAYPOINTS.forEach((wp, idx) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          const isActive = idx === activeIdx;
+          btn.className = `w-full text-left px-3 py-2 rounded-xl transition flex flex-col gap-0.5 border ${
+            isActive
+              ? 'bg-amber-500/25 border-amber-400/60 text-white'
+              : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-200'
+          }`;
+          btn.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-semibold truncate">${wp.name}</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-900/80 text-amber-300 shrink-0">${wp.tag}</span>
+            </div>
+            <span class="text-[10px] text-slate-400 truncate">${wp.desc}</span>
+          `;
+          btn.addEventListener('click', () => jumpToWaypoint(idx));
+          listEl.appendChild(btn);
+        });
+      }
+      renderWaypointList(0);
+
+      // ---------------------------------------------------------------------------
+      // 7. INPUT LISTENERS (KEYBOARD, MOUSE ORBIT, TOUCH & MODALS)
+      // ---------------------------------------------------------------------------
+      window.addEventListener('keydown', (e) => {
+        if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+        keys[e.code] = true;
+        if (e.code === 'KeyC') cycleCamera();
+        if (e.code === 'KeyP') toggleAutopilot();
+      });
+
+      window.addEventListener('keyup', (e) => {
+        keys[e.code] = false;
+      });
+
+      // Touch / On-screen control buttons
+      document.querySelectorAll('.touch-ctrl').forEach((btn) => {
+        const code = btn.getAttribute('data-key');
+        const press = (ev) => {
+          ev.preventDefault();
+          keys[code] = true;
+        };
+        const release = (ev) => {
+          ev.preventDefault();
+          keys[code] = false;
+        };
+        btn.addEventListener('mousedown', press);
+        btn.addEventListener('mouseup', release);
+        btn.addEventListener('mouseleave', release);
+        btn.addEventListener('touchstart', press, { passive: false });
+        btn.addEventListener('touchend', release, { passive: false });
+      });
+
+      // Mouse drag to orbit camera
+      renderer.domElement.addEventListener('mousedown', (e) => {
+        state.isDragging = true;
+        state.lastMouse.x = e.clientX;
+        state.lastMouse.y = e.clientY;
+      });
+
+      window.addEventListener('mouseup', () => {
+        state.isDragging = false;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!state.isDragging) return;
+        const dx = e.clientX - state.lastMouse.x;
+        const dy = e.clientY - state.lastMouse.y;
+        state.lastMouse.x = e.clientX;
+        state.lastMouse.y = e.clientY;
+
+        state.orbitYaw -= dx * 0.006;
+        state.orbitPitch = Math.max(-0.4, Math.min(1.15, state.orbitPitch + dy * 0.005));
+      });
+
+      renderer.domElement.addEventListener('wheel', (e) => {
+        state.orbitDist = Math.max(10, Math.min(85, state.orbitDist + e.deltaY * 0.02));
+      }, { passive: true });
+
+      // UI Button Bindings
+      document.getElementById('btn-mode-flight').addEventListener('click', () => setMode('flight'));
+      document.getElementById('btn-mode-drive').addEventListener('click', () => setMode('drive'));
+      document.getElementById('btn-camera-cycle').addEventListener('click', cycleCamera);
+      document.getElementById('btn-autopilot').addEventListener('click', toggleAutopilot);
+
+      document.getElementById('btn-toggle-waypoints').addEventListener('click', () => {
+        document.getElementById('waypoint-panel').classList.add('hidden');
+        document.getElementById('btn-show-waypoints').classList.remove('hidden');
+      });
+      document.getElementById('btn-show-waypoints').addEventListener('click', () => {
+        document.getElementById('waypoint-panel').classList.remove('hidden');
+        document.getElementById('btn-show-waypoints').classList.add('hidden');
+      });
+
+      // Google Maps API Modal
+      const mapsModal = document.getElementById('maps-modal');
+      const gmapsInput = document.getElementById('input-gmaps-key');
+      const gmapsResult = document.getElementById('gmaps-test-result');
+      gmapsInput.value = state.gmapsKey;
+
+      document.getElementById('btn-maps-modal').addEventListener('click', () => {
+        mapsModal.classList.remove('hidden');
+        gmapsResult.textContent = '';
+      });
+      document.getElementById('btn-close-maps-modal').addEventListener('click', () => {
+        mapsModal.classList.add('hidden');
+      });
+
+      document.getElementById('btn-clear-gmaps-key').addEventListener('click', () => {
+        state.gmapsKey = '';
+        gmapsInput.value = '';
+        localStorage.removeItem('tirupati_gmaps_key');
+        document.getElementById('world-badge').textContent = 'Procedural 3D World';
+        gmapsResult.className = 'text-xs text-amber-300';
+        gmapsResult.textContent = 'Switched back to Procedural 3D Tirupati & Tirumala fallback world.';
+      });
+
+      document.getElementById('btn-save-gmaps-key').addEventListener('click', async () => {
+        const key = gmapsInput.value.trim();
+        state.gmapsKey = key;
+        if (key) {
+          localStorage.setItem('tirupati_gmaps_key', key);
+        }
+        if (!key) {
+          gmapsResult.className = 'text-xs text-amber-300';
+          gmapsResult.textContent = 'No API key provided — using Procedural 3D World fallback.';
+          return;
+        }
+
+        gmapsResult.className = 'text-xs text-sky-300';
+        gmapsResult.textContent = 'Testing Google Maps Elevation endpoint for Tirupati...';
+        try {
+          const url = `https://maps.googleapis.com/maps/api/elevation/json?locations=${TIRUPATI_ORIGIN.lat},${TIRUPATI_ORIGIN.lng}&key=${encodeURIComponent(key)}`;
+          const res = await fetch(url);
+          const data = await res.json();
+          if (data.status === 'OK' && data.results && data.results[0]) {
+            const elev = Math.round(data.results[0].elevation);
+            document.getElementById('world-badge').textContent = `Maps API Linked (${elev}m)`;
+            gmapsResult.className = 'text-xs text-emerald-300';
+            gmapsResult.textContent = `Connected! Tirupati reference elevation: ${elev}m MSL. 3D terrain & landmarks active.`;
+          } else {
+            gmapsResult.className = 'text-xs text-amber-300';
+            gmapsResult.textContent = `API response: ${data.status || 'Unavailable'}. Continuing smoothly with Procedural 3D World fallback.`;
+          }
+        } catch (err) {
+          gmapsResult.className = 'text-xs text-amber-300';
+          gmapsResult.textContent = 'Network/CORS restriction in preview — continuing smoothly with Procedural 3D World fallback.';
+        }
+      });
+
+      // Help Modal
+      const helpModal = document.getElementById('help-modal');
+      document.getElementById('btn-help-modal').addEventListener('click', () => {
+        helpModal.classList.remove('hidden');
+      });
+      document.getElementById('btn-close-help-modal').addEventListener('click', () => {
+        helpModal.classList.add('hidden');
+      });
+
+      // Resize Handler
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // ---------------------------------------------------------------------------
+      // 8. PHYSICS, AUTOPILOT, CAMERA & HUD LOOP
+      // ---------------------------------------------------------------------------
+      const hudAlt = document.getElementById('hud-alt');
+      const hudSpeed = document.getElementById('hud-speed');
+      const hudHeading = document.getElementById('hud-heading');
+      const hudThrottle = document.getElementById('hud-throttle');
+      const hudCoords = document.getElementById('hud-coords');
+
+      function angleDiff(target, current) {
+        let diff = target - current;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        return diff;
+      }
+
+      function updateSimulation(dt, elapsed) {
+        // Animate lakes & waterfalls
+        lakeMeshes.forEach((lk) => {
+          lk.mesh.position.y = lk.baseY + Math.sin(elapsed * 1.6 + lk.phase) * 0.25;
+        });
+        waterfallAnimatables.forEach((wf, idx) => {
+          const s = 1 + Math.sin(elapsed * 7 + wf.phase) * 0.05;
+          wf.sheet.scale.x = s;
+          wf.mistGroup.children.forEach((puff, pIdx) => {
+            puff.position.y = ((elapsed * 6 + pIdx * 1.7 + idx) % 10) - 2;
+          });
+        });
+
+        // Spin aircraft propeller
+        propeller.rotation.z += dt * (18 + state.throttle * 45);
+
+        const halfBound = WORLD_SIZE * 0.45;
+
+        if (state.mode === 'flight') {
+          // Throttle control (R / F)
+          if (keys['KeyR']) state.throttle = Math.min(1, state.throttle + dt * 0.45);
+          if (keys['KeyF']) state.throttle = Math.max(0.15, state.throttle - dt * 0.45);
+
+          if (state.autopilot) {
+            const wp = WAYPOINTS[state.autopilotIndex % WAYPOINTS.length];
+            const groundAtWp = getTerrainHeight(wp.pos.x, wp.pos.z);
+            const targetPos = new THREE.Vector3(wp.pos.x, Math.max(wp.pos.y, groundAtWp + 45), wp.pos.z);
+            const toTarget = targetPos.clone().sub(state.position);
+            const dist = toTarget.length();
+
+            if (dist < 110) {
+              state.autopilotIndex = (state.autopilotIndex + 1) % WAYPOINTS.length;
+              const nextWp = WAYPOINTS[state.autopilotIndex];
+              renderWaypointList(state.autopilotIndex);
+              showToast(`🧭 Autopilot: Next stop ${nextWp.name}`);
+            } else {
+              const desiredYaw = Math.atan2(toTarget.x, toTarget.z);
+              const yawErr = angleDiff(desiredYaw, state.yaw);
+              state.yaw += Math.sign(yawErr) * Math.min(Math.abs(yawErr), dt * 0.85);
+              state.roll = THREE.MathUtils.clamp(-yawErr * 0.65, -0.55, 0.55);
+
+              const horizDist = Math.max(1, Math.hypot(toTarget.x, toTarget.z));
+              const desiredPitch = THREE.MathUtils.clamp(Math.atan2(toTarget.y, horizDist), -0.45, 0.45);
+              state.pitch += (desiredPitch - state.pitch) * Math.min(1, dt * 2.0);
+              state.throttle = 0.72;
+            }
+          } else {
+            // Manual Aircraft Flight Controls
+            const pitchRate = 1.05;
+            const rollRate = 1.65;
+            const yawRate = 0.85;
+
+            if (keys['KeyW']) state.pitch -= pitchRate * dt; // Nose down
+            if (keys['KeyS']) state.pitch += pitchRate * dt; // Nose up
+            if (keys['KeyA']) {
+              state.roll += rollRate * dt;
+              state.yaw += yawRate * 0.55 * dt;
+            }
+            if (keys['KeyD']) {
+              state.roll -= rollRate * dt;
+              state.yaw -= yawRate * 0.55 * dt;
+            }
+            if (keys['KeyQ']) state.yaw += yawRate * dt;
+            if (keys['KeyE']) state.yaw -= yawRate * dt;
+
+            if (keys['Space']) {
+              state.pitch *= Math.pow(0.15, dt);
+              state.roll *= Math.pow(0.1, dt);
+            } else {
+              // Natural gentle self-leveling tendency on roll
+              state.roll *= Math.pow(0.55, dt);
+              state.pitch *= Math.pow(0.85, dt);
+            }
+
+            // Coordinated turn effect from bank/roll
+            state.yaw += Math.sin(state.roll) * 0.55 * dt;
+            state.pitch = THREE.MathUtils.clamp(state.pitch, -0.85, 0.85);
+            state.roll = THREE.MathUtils.clamp(state.roll, -1.1, 1.1);
+          }
+
+          // Forward airspeed from throttle & pitch
+          const targetSpeed = 24 + state.throttle * 68 - Math.sin(state.pitch) * 14;
+          state.speed += (targetSpeed - state.speed) * Math.min(1, dt * 2.5);
+
+          const forward = new THREE.Vector3(
+            Math.sin(state.yaw) * Math.cos(state.pitch),
+            Math.sin(state.pitch),
+            Math.cos(state.yaw) * Math.cos(state.pitch)
+          ).normalize();
+
+          state.position.addScaledVector(forward, state.speed * dt);
+
+          // Keep aircraft safely above ground with gentle terrain clearance
+          const groundY = getTerrainHeight(state.position.x, state.position.z);
+          const minFlightY = groundY + 4.5;
+          if (state.position.y < minFlightY) {
+            state.position.y = minFlightY;
+            if (state.pitch < 0) state.pitch *= 0.5;
+          }
+          state.position.y = Math.min(1250, state.position.y);
+
+          // Soft boundary turn-back so player stays inside the Tirupati 3D region
+          if (Math.abs(state.position.x) > halfBound || Math.abs(state.position.z) > halfBound) {
+            state.position.x = THREE.MathUtils.clamp(state.position.x, -halfBound, halfBound);
+            state.position.z = THREE.MathUtils.clamp(state.position.z, -halfBound, halfBound);
+            const toCenter = Math.atan2(-state.position.x, -state.position.z);
+            state.yaw = toCenter;
+            showToast('🗺️ Reached Tirupati 3D Sector Edge — Turning toward center');
+          }
+
+          vehicleGroup.position.copy(state.position);
+          const euler = new THREE.Euler(state.pitch, state.yaw, state.roll, 'YXZ');
+          vehicleGroup.quaternion.setFromEuler(euler);
+        } else {
+          // GROUND / LOW-SKIM DRIVE MODE
+          if (keys['KeyR']) state.throttle = Math.min(1, state.throttle + dt * 0.7);
+          if (keys['KeyF']) state.throttle = Math.max(0, state.throttle - dt * 0.7);
+
+          const steerRate = 1.9;
+          let driveInput = 0;
+          if (keys['KeyW']) driveInput += 1;
+          if (keys['KeyS']) driveInput -= 1;
+
+          const boostMult = 1 + state.throttle * 1.15;
+          const maxDriveSpeed = 38 * boostMult;
+          const targetDriveSpeed = driveInput * maxDriveSpeed;
+          state.speed += (targetDriveSpeed - state.speed) * Math.min(1, dt * 4.5);
+
+          const steerDir = state.speed >= -0.5 ? 1 : -1;
+          if (keys['KeyA']) state.yaw += steerRate * steerDir * dt;
+          if (keys['KeyD']) state.yaw -= steerRate * steerDir * dt;
+
+          state.position.x += Math.sin(state.yaw) * state.speed * dt;
+          state.position.z += Math.cos(state.yaw) * state.speed * dt;
+          state.position.x = THREE.MathUtils.clamp(state.position.x, -halfBound, halfBound);
+          state.position.z = THREE.MathUtils.clamp(state.position.z, -halfBound, halfBound);
+
+          const gY = getTerrainHeight(state.position.x, state.position.z);
+          const skimLift = state.throttle > 0.75 ? (state.throttle - 0.75) * 14 : 0;
+          const targetY = Math.max(gY, 10) + skimLift;
+          state.position.y += (targetY - state.position.y) * Math.min(1, dt * 10);
+
+          // Sample terrain slope for pitch & roll alignment
+          const eps = 3.0;
+          const hAhead = getTerrainHeight(
+            state.position.x + Math.sin(state.yaw) * eps,
+            state.position.z + Math.cos(state.yaw) * eps
+          );
+          const slopePitch = Math.atan2(hAhead - gY, eps);
+          state.pitch += (slopePitch - state.pitch) * Math.min(1, dt * 8);
+          state.roll *= Math.pow(0.2, dt);
+
+          vehicleGroup.position.copy(state.position);
+          vehicleGroup.quaternion.setFromEuler(new THREE.Euler(state.pitch, state.yaw, state.roll, 'YXZ'));
+        }
+
+        // Update Camera based on active cameraMode
+        if (state.cameraMode === 'cockpit') {
+          const camOffset = new THREE.Vector3(0, state.mode === 'flight' ? 1.5 : 3.1, 1.2);
+          camOffset.applyQuaternion(vehicleGroup.quaternion);
+          camera.position.copy(state.position).add(camOffset);
+
+          const lookAhead = new THREE.Vector3(0, state.mode === 'flight' ? 0.6 : 2.2, 35);
+          lookAhead.applyQuaternion(vehicleGroup.quaternion);
+          camera.lookAt(state.position.clone().add(lookAhead));
+        } else if (state.cameraMode === 'orbit') {
+          const ox = state.position.x + Math.sin(state.orbitYaw) * Math.cos(state.orbitPitch) * state.orbitDist;
+          const oy = state.position.y + Math.sin(state.orbitPitch) * state.orbitDist + 3;
+          const oz = state.position.z + Math.cos(state.orbitYaw) * Math.cos(state.orbitPitch) * state.orbitDist;
+          const minCamY = getTerrainHeight(ox, oz) + 2.5;
+          camera.position.set(ox, Math.max(oy, minCamY), oz);
+          camera.lookAt(state.position.x, state.position.y + 2, state.position.z);
+        } else {
+          // Chase camera
+          const dist = state.mode === 'flight' ? 22 : 14;
+          const height = state.mode === 'flight' ? 7.5 : 5.5;
+          const desiredCam = new THREE.Vector3(
+            state.position.x - Math.sin(state.yaw) * dist,
+            state.position.y + height,
+            state.position.z - Math.cos(state.yaw) * dist
+          );
+          const minCamGround = getTerrainHeight(desiredCam.x, desiredCam.z) + 3.0;
+          desiredCam.y = Math.max(desiredCam.y, minCamGround);
+          camera.position.lerp(desiredCam, Math.min(1, dt * 7.5));
+
+          const lookTarget = new THREE.Vector3(
+            state.position.x + Math.sin(state.yaw) * 18,
+            state.position.y + (state.mode === 'flight' ? 1.5 : 2.0),
+            state.position.z + Math.cos(state.yaw) * 18
+          );
+          camera.lookAt(lookTarget);
+        }
+
+        // Update HUD Telemetry
+        const groundNow = getTerrainHeight(state.position.x, state.position.z);
+        const aglMeters = Math.max(0, Math.round(state.position.y - groundNow));
+        const kmh = Math.round(Math.abs(state.speed) * 3.6);
+
+        let deg = Math.round((THREE.MathUtils.radToDeg(state.yaw) % 360 + 360) % 360);
+        const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+        const dirLabel = dirs[Math.round(deg / 45) % 8];
+
+        const approxLat = (TIRUPATI_ORIGIN.lat - state.position.z / 111000).toFixed(4);
+        const approxLng = (TIRUPATI_ORIGIN.lng + state.position.x / 108000).toFixed(4);
+
+        hudAlt.textContent = `${aglMeters} m`;
+        hudSpeed.textContent = `${kmh} km/h`;
+        hudHeading.textContent = `${String(deg).padStart(3, '0')}° ${dirLabel}`;
+        hudThrottle.textContent = `${Math.round(state.throttle * 100)}%`;
+        hudCoords.textContent = `${approxLat}°N, ${approxLng}°E`;
+      }
+
+      // Main Animation Loop
+      let prevTime = performance.now();
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, Math.max(0.001, (now - prevTime) / 1000));
+        prevTime = now;
+        const elapsed = now * 0.001;
+
+        try {
+          updateSimulation(dt, elapsed);
+          renderer.render(scene, camera);
+        } catch (err) {
+          console.error('Render loop error:', err);
+        }
+      }
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Solar System 16:9 Widescreen Observatory — Sun, 9 Planets &amp; Moon</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-void: #04060D;
+      --bg-outer: #020308;
+      --glass-bg: rgba(9, 13, 25, 0.78);
+      --glass-border: rgba(232, 240, 255, 0.14);
+      --text-primary: #F5F7FC;
+      --text-muted: rgba(226, 234, 252, 0.64);
+      --accent-gold: #F5B041;
+      --accent-cyan: #5BC0EB;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg-outer);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text-primary);
+    }
+
+    /* Locked 16:9 Widescreen Stage Centered in Viewport */
+    #widescreen-stage {
+      position: relative;
+      width: 100vw;
+      max-width: 100%;
+      aspect-ratio: 16 / 9;
+      max-height: 100vh;
+      max-height: 100dvh;
+      background: var(--bg-void);
+      overflow: hidden;
+      box-shadow: 0 32px 100px rgba(0, 0, 0, 0.95), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #widescreen-stage:active {
+      cursor: grabbing;
+    }
+
+    canvas#cosmosCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Top-Left Minimalist Telemetry & Speed Badge */
+    #top-left-hud {
+      position: absolute;
+      top: 16px;
+      left: 18px;
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    #brand-badge {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    #kicker {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--accent-gold);
+    }
+
+    #active-target-title {
+      font-family: 'Instrument Serif', Georgia, serif;
+      font-size: clamp(22px, 2.2vw, 32px);
+      font-weight: 400;
+      line-height: 1.05;
+      color: var(--text-primary);
+      text-shadow: 0 2px 16px rgba(0, 0, 0, 0.85);
+    }
+
+    #telemetry-sub {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #telemetry-sub span.val {
+      color: var(--accent-cyan);
+      font-weight: 600;
+    }
+
+    #speed-controls {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      width: fit-content;
+    }
+
+    .hud-pill {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.18s ease;
+    }
+
+    .hud-pill:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .hud-pill.active {
+      background: var(--accent-gold);
+      color: #070912;
+      font-weight: 600;
+    }
+
+    /* Top-Right Compact Zoom & Layer Controls */
+    #top-right-hud {
+      position: absolute;
+      top: 16px;
+      right: 18px;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      pointer-events: auto;
+    }
+
+    .glass-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+    }
+
+    .icon-pill {
+      width: 26px;
+      padding: 0;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    /* Right-Side Slide-In Planetary Dossier (Only Visible on Lock-On) */
+    #dossier-panel {
+      position: absolute;
+      top: 58px;
+      right: 18px;
+      bottom: 66px;
+      width: min(350px, 34vw);
+      z-index: 28;
+      border-radius: 18px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow-y: auto;
+      transform: translateX(calc(100% + 28px));
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+    }
+
+    #dossier-panel.open {
+      transform: translateX(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    #dossier-panel::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    #dossier-panel::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 4px;
+    }
+
+    #dos-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    #dos-class {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent-cyan);
+    }
+
+    #dos-name {
+      font-family: 'Instrument Serif', Georgia, serif;
+      font-size: 30px;
+      line-height: 1.04;
+      color: var(--text-primary);
+      margin-top: 2px;
+    }
+
+    #btn-close-dossier {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid var(--glass-border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-primary);
+      font-size: 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    #btn-close-dossier:hover {
+      border-color: var(--accent-gold);
+      background: rgba(245, 176, 65, 0.16);
+    }
+
+    #dos-summary {
+      font-size: 12px;
+      line-height: 1.46;
+      color: rgba(245, 247, 252, 0.86);
+      margin: 10px 0 12px;
+    }
+
+    .nasa-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 9px 10px;
+      padding: 10px;
+      border-radius: 12px;
+      background: rgba(4, 6, 13, 0.48);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .nasa-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .nasa-lbl {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 8.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .nasa-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    #dos-extra {
+      margin-top: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      line-height: 1.44;
+    }
+
+    #dos-atmo {
+      color: var(--accent-cyan);
+    }
+
+    #dos-traits {
+      color: var(--accent-gold);
+    }
+
+    /* Bottom-Center Compact Glass Pill Dock */
+    #bottom-dock-wrap {
+      position: absolute;
+      bottom: 14px;
+      left: 16px;
+      right: 16px;
+      z-index: 30;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    #selector-dock {
+      pointer-events: auto;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 8px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      max-width: 100%;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    #selector-dock::-webkit-scrollbar {
+      display: none;
+    }
+
+    .target-pill {
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .target-pill:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .target-pill.active {
+      background: var(--accent-gold);
+      color: #070912;
+      font-weight: 600;
+    }
+
+    .dot-swatch {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="widescreen-stage">
+    <!-- Top-Left Minimalist Telemetry & Orbital Speed Controls -->
+    <div id="top-left-hud">
+      <div id="brand-badge">
+        <div id="kicker">SOLAR SYSTEM ORRERY · 16:9</div>
+        <div id="active-target-title">Full System Overview</div>
+        <div id="telemetry-sub">
+          <span>ZOOM <span id="zoom-readout" class="val">1.00×</span></span>
+          <span>·</span>
+          <span>EPOCH <span id="epoch-readout" class="val">Y+0.00</span></span>
+          <span>·</span>
+          <span>Scroll/Pinch Zoom · Drag Pan · Click Body</span>
+        </div>
+      </div>
+
+      <div id="speed-controls">
+        <button class="hud-pill speed-btn" data-speed="0">Pause</button>
+        <button class="hud-pill speed-btn active" data-speed="1">1×</button>
+        <button class="hud-pill speed-btn" data-speed="5">5×</button>
+        <button class="hud-pill speed-btn" data-speed="25">25×</button>
+        <button class="hud-pill speed-btn" data-speed="100">100×</button>
+      </div>
+    </div>
+
+    <!-- Top-Right Zoom & Visual Layer Controls -->
+    <div id="top-right-hud">
+      <div class="glass-group">
+        <button id="btn-scale-mode" class="hud-pill" title="Toggle Balanced Visual Scale vs True Relative Radius">Visual Scale</button>
+        <button id="btn-toggle-orbits" class="hud-pill active" title="Toggle Orbits & Labels">Orbits &amp; Labels</button>
+      </div>
+      <div class="glass-group">
+        <button id="btn-zoom-out" class="hud-pill icon-pill" title="Zoom Out (−)">−</button>
+        <button id="btn-zoom-in" class="hud-pill icon-pill" title="Zoom In (+)">+</button>
+        <button id="btn-reset-view" class="hud-pill" title="Reset Overview (0)">Overview</button>
+      </div>
+    </div>
+
+    <!-- Right-Side Slide-In Planetary Dossier -->
+    <aside id="dossier-panel" aria-label="Planetary Dossier">
+      <div>
+        <div id="dos-top">
+          <div>
+            <div id="dos-class">TERRESTRIAL PLANET · 03</div>
+            <div id="dos-name">Earth</div>
+          </div>
+          <button id="btn-close-dossier" title="Close Dossier & Return to Overview">×</button>
+        </div>
+        <p id="dos-summary"></p>
+        <div class="nasa-grid">
+          <div class="nasa-item"><span class="nasa-lbl">Diameter</span><span id="stat-diam" class="nasa-val"></span></div>
+          <div class="nasa-item"><span class="nasa-lbl">Distance (AU)</span><span id="stat-dist" class="nasa-val"></span></div>
+          <div class="nasa-item"><span class="nasa-lbl">Orbital Period</span><span id="stat-orbit" class="nasa-val"></span></div>
+          <div class="nasa-item"><span class="nasa-lbl">Day Length</span><span id="stat-day" class="nasa-val"></span></div>
+          <div class="nasa-item"><span class="nasa-lbl">Axial Tilt</span><span id="stat-tilt" class="nasa-val"></span></div>
+          <div class="nasa-item"><span class="nasa-lbl">Mean Temp</span><span id="stat-temp" class="nasa-val"></span></div>
+          <div class="nasa-item"><span class="nasa-lbl">Gravity</span><span id="stat-grav" class="nasa-val"></span></div>
+          <div class="nasa-item"><span class="nasa-lbl">Known Moons</span><span id="stat-moons" class="nasa-val"></span></div>
+        </div>
+      </div>
+      <div id="dos-extra">
+        <div id="dos-atmo"></div>
+        <div id="dos-traits"></div>
+      </div>
+    </aside>
+
+    <!-- Bottom-Center Compact Glass Pill Dock -->
+    <div id="bottom-dock-wrap">
+      <nav id="selector-dock" aria-label="Celestial Body Selector"></nav>
+    </div>
+
+    <canvas id="cosmosCanvas"></canvas>
+  </div>
+
+  <script>
+    /**
+     * SOLAR SYSTEM 16:9 WIDESCREEN OBSERVATORY
+     * Single-file procedural astronomical simulation featuring the Sun, all 9 planets
+     * (Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune, Pluto),
+     * Earth's tidally locked Moon (Luna), major planetary moons, Asteroid & Kuiper Belts,
+     * real-time directional solar terminator shading, ring shadow casting, and smooth zoom/pan.
+     */
+
+    const stage = document.getElementById('widescreen-stage');
+    const canvas = document.getElementById('cosmosCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // HUD & Controls
+    const activeTargetTitle = document.getElementById('active-target-title');
+    const zoomReadout = document.getElementById('zoom-readout');
+    const epochReadout = document.getElementById('epoch-readout');
+    const speedBtns = document.querySelectorAll('.speed-btn');
+    const btnScaleMode = document.getElementById('btn-scale-mode');
+    const btnToggleOrbits = document.getElementById('btn-toggle-orbits');
+    const btnZoomOut = document.getElementById('btn-zoom-out');
+    const btnZoomIn = document.getElementById('btn-zoom-in');
+    const btnResetView = document.getElementById('btn-reset-view');
+    const selectorDock = document.getElementById('selector-dock');
+
+    // Dossier Elements
+    const dossierPanel = document.getElementById('dossier-panel');
+    const btnCloseDossier = document.getElementById('btn-close-dossier');
+    const dosClass = document.getElementById('dos-class');
+    const dosName = document.getElementById('dos-name');
+    const dosSummary = document.getElementById('dos-summary');
+    const statDiam = document.getElementById('stat-diam');
+    const statDist = document.getElementById('stat-dist');
+    const statOrbit = document.getElementById('stat-orbit');
+    const statDay = document.getElementById('stat-day');
+    const statTilt = document.getElementById('stat-tilt');
+    const statTemp = document.getElementById('stat-temp');
+    const statGrav = document.getElementById('stat-grav');
+    const statMoons = document.getElementById('stat-moons');
+    const dosAtmo = document.getElementById('dos-atmo');
+    const dosTraits = document.getElementById('dos-traits');
+
+    let W = 1280, H = 720;
+    function resizeCanvas() {
+      const rect = stage.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = rect.width;
+      H = rect.height;
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // =========================================================================
+    // SCIENTIFICALLY RESEARCHED NASA PLANETARY DATASET (SUN, 9 PLANETS, MOON)
+    // =========================================================================
+    const SOLAR_SYSTEM = [
+      {
+        id: 'sun',
+        name: 'Sun',
+        classification: 'G2V MAIN-SEQUENCE STAR',
+        color: '#FDB813',
+        semiMajor: 0,
+        eccentricity: 0,
+        argPerihelion: 0,
+        periodDays: 1,
+        visualRadius: 34,
+        trueRadius: 62,
+        tiltDeg: 7.25,
+        rotHours: 609.12,
+        retrograde: false,
+        diameter: '1,392,700 km (109× Earth)',
+        distanceAU: '0.00 AU (Barycenter)',
+        orbitalPeriod: '230M yr (Galactic)',
+        dayLength: '25.38 d (Equator)',
+        axialTilt: '7.25° to Ecliptic',
+        meanTemp: '5,500°C Surface',
+        gravity: '274.0 m/s² (27.9 g)',
+        knownMoons: '9 Planets + Belts',
+        atmosphere: 'Composition: 73.4% Hydrogen, 25.0% Helium, 1.6% heavier elements',
+        traits: 'Key Traits: Photosphere convection granules · Active sunspot pairs · Magnetic coronal loops & solar prominences',
+        summary: 'A G2V yellow dwarf star containing 99.86% of the Solar System’s mass, fusing 600 million tons of hydrogen every second.',
+        focusZoom: 5.5,
+        moons: []
+      },
+      {
+        id: 'mercury',
+        name: 'Mercury',
+        classification: 'TERRESTRIAL PLANET · 01',
+        color: '#A59E94',
+        semiMajor: 64,
+        eccentricity: 0.206, // Visibly elliptical orbit
+        argPerihelion: 0.51,
+        periodDays: 87.97,
+        visualRadius: 4.8,
+        trueRadius: 2.2,
+        tiltDeg: 0.03,
+        rotHours: 1407.6, // 3:2 spin-orbit resonance
+        retrograde: false,
+        diameter: '4,879 km',
+        distanceAU: '0.39 AU (57.9M km)',
+        orbitalPeriod: '87.97 Earth days',
+        dayLength: '58.65 Earth days',
+        axialTilt: '0.03° (Upright)',
+        meanTemp: '167°C (−180° to 430°C)',
+        gravity: '3.70 m/s² (0.38 g)',
+        knownMoons: '0 Moons',
+        atmosphere: 'Exosphere: Trace O₂, Na, H₂, He (virtually airless vacuum)',
+        traits: 'Key Traits: Heavily cratered silicate crust · Multi-ring Caloris Basin (1,550 km) · Bright crater ray ejecta',
+        summary: 'The innermost and swiftest planet with the most eccentric orbit (e = 0.206) and a 3:2 spin-orbit resonance.',
+        focusZoom: 15.5,
+        moons: []
+      },
+      {
+        id: 'venus',
+        name: 'Venus',
+        classification: 'TERRESTRIAL PLANET · 02',
+        color: '#E6C27A',
+        semiMajor: 94,
+        eccentricity: 0.007,
+        argPerihelion: 1.92,
+        periodDays: 224.70,
+        visualRadius: 7.4,
+        trueRadius: 3.6,
+        tiltDeg: 177.36, // Retrograde clockwise spin
+        rotHours: 5832.5,
+        retrograde: true,
+        diameter: '12,104 km',
+        distanceAU: '0.72 AU (108.2M km)',
+        orbitalPeriod: '224.70 Earth days',
+        dayLength: '243.02 d (Retrograde)',
+        axialTilt: '177.36° (Upside-Down)',
+        meanTemp: '464°C (Hottest Planet)',
+        gravity: '8.87 m/s² (0.90 g)',
+        knownMoons: '0 Moons',
+        atmosphere: 'Atmosphere: 96.5% CO₂, 3.5% N₂, H₂SO₄ sulfuric-acid clouds (92 bar pressure)',
+        traits: 'Key Traits: Retrograde clockwise rotation · Super-rotating chevron cloud waves · Thermal nightside glow',
+        summary: 'Shrouded in opaque sulfuric-acid clouds over a 92-bar CO₂ runaway greenhouse; spins backwards slower than its year.',
+        focusZoom: 12.0,
+        moons: []
+      },
+      {
+        id: 'earth',
+        name: 'Earth',
+        classification: 'TERRESTRIAL PLANET · 03',
+        color: '#4B9CD3',
+        semiMajor: 132,
+        eccentricity: 0.0167,
+        argPerihelion: 1.79,
+        periodDays: 365.25,
+        visualRadius: 8.2,
+        trueRadius: 3.9,
+        tiltDeg: 23.44,
+        rotHours: 23.93,
+        retrograde: false,
+        diameter: '12,756 km',
+        distanceAU: '1.00 AU (149.6M km)',
+        orbitalPeriod: '365.25 days (29.8 km/s)',
+        dayLength: '23h 56m 04s',
+        axialTilt: '23.44° (Seasons)',
+        meanTemp: '15°C (−89° to 56°C)',
+        gravity: '9.81 m/s² (1.00 g)',
+        knownMoons: '1 Moon (Luna)',
+        atmosphere: 'Atmosphere: 78.1% N₂, 20.9% O₂, 0.9% Ar, H₂O vapor (1.01 bar)',
+        traits: 'Key Traits: 71% liquid sapphire oceans · Specular sun glint · Glowing nightside city lights · Rayleigh blue limb',
+        summary: 'The densest major planet (5.51 g/cm³), featuring liquid water oceans, dynamic weather cyclones, and a tidally locked Moon.',
+        focusZoom: 10.5,
+        moons: [
+          {
+            id: 'moon',
+            name: 'Moon (Luna)',
+            classification: 'EARTH NATURAL SATELLITE',
+            color: '#D2CEC4',
+            orbitR: 20.5,
+            inclinationDeg: 5.14,
+            periodDays: 27.32,
+            visualRadius: 2.6,
+            trueRadius: 1.2,
+            tiltDeg: 6.68,
+            diameter: '3,475 km (0.27× Earth)',
+            distanceAU: '384,400 km from Earth',
+            orbitalPeriod: '27.32 days (5.14° Incl.)',
+            dayLength: '27.32 d (Tidally Locked)',
+            axialTilt: '6.68° to Orbit',
+            meanTemp: '−20°C (−173° to 127°C)',
+            gravity: '1.62 m/s² (0.165 g)',
+            knownMoons: 'Orbits Earth',
+            atmosphere: 'Exosphere: Ultra-high vacuum (< 10⁻¹² bar)',
+            traits: 'Key Traits: Tidally locked synchronous rotation · Dark basaltic Lunar Maria · Tycho bright crater rays',
+            summary: 'Earth’s large synchronous satellite whose gravitational pull drives ocean tides and stabilizes Earth’s 23.44° axial tilt.',
+            focusZoom: 18.5
+          }
+        ]
+      },
+      {
+        id: 'mars',
+        name: 'Mars',
+        classification: 'TERRESTRIAL PLANET · 04',
+        color: '#D96B43',
+        semiMajor: 172,
+        eccentricity: 0.093,
+        argPerihelion: 5.86,
+        periodDays: 686.98,
+        visualRadius: 6.0,
+        trueRadius: 2.5,
+        tiltDeg: 25.19,
+        rotHours: 24.62,
+        retrograde: false,
+        diameter: '6,792 km',
+        distanceAU: '1.52 AU (228.0M km)',
+        orbitalPeriod: '686.98 Earth days',
+        dayLength: '24h 37m (1 Sol)',
+        axialTilt: '25.19° (Earth-like)',
+        meanTemp: '−65°C (−140° to 20°C)',
+        gravity: '3.72 m/s² (0.38 g)',
+        knownMoons: '2 (Phobos, Deimos)',
+        atmosphere: 'Atmosphere: 95.3% CO₂, 2.7% N₂, 1.6% Ar (0.006 bar)',
+        traits: 'Key Traits: Iron-oxide rust terrain · Syrtis Major · Olympus Mons caldera · Valles Marineris · Polar ice caps',
+        summary: 'A cold iron-oxide desert world home to Olympus Mons (21.9 km high) and Valles Marineris, the deepest canyon in the Solar System.',
+        focusZoom: 13.5,
+        moons: [
+          { id: 'phobos', name: 'Phobos', orbitR: 11, periodDays: 7.6, visualRadius: 1.1, trueRadius: 0.6, color: '#9E8E82' },
+          { id: 'deimos', name: 'Deimos', orbitR: 14.5, periodDays: 30.3, visualRadius: 0.9, trueRadius: 0.5, color: '#B5A89E' }
+        ]
+      },
+      {
+        id: 'jupiter',
+        name: 'Jupiter',
+        classification: 'GAS GIANT · 05',
+        color: '#D8A679',
+        semiMajor: 242,
+        eccentricity: 0.0489,
+        argPerihelion: 0.25,
+        periodDays: 4332.59,
+        visualRadius: 18.8,
+        trueRadius: 21.0,
+        oblateness: 0.065, // Rapid 9h55m spin flattens poles
+        tiltDeg: 3.13,
+        rotHours: 9.93,
+        retrograde: false,
+        hasRings: true,
+        faintRing: true,
+        diameter: '142,984 km (11.2× Earth)',
+        distanceAU: '5.20 AU (778.5M km)',
+        orbitalPeriod: '11.86 Earth years',
+        dayLength: '9h 55m (Fastest Spin)',
+        axialTilt: '3.13°',
+        meanTemp: '−110°C (1 bar level)',
+        gravity: '24.79 m/s² (2.53 g)',
+        knownMoons: '95 Moons (4 Galilean)',
+        atmosphere: 'Atmosphere: 89.8% H₂, 10.2% He, NH₃ ammonia cloud zones & belts',
+        traits: 'Key Traits: Oblate polar flattening · Alternating ammonia belts · Counter-rotating Great Red Spot anticyclone',
+        summary: 'The largest planet—2.5× more massive than all other planets combined—spinning once every 9h 55m with fierce zonal jet streams.',
+        focusZoom: 5.8,
+        moons: [
+          { id: 'io', name: 'Io', orbitR: 25, periodDays: 14, visualRadius: 1.5, trueRadius: 1.1, color: '#E8C84A' },
+          { id: 'europa', name: 'Europa', orbitR: 30, periodDays: 28, visualRadius: 1.4, trueRadius: 1.0, color: '#DCE4EC' },
+          { id: 'ganymede', name: 'Ganymede', orbitR: 35.5, periodDays: 56, visualRadius: 1.9, trueRadius: 1.5, color: '#A69D91' },
+          { id: 'callisto', name: 'Callisto', orbitR: 41.5, periodDays: 130, visualRadius: 1.7, trueRadius: 1.4, color: '#7D766D' }
+        ]
+      },
+      {
+        id: 'saturn',
+        name: 'Saturn',
+        classification: 'GAS GIANT · 06',
+        color: '#E5CA8F',
+        semiMajor: 326,
+        eccentricity: 0.0565,
+        argPerihelion: 1.61,
+        periodDays: 10759.22,
+        visualRadius: 15.8,
+        trueRadius: 17.6,
+        oblateness: 0.098,
+        tiltDeg: 26.73,
+        rotHours: 10.55,
+        retrograde: false,
+        hasRings: true,
+        diameter: '120,536 km (9.45× Earth)',
+        distanceAU: '9.58 AU (1,432M km)',
+        orbitalPeriod: '29.45 Earth years',
+        dayLength: '10h 33m',
+        axialTilt: '26.73° (Ring Plane)',
+        meanTemp: '−140°C (1 bar level)',
+        gravity: '10.44 m/s² (1.06 g)',
+        knownMoons: '274 Moons (Titan)',
+        atmosphere: 'Atmosphere: 96.3% H₂, 3.25% He, pale gold ammonia crystal haze',
+        traits: 'Key Traits: C, B, Cassini Division, A & F water-ice rings · Ring shadow on globe & planet shadow on rings',
+        summary: 'Crowned by a 282,000 km wide system of 99.9% pure water-ice rings divided by the 4,800 km Cassini Division; less dense than water.',
+        focusZoom: 5.0,
+        moons: [
+          { id: 'enceladus', name: 'Enceladus', orbitR: 42, periodDays: 24, visualRadius: 1.2, trueRadius: 0.8, color: '#F4F8FF' },
+          { id: 'titan', name: 'Titan', orbitR: 49, periodDays: 95, visualRadius: 2.1, trueRadius: 1.6, color: '#E09F46' }
+        ]
+      },
+      {
+        id: 'uranus',
+        name: 'Uranus',
+        classification: 'ICE GIANT · 07',
+        color: '#88D4E2',
+        semiMajor: 404,
+        eccentricity: 0.0472,
+        argPerihelion: 2.98,
+        periodDays: 30688.5,
+        visualRadius: 11.4,
+        trueRadius: 7.6,
+        tiltDeg: 97.77, // Extreme sideways axial roll
+        rotHours: 17.24,
+        retrograde: true,
+        hasRings: true,
+        diameter: '51,118 km (4.01× Earth)',
+        distanceAU: '19.20 AU (2,867M km)',
+        orbitalPeriod: '84.02 Earth years',
+        dayLength: '17h 14m (Retrograde)',
+        axialTilt: '97.77° (Sideways Roll)',
+        meanTemp: '−195°C (Min −224°C)',
+        gravity: '8.69 m/s² (0.89 g)',
+        knownMoons: '28 Moons (Titania)',
+        atmosphere: 'Atmosphere: 82.5% H₂, 15.2% He, 2.3% CH₄ cyan-aquamarine methane',
+        traits: 'Key Traits: Extreme 97.77° sideways axial roll · 13 steep vertical rings highlighted by the bright Epsilon ring',
+        summary: 'An ice giant knocked onto a 97.77° axial tilt, rolling around the Sun on its side with 13 dark vertical rings.',
+        focusZoom: 7.4,
+        moons: [
+          { id: 'miranda', name: 'Miranda', orbitR: 24, periodDays: 22, visualRadius: 1.1, trueRadius: 0.7, color: '#B8C4CC' },
+          { id: 'titania', name: 'Titania', orbitR: 30, periodDays: 68, visualRadius: 1.5, trueRadius: 1.1, color: '#C2B7AE' }
+        ]
+      },
+      {
+        id: 'neptune',
+        name: 'Neptune',
+        classification: 'ICE GIANT · 08',
+        color: '#3F6FD8',
+        semiMajor: 472,
+        eccentricity: 0.0086,
+        argPerihelion: 0.78,
+        periodDays: 60195.0,
+        visualRadius: 11.0,
+        trueRadius: 7.4,
+        tiltDeg: 28.32,
+        rotHours: 16.11,
+        retrograde: false,
+        hasRings: true,
+        faintRing: true,
+        diameter: '49,528 km (3.88× Earth)',
+        distanceAU: '30.05 AU (4,515M km)',
+        orbitalPeriod: '164.8 Earth years',
+        dayLength: '16h 06m',
+        axialTilt: '28.32°',
+        meanTemp: '−200°C (2.6× Heat Out)',
+        gravity: '11.15 m/s² (1.14 g)',
+        knownMoons: '16 Moons (Triton)',
+        atmosphere: 'Atmosphere: 80.0% H₂, 19.0% He, 1.5% CH₄ deep cobalt methane',
+        traits: 'Key Traits: Supersonic 2,100 km/h winds · High-altitude white methane cirrus streaks · Great Dark Spot vortex',
+        summary: 'The outermost giant planet, swept by the fastest winds in the Solar System (2,100 km/h) and orbited by captured retrograde Triton.',
+        focusZoom: 7.6,
+        moons: [
+          { id: 'triton', name: 'Triton', orbitR: 23, periodDays: 45, visualRadius: 1.6, trueRadius: 1.1, color: '#E2C9C5', retrograde: true }
+        ]
+      },
+      {
+        id: 'pluto',
+        name: 'Pluto',
+        classification: '9TH PLANET / KUIPER DWARF · 09',
+        color: '#CBB39B',
+        semiMajor: 536,
+        eccentricity: 0.249, // Highly eccentric and inclined Kuiper orbit
+        inclinationDeg: 17.2,
+        argPerihelion: 3.91,
+        periodDays: 90560.0,
+        visualRadius: 4.4,
+        trueRadius: 1.7,
+        tiltDeg: 122.5,
+        rotHours: 153.3,
+        retrograde: true,
+        diameter: '2,376 km (0.18× Earth)',
+        distanceAU: '39.48 AU (5,906M km)',
+        orbitalPeriod: '247.9 Earth years',
+        dayLength: '6.39 d (Retrograde)',
+        axialTilt: '122.5° (17.2° Incl.)',
+        meanTemp: '−225°C (N₂/CH₄ Ice)',
+        gravity: '0.62 m/s² (0.063 g)',
+        knownMoons: '5 Moons (Charon)',
+        atmosphere: 'Atmosphere: Tenuous N₂, CH₄, CO seasonal haze with faint blue limb',
+        traits: 'Key Traits: Bright heart-shaped Tombaugh Regio N₂ glacier · Dark reddish Cthulhu tholin regions · Binary Charon',
+        summary: 'The largest Kuiper Belt world, sculpted by the nitrogen-ice heart glacier Sputnik Planitia and mutually locked to Charon.',
+        focusZoom: 16.5,
+        moons: [
+          { id: 'charon', name: 'Charon', orbitR: 12.5, periodDays: 42, visualRadius: 2.0, trueRadius: 0.9, color: '#9C9692' }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // PROCEDURAL PARALLAX STARFIELD, ASTEROID BELT & KUIPER BELT
+    // =========================================================================
+    const STARS = Array.from({ length: 420 }, (_, i) => ({
+      x: ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1,
+      y: ((Math.sin(i * 78.233) * 29413.123) % 1 + 1) % 1,
+      r: i % 9 === 0 ? 1.6 : i % 3 === 0 ? 1.05 : 0.65,
+      a: 0.25 + (i % 9) * 0.075,
+      tint: i % 7 === 0 ? '#FFD9A8' : i % 11 === 0 ? '#A8D8FF' : '#FFFFFF',
+      parallax: 0.05 + (i % 5) * 0.045
+    }));
+
+    const ASTEROID_BELT = Array.from({ length: 280 }, (_, i) => ({
+      a: 196 + ((i * 19.3) % 24), // Between Mars (172) and Jupiter (242)
+      e: 0.03 + (i % 6) * 0.012,
+      phase: (i / 280) * Math.PI * 2 + (i % 7) * 0.35,
+      speed: 0.14 + (i % 8) * 0.006,
+      size: i % 11 === 0 ? 1.45 : 0.85
+    }));
+
+    const KUIPER_BELT = Array.from({ length: 260 }, (_, i) => ({
+      a: 508 + ((i * 23.7) % 72), // Beyond Neptune (472) & spanning Pluto (536)
+      e: 0.04 + (i % 8) * 0.015,
+      phase: (i / 260) * Math.PI * 2 + (i % 9) * 0.4,
+      speed: 0.018 + (i % 6) * 0.0015,
+      size: i % 9 === 0 ? 1.4 : 0.82
+    }));
+
+    // =========================================================================
+    // CAMERA, ZOOM, PAN & SIMULATION STATE
+    // =========================================================================
+    const cam = {
+      x: 0,
+      y: 0,
+      zoom: 1.0,
+      targetX: 0,
+      targetY: 0,
+      targetZoom: 1.0
+    };
+
+    let simDays = 140;
+    let speedMultiplier = 1;
+    let showOrbitsAndLabels = true;
+    let trueRelativeScale = false;
+    let selectedId = null; // null = Full System Overview
+    let hoveredId = null;
+    let lastTime = null;
+
+    // Build Bottom-Center Compact Glass Pill Dock (Overview + Sun + 9 Planets + Moon)
+    const DOCK_ITEMS = [
+      { id: null, label: 'Overview', color: '#8FA4C8' },
+      { id: 'sun', label: 'Sun', color: '#FDB813' },
+      { id: 'mercury', label: 'Mercury', color: '#A59E94' },
+      { id: 'venus', label: 'Venus', color: '#E6C27A' },
+      { id: 'earth', label: 'Earth', color: '#4B9CD3' },
+      { id: 'moon', label: 'Moon', color: '#D2CEC4' },
+      { id: 'mars', label: 'Mars', color: '#D96B43' },
+      { id: 'jupiter', label: 'Jupiter', color: '#D8A679' },
+      { id: 'saturn', label: 'Saturn', color: '#E5CA8F' },
+      { id: 'uranus', label: 'Uranus', color: '#88D4E2' },
+      { id: 'neptune', label: 'Neptune', color: '#3F6FD8' },
+      { id: 'pluto', label: 'Pluto', color: '#CBB39B' }
+    ];
+
+    DOCK_ITEMS.forEach((item) => {
+      const btn = document.createElement('button');
+      btn.className = 'target-pill' + (item.id === null ? ' active' : '');
+      btn.dataset.id = item.id === null ? 'overview' : item.id;
+      btn.innerHTML = `<span class="dot-swatch" style="background:${item.color}"></span>${item.label}`;
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectCelestialBody(item.id);
+      });
+      selectorDock.appendChild(btn);
+    });
+
+    function syncDockState() {
+      const key = selectedId === null ? 'overview' : selectedId;
+      document.querySelectorAll('.target-pill').forEach((pill) => {
+        pill.classList.toggle('active', pill.dataset.id === key);
+      });
+    }
+
+    function openDossier(data) {
+      if (!data) {
+        dossierPanel.classList.remove('open');
+        activeTargetTitle.textContent = 'Full System Overview';
+        return;
+      }
+      activeTargetTitle.textContent = data.name;
+      dosClass.textContent = data.classification;
+      dosName.textContent = data.name;
+      dosSummary.textContent = data.summary;
+      statDiam.textContent = data.diameter;
+      statDist.textContent = data.distanceAU;
+      statOrbit.textContent = data.orbitalPeriod;
+      statDay.textContent = data.dayLength;
+      statTilt.textContent = data.axialTilt;
+      statTemp.textContent = data.meanTemp;
+      statGrav.textContent = data.gravity;
+      statMoons.textContent = data.knownMoons;
+      dosAtmo.textContent = data.atmosphere;
+      dosTraits.textContent = data.traits;
+      dossierPanel.classList.add('open');
+    }
+
+    function selectCelestialBody(id) {
+      selectedId = id;
+      syncDockState();
+
+      if (!id) {
+        cam.targetX = 0;
+        cam.targetY = 0;
+        cam.targetZoom = 1.0;
+        openDossier(null);
+        return;
+      }
+
+      if (id === 'moon') {
+        const earth = SOLAR_SYSTEM.find((b) => b.id === 'earth');
+        const moon = earth.moons[0];
+        cam.targetZoom = moon.focusZoom;
+        openDossier(moon);
+        return;
+      }
+
+      const body = SOLAR_SYSTEM.find((b) => b.id === id);
+      if (body) {
+        cam.targetZoom = body.focusZoom;
+        openDossier(body);
+      }
+    }
+
+    // =========================================================================
+    // KEPLERIAN ORBITAL SOLVER (WIDESCREEN 16:9 ECLIPTIC PROJECTION)
+    // =========================================================================
+    const ECLIPTIC_TILT_Y = 0.64; // Perspective tilt so outer 16:9 orbits fill widescreen cleanly
+
+    function solveKepler(a, e, argPeri, meanAnomaly, incDeg = 0) {
+      if (a === 0) return { x: 0, y: 0 };
+      let E = meanAnomaly;
+      for (let i = 0; i < 4; i++) {
+        E = E - (E - e * Math.sin(E) - meanAnomaly) / (1 - e * Math.cos(E));
+      }
+      const b = a * Math.sqrt(1 - e * e);
+      const xOrb = a * (Math.cos(E) - e);
+      const yOrb = b * Math.sin(E);
+
+      const cosW = Math.cos(argPeri || 0);
+      const sinW = Math.sin(argPeri || 0);
+      const rx = xOrb * cosW - yOrb * sinW;
+      const ry = xOrb * sinW + yOrb * cosW;
+      const incFactor = incDeg ? Math.cos((incDeg * Math.PI) / 180) : 1;
+      return { x: rx, y: ry * ECLIPTIC_TILT_Y * incFactor };
+    }
+
+    let frameBodies = [];
+    function updateOrbitalMechanics() {
+      frameBodies = [];
+      SOLAR_SYSTEM.forEach((body) => {
+        const M = (simDays / body.periodDays) * Math.PI * 2;
+        const pos = solveKepler(
+          body.semiMajor,
+          body.eccentricity,
+          body.argPerihelion,
+          M,
+          body.inclinationDeg || 0
+        );
+        const entry = { body, x: pos.x, y: pos.y, moons: [] };
+
+        if (body.moons && body.moons.length) {
+          body.moons.forEach((m) => {
+            const dir = m.retrograde ? -1 : 1;
+            const ang = dir * (simDays / m.periodDays) * Math.PI * 2;
+            const incScale = m.inclinationDeg ? Math.cos((m.inclinationDeg * Math.PI) / 180) : 1;
+            const mx = pos.x + Math.cos(ang) * m.orbitR;
+            const my = pos.y + Math.sin(ang) * m.orbitR * 0.68 * incScale;
+            entry.moons.push({ moon: m, x: mx, y: my, angle: ang });
+          });
+        }
+        frameBodies.push(entry);
+      });
+    }
+
+    // World <-> Screen Coordinate Mapping (16:9 Widescreen)
+    // When Dossier is open on the right, shift focus center slightly left (0.41 * W)
+    // so the zoomed-in planet sits cleanly in the open left-center stage!
+    function getBaseScale() {
+      return Math.min(W / 1240, H / 760);
+    }
+
+    function getFocusScreenOrigin() {
+      const hasDossier = selectedId !== null;
+      return {
+        ox: hasDossier ? W * 0.40 : W * 0.50,
+        oy: H * 0.49
+      };
+    }
+
+    function worldToScreen(wx, wy) {
+      const s = getBaseScale() * cam.zoom;
+      const { ox, oy } = getFocusScreenOrigin();
+      return {
+        x: ox + (wx - cam.x) * s,
+        y: oy + (wy - cam.y) * s,
+        scale: s
+      };
+    }
+
+    function screenToWorld(sx, sy) {
+      const s = getBaseScale() * cam.zoom;
+      const { ox, oy } = getFocusScreenOrigin();
+      return {
+        x: (sx - ox) / s + cam.x,
+        y: (sy - oy) / s + cam.y
+      };
+    }
+
+    // =========================================================================
+    // PROCEDURAL HIGH-CRAFT CELESTIAL & LIGHTING RENDERERS
+    // =========================================================================
+    function renderCosmicBackdrop() {
+      const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.5, 30, W * 0.5, H * 0.5, W * 0.72);
+      bgGrad.addColorStop(0, '#0B1122');
+      bgGrad.addColorStop(0.55, '#050812');
+      bgGrad.addColorStop(1, '#03050B');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle Galactic Dust Band
+      ctx.save();
+      ctx.translate(W * 0.5, H * 0.5);
+      ctx.rotate(-0.34);
+      const galGrad = ctx.createLinearGradient(0, -120, 0, 120);
+      galGrad.addColorStop(0, 'rgba(72, 118, 212, 0)');
+      galGrad.addColorStop(0.5, 'rgba(90, 138, 226, 0.042)');
+      galGrad.addColorStop(1, 'rgba(72, 118, 212, 0)');
+      ctx.fillStyle = galGrad;
+      ctx.fillRect(-W, -120, W * 2, 240);
+      ctx.restore();
+
+      // Multi-Plane Parallax Starfield
+      STARS.forEach((st) => {
+        const px = ((st.x * W - cam.x * st.parallax * 0.35) % W + W) % W;
+        const py = ((st.y * H - cam.y * st.parallax * 0.35) % H + H) % H;
+        ctx.fillStyle = st.tint;
+        ctx.globalAlpha = st.a;
+        ctx.beginPath();
+        ctx.arc(px, py, st.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+
+      // Subtle Ecliptic Reference Ticks around outer coordinate plane
+      if (showOrbitsAndLabels && cam.zoom < 1.6) {
+        const sunScr = worldToScreen(0, 0);
+        const s = sunScr.scale;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(232, 240, 255, 0.07)';
+        ctx.lineWidth = 1;
+        for (let deg = 0; deg < 360; deg += 15) {
+          const rad = (deg * Math.PI) / 180;
+          const r1 = 560 * s;
+          const r2 = (deg % 45 === 0 ? 574 : 567) * s;
+          ctx.beginPath();
+          ctx.moveTo(sunScr.x + Math.cos(rad) * r1, sunScr.y + Math.sin(rad) * r1 * ECLIPTIC_TILT_Y);
+          ctx.lineTo(sunScr.x + Math.cos(rad) * r2, sunScr.y + Math.sin(rad) * r2 * ECLIPTIC_TILT_Y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    function renderBeltsAndOrbits() {
+      const sunScr = worldToScreen(0, 0);
+      const s = sunScr.scale;
+
+      // Main Asteroid Belt (between Mars and Jupiter)
+      ctx.fillStyle = 'rgba(196, 184, 168, 0.44)';
+      ASTEROID_BELT.forEach((ast) => {
+        const ang = ast.phase + simDays * 0.002 * ast.speed * 7;
+        const pt = solveKepler(ast.a, ast.e, 0, ang);
+        const scr = worldToScreen(pt.x, pt.y);
+        if (scr.x < -10 || scr.x > W + 10 || scr.y < -10 || scr.y > H + 10) return;
+        ctx.beginPath();
+        ctx.arc(scr.x, scr.y, Math.max(0.65, ast.size * Math.min(s, 1.7)), 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Kuiper Belt (trans-Neptunian icy bodies beyond Neptune & Pluto)
+      ctx.fillStyle = 'rgba(146, 198, 238, 0.34)';
+      KUIPER_BELT.forEach((kp) => {
+        const ang = kp.phase + simDays * 0.0005 * kp.speed * 18;
+        const pt = solveKepler(kp.a, kp.e, 0.35, ang);
+        const scr = worldToScreen(pt.x, pt.y);
+        if (scr.x < -10 || scr.x > W + 10 || scr.y < -10 || scr.y > H + 10) return;
+        ctx.beginPath();
+        ctx.arc(scr.x, scr.y, Math.max(0.65, kp.size * Math.min(s, 1.6)), 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      if (!showOrbitsAndLabels) return;
+
+      // Keplerian Elliptical Orbit Paths
+      SOLAR_SYSTEM.forEach((body) => {
+        if (body.semiMajor === 0) return;
+        const isSel = selectedId === body.id;
+        ctx.strokeStyle = isSel
+          ? 'rgba(245, 176, 65, 0.78)'
+          : body.id === 'pluto'
+            ? 'rgba(203, 179, 155, 0.28)'
+            : 'rgba(232, 240, 255, 0.14)';
+        ctx.lineWidth = isSel ? 1.55 : 0.95;
+        if (body.id === 'pluto') ctx.setLineDash([4, 4]);
+
+        ctx.beginPath();
+        const steps = 128;
+        for (let i = 0; i <= steps; i++) {
+          const M = (i / steps) * Math.PI * 2;
+          const pt = solveKepler(
+            body.semiMajor,
+            body.eccentricity,
+            body.argPerihelion,
+            M,
+            body.inclinationDeg || 0
+          );
+          const scr = worldToScreen(pt.x, pt.y);
+          if (i === 0) ctx.moveTo(scr.x, scr.y);
+          else ctx.lineTo(scr.x, scr.y);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.setLineDash([]);
+      });
+    }
+
+    function renderSun(scr, r) {
+      // Multi-layered Heliosphere & Corona
+      const corona = ctx.createRadialGradient(scr.x, scr.y, r * 0.55, scr.x, scr.y, r * 4.6);
+      corona.addColorStop(0, 'rgba(255, 238, 170, 0.96)');
+      corona.addColorStop(0.22, 'rgba(253, 184, 19, 0.42)');
+      corona.addColorStop(0.55, 'rgba(235, 108, 22, 0.11)');
+      corona.addColorStop(1, 'rgba(235, 108, 22, 0)');
+      ctx.fillStyle = corona;
+      ctx.beginPath();
+      ctx.arc(scr.x, scr.y, r * 4.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Magnetic Coronal Loops & Solar Prominences
+      ctx.save();
+      ctx.translate(scr.x, scr.y);
+      const rot = simDays * 0.015;
+      for (let i = 0; i < 7; i++) {
+        const a = rot + (i / 7) * Math.PI * 2;
+        const loopR = r * (0.14 + Math.sin(simDays * 0.16 + i * 2.1) * 0.055);
+        ctx.strokeStyle = 'rgba(255, 148, 42, 0.58)';
+        ctx.lineWidth = Math.max(1.2, r * 0.038);
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * r * 0.96, Math.sin(a) * r * 0.96, loopR, a - 1.15, a + 1.15);
+        ctx.stroke();
+      }
+
+      // Photosphere Sphere
+      const disc = ctx.createRadialGradient(-r * 0.24, -r * 0.24, r * 0.08, 0, 0, r);
+      disc.addColorStop(0, '#FFFDF0');
+      disc.addColorStop(0.50, '#FDB813');
+      disc.addColorStop(1, '#E2660E');
+      ctx.fillStyle = disc;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Convection Cells & Active Sunspot Pairs when zoomed in
+      if (r > 36) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.clip();
+        for (let g = 0; g < 22; g++) {
+          const gx = Math.cos(g * 2.15 + rot) * r * 0.62;
+          const gy = Math.sin(g * 1.73 + rot * 0.85) * r * 0.62;
+          if (g % 5 === 0) {
+            // Sunspot pair (umbra + penumbra)
+            ctx.fillStyle = 'rgba(92, 30, 4, 0.55)';
+            ctx.beginPath();
+            ctx.arc(gx, gy, r * 0.055, 0, Math.PI * 2);
+            ctx.arc(gx + r * 0.08, gy + r * 0.03, r * 0.038, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = 'rgba(255, 250, 215, 0.16)';
+            ctx.beginPath();
+            ctx.arc(gx, gy, r * 0.11, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function renderSaturnRings(scr, rx, tiltRad, sunAngle, backHalf) {
+      ctx.save();
+      ctx.translate(scr.x, scr.y);
+      ctx.rotate(tiltRad);
+      ctx.beginPath();
+      if (backHalf) {
+        ctx.rect(-rx * 2.8, -rx * 2.8, rx * 5.6, rx * 2.8);
+      } else {
+        ctx.rect(-rx * 2.8, 0, rx * 5.6, rx * 2.8);
+      }
+      ctx.clip();
+
+      const bands = [
+        { rIn: 1.26, rOut: 1.50, col: 'rgba(175, 155, 125, 0.36)' }, // C Ring
+        { rIn: 1.51, rOut: 1.94, col: 'rgba(238, 218, 178, 0.84)' }, // B Ring
+        // Cassini Division gap (1.94 -> 2.03)
+        { rIn: 2.03, rOut: 2.34, col: 'rgba(214, 192, 152, 0.62)' }, // A Ring
+        { rIn: 2.38, rOut: 2.42, col: 'rgba(235, 222, 192, 0.48)' }  // F Ring
+      ];
+
+      bands.forEach((b) => {
+        const mid = (b.rIn + b.rOut) * 0.5;
+        const thick = (b.rOut - b.rIn) * rx;
+        ctx.strokeStyle = b.col;
+        ctx.lineWidth = Math.max(1, thick);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx * mid, rx * mid * 0.34, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+
+      // Saturn's globe casting its shadow onto the back half of the rings opposite the Sun
+      if (backHalf && rx > 9) {
+        ctx.save();
+        ctx.rotate(sunAngle - tiltRad + Math.PI);
+        ctx.fillStyle = 'rgba(2, 4, 10, 0.76)';
+        ctx.fillRect(0, -rx * 0.95, rx * 2.6, rx * 1.9);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function renderPlanet(entry) {
+      const { body, x, y, moons } = entry;
+      const scr = worldToScreen(x, y);
+      const baseR = trueRelativeScale ? body.trueRadius : body.visualRadius;
+      const r = Math.max(2.6, baseR * scr.scale);
+
+      if (body.id === 'sun') {
+        renderSun(scr, r);
+        if (showOrbitsAndLabels || selectedId === 'sun') {
+          ctx.font = `${selectedId === 'sun' ? '600' : '500'} 10px "JetBrains Mono", monospace`;
+          ctx.fillStyle = selectedId === 'sun' ? '#F5B041' : 'rgba(253, 184, 19, 0.88)';
+          ctx.textAlign = 'center';
+          ctx.fillText('Sun', scr.x, scr.y + r + 14);
+        }
+        return;
+      }
+
+      if (scr.x < -160 || scr.x > W + 160 || scr.y < -160 || scr.y > H + 160) return;
+
+      const tiltRad = (body.tiltDeg * Math.PI) / 180;
+      const sunAngle = Math.atan2(-y, -x);
+      const spinDir = body.retrograde ? -1 : 1;
+      const spinPhase = spinDir * ((simDays * 24) / body.rotHours) * Math.PI * 2;
+      const rx = r;
+      const ry = r * (1 - (body.oblateness || 0));
+
+      // Back half of ring systems
+      if (body.hasRings) {
+        if (body.id === 'saturn') {
+          renderSaturnRings(scr, rx, tiltRad, sunAngle, true);
+        } else if (body.id === 'uranus') {
+          ctx.save();
+          ctx.translate(scr.x, scr.y);
+          ctx.rotate(tiltRad);
+          ctx.strokeStyle = 'rgba(175, 232, 245, 0.42)';
+          ctx.lineWidth = Math.max(1.1, r * 0.14);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, r * 1.72, r * 0.42, 0, Math.PI, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        } else if (body.faintRing && r > 14) {
+          ctx.save();
+          ctx.translate(scr.x, scr.y);
+          ctx.rotate(tiltRad);
+          ctx.strokeStyle = 'rgba(205, 215, 235, 0.16)';
+          ctx.lineWidth = Math.max(0.8, r * 0.08);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, r * 1.65, r * 0.38, 0, Math.PI, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Moons behind planet
+      moons.forEach((mEntry) => {
+        if (Math.sin(mEntry.angle) < 0) renderMoon(mEntry, x, y);
+      });
+
+      ctx.save();
+      ctx.translate(scr.x, scr.y);
+
+      // Atmospheric Limb Scattering Glow
+      if (['earth', 'venus', 'jupiter', 'saturn', 'uranus', 'neptune', 'pluto'].includes(body.id) && r > 3.5) {
+        const atmo = ctx.createRadialGradient(0, 0, r * 0.88, 0, 0, r * 1.24);
+        const haloCol = body.id === 'earth' ? 'rgba(90, 178, 255, 0.42)'
+          : body.id === 'venus' ? 'rgba(245, 205, 125, 0.28)'
+          : body.id === 'neptune' ? 'rgba(72, 130, 255, 0.34)'
+          : body.id === 'pluto' ? 'rgba(145, 195, 255, 0.22)'
+          : 'rgba(220, 232, 245, 0.18)';
+        atmo.addColorStop(0, haloCol);
+        atmo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = atmo;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.24, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Axial Tilt Axis Line when zoomed in
+      if (r > 15) {
+        ctx.save();
+        ctx.rotate(tiltRad);
+        ctx.strokeStyle = 'rgba(245, 176, 65, 0.52)';
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(0, -ry * 1.48);
+        ctx.lineTo(0, ry * 1.48);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Clip to Planet Globe
+      ctx.save();
+      ctx.rotate(tiltRad);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.clip();
+
+      ctx.fillStyle = body.color;
+      ctx.fillRect(-rx, -ry, rx * 2, ry * 2);
+
+      // Authentic Planetary Surface & Atmospheric Details
+      const drift = (((spinPhase / (Math.PI * 2)) % 1) + 1) % 1;
+
+      if (body.id === 'mercury') {
+        // Silicate craters & Caloris Basin + bright crater ray ejecta
+        ctx.fillStyle = 'rgba(72, 67, 62, 0.48)';
+        for (let c = 0; c < 11; c++) {
+          const cx0 = (((c * 0.27 + drift) % 1) - 0.5) * rx * 1.85;
+          const cy0 = Math.sin(c * 2.3) * ry * 0.65;
+          ctx.beginPath();
+          ctx.arc(cx0, cy0, rx * (0.12 + (c % 3) * 0.06), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Bright ray crater highlight
+        const rayX = (drift - 0.5) * rx * 1.5;
+        ctx.strokeStyle = 'rgba(235, 228, 218, 0.35)';
+        ctx.lineWidth = Math.max(0.7, rx * 0.03);
+        for (let k = 0; k < 6; k++) {
+          const ka = (k / 6) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(rayX, -ry * 0.22);
+          ctx.lineTo(rayX + Math.cos(ka) * rx * 0.36, -ry * 0.22 + Math.sin(ka) * ry * 0.36);
+          ctx.stroke();
+        }
+      } else if (body.id === 'venus') {
+        // Golden sulfuric-acid chevron cloud bands
+        for (let b = -3; b <= 3; b++) {
+          ctx.fillStyle = b % 2 === 0 ? 'rgba(255, 232, 175, 0.30)' : 'rgba(195, 145, 65, 0.28)';
+          ctx.beginPath();
+          ctx.ellipse(0, b * ry * 0.25, rx * 1.12, ry * 0.14, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (body.id === 'earth') {
+        // Continents
+        ctx.fillStyle = '#4B8E5A';
+        for (let c = 0; c < 5; c++) {
+          const cx0 = (((c * 0.34 + drift) % 1) - 0.5) * rx * 2.1;
+          const cy0 = Math.cos(c * 1.9) * ry * 0.45;
+          ctx.beginPath();
+          ctx.ellipse(cx0, cy0, rx * 0.36, ry * 0.24, c * 0.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Specular Sun Glint on Sapphire Ocean
+        ctx.save();
+        ctx.rotate(sunAngle - tiltRad);
+        const glint = ctx.createRadialGradient(rx * 0.38, 0, 0, rx * 0.38, 0, rx * 0.42);
+        glint.addColorStop(0, 'rgba(255, 252, 235, 0.45)');
+        glint.addColorStop(1, 'rgba(255, 252, 235, 0)');
+        ctx.fillStyle = glint;
+        ctx.beginPath();
+        ctx.arc(rx * 0.38, 0, rx * 0.42, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Swirling Cyclonic Cloud Bands
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.46)';
+        for (let w = -2; w <= 2; w++) {
+          const wx = (((w * 0.25 + drift * 1.25) % 1) - 0.5) * rx * 1.8;
+          ctx.beginPath();
+          ctx.ellipse(wx, w * ry * 0.32, rx * 0.56, ry * 0.08, 0.12, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // North & South Polar Ice Caps
+        ctx.fillStyle = '#F5F9FF';
+        ctx.fillRect(-rx, -ry, rx * 2, ry * 0.21);
+        ctx.fillRect(-rx, ry * 0.79, rx * 2, ry * 0.21);
+      } else if (body.id === 'mars') {
+        // Dark basaltic Syrtis Major + Valles Marineris canyon + Olympus Mons caldera
+        const mx = (drift - 0.5) * rx * 1.75;
+        ctx.fillStyle = 'rgba(105, 40, 22, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(mx, 0.05 * ry, rx * 0.42, ry * 0.22, -0.22, 0, Math.PI * 2);
+        ctx.fill();
+        // Valles Marineris canyon scar
+        ctx.strokeStyle = 'rgba(85, 28, 14, 0.58)';
+        ctx.lineWidth = Math.max(1, ry * 0.06);
+        ctx.beginPath();
+        ctx.moveTo(mx - rx * 0.25, ry * 0.12);
+        ctx.lineTo(mx + rx * 0.35, ry * 0.04);
+        ctx.stroke();
+        // Olympus Mons shield volcano
+        ctx.fillStyle = 'rgba(238, 148, 108, 0.48)';
+        ctx.beginPath();
+        ctx.arc(mx - rx * 0.34, -ry * 0.18, rx * 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        // CO2 & Water Polar Ice Caps
+        ctx.fillStyle = '#FFF8F2';
+        ctx.fillRect(-rx, -ry, rx * 2, ry * 0.19);
+        ctx.fillRect(-rx, ry * 0.83, rx * 2, ry * 0.17);
+      } else if (body.id === 'jupiter') {
+        const jBands = ['#C98E5B', '#F0DFC8', '#B86E42', '#EAD6BA', '#C68652', '#F2E3CE', '#B46B40'];
+        jBands.forEach((col, idx) => {
+          const by = lerp(-ry, ry, idx / jBands.length);
+          ctx.fillStyle = col;
+          ctx.fillRect(-rx, by, rx * 2, (ry * 2) / jBands.length + 1);
+        });
+        // Great Red Spot Anticyclone
+        const grsX = (drift - 0.5) * rx * 1.9;
+        ctx.fillStyle = '#C94A2C';
+        ctx.beginPath();
+        ctx.ellipse(grsX, ry * 0.28, rx * 0.24, ry * 0.14, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (body.id === 'saturn') {
+        const sBands = ['#D8BC82', '#EFE0B9', '#C8A86B', '#EAD7AC', '#CFAF74'];
+        sBands.forEach((col, idx) => {
+          const by = lerp(-ry, ry, idx / sBands.length);
+          ctx.fillStyle = col;
+          ctx.fillRect(-rx, by, rx * 2, (ry * 2) / sBands.length + 1);
+        });
+        // Subtle shadow band cast by Saturn's rings across its equator/tropics
+        if (rx > 10) {
+          ctx.fillStyle = 'rgba(25, 18, 10, 0.24)';
+          ctx.fillRect(-rx, -ry * 0.08, rx * 2, ry * 0.14);
+        }
+      } else if (body.id === 'uranus') {
+        ctx.fillStyle = 'rgba(195, 245, 255, 0.30)';
+        ctx.fillRect(-rx, -ry * 0.24, rx * 2, ry * 0.48);
+      } else if (body.id === 'neptune') {
+        ctx.fillStyle = 'rgba(26, 56, 152, 0.56)';
+        ctx.fillRect(-rx, -ry * 0.35, rx * 2, ry * 0.28);
+        ctx.fillRect(-rx, ry * 0.15, rx * 2, ry * 0.26);
+        // Great Dark Spot + High-Altitude White Methane Cirrus Streaks
+        const dsX = (drift - 0.5) * rx * 1.8;
+        ctx.fillStyle = '#182D78';
+        ctx.beginPath();
+        ctx.ellipse(dsX, ry * 0.2, rx * 0.22, ry * 0.13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(235, 245, 255, 0.65)';
+        ctx.fillRect(dsX - rx * 0.18, ry * 0.05, rx * 0.34, Math.max(1, ry * 0.045));
+      } else if (body.id === 'pluto') {
+        // Dark reddish-brown Cthulhu tholin region + bright Tombaugh Regio heart glacier
+        const px = (drift - 0.5) * rx * 1.6;
+        ctx.fillStyle = '#6E4738';
+        ctx.fillRect(-rx, ry * 0.14, rx * 2, ry * 0.45);
+        ctx.fillStyle = '#F5EDE2';
+        ctx.beginPath();
+        ctx.ellipse(px, ry * 0.04, rx * 0.38, ry * 0.28, 0.18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Real-Time Directional Solar Terminator & Day/Night Shading (relative to Sun at 0,0)
+      ctx.save();
+      ctx.rotate(sunAngle);
+      const shade = ctx.createRadialGradient(rx * 0.38, 0, rx * 0.14, 0, 0, rx * 1.15);
+      shade.addColorStop(0, 'rgba(255, 252, 235, 0.15)');
+      shade.addColorStop(0.54, 'rgba(0, 0, 0, 0.16)');
+      shade.addColorStop(0.86, 'rgba(2, 4, 10, 0.85)');
+      shade.addColorStop(1, 'rgba(2, 4, 10, 0.95)');
+      ctx.fillStyle = shade;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx * 1.02, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Earth Glowing City Night-Lights on the dark terminator hemisphere when zoomed in
+      if (body.id === 'earth' && rx > 16) {
+        ctx.fillStyle = 'rgba(255, 198, 92, 0.72)';
+        for (let n = 0; n < 14; n++) {
+          const nx = -rx * (0.35 + (n % 5) * 0.11);
+          const ny = Math.sin(n * 2.4 + drift * 6) * ry * 0.58;
+          ctx.beginPath();
+          ctx.arc(nx, ny, Math.max(0.7, rx * 0.022), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+
+      ctx.restore();
+
+      // Front half of ring systems
+      if (body.hasRings) {
+        if (body.id === 'saturn') {
+          renderSaturnRings(scr, rx, tiltRad, sunAngle, false);
+        } else if (body.id === 'uranus') {
+          ctx.save();
+          ctx.translate(scr.x, scr.y);
+          ctx.rotate(tiltRad);
+          ctx.strokeStyle = 'rgba(175, 232, 245, 0.62)';
+          ctx.lineWidth = Math.max(1.1, r * 0.14);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, r * 1.72, r * 0.42, 0, 0, Math.PI);
+          ctx.stroke();
+          ctx.restore();
+        } else if (body.faintRing && r > 14) {
+          ctx.save();
+          ctx.translate(scr.x, scr.y);
+          ctx.rotate(tiltRad);
+          ctx.strokeStyle = 'rgba(205, 215, 235, 0.24)';
+          ctx.lineWidth = Math.max(0.8, r * 0.08);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, r * 1.65, r * 0.38, 0, 0, Math.PI);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Moons in front of planet
+      moons.forEach((mEntry) => {
+        if (Math.sin(mEntry.angle) >= 0) renderMoon(mEntry, x, y);
+      });
+
+      // Selection Reticle & Crisp Label
+      const isSel = selectedId === body.id;
+      if (isSel) {
+        ctx.strokeStyle = '#F5B041';
+        ctx.lineWidth = 1.45;
+        ctx.beginPath();
+        ctx.arc(scr.x, scr.y, r + 6.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      if (showOrbitsAndLabels || isSel) {
+        ctx.font = `${isSel ? '600' : '500'} 10px "JetBrains Mono", monospace`;
+        ctx.fillStyle = isSel ? '#F5B041' : 'rgba(245, 247, 252, 0.84)';
+        ctx.textAlign = 'center';
+        ctx.fillText(body.name, scr.x, scr.y + r + (body.id === 'saturn' ? 17 : 13));
+      }
+    }
+
+    function renderMoon(mEntry, parentX, parentY) {
+      const { moon, x, y } = mEntry;
+      const scr = worldToScreen(x, y);
+      const baseMr = trueRelativeScale ? moon.trueRadius : moon.visualRadius;
+      const mr = Math.max(1.6, baseMr * scr.scale);
+
+      // Lunar Orbit Ring around Earth (always visible when labels on) or Major Moons on Zoom
+      if ((showOrbitsAndLabels && moon.id === 'moon') || cam.zoom > 2.4) {
+        const pScr = worldToScreen(parentX, parentY);
+        const incScale = moon.inclinationDeg ? Math.cos((moon.inclinationDeg * Math.PI) / 180) : 1;
+        ctx.strokeStyle = moon.id === 'moon' ? 'rgba(210, 206, 196, 0.35)' : 'rgba(232, 240, 255, 0.15)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.ellipse(pScr.x, pScr.y, moon.orbitR * pScr.scale, moon.orbitR * 0.68 * incScale * pScr.scale, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      const sunAng = Math.atan2(-y, -x);
+      ctx.save();
+      ctx.translate(scr.x, scr.y);
+      ctx.fillStyle = moon.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, mr, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Lunar Maria basaltic seas & Tycho crater rays when zoomed in on Earth's Moon
+      if (moon.id === 'moon' && mr > 4.5) {
+        ctx.fillStyle = 'rgba(92, 89, 85, 0.56)';
+        ctx.beginPath();
+        ctx.arc(-mr * 0.25, -mr * 0.16, mr * 0.34, 0, Math.PI * 2);
+        ctx.arc(mr * 0.22, mr * 0.1, mr * 0.26, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Real-Time Lunar Phase Shading
+      ctx.rotate(sunAng);
+      const mShade = ctx.createRadialGradient(mr * 0.35, 0, mr * 0.1, 0, 0, mr * 1.12);
+      mShade.addColorStop(0, 'rgba(255,255,255,0.14)');
+      mShade.addColorStop(0.58, 'rgba(0,0,0,0.2)');
+      mShade.addColorStop(0.9, 'rgba(2,4,10,0.88)');
+      ctx.fillStyle = mShade;
+      ctx.beginPath();
+      ctx.arc(0, 0, mr * 1.03, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      if (selectedId === 'moon' && moon.id === 'moon') {
+        ctx.strokeStyle = '#F5B041';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.arc(scr.x, scr.y, mr + 5.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      if ((showOrbitsAndLabels && (moon.id === 'moon' || cam.zoom > 2.8)) || selectedId === moon.id) {
+        ctx.font = '500 9px "JetBrains Mono", monospace';
+        ctx.fillStyle = selectedId === moon.id ? '#F5B041' : 'rgba(210, 206, 196, 0.85)';
+        ctx.textAlign = 'center';
+        ctx.fillText(moon.id === 'moon' ? 'Moon' : moon.name, scr.x, scr.y + mr + 10);
+      }
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    // =========================================================================
+    // SMOOTH ZOOM (0.32x – 30x), PAN & CLICK/TAP CAMERA LOCK-ON
+    // =========================================================================
+    let isDragging = false;
+    let dragStartX = 0, dragStartY = 0;
+    let camStartX = 0, camStartY = 0;
+    let movedDuringDrag = false;
+
+    function zoomTowardCursor(factor, pivotSx = getFocusScreenOrigin().ox, pivotSy = getFocusScreenOrigin().oy) {
+      const before = screenToWorld(pivotSx, pivotSy);
+      cam.targetZoom = Math.max(0.32, Math.min(30.0, cam.targetZoom * factor));
+      if (!selectedId) {
+        const nextS = getBaseScale() * cam.targetZoom;
+        const { ox, oy } = getFocusScreenOrigin();
+        cam.targetX = before.x - (pivotSx - ox) / nextS;
+        cam.targetY = before.y - (pivotSy - oy) / nextS;
+      }
+    }
+
+    stage.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = stage.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      zoomTowardCursor(e.deltaY < 0 ? 1.18 : 1 / 1.18, sx, sy);
+    }, { passive: false });
+
+    function findHitBody(sx, sy) {
+      for (const entry of frameBodies) {
+        const scr = worldToScreen(entry.x, entry.y);
+        const baseR = trueRelativeScale ? entry.body.trueRadius : entry.body.visualRadius;
+        const hitR = Math.max(16, baseR * scr.scale + 8);
+        if (Math.hypot(sx - scr.x, sy - scr.y) <= hitR) {
+          return entry.body.id;
+        }
+        for (const mEntry of entry.moons) {
+          if (mEntry.moon.id === 'moon') {
+            const mScr = worldToScreen(mEntry.x, mEntry.y);
+            if (Math.hypot(sx - mScr.x, sy - mScr.y) <= 14) {
+              return 'moon';
+            }
+          }
+        }
+      }
+      return null;
+    }
+
+    stage.addEventListener('mousedown', (e) => {
+      if (e.target.closest('button') || e.target.closest('#dossier-panel') || e.target.closest('#selector-dock')) return;
+      isDragging = true;
+      movedDuringDrag = false;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      camStartX = cam.targetX;
+      camStartY = cam.targetY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      const rect = stage.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+
+      if (isDragging) {
+        const dx = e.clientX - dragStartX;
+        const dy = e.clientY - dragStartY;
+        if (Math.hypot(dx, dy) > 4) {
+          movedDuringDrag = true;
+          if (selectedId) {
+            selectedId = null;
+            syncDockState();
+            openDossier(null);
+          }
+        }
+        const s = getBaseScale() * cam.zoom;
+        cam.targetX = camStartX - dx / s;
+        cam.targetY = camStartY - dy / s;
+        return;
+      }
+
+      hoveredId = findHitBody(sx, sy);
+      stage.style.cursor = hoveredId ? 'pointer' : 'grab';
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (isDragging && !movedDuringDrag) {
+        const rect = stage.getBoundingClientRect();
+        const hit = findHitBody(e.clientX - rect.left, e.clientY - rect.top);
+        if (hit) selectCelestialBody(hit);
+      }
+      isDragging = false;
+    });
+
+    // Multi-Touch Pinch Zoom & Pan
+    let pinchStartDist = null;
+    let touchTapId = null;
+
+    stage.addEventListener('touchstart', (e) => {
+      if (e.target.closest('button') || e.target.closest('#dossier-panel') || e.target.closest('#selector-dock')) return;
+      if (e.touches.length === 1) {
+        isDragging = true;
+        movedDuringDrag = false;
+        dragStartX = e.touches[0].clientX;
+        dragStartY = e.touches[0].clientY;
+        camStartX = cam.targetX;
+        camStartY = cam.targetY;
+        const rect = stage.getBoundingClientRect();
+        touchTapId = findHitBody(dragStartX - rect.left, dragStartY - rect.top);
+      } else if (e.touches.length === 2) {
+        isDragging = false;
+        pinchStartDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+      }
+    }, { passive: true });
+
+    stage.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 1 && isDragging) {
+        const dx = e.touches[0].clientX - dragStartX;
+        const dy = e.touches[0].clientY - dragStartY;
+        if (Math.hypot(dx, dy) > 6) {
+          movedDuringDrag = true;
+          if (selectedId) {
+            selectedId = null;
+            syncDockState();
+            openDossier(null);
+          }
+        }
+        const s = getBaseScale() * cam.zoom;
+        cam.targetX = camStartX - dx / s;
+        cam.targetY = camStartY - dy / s;
+      } else if (e.touches.length === 2 && pinchStartDist) {
+        const rect = stage.getBoundingClientRect();
+        const midX = ((e.touches[0].clientX + e.touches[1].clientX) * 0.5) - rect.left;
+        const midY = ((e.touches[0].clientY + e.touches[1].clientY) * 0.5) - rect.top;
+        const dist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        zoomTowardCursor(dist / pinchStartDist, midX, midY);
+        pinchStartDist = dist;
+      }
+    }, { passive: true });
+
+    stage.addEventListener('touchend', () => {
+      if (isDragging && !movedDuringDrag && touchTapId) {
+        selectCelestialBody(touchTapId);
+      }
+      isDragging = false;
+      pinchStartDist = null;
+      touchTapId = null;
+    });
+
+    // HUD Button Listeners
+    speedBtns.forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        speedMultiplier = parseFloat(btn.dataset.speed);
+        speedBtns.forEach((b) => b.classList.toggle('active', b === btn));
+      });
+    });
+
+    btnScaleMode.addEventListener('click', (e) => {
+      e.stopPropagation();
+      trueRelativeScale = !trueRelativeScale;
+      btnScaleMode.textContent = trueRelativeScale ? 'True Radius' : 'Visual Scale';
+      btnScaleMode.classList.toggle('active', trueRelativeScale);
+    });
+
+    btnToggleOrbits.addEventListener('click', (e) => {
+      e.stopPropagation();
+      showOrbitsAndLabels = !showOrbitsAndLabels;
+      btnToggleOrbits.classList.toggle('active', showOrbitsAndLabels);
+    });
+
+    btnZoomIn.addEventListener('click', (e) => { e.stopPropagation(); zoomTowardCursor(1.42); });
+    btnZoomOut.addEventListener('click', (e) => { e.stopPropagation(); zoomTowardCursor(1 / 1.42); });
+    btnResetView.addEventListener('click', (e) => { e.stopPropagation(); selectCelestialBody(null); });
+    btnCloseDossier.addEventListener('click', (e) => { e.stopPropagation(); selectCelestialBody(null); });
+
+    // Keyboard Shortcuts (0 Overview, 1-9 Planets, M Moon, +/- Zoom, Space Pause/Resume)
+    window.addEventListener('keydown', (e) => {
+      if (e.key === '=' || e.key === '+') zoomTowardCursor(1.35);
+      else if (e.key === '-' || e.key === '_') zoomTowardCursor(1 / 1.35);
+      else if (e.key === '0' || e.key.toLowerCase() === 'r') selectCelestialBody(null);
+      else if (e.key >= '1' && e.key <= '9') {
+        const idx = parseInt(e.key, 10);
+        if (SOLAR_SYSTEM[idx]) selectCelestialBody(SOLAR_SYSTEM[idx].id);
+      } else if (e.key.toLowerCase() === 'm') {
+        selectCelestialBody('moon');
+      } else if (e.key.toLowerCase() === 's') {
+        selectCelestialBody('sun');
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        speedMultiplier = speedMultiplier === 0 ? 1 : 0;
+        speedBtns.forEach((b) => b.classList.toggle('active', parseFloat(b.dataset.speed) === speedMultiplier));
+      }
+    });
+
+    // =========================================================================
+    // MAIN 60FPS ANIMATION LOOP
+    // =========================================================================
+    function animateLoop(now) {
+      if (lastTime === null) lastTime = now;
+      const dt = Math.min((now - lastTime) / 1000, 0.1);
+      lastTime = now;
+
+      if (speedMultiplier > 0) {
+        simDays += dt * 14.0 * speedMultiplier;
+      }
+
+      updateOrbitalMechanics();
+
+      // Smoothly track locked target as it revolves around the Sun
+      if (selectedId) {
+        if (selectedId === 'moon') {
+          const earthItem = frameBodies.find((p) => p.body.id === 'earth');
+          if (earthItem && earthItem.moons[0]) {
+            cam.targetX = earthItem.moons[0].x;
+            cam.targetY = earthItem.moons[0].y;
+          }
+        } else {
+          const targetItem = frameBodies.find((p) => p.body.id === selectedId);
+          if (targetItem) {
+            cam.targetX = targetItem.x;
+            cam.targetY = targetItem.y;
+          }
+        }
+      }
+
+      const ease = 1 - Math.exp(-dt * 7.5);
+      cam.x = lerp(cam.x, cam.targetX, ease);
+      cam.y = lerp(cam.y, cam.targetY, ease);
+      cam.zoom = lerp(cam.zoom, cam.targetZoom, ease);
+
+      zoomReadout.textContent = `${cam.zoom.toFixed(2)}×`;
+      epochReadout.textContent = `Y+${(simDays / 365.25).toFixed(2)}`;
+
+      renderCosmicBackdrop();
+      renderBeltsAndOrbits();
+
+      // Depth-sort by Y coordinate so closer orbital arcs naturally overlap farther ones
+      const depthSorted = [...frameBodies].sort((a, b) => a.y - b.y);
+      depthSorted.forEach(renderPlanet);
+
+      requestAnimationFrame(animateLoop);
+    }
+
+    window.onload = function () {
+      resizeCanvas();
+      requestAnimationFrame(animateLoop);
+    };
+  </script>
+</body>
+</html>
