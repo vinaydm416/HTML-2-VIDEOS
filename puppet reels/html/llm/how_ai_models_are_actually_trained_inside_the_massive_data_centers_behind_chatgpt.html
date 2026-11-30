@@ -1,0 +1,1991 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How AI Models Are Actually Trained — Inside the Massive Data Centers Behind ChatGPT</title>
+
+  <!-- Google Fonts: Space Grotesk, IBM Plex Sans, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Space Grotesk"', 'sans-serif'],
+            sans: ['"IBM Plex Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            obsidian: '#050811',
+            navy: {
+              950: '#070D19',
+              900: '#0D172A',
+              800: '#14233E',
+            },
+            cyanai: {
+              400: '#36D9FF',
+              200: '#A7E8FF',
+            },
+            nvidia: '#76B900',
+            copper: '#D97736',
+            goldpin: '#F5C451',
+            violetai: '#9B7BFF',
+            ambererr: '#FF9D43',
+            coralerr: '#FF5E7E',
+            softwhite: '#F4F8FD',
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Three.js, GSAP, D3.js via CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #04070F;
+      color: #F4F8FD;
+      font-family: 'IBM Plex Sans', sans-serif;
+      overflow: hidden;
+    }
+
+    #studio-shell {
+      display: flex;
+      flex-direction: column;
+      width: 100vw;
+      height: 100vh;
+      background: radial-gradient(circle at 50% 0%, #0D182E 0%, #04070F 75%);
+    }
+
+    /* External Studio Control Bar */
+    #top-toolbar {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: rgba(6, 11, 22, 0.94);
+      border-bottom: 1px solid rgba(54, 217, 255, 0.18);
+      backdrop-filter: blur(14px);
+      z-index: 50;
+    }
+
+    .toolbar-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: rgba(13, 23, 42, 0.9);
+      border: 1px solid rgba(167, 232, 255, 0.16);
+      color: #F4F8FD;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .toolbar-btn:hover {
+      background: rgba(54, 217, 255, 0.16);
+      border-color: rgba(54, 217, 255, 0.55);
+      color: #A7E8FF;
+    }
+
+    .toolbar-btn.active {
+      background: rgba(54, 217, 255, 0.22);
+      border-color: #36D9FF;
+      color: #36D9FF;
+      box-shadow: 0 0 14px rgba(54, 217, 255, 0.22);
+    }
+
+    #viewport-wrapper {
+      flex: 1 1 auto;
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 10px;
+    }
+
+    #stage-frame {
+      position: relative;
+      background: #070D19;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow:
+        0 28px 80px rgba(0, 0, 0, 0.9),
+        0 0 0 1px rgba(54, 217, 255, 0.24),
+        0 0 50px rgba(54, 217, 255, 0.08);
+      transform-origin: center center;
+    }
+
+    #three-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    #diagram-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    #hud-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    /* Cinematic Scanline & Vignette Polish inside Stage */
+    #stage-vignette {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      background: radial-gradient(circle at 50% 45%, transparent 58%, rgba(4, 7, 15, 0.62) 100%);
+    }
+
+    .hud-panel {
+      background: rgba(7, 13, 25, 0.78);
+      border: 1px solid rgba(167, 232, 255, 0.18);
+      backdrop-filter: blur(12px);
+      border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    }
+
+    .hud-tag {
+      background: rgba(13, 23, 42, 0.9);
+      border: 1px solid rgba(54, 217, 255, 0.34);
+      border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Chapter Timeline Scrubber with Chapter Ticks */
+    #timeline-wrap {
+      position: relative;
+      flex: 1 1 auto;
+      display: flex;
+      align-items: center;
+      min-width: 80px;
+      height: 22px;
+    }
+
+    input[type="range"].scrubber {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      background: transparent;
+      cursor: pointer;
+      z-index: 2;
+    }
+
+    input[type="range"].scrubber::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(167, 232, 255, 0.16);
+    }
+
+    input[type="range"].scrubber::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #36D9FF;
+      margin-top: -4px;
+      box-shadow: 0 0 12px rgba(54, 217, 255, 0.9);
+    }
+
+    #chapter-ticks {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      padding: 0 6px;
+      z-index: 1;
+    }
+
+    .tick-mark {
+      width: 2px;
+      height: 10px;
+      background: rgba(167, 232, 255, 0.32);
+      border-radius: 1px;
+    }
+
+    #scene-pills {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      max-width: 100%;
+    }
+    #scene-pills::-webkit-scrollbar {
+      display: none;
+    }
+
+    .scene-pill {
+      flex: 0 0 auto;
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      border: 1px solid rgba(167, 232, 255, 0.15);
+      background: rgba(13, 23, 42, 0.72);
+      color: #A7E8FF;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .scene-pill:hover {
+      border-color: rgba(54, 217, 255, 0.55);
+      color: #F4F8FD;
+    }
+
+    .scene-pill.active {
+      background: #36D9FF;
+      color: #050811;
+      border-color: #36D9FF;
+      font-weight: 700;
+      box-shadow: 0 0 10px rgba(54, 217, 255, 0.4);
+    }
+
+    #studio-toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 100;
+      padding: 9px 16px;
+      border-radius: 9px;
+      background: rgba(13, 23, 42, 0.96);
+      border: 1px solid rgba(54, 217, 255, 0.5);
+      color: #F4F8FD;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
+      transition: all 0.22s ease;
+    }
+    #studio-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="studio-shell">
+    <!-- External Studio Preview Bar -->
+    <header id="top-toolbar" aria-label="Documentary Studio Controls">
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-play" class="toolbar-btn active" title="Play / Pause (Space)">
+          <span id="icon-play">❚❚</span>
+          <span id="label-play" class="hidden sm:inline">Pause</span>
+        </button>
+        <button id="btn-restart" class="toolbar-btn" title="Restart Current Chapter">
+          <span>↺</span>
+          <span class="hidden md:inline">Restart</span>
+        </button>
+        <button id="btn-prev" class="toolbar-btn" title="Previous Chapter (Left Arrow)">◀</button>
+        <button id="btn-next" class="toolbar-btn" title="Next Chapter (Right Arrow)">▶</button>
+      </div>
+
+      <!-- Scrubber with 10 Chapter Markers + Chapter Buttons -->
+      <div class="flex flex-1 items-center gap-2.5 min-w-0 max-w-5xl">
+        <span id="time-readout" class="font-mono text-xs text-cyanai-200 shrink-0">00:00 / 01:30</span>
+        <div id="timeline-wrap">
+          <div id="chapter-ticks"></div>
+          <input id="scene-scrubber" type="range" min="0" max="1000" value="0" class="scrubber" aria-label="Timeline Scrubber" />
+        </div>
+        <div id="scene-pills" role="tablist" aria-label="10 Chapters"></div>
+      </div>
+
+      <!-- Aspect Ratio, Telemetry Toggle & Fullscreen -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-hud-toggle" class="toolbar-btn active" title="Toggle Telemetry & Equations Overlay">
+          <span>HUD</span>
+        </button>
+        <div class="flex items-center rounded-lg overflow-hidden border border-cyanai-200/20 bg-navy-900">
+          <button id="btn-ar-16-9" class="px-2.5 py-1.5 font-mono text-xs font-bold bg-cyanai-400 text-obsidian transition">16:9</button>
+          <button id="btn-ar-9-16" class="px-2.5 py-1.5 font-mono text-xs font-bold text-cyanai-200 hover:text-softwhite transition">9:16</button>
+        </div>
+        <button id="btn-fullscreen" class="toolbar-btn" title="Fullscreen">
+          <span>⛶</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Viewport Stage -->
+    <main id="viewport-wrapper">
+      <div id="stage-frame" data-aspect="16:9">
+        <canvas id="three-canvas"></canvas>
+        <svg id="diagram-svg" viewBox="0 0 1920 1080" preserveAspectRatio="none"></svg>
+        <div id="hud-layer"></div>
+        <div id="stage-vignette"></div>
+      </div>
+    </main>
+  </div>
+
+  <div id="studio-toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. BESPOKE 10-CHAPTER DOCUMENTARY SPECIFICATION
+      // =========================================================================
+      const SCENES = [
+        {
+          id: 1,
+          code: '01',
+          duration: 9.0,
+          layout: 'aisle-immersive',
+          tag: 'GB200 NVL72 EXASCALE CLUSTER',
+          title: 'Inside an AI Data Center',
+          subtitle: 'Liquid-Cooled Rack Aisles · Copper Cold-Plates · 800G Fiber Trays',
+          formula: 'P_rack = 120 kW · ΔT_coolant = +14.2°C · 72 Blackwell GPUs / Rack',
+          caption: 'Closed-loop direct-to-chip copper manifolds extract 120 kW per rack while overhead optical fiber trays link 32,768 GPUs.',
+          telemetry: [
+            { k: 'COMPUTE DENSITY', v: '1.44 EXAFLOPS / POD', c: '#36D9FF' },
+            { k: 'COOLANT FLOW', v: '84 L/MIN @ 32°C', c: '#A7E8FF' },
+            { k: 'OPTICAL FABRIC', v: '3.2 TB/S BISECTION', c: '#76B900' },
+          ],
+        },
+        {
+          id: 2,
+          code: '02',
+          duration: 9.0,
+          layout: 'pipeline-funnel',
+          tag: 'PETABYTE CORPUS INGESTION',
+          title: 'Collecting Training Data',
+          subtitle: 'arXiv LaTeX · GitHub Repos · Common Crawl · Digitized STEM',
+          formula: 'D_raw = ∪ {Web, Code, Papers, Books} → 15.6 × 10¹² Tokens',
+          caption: 'Multi-petabyte crawlers stream structured code, scientific papers, and books into distributed NVMe storage arrays.',
+          telemetry: [
+            { k: 'INGEST BANDWIDTH', v: '480 GB/S PARALLEL', c: '#36D9FF' },
+            { k: 'CORPUS MIX', v: '52% WEB · 28% CODE · 20% STEM', c: '#A7E8FF' },
+            { k: 'STORAGE ARRAY', v: '64 PB NVMe-oF', c: '#9B7BFF' },
+          ],
+        },
+        {
+          id: 3,
+          code: '03',
+          duration: 9.0,
+          layout: 'optical-sieve',
+          tag: 'MINHASH DEDUP & BPE TOKENIZER',
+          title: 'Data Cleaning & Tokenization',
+          subtitle: '3-Stage Optical Filter Gates → Byte-Pair Encoding IDs',
+          formula: 'J(A,B) = |A∩B| / |A∪B| > 0.85 → Drop · "Transformer" → [38192, 1294]',
+          caption: 'Three laser filter gates strip HTML boilerplate, MinHash duplicates, and toxicity before BPE fractures text into token IDs.',
+          telemetry: [
+            { k: 'GATE 1 · PARSE', v: 'HTML / BOILERPLATE STRIP', c: '#FF9D43' },
+            { k: 'GATE 2 · DEDUP', v: 'MINHASH LSH J > 0.85', c: '#FF5E7E' },
+            { k: 'VOCABULARY', v: '128,256 BPE TOKENS', c: '#36D9FF' },
+          ],
+        },
+        {
+          id: 4,
+          code: '04',
+          duration: 9.0,
+          layout: 'transformer-cutaway',
+          tag: 'DECODER-ONLY TRANSFORMER STACK',
+          title: 'Building the Neural Network',
+          subtitle: 'Token Embeddings · Causal Q·K·V Attention · SwiGLU FFN',
+          formula: 'Attention(Q,K,V) = softmax( (Q · Kᵀ) / √d_k + M ) · V',
+          caption: '80 stacked decoder blocks route token embeddings through RoPE multi-head attention and SwiGLU feed-forward projections.',
+          telemetry: [
+            { k: 'MODEL SCALE', v: '70B–405B PARAMETERS', c: '#9B7BFF' },
+            { k: 'ATTENTION', v: 'GQA 64 HEADS · ROPE', c: '#36D9FF' },
+            { k: 'WEIGHT INIT', v: 'σ = √(2 / (d_in + d_out))', c: '#A7E8FF' },
+          ],
+        },
+        {
+          id: 5,
+          code: '05',
+          duration: 9.0,
+          layout: 'tensor-core-macro',
+          tag: 'FP8 SYSTOLIC ARRAY FORWARD PASS',
+          title: 'GPU-Based Model Training',
+          subtitle: 'Tensor Core Matrix Multiply · Next-Token Logits · Cross-Entropy Loss',
+          formula: 'ℒ_CE(θ) = - ∑_{t=1}^{T} log P_θ(x_t | x_{<t})',
+          caption: 'Inside the GPU die, systolic tensor cores execute FP8 matrix multiplications to predict next-token probabilities and compute loss.',
+          telemetry: [
+            { k: 'TENSOR CORES', v: '1,979 TFLOPS FP8 / GPU', c: '#76B900' },
+            { k: 'BATCH TOKENS', v: '4.19M TOKENS / STEP', c: '#36D9FF' },
+            { k: 'TRAIN LOSS', v: 'ℒ = 3.84 → 1.42 NATS', c: '#FF9D43' },
+          ],
+        },
+        {
+          id: 6,
+          code: '06',
+          duration: 9.0,
+          layout: 'backprop-valley',
+          tag: 'CHAIN RULE & ADAMW OPTIMIZER',
+          title: 'Backpropagation & Weight Updates',
+          subtitle: 'Reverse Gradients ∂ℒ/∂W · Momentum m_t & Variance v_t · Loss Valley',
+          formula: 'θ_{t+1} = θ_t - η ( m̂_t / (√v̂_t + ε) + λ θ_t )',
+          caption: 'Error gradients flow backward via chain rule while AdamW tracks 1st and 2nd moment estimates to step down the loss surface.',
+          telemetry: [
+            { k: 'GRADIENT NORM', v: '||∇_θ ℒ||₂ = 0.42 (CLIP 1.0)', c: '#9B7BFF' },
+            { k: 'MOMENT DECAY', v: 'β₁ = 0.90 · β₂ = 0.95', c: '#FF9D43' },
+            { k: 'COSINE LR', v: 'η = 1.5 × 10⁻⁴', c: '#36D9FF' },
+          ],
+        },
+        {
+          id: 7,
+          code: '07',
+          duration: 9.0,
+          layout: 'nvlink-fabric',
+          tag: '3D PARALLELISM · NVLINK + INFINIBAND',
+          title: 'Distributed Training Across Racks',
+          subtitle: 'Tensor Parallel (900 GB/s NVLink) · Data Parallel Ring All-Reduce',
+          formula: 'ΔW_sync = (1 / N_DP) ∑_{i=1}^{N_DP} ∇W_i  via Ring-AllReduce',
+          caption: 'Intra-node NVLink splits giant weight matrices across 8 GPUs while 400G InfiniBand spine switches synchronize gradients across pods.',
+          telemetry: [
+            { k: 'TENSOR PARALLEL', v: 'TP=8 · 900 GB/S NVLINK', c: '#36D9FF' },
+            { k: 'PIPELINE PARALLEL', v: 'PP=16 · MICRO-BATCHES', c: '#9B7BFF' },
+            { k: 'ALL-REDUCE', v: '400G NDR INFINIBAND', c: '#76B900' },
+          ],
+        },
+        {
+          id: 8,
+          code: '08',
+          duration: 9.0,
+          layout: 'alignment-dual',
+          tag: 'POST-TRAINING: SFT → RLHF & DPO',
+          title: 'Fine-Tuning the Pretrained Model',
+          subtitle: 'Instruction SFT · Direct Preference Optimization (Chosen vs Rejected)',
+          formula: 'ℒ_DPO = -log σ( β log [π_θ(y_w|x)/π_ref(y_w|x)] - β log [π_θ(y_l|x)/π_ref(y_l|x)] )',
+          caption: 'Supervised fine-tuning instills helpful instruction formatting before DPO & RLHF align policy probabilities toward human-preferred answers.',
+          telemetry: [
+            { k: 'STAGE 1 · SFT', v: '1.2M CURATED DIALOGUES', c: '#36D9FF' },
+            { k: 'STAGE 2 · DPO', v: 'CHOSEN (y_w) > REJECTED (y_l)', c: '#76B900' },
+            { k: 'KL PENALTY', v: 'β = 0.10 POLICY TETHER', c: '#9B7BFF' },
+          ],
+        },
+        {
+          id: 9,
+          code: '09',
+          duration: 9.0,
+          layout: 'eval-chamber',
+          tag: 'BENCHMARKS & ADVERSARIAL RED-TEAMING',
+          title: 'Evaluation & Safety Testing',
+          subtitle: 'MMLU · HumanEval · MATH · Hallucination Probes · Jailbreak Shield',
+          formula: 'pass@k = 1 - C(n - c, k) / C(n, k) · Safety_Refusal ≥ 99.4%',
+          caption: 'Automated suites score reasoning, code execution, and math proofs while red-team probes stress-test prompt-injection guardrails.',
+          telemetry: [
+            { k: 'HUMANEVAL CODE', v: '90.2% PASS@1', c: '#36D9FF' },
+            { k: 'MATH / MMLU', v: '88.7% / 89.4%', c: '#A7E8FF' },
+            { k: 'RED-TEAM DEFENSE', v: '99.6% JAILBREAK BLOCK', c: '#9B7BFF' },
+          ],
+        },
+        {
+          id: 10,
+          code: '10',
+          duration: 9.0,
+          layout: 'inference-engine',
+          tag: 'FP8/INT4 QUANTIZATION & KV-CACHE SERVING',
+          title: 'Deploying the Trained LLM',
+          subtitle: 'HBM3e Weight Compression · Paged KV-Cache · Continuous Batching',
+          formula: 'W_INT4 = round( W_FP16 / s ) · VRAM: 140 GB → 38 GB · TTFT = 14 ms',
+          caption: 'Quantized INT4/FP8 weights pack into HBM3e stacks alongside paged KV-cache blocks to stream tokens to millions of concurrent users.',
+          telemetry: [
+            { k: 'QUANTIZATION', v: 'FP16 → INT4 AWQ (3.7×)', c: '#36D9FF' },
+            { k: 'HBM3E MEMORY', v: '141 GB @ 4.8 TB/S', c: '#F5C451' },
+            { k: 'TIME TO 1ST TOKEN', v: '14.2 MS · 165 TOK/S', c: '#76B900' },
+          ],
+        },
+      ];
+
+      const TOTAL_DURATION = SCENES.reduce((acc, s) => acc + s.duration, 0);
+
+      // =========================================================================
+      // 2. STUDIO STATE & ASPECT RATIO RECOMPOSITION
+      // =========================================================================
+      const state = {
+        sceneIndex: 0,
+        sceneTime: 0,
+        playing: true,
+        aspect: '16:9',
+        showHUD: true,
+        stageWidth: 1920,
+        stageHeight: 1080,
+        webglAvailable: true,
+      };
+
+      const stageFrame = document.getElementById('stage-frame');
+      const viewportWrapper = document.getElementById('viewport-wrapper');
+      const threeCanvas = document.getElementById('three-canvas');
+      const diagramSvg = document.getElementById('diagram-svg');
+      const hudLayer = document.getElementById('hud-layer');
+      const scrubber = document.getElementById('scene-scrubber');
+      const timeReadout = document.getElementById('time-readout');
+      const toastEl = document.getElementById('studio-toast');
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      function formatTime(sec) {
+        const s = Math.max(0, Math.floor(sec));
+        const m = Math.floor(s / 60);
+        const rem = s % 60;
+        return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+      }
+
+      function updateStageLayout() {
+        const isPortrait = state.aspect === '9:16';
+        const baseW = isPortrait ? 1080 : 1920;
+        const baseH = isPortrait ? 1920 : 1080;
+        state.stageWidth = baseW;
+        state.stageHeight = baseH;
+
+        stageFrame.style.width = `${baseW}px`;
+        stageFrame.style.height = `${baseH}px`;
+        stageFrame.dataset.aspect = state.aspect;
+        diagramSvg.setAttribute('viewBox', `0 0 ${baseW} ${baseH}`);
+
+        const rect = viewportWrapper.getBoundingClientRect();
+        const availW = Math.max(240, rect.width - 16);
+        const availH = Math.max(240, rect.height - 16);
+        const scale = Math.min(availW / baseW, availH / baseH);
+        stageFrame.style.transform = `scale(${scale})`;
+
+        if (renderer && camera) {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          renderer.setPixelRatio(dpr);
+          renderer.setSize(baseW, baseH, false);
+          camera.aspect = baseW / baseH;
+          camera.fov = isPortrait ? 52 : 42;
+          updateCameraChoreography(state.sceneIndex, state.sceneTime / SCENES[state.sceneIndex].duration);
+          camera.updateProjectionMatrix();
+        }
+
+        renderHUD(state.sceneIndex);
+        renderVectorOverlay(state.sceneIndex, state.sceneTime / SCENES[state.sceneIndex].duration);
+      }
+
+      // =========================================================================
+      // 3. PROCEDURAL HARDWARE TEXTURES & CUSTOM GLSL SHADERS
+      // =========================================================================
+      function createPCBTexture() {
+        const c = document.createElement('canvas');
+        c.width = 512;
+        c.height = 512;
+        const ctx = c.getContext('2d');
+
+        // Deep emerald-obsidian solder mask
+        ctx.fillStyle = '#091826';
+        ctx.fillRect(0, 0, 512, 512);
+
+        // Micro copper traces
+        ctx.strokeStyle = '#184A6E';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 64; i++) {
+          const x = (i * 17) % 512;
+          const y = (i * 31) % 512;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, y);
+          ctx.lineTo(x + 36, y + 36);
+          ctx.lineTo(x + 36, 512);
+          ctx.stroke();
+
+          // Gold solder vias
+          ctx.fillStyle = '#D4A53B';
+          ctx.beginPath();
+          ctx.arc(x, y, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Grid micro-pins
+        ctx.fillStyle = 'rgba(54, 217, 255, 0.25)';
+        for (let gx = 16; gx < 512; gx += 32) {
+          for (let gy = 16; gy < 512; gy += 32) {
+            ctx.fillRect(gx - 2, gy - 2, 4, 4);
+          }
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      function createBrushedMetalTexture() {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 256;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#162238';
+        ctx.fillRect(0, 0, 256, 256);
+        for (let y = 0; y < 256; y++) {
+          const v = 22 + Math.floor(Math.random() * 24);
+          ctx.fillStyle = `rgb(${v}, ${v + 12}, ${v + 32})`;
+          ctx.fillRect(0, y, 256, 1);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        return tex;
+      }
+
+      function createDocumentTexture(label, accentHex, linesCount) {
+        const c = document.createElement('canvas');
+        c.width = 256;
+        c.height = 320;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#0D182C';
+        ctx.fillRect(0, 0, 256, 320);
+
+        ctx.strokeStyle = accentHex;
+        ctx.lineWidth = 4;
+        ctx.strokeRect(4, 4, 248, 312);
+
+        ctx.fillStyle = accentHex;
+        ctx.fillRect(18, 20, 120, 26);
+        ctx.fillStyle = '#050811';
+        ctx.font = 'bold 15px monospace';
+        ctx.fillText(label, 26, 38);
+
+        ctx.fillStyle = 'rgba(244, 248, 253, 0.55)';
+        for (let i = 0; i < linesCount; i++) {
+          const w = 130 + ((i * 47) % 85);
+          ctx.fillRect(18, 66 + i * 20, w, 8);
+        }
+        return new THREE.CanvasTexture(c);
+      }
+
+      // Custom GLSL Liquid Coolant Flow Shader
+      function createCoolantShaderMaterial(colorA = '#36D9FF', colorB = '#0B4F7A') {
+        return new THREE.ShaderMaterial({
+          uniforms: {
+            uTime: { value: 0 },
+            uColorA: { value: new THREE.Color(colorA) },
+            uColorB: { value: new THREE.Color(colorB) },
+          },
+          vertexShader: `
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+          `,
+          fragmentShader: `
+            uniform float uTime;
+            uniform vec3 uColorA;
+            uniform vec3 uColorB;
+            varying vec2 vUv;
+            void main() {
+              float wave = sin(vUv.y * 28.0 - uTime * 7.0) * 0.5 + 0.5;
+              float pulse = smoothstep(0.35, 0.95, wave);
+              vec3 col = mix(uColorB, uColorA, pulse);
+              gl_FragColor = vec4(col, 0.92);
+            }
+          `,
+          transparent: true,
+        });
+      }
+
+      // =========================================================================
+      // 4. THREE.JS 10 BESPOKE ENGINEERING ASSEMBLIES
+      // =========================================================================
+      let scene3D = null;
+      let camera = null;
+      let renderer = null;
+      const sceneGroups = [];
+      const sceneRig = {};
+      const sharedShaders = [];
+
+      function initThreeJS() {
+        try {
+          if (!window.THREE) throw new Error('Three.js missing');
+
+          scene3D = new THREE.Scene();
+          scene3D.background = new THREE.Color('#070D19');
+          scene3D.fog = new THREE.FogExp2('#070D19', 0.022);
+
+          camera = new THREE.PerspectiveCamera(42, 1920 / 1080, 0.1, 160);
+          renderer = new THREE.WebGLRenderer({
+            canvas: threeCanvas,
+            antialias: true,
+            powerPreference: 'high-performance',
+          });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setSize(1920, 1080, false);
+          renderer.toneMapping = THREE.ACESFilmicToneMapping;
+          renderer.toneMappingExposure = 1.18;
+
+          // Studio Documentary Three-Point Lighting
+          const hemi = new THREE.HemisphereLight('#A7E8FF', '#080E1C', 0.72);
+          scene3D.add(hemi);
+
+          const keyLight = new THREE.DirectionalLight('#E6F6FF', 1.55);
+          keyLight.position.set(9, 15, 11);
+          scene3D.add(keyLight);
+
+          const rimLight = new THREE.DirectionalLight('#36D9FF', 1.15);
+          rimLight.position.set(-10, 7, -9);
+          scene3D.add(rimLight);
+
+          const accentLight = new THREE.PointLight('#36D9FF', 2.4, 30);
+          accentLight.position.set(0, 3.8, 1.5);
+          scene3D.add(accentLight);
+          sceneRig.accentLight = accentLight;
+
+          const pcbTex = createPCBTexture();
+          const metalTex = createBrushedMetalTexture();
+
+          const materials = {
+            gunmetal: new THREE.MeshStandardMaterial({
+              color: '#111B2E',
+              map: metalTex,
+              metalness: 0.82,
+              roughness: 0.28,
+            }),
+            anodizedDark: new THREE.MeshStandardMaterial({
+              color: '#0A111F',
+              metalness: 0.75,
+              roughness: 0.35,
+            }),
+            pcb: new THREE.MeshStandardMaterial({
+              map: pcbTex,
+              roughness: 0.36,
+              metalness: 0.55,
+            }),
+            copper: new THREE.MeshStandardMaterial({
+              color: '#D97736',
+              emissive: '#4D2208',
+              emissiveIntensity: 0.3,
+              metalness: 0.9,
+              roughness: 0.2,
+            }),
+            gold: new THREE.MeshStandardMaterial({
+              color: '#F5C451',
+              emissive: '#594008',
+              emissiveIntensity: 0.25,
+              metalness: 0.92,
+              roughness: 0.18,
+            }),
+            glass: new THREE.MeshPhysicalMaterial({
+              color: '#36D9FF',
+              transparent: true,
+              opacity: 0.14,
+              roughness: 0.1,
+              metalness: 0.1,
+            }),
+            cyanGlow: new THREE.MeshBasicMaterial({ color: '#36D9FF' }),
+            violetGlow: new THREE.MeshBasicMaterial({ color: '#9B7BFF' }),
+            amberGlow: new THREE.MeshBasicMaterial({ color: '#FF9D43' }),
+            nvidiaGlow: new THREE.MeshBasicMaterial({ color: '#76B900' }),
+          };
+
+          for (let i = 0; i < 10; i++) {
+            const g = new THREE.Group();
+            g.visible = i === 0;
+            scene3D.add(g);
+            sceneGroups.push(g);
+          }
+
+          buildScene1ServerHall(sceneGroups[0], materials);
+          buildScene2IngestionFunnel(sceneGroups[1], materials);
+          buildScene3OpticalTokenizer(sceneGroups[2], materials);
+          buildScene4TransformerCutaway(sceneGroups[3], materials);
+          buildScene5TensorCoreDie(sceneGroups[4], materials);
+          buildScene6BackpropAdamW(sceneGroups[5], materials);
+          buildScene7NVLinkFabric(sceneGroups[6], materials);
+          buildScene8AlignmentPipeline(sceneGroups[7], materials);
+          buildScene9EvalChamber(sceneGroups[8], materials);
+          buildScene10InferenceEngine(sceneGroups[9], materials);
+        } catch (e) {
+          state.webglAvailable = false;
+          threeCanvas.style.display = 'none';
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // SCENE 1: GB200 NVL72 Open-Rack Liquid-Cooled Data Center Aisle
+      // -----------------------------------------------------------------------
+      function buildScene1ServerHall(grp, mat) {
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(44, 44), mat.anodizedDark);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = -2.4;
+        grp.add(floor);
+
+        const grid = new THREE.GridHelper(38, 38, '#1E3F6E', '#0F203B');
+        grid.position.y = -2.38;
+        grp.add(grid);
+
+        const coolantShader = createCoolantShaderMaterial('#36D9FF', '#0C436B');
+        const hotCoolantShader = createCoolantShaderMaterial('#FF8A3D', '#5C220A');
+        sharedShaders.push(coolantShader, hotCoolantShader);
+
+        const statusLeds = [];
+
+        // 8 Open-Rack Cabinets (4 Left, 4 Right) with Compute Trays + Copper Manifolds
+        for (let side = -1; side <= 1; side += 2) {
+          for (let r = 0; r < 4; r++) {
+            const rackGroup = new THREE.Group();
+            const zPos = -r * 3.5 + 3.2;
+            rackGroup.position.set(side * 3.1, -0.2, zPos);
+
+            // Structural frame posts
+            const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.5, 4.4, 2.3), mat.gunmetal);
+            rackGroup.add(chassis);
+
+            // 9 Exposed Compute Blades per rack with gold HBM connectors & cyan LEDs
+            for (let b = 0; b < 9; b++) {
+              const by = -1.75 + b * 0.43;
+              const blade = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.24, 2.1), mat.pcb);
+              blade.position.y = by;
+              rackGroup.add(blade);
+
+              // Copper cold-plate busbar
+              const copperPlate = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 1.95), mat.copper);
+              copperPlate.position.set(-side * 0.78, by, 0);
+              rackGroup.add(copperPlate);
+
+              // Blinking telemetry LED on aisle face
+              const led = new THREE.Mesh(
+                new THREE.BoxGeometry(0.06, 0.06, 0.14),
+                b % 4 === 0 ? mat.nvidiaGlow : mat.cyanGlow
+              );
+              led.position.set(-side * 0.81, by, 0.82);
+              led.userData.phase = r * 1.3 + b * 0.7;
+              rackGroup.add(led);
+              statusLeds.push(led);
+            }
+
+            // Vertical Cold Supply & Warm Return Liquid Manifolds
+            const supplyPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 4.3, 14), coolantShader);
+            supplyPipe.position.set(-side * 0.86, 0, -0.55);
+            rackGroup.add(supplyPipe);
+
+            const returnPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 4.3, 14), hotCoolantShader);
+            returnPipe.position.set(-side * 0.86, 0, -0.32);
+            rackGroup.add(returnPipe);
+
+            // Hot-aisle glass containment panel
+            const glassDoor = new THREE.Mesh(new THREE.BoxGeometry(0.04, 4.3, 2.25), mat.glass);
+            glassDoor.position.set(-side * 0.94, 0, 0);
+            rackGroup.add(glassDoor);
+
+            grp.add(rackGroup);
+          }
+        }
+
+        // Overhead Yellow/Orange Fiber-Optic Cable Trays
+        const trayMat = new THREE.MeshStandardMaterial({
+          color: '#E5A922',
+          emissive: '#5E4106',
+          emissiveIntensity: 0.35,
+          metalness: 0.6,
+          roughness: 0.3,
+        });
+        [-1.35, 1.35].forEach((tx) => {
+          const tray = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.12, 16), trayMat);
+          tray.position.set(tx, 2.55, -2.0);
+          grp.add(tray);
+        });
+
+        sceneRig.s1 = { statusLeds };
+      }
+
+      // -----------------------------------------------------------------------
+      // SCENE 2: Multi-Source Data Ingestion Funnel & Distributed NVMe Array
+      // -----------------------------------------------------------------------
+      function buildScene2IngestionFunnel(grp, mat) {
+        const docTypes = [
+          { label: 'arXiv.tex', color: '#36D9FF' },
+          { label: 'GitHub.py', color: '#76B900' },
+          { label: 'Crawl.html', color: '#A7E8FF' },
+          { label: 'STEM.pdf', color: '#9B7BFF' },
+        ];
+        const docMats = docTypes.map(
+          (d) =>
+            new THREE.MeshStandardMaterial({
+              map: createDocumentTexture(d.label, d.color, 9),
+              roughness: 0.35,
+              metalness: 0.25,
+            })
+        );
+
+        // Curved spline trajectories converging into central NVMe storage array
+        const curves = [
+          new THREE.CatmullRomCurve3([
+            new THREE.Vector3(-7.5, 2.4, -1.8),
+            new THREE.Vector3(-3.2, 1.5, -0.9),
+            new THREE.Vector3(0.4, 0.4, -0.2),
+            new THREE.Vector3(3.6, 0.1, 0),
+          ]),
+          new THREE.CatmullRomCurve3([
+            new THREE.Vector3(-7.8, 0.6, 1.9),
+            new THREE.Vector3(-3.4, 0.4, 1.0),
+            new THREE.Vector3(0.4, 0.1, 0.3),
+            new THREE.Vector3(3.6, 0.1, 0),
+          ]),
+          new THREE.CatmullRomCurve3([
+            new THREE.Vector3(-7.4, -1.6, -1.2),
+            new THREE.Vector3(-3.0, -0.9, -0.5),
+            new THREE.Vector3(0.4, -0.2, -0.1),
+            new THREE.Vector3(3.6, 0.1, 0),
+          ]),
+        ];
+
+        // Render translucent guide rails along ingestion splines
+        curves.forEach((curve, idx) => {
+          const tube = new THREE.Mesh(
+            new THREE.TubeGeometry(curve, 48, 0.03, 8, false),
+            idx === 0 ? mat.cyanGlow : idx === 1 ? mat.nvidiaGlow : mat.violetGlow
+          );
+          grp.add(tube);
+        });
+
+        // Streaming 3D Document Slabs
+        const docSlabs = [];
+        const slabGeo = new THREE.BoxGeometry(0.75, 0.95, 0.06);
+        for (let i = 0; i < 36; i++) {
+          const mesh = new THREE.Mesh(slabGeo, docMats[i % docMats.length]);
+          mesh.userData = {
+            curveIdx: i % curves.length,
+            offset: (i / 36),
+            speed: 0.16 + (i % 5) * 0.015,
+          };
+          grp.add(mesh);
+          docSlabs.push(mesh);
+        }
+
+        // Distributed Petabyte NVMe Storage Cluster + MinHash Scanner Ring
+        const nvmeArray = new THREE.Group();
+        nvmeArray.position.set(4.1, 0.1, 0);
+        for (let c = 0; c < 4; c++) {
+          const col = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.2, 1.1), mat.gunmetal);
+          const angle = (c / 4) * Math.PI * 2 + Math.PI / 4;
+          col.position.set(Math.cos(angle) * 1.15, 0, Math.sin(angle) * 1.15);
+          nvmeArray.add(col);
+        }
+
+        const hashScanner = new THREE.Mesh(
+          new THREE.TorusGeometry(1.95, 0.055, 16, 64),
+          mat.cyanGlow
+        );
+        hashScanner.rotation.y = Math.PI / 2;
+        hashScanner.position.x = -1.2;
+        nvmeArray.add(hashScanner);
+        grp.add(nvmeArray);
+
+        sceneRig.s2 = { curves, docSlabs, hashScanner };
+      }
+
+      // -----------------------------------------------------------------------
+      // SCENE 3: 3-Gate Optical Filter Sieve & Mechanical BPE Tokenizer
+      // -----------------------------------------------------------------------
+      function buildScene3OpticalTokenizer(grp, mat) {
+        const gatePositions = [-3.6, -1.2, 1.2];
+        const gateColors = [mat.amberGlow, mat.cyanGlow, mat.violetGlow];
+        const gates = [];
+
+        gatePositions.forEach((gx, idx) => {
+          const frame = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.08, 12, 4), mat.gunmetal);
+          frame.rotation.y = Math.PI / 2;
+          frame.rotation.x = Math.PI / 4;
+          frame.position.set(gx, 0.3, 0);
+          grp.add(frame);
+
+          const laserCurtain = new THREE.Mesh(
+            new THREE.PlaneGeometry(2.1, 2.1),
+            new THREE.MeshBasicMaterial({
+              color: idx === 0 ? '#FF9D43' : idx === 1 ? '#36D9FF' : '#9B7BFF',
+              transparent: true,
+              opacity: 0.16,
+              side: THREE.DoubleSide,
+            })
+          );
+          laserCurtain.rotation.y = Math.PI / 2;
+          laserCurtain.position.set(gx, 0.3, 0);
+          grp.add(laserCurtain);
+          gates.push({ frame, laserCurtain });
+        });
+
+        // BPE Tokenizer Drum at x = 3.6
+        const bpeDrum = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.25, 1.8, 24), mat.pcb);
+        bpeDrum.rotation.z = Math.PI / 2;
+        bpeDrum.position.set(3.6, 0.3, 0);
+        grp.add(bpeDrum);
+
+        const bpeGoldRing = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.06, 12, 48), mat.gold);
+        bpeGoldRing.rotation.y = Math.PI / 2;
+        bpeGoldRing.position.set(3.6, 0.3, 0);
+        grp.add(bpeGoldRing);
+
+        // Chunks traversing gates (rejected noise drops out; clean text fractures into token cubes)
+        const packets = [];
+        const rawGeo = new THREE.BoxGeometry(0.65, 0.38, 0.38);
+        const tokenGeo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
+
+        for (let i = 0; i < 36; i++) {
+          const dropGate = i % 3 === 0 ? (i % 2) : -1; // -1 = passes all 3 gates
+          const mesh = new THREE.Mesh(
+            dropGate === -1 ? tokenGeo : rawGeo,
+            dropGate === 0 ? mat.amberGlow : dropGate === 1 ? new THREE.MeshBasicMaterial({ color: '#FF5E7E' }) : mat.cyanGlow
+          );
+          mesh.userData = {
+            offset: i / 36,
+            speed: 0.17,
+            dropGate,
+            yOff: ((i % 5) - 2) * 0.32,
+            zOff: ((i % 3) - 1) * 0.45,
+          };
+          grp.add(mesh);
+          packets.push(mesh);
+        }
+
+        sceneRig.s3 = { gates, bpeDrum, packets };
+      }
+
+      // -----------------------------------------------------------------------
+      // SCENE 4: Cutaway 3D Decoder Transformer Block Stack
+      // -----------------------------------------------------------------------
+      function buildScene4TransformerCutaway(grp, mat) {
+        const blocks = [];
+        const stages = [
+          { name: 'EMBEDDING', y: -2.4, w: 3.8, d: 2.4, mat: mat.pcb },
+          { name: 'QKV_PROJ', y: -1.2, w: 3.4, d: 2.2, mat: mat.gunmetal },
+          { name: 'MHA_ATTN', y: 0.0, w: 3.2, d: 2.0, mat: mat.pcb },
+          { name: 'SWIGLU_FFN', y: 1.2, w: 3.6, d: 2.3, mat: mat.gunmetal },
+          { name: 'LM_HEAD', y: 2.4, w: 3.0, d: 1.9, mat: mat.pcb },
+        ];
+
+        stages.forEach((st, idx) => {
+          const g = new THREE.Group();
+          g.position.set(0, st.y, 0);
+
+          const slab = new THREE.Mesh(new THREE.BoxGeometry(st.w, 0.26, st.d), st.mat);
+          g.add(slab);
+
+          // Gold HBM parameter pins along slab edge
+          const pinStrip = new THREE.Mesh(new THREE.BoxGeometry(st.w + 0.08, 0.08, 0.08), mat.gold);
+          pinStrip.position.z = st.d / 2;
+          g.add(pinStrip);
+
+          // Matrix parameter grid on top surface
+          const nodeGeo = new THREE.BoxGeometry(0.16, 0.12, 0.16);
+          const nodeMat = idx === 2 ? mat.cyanGlow : idx === 3 ? mat.violetGlow : mat.nvidiaGlow;
+          for (let gx = -1.2; gx <= 1.2; gx += 0.6) {
+            for (let gz = -0.6; gz <= 0.6; gz += 0.6) {
+              const cell = new THREE.Mesh(nodeGeo, nodeMat);
+              cell.position.set(gx, 0.19, gz);
+              g.add(cell);
+            }
+          }
+
+          grp.add(g);
+          blocks.push(g);
+        });
+
+        // Attention Q-K-V laser routing beams
+        const beamMat = new THREE.MeshBasicMaterial({
+          color: '#36D9FF',
+          transparent: true,
+          opacity: 0.55,
+        });
+        [-1.0, 0, 1.0].forEach((bx) => {
+          const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 4.9, 10), beamMat);
+          beam.position.set(bx, 0, 0);
+          grp.add(beam);
+        });
+
+        sceneRig.s4 = { blocks };
+      }
+
+      // -----------------------------------------------------------------------
+      // SCENE 5: Macro GPU Tensor Core Systolic Array Die
+      // -----------------------------------------------------------------------
+      function buildScene5TensorCoreDie(grp, mat) {
+        // Silicon interposer substrate
+        const substrate = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.3, 7.6), mat.pcb);
+        substrate.position.y = -0.5;
+        grp.add(substrate);
+
+        // Flanking HBM3e Memory Stacks with gold micro-bumps
+        [-4.2, 4.2].forEach((hx) => {
+          for (let hz = -2.2; hz <= 2.2; hz += 2.2) {
+            const hbm = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.65, 1.6), mat.gunmetal);
+            hbm.position.set(hx, -0.05, hz);
+            grp.add(hbm);
+
+            const goldCap = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.08, 1.64), mat.gold);
+            goldCap.position.set(hx, 0.3, hz);
+            grp.add(goldCap);
+          }
+        });
+
+        // 8x6 Grid of FP8 Systolic MAC Units
+        const macUnits = [];
+        const macGeo = new THREE.BoxGeometry(0.68, 0.22, 0.68);
+        for (let r = 0; r < 6; r++) {
+          for (let c = 0; c < 8; c++) {
+            const m = new THREE.MeshStandardMaterial({
+              color: '#0D1B30',
+              emissive: '#36D9FF',
+              emissiveIntensity: 0.15,
+              metalness: 0.85,
+              roughness: 0.2,
+            });
+            const unit = new THREE.Mesh(macGeo, m);
+            unit.position.set((c - 3.5) * 0.84, -0.22, (r - 2.5) * 0.84);
+            unit.userData = { r, c };
+            grp.add(unit);
+            macUnits.push(unit);
+          }
+        }
+
+        sceneRig.s5 = { macUnits };
+      }
+
+      // -----------------------------------------------------------------------
+      // SCENE 6: Backpropagation Reverse Flow & 3D Loss Landscape Valley
+      // -----------------------------------------------------------------------
+      function buildScene6BackpropAdamW(grp, mat) {
+        // 3D Non-Convex Loss Landscape Mesh (wireframe + glowing contour surface)
+        const surfGeo = new THREE.PlaneGeometry(10, 7, 36, 28);
+        surfGeo.rotateX(-Math.PI / 2);
+        const pos = surfGeo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i);
+          const z = pos.getZ(i);
+          const bowl = 0.09 * (x * x + z * z);
+          const ripple = Math.sin(x * 1.1) * Math.cos(z * 1.1) * 0.45;
+          pos.setY(i, bowl + ripple - 1.6);
+        }
+        surfGeo.computeVertexNormals();
+
+        const surfMesh = new THREE.Mesh(
+          surfGeo,
+          new THREE.MeshBasicMaterial({
+            color: '#254C80',
+            wireframe: true,
+          })
+        );
+        grp.add(surfMesh);
+
+        // Descending Parameter State Sphere (θ_t) with glowing trajectory ring
+        const thetaOrb = new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 24), mat.amberGlow);
+        grp.add(thetaOrb);
+
+        // Reverse-flow gradient rings overhead (Right -> Left)
+        const gradRings = [];
+        for (let i = 0; i < 5; i++) {
+          const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(1.1, 0.055, 12, 48),
+            i % 2 === 0 ? mat.violetGlow : mat.amberGlow
+          );
+          ring.rotation.y = Math.PI / 2;
+          ring.position.set((i - 2) * 2.0, 1.5, 0);
+          grp.add(ring);
+          gradRings.push(ring);
+        }
+
+        sceneRig.s6 = { thetaOrb, gradRings };
+      }
+
+      // -----------------------------------------------------------------------
+      // SCENE 7: 3D Parallelism — 4 Multi-GPU Nodes + NVLink & InfiniBand Spine
+      // -----------------------------------------------------------------------
+      function buildScene7NVLinkFabric(grp, mat) {
+        const nodeCoords = [
+          [-3.4, -0.5, -2.1],
+          [3.4, -0.5, -2.1],
+          [-3.4, -0.5, 2.1],
+          [3.4, -0.5, 2.1],
+        ];
+
+        const nodes = [];
+        nodeCoords.forEach((nc) => {
+          const nodeGrp = new THREE.Group();
+          nodeGrp.position.set(nc[0], nc[1], nc[2]);
+
+          const board = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25, 2.4), mat.pcb);
+          nodeGrp.add(board);
+
+          // 8 GPU SXM modules per node linked by NVLink switch bar
+          for (let g = 0; g < 8; g++) {
+            const gx = ((g % 4) - 1.5) * 0.72;
+            const gz = g < 4 ? -0.62 : 0.62;
+            const gpu = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.24, 0.66), mat.gunmetal);
+            gpu.position.set(gx, 0.24, gz);
+            nodeGrp.add(gpu);
+          }
+
+          // Center NVLink Switch Chip
+          const nvSwitch = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.14, 0.24), mat.nvidiaGlow);
+          nvSwitch.position.set(0, 0.22, 0);
+          nodeGrp.add(nvSwitch);
+
+          grp.add(nodeGrp);
+          nodes.push(nodeGrp);
+        });
+
+        // Overhead InfiniBand Spine Switch
+        const spine = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.45, 1.2), mat.gunmetal);
+        spine.position.set(0, 2.3, 0);
+        grp.add(spine);
+
+        // Optical links from each node to spine
+        nodeCoords.forEach((nc) => {
+          const p1 = new THREE.Vector3(nc[0], nc[1] + 0.2, nc[2]);
+          const p2 = new THREE.Vector3(nc[0] * 0.4, 2.15, 0);
+          const dist = p1.distanceTo(p2);
+          const link = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.035, 0.035, dist, 8),
+            mat.cyanGlow
+          );
+          link.position.copy(p1).add(p2).multiplyScalar(0.5);
+          link.quaternion.setFromUnitVectors(
+            new THREE.Vector3(0, 1, 0),
+            p2.clone().sub(p1).normalize()
+          );
+          grp.add(link);
+        });
+
+        // Ring All-Reduce synchronization pulse traveling around the 4 nodes
+        const ringPulse = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), mat.amberGlow);
+        grp.add(ringPulse);
+
+        sceneRig.s7 = { nodeCoords, ringPulse };
+      }
+
+      // -----------------------------------------------------------------------
+      // SCENE 8: Dual-Stage Alignment (SFT + DPO Chosen vs Rejected Policy Shift)
+      // -----------------------------------------------------------------------
+      function buildScene8AlignmentPipeline(grp, mat) {
+        // Base Pretrained Policy Core
+        const policyCore = new THREE.Mesh(new THREE.OctahedronGeometry(1.35, 2), mat.pcb);
+        policyCore.position.set(-2.4, 0.2, 0);
+        grp.add(policyCore);
+
+        const coreCage = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(1.65, 1),
+          new THREE.MeshBasicMaterial({ color: '#36D9FF', wireframe: true })
+        );
+        coreCage.position.copy(policyCore.position);
+        grp.add(coreCage);
+
+        // Chosen (y_w) vs Rejected (y_l) Trajectory Beams & Reward Comparator
+        const chosenTrack = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.22, 0.55), mat.nvidiaGlow);
+        chosenTrack.position.set(2.3, 1.15, 0);
+        chosenTrack.rotation.z = 0.14;
+        grp.add(chosenTrack);
+
+        const rejectedTrack = new THREE.Mesh(
+          new THREE.BoxGeometry(4.2, 0.18, 0.45),
+          new THREE.MeshBasicMaterial({ color: '#FF5E7E', transparent: true, opacity: 0.55 })
+        );
+        rejectedTrack.position.set(2.3, -0.85, 0);
+        rejectedTrack.rotation.z = -0.18;
+        grp.add(rejectedTrack);
+
+        // KL-Divergence Tether Spring Ring
+        const klRing = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.05, 12, 48), mat.violetGlow);
+        klRing.position.set(0.1, 0.2, 0);
+        grp.add(klRing);
+
+        sceneRig.s8 = { policyCore, coreCage, chosenTrack, rejectedTrack, klRing };
+      }
+
+      // -----------------------------------------------------------------------
+      // SCENE 9: Automated Evaluation Chamber & Red-Team Guardrail Shield
+      // -----------------------------------------------------------------------
+      function buildScene9EvalChamber(grp, mat) {
+        // Central Model Core protected by Hexagonal Safety Shield
+        const modelCube = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 1.5), mat.pcb);
+        modelCube.position.set(0, 0.35, 0);
+        grp.add(modelCube);
+
+        const safetyShield = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(2.15, 1),
+          new THREE.MeshBasicMaterial({
+            color: '#9B7BFF',
+            wireframe: true,
+          })
+        );
+        safetyShield.position.set(0, 0.35, 0);
+        grp.add(safetyShield);
+
+        // Red-Team Adversarial Probes deflected at shield perimeter
+        const redProbes = [];
+        for (let i = 0; i < 8; i++) {
+          const p = new THREE.Mesh(
+            new THREE.ConeGeometry(0.16, 0.48, 8),
+            new THREE.MeshBasicMaterial({ color: '#FF5E7E' })
+          );
+          p.rotation.z = -Math.PI / 2;
+          p.userData = { offset: i / 8, y: ((i % 4) - 1.5) * 0.75, z: ((i % 3) - 1) * 0.6 };
+          grp.add(p);
+          redProbes.push(p);
+        }
+
+        sceneRig.s9 = { modelCube, safetyShield, redProbes };
+      }
+
+      // -----------------------------------------------------------------------
+      // SCENE 10: Quantized INT4/FP8 Inference Engine & Paged KV-Cache
+      // -----------------------------------------------------------------------
+      function buildScene10InferenceEngine(grp, mat) {
+        // Left: Large FP16 Weight Matrix compressing into Compact INT4 Blocks
+        const weightBlocks = [];
+        const bGeo = new THREE.BoxGeometry(0.52, 0.52, 0.52);
+        for (let i = 0; i < 27; i++) {
+          const ix = i % 3;
+          const iy = Math.floor(i / 3) % 3;
+          const iz = Math.floor(i / 9);
+          const block = new THREE.Mesh(bGeo, i % 3 === 0 ? mat.gold : mat.gunmetal);
+          block.userData = { ix, iy, iz };
+          grp.add(block);
+          weightBlocks.push(block);
+        }
+
+        // Right: HBM3e Inference Blade & Streaming Output Token Pulses
+        const infBlade = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.4, 1.4), mat.pcb);
+        infBlade.position.set(2.4, 0.2, 0);
+        grp.add(infBlade);
+
+        const tokenPulses = [];
+        for (let t = 0; t < 12; t++) {
+          const tp = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.14), mat.nvidiaGlow);
+          tp.userData = { offset: t / 12, y: ((t % 3) - 1) * 0.45 };
+          grp.add(tp);
+          tokenPulses.push(tp);
+        }
+
+        sceneRig.s10 = { weightBlocks, infBlade, tokenPulses };
+      }
+
+      // =========================================================================
+      // 5. CAMERA CHOREOGRAPHY & PER-FRAME 3D ANIMATION
+      // =========================================================================
+      function updateCameraChoreography(sceneIdx, tNorm) {
+        if (!camera) return;
+        const isPortrait = state.aspect === '9:16';
+        const distScale = isPortrait ? 1.48 : 1.0;
+
+        // Distinct documentary camera trajectory per scene
+        const rigs = [
+          // 1: Slow dolly push down server aisle
+          {
+            pos: [Math.sin(tNorm * Math.PI) * 0.4, 0.5 + tNorm * 0.5, 9.2 - tNorm * 3.4],
+            look: [0, 0.1, -3.5],
+          },
+          // 2: Sweeping arc over ingestion splines
+          {
+            pos: [-0.8 + tNorm * 1.4, 2.6, 10.6],
+            look: [0.4, 0.1, 0],
+          },
+          // 3: Precision orthographic-feel tracking shot along optical sieve
+          {
+            pos: [-0.6 + tNorm * 1.6, 1.7, 9.8],
+            look: [0.3, 0.3, 0],
+          },
+          // 4: Elevated 3/4 architectural orbit around Transformer stack
+          {
+            pos: [Math.cos(tNorm * 1.1) * 7.8, 2.4, Math.sin(tNorm * 1.1) * 7.8],
+            look: [0, 0, 0],
+          },
+          // 5: Macro dive onto Tensor Core die
+          {
+            pos: [Math.sin(tNorm * Math.PI) * 1.2, 5.4 - tNorm * 1.1, 7.6],
+            look: [0, -0.2, 0],
+          },
+          // 6: Over-shoulder view of loss valley & reverse gradient rings
+          {
+            pos: [0.6, 3.1, 10.2],
+            look: [0, -0.1, 0],
+          },
+          // 7: High isometric cluster topology view
+          {
+            pos: [Math.sin(tNorm * 0.8) * 2.2, 5.6, 9.6],
+            look: [0, 0.4, 0],
+          },
+          // 8: Crisp side-angle alignment comparator
+          {
+            pos: [0.2, 1.6, 9.4],
+            look: [0.2, 0.2, 0],
+          },
+          // 9: Guardrail perimeter tracking shot
+          {
+            pos: [-0.8, 1.5, 8.8],
+            look: [0, 0.35, 0],
+          },
+          // 10: Compression-to-inference lateral glide
+          {
+            pos: [-0.4 + tNorm * 1.0, 1.8, 9.6],
+            look: [0.3, 0.2, 0],
+          },
+        ];
+
+        const r = rigs[sceneIdx] || rigs[0];
+        camera.position.set(
+          r.pos[0] * distScale,
+          r.pos[1] * (isPortrait ? 1.18 : 1.0),
+          r.pos[2] * distScale
+        );
+        camera.lookAt(r.look[0], r.look[1], r.look[2]);
+      }
+
+      function updateThreeScene(sceneIdx, tNorm, elapsedGlobal) {
+        if (!state.webglAvailable || !renderer) return;
+
+        sharedShaders.forEach((sh) => {
+          sh.uniforms.uTime.value = elapsedGlobal;
+        });
+
+        sceneGroups.forEach((g, idx) => {
+          g.visible = idx === sceneIdx;
+        });
+
+        updateCameraChoreography(sceneIdx, tNorm);
+
+        if (sceneIdx === 0 && sceneRig.s1) {
+          sceneRig.s1.statusLeds.forEach((led) => {
+            const on = Math.sin(elapsedGlobal * 6 + led.userData.phase) > -0.2;
+            led.visible = on;
+          });
+        } else if (sceneIdx === 1 && sceneRig.s2) {
+          sceneRig.s2.hashScanner.rotation.z = elapsedGlobal * 1.6;
+          sceneRig.s2.docSlabs.forEach((slab) => {
+            const u = (slab.userData.offset + elapsedGlobal * slab.userData.speed) % 1;
+            const curve = sceneRig.s2.curves[slab.userData.curveIdx];
+            const pt = curve.getPointAt(u);
+            slab.position.copy(pt);
+            slab.rotation.y = u * Math.PI;
+            slab.rotation.z = Math.sin(u * Math.PI) * 0.25;
+          });
+        } else if (sceneIdx === 2 && sceneRig.s3) {
+          sceneRig.s3.bpeDrum.rotation.x = elapsedGlobal * 2.2;
+          sceneRig.s3.packets.forEach((pkt) => {
+            const u = (pkt.userData.offset + elapsedGlobal * pkt.userData.speed) % 1;
+            const x = -6.2 + u * 12.4;
+            pkt.position.x = x;
+            pkt.position.z = pkt.userData.zOff;
+            const gateX = pkt.userData.dropGate === 0 ? -3.6 : pkt.userData.dropGate === 1 ? -1.2 : 99;
+            if (x > gateX) {
+              const dropDist = x - gateX;
+              pkt.position.y = 0.3 + pkt.userData.yOff - dropDist * 1.6;
+              pkt.rotation.z += 0.08;
+            } else {
+              pkt.position.y = 0.3 + pkt.userData.yOff;
+              pkt.rotation.z = 0;
+            }
+          });
+        } else if (sceneIdx === 3 && sceneRig.s4) {
+          const breathe = 0.92 + Math.sin(tNorm * Math.PI) * 0.24;
+          sceneRig.s4.blocks.forEach((b, i) => {
+            b.position.y = (i - 2) * 1.2 * breathe;
+          });
+        } else if (sceneIdx === 4 && sceneRig.s5) {
+          const waveFront = tNorm * 13 - 2;
+          sceneRig.s5.macUnits.forEach((u) => {
+            const diag = u.userData.c + u.userData.r;
+            const d = Math.abs(diag - waveFront);
+            u.material.emissiveIntensity = Math.max(0.12, 1.5 - d * 0.55);
+            u.position.y = -0.22 + Math.max(0, 0.16 - d * 0.06);
+          });
+        } else if (sceneIdx === 5 && sceneRig.s6) {
+          // Parameter sphere descends down non-convex valley
+          const px = -3.4 * (1 - tNorm) + Math.sin(tNorm * Math.PI * 3) * 0.35 * (1 - tNorm);
+          const pz = 2.2 * (1 - tNorm);
+          const py = 0.09 * (px * px + pz * pz) + Math.sin(px * 1.1) * Math.cos(pz * 1.1) * 0.45 - 1.25;
+          sceneRig.s6.thetaOrb.position.set(px, py, pz);
+
+          sceneRig.s6.gradRings.forEach((r, i) => {
+            const pulse = Math.sin(elapsedGlobal * 5 + i * 1.1);
+            r.scale.setScalar(1 + pulse * 0.07);
+          });
+        } else if (sceneIdx === 6 && sceneRig.s7) {
+          const loopU = (elapsedGlobal * 0.45) % 1;
+          const idxA = Math.floor(loopU * 4);
+          const idxB = (idxA + 1) % 4;
+          const localT = (loopU * 4) % 1;
+          const pA = sceneRig.s7.nodeCoords[idxA];
+          const pB = sceneRig.s7.nodeCoords[idxB];
+          sceneRig.s7.ringPulse.position.set(
+            pA[0] + (pB[0] - pA[0]) * localT,
+            -0.15 + Math.sin(localT * Math.PI) * 0.45,
+            pA[2] + (pB[2] - pA[2]) * localT
+          );
+        } else if (sceneIdx === 7 && sceneRig.s8) {
+          sceneRig.s8.coreCage.rotation.y = elapsedGlobal * 0.6;
+          sceneRig.s8.klRing.scale.setScalar(1 + Math.sin(elapsedGlobal * 3.5) * 0.08);
+          sceneRig.s8.chosenTrack.scale.y = 1 + tNorm * 0.55;
+          sceneRig.s8.rejectedTrack.scale.y = Math.max(0.25, 1 - tNorm * 0.65);
+        } else if (sceneIdx === 8 && sceneRig.s9) {
+          sceneRig.s9.safetyShield.rotation.y = elapsedGlobal * 0.45;
+          sceneRig.s9.redProbes.forEach((p) => {
+            const u = (p.userData.offset + elapsedGlobal * 0.35) % 1;
+            const x = -6.2 + u * 4.2; // Stops at safety shield perimeter x = -2.0
+            p.position.set(x, 0.35 + p.userData.y, p.userData.z);
+          });
+        } else if (sceneIdx === 9 && sceneRig.s10) {
+          const compress = Math.min(1, tNorm * 1.45);
+          sceneRig.s10.weightBlocks.forEach((b) => {
+            const spacing = 0.72 - compress * 0.34;
+            const scale = 1 - compress * 0.42;
+            b.scale.setScalar(scale);
+            b.position.set(
+              -3.2 + (b.userData.ix - 1) * spacing + compress * 2.2,
+              0.2 + (b.userData.iy - 1) * spacing,
+              (b.userData.iz - 1) * spacing
+            );
+          });
+          sceneRig.s10.tokenPulses.forEach((tp) => {
+            const u = (tp.userData.offset + elapsedGlobal * 0.55) % 1;
+            tp.position.set(3.8 + u * 3.6, 0.2 + tp.userData.y, 0);
+          });
+        }
+
+        renderer.render(scene3D, camera);
+      }
+
+      // =========================================================================
+      // 6. BESPOKE D3 / SVG SCIENTIFIC TELEMETRY OVERLAYS (SCENE-SPECIFIC)
+      // =========================================================================
+      function renderVectorOverlay(sceneIdx, tNorm) {
+        const w = state.stageWidth;
+        const h = state.stageHeight;
+        const isPortrait = state.aspect === '9:16';
+
+        // Dedicated lower-middle telemetry deck positioned strictly above bottom cards
+        const panelW = isPortrait ? w * 0.88 : w * 0.44;
+        const panelH = isPortrait ? h * 0.21 : h * 0.29;
+        const px = isPortrait ? (w - panelW) / 2 : w - panelW - 44;
+        const py = isPortrait ? h * 0.54 : h * 0.47;
+
+        let svg = '';
+
+        if (sceneIdx === 2) {
+          // Scene 3: BPE Token Fracture Schematic
+          const tokens = [
+            { str: 'Trans', id: '38192', col: '#36D9FF' },
+            { str: 'former', id: '1294', col: '#A7E8FF' },
+            { str: 's', id: '82', col: '#76B900' },
+            { str: ' scale', id: '6418', col: '#9B7BFF' },
+          ];
+          svg += `<rect x="${px}" y="${py}" width="${panelW}" height="${panelH}" rx="14" fill="rgba(7,13,25,0.82)" stroke="rgba(54,217,255,0.34)" stroke-width="2"/>`;
+          svg += `<text x="${px + 22}" y="${py + 32}" fill="#A7E8FF" font-family="JetBrains Mono" font-size="16">BPE SUBWORD TOKENIZER → VOCAB IDs</text>`;
+          const slotW = (panelW - 44) / tokens.length;
+          tokens.forEach((t, i) => {
+            const active = tNorm * tokens.length >= i;
+            const bx = px + 22 + i * slotW;
+            const by = py + 50;
+            const bw = slotW - 12;
+            const bh = panelH - 70;
+            svg += `
+              <rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="10"
+                fill="${active ? 'rgba(54,217,255,0.14)' : 'rgba(13,23,42,0.75)'}"
+                stroke="${active ? t.col : 'rgba(167,232,255,0.18)'}" stroke-width="2"/>
+              <text x="${bx + bw / 2}" y="${by + bh * 0.42}" text-anchor="middle" fill="#F4F8FD" font-family="IBM Plex Sans" font-weight="600" font-size="22">"${t.str}"</text>
+              <text x="${bx + bw / 2}" y="${by + bh * 0.78}" text-anchor="middle" fill="${t.col}" font-family="JetBrains Mono" font-weight="700" font-size="20">${t.id}</text>
+            `;
+          });
+        } else if (sceneIdx === 4) {
+          // Scene 5: Live Softmax Next-Token Probabilities + Cross-Entropy Spike
+          svg += `<rect x="${px}" y="${py}" width="${panelW}" height="${panelH}" rx="14" fill="rgba(7,13,25,0.84)" stroke="rgba(118,185,0,0.4)" stroke-width="2"/>`;
+          svg += `<text x="${px + 22}" y="${py + 32}" fill="#76B900" font-family="JetBrains Mono" font-size="16">SOFTMAX LOGITS P(x_t | x_&lt;t) &amp; CROSS-ENTROPY LOSS</text>`;
+
+          const logits = [
+            { tok: '"architecture"', p: 0.42 + tNorm * 0.36, col: '#76B900' },
+            { tok: '"parameters"', p: 0.28 - tNorm * 0.14, col: '#36D9FF' },
+            { tok: '"attention"', p: 0.19 - tNorm * 0.11, col: '#A7E8FF' },
+          ];
+          const barMaxW = panelW - 240;
+          logits.forEach((l, i) => {
+            const ry = py + 54 + i * 54;
+            const fillW = Math.max(24, barMaxW * l.p);
+            svg += `<text x="${px + 22}" y="${ry + 22}" fill="#F4F8FD" font-family="JetBrains Mono" font-size="16">${l.tok}</text>`;
+            svg += `<rect x="${px + 175}" y="${ry + 6}" width="${barMaxW}" height="20" rx="10" fill="rgba(167,232,255,0.12)"/>`;
+            svg += `<rect x="${px + 175}" y="${ry + 6}" width="${fillW}" height="20" rx="10" fill="${l.col}"/>`;
+            svg += `<text x="${px + 185 + barMaxW}" y="${ry + 22}" fill="${l.col}" font-family="JetBrains Mono" font-weight="700" font-size="16">${(l.p * 100).toFixed(1)}%</text>`;
+          });
+        } else if (sceneIdx === 5) {
+          // Scene 6: AdamW Moment & Weight Update Telemetry Gauges
+          svg += `<rect x="${px}" y="${py}" width="${panelW}" height="${panelH}" rx="14" fill="rgba(7,13,25,0.84)" stroke="rgba(155,123,255,0.4)" stroke-width="2"/>`;
+          svg += `<text x="${px + 22}" y="${py + 32}" fill="#9B7BFF" font-family="JetBrains Mono" font-size="16">ADAMW OPTIMIZER STATE · STEP t = ${Math.floor(12400 + tNorm * 800)}</text>`;
+
+          const dials = [
+            { label: '1ST MOMENT (m_t)', val: (0.84 - tNorm * 0.32).toFixed(3), pct: 0.84 - tNorm * 0.32, col: '#FF9D43' },
+            { label: '2ND MOMENT (√v_t)', val: (0.62 - tNorm * 0.18).toFixed(3), pct: 0.62 - tNorm * 0.18, col: '#9B7BFF' },
+            { label: 'STEP UPDATE (Δθ)', val: `-${(1.42 - tNorm * 0.65).toFixed(2)}e-4`, pct: 0.72 - tNorm * 0.3, col: '#36D9FF' },
+          ];
+          const cw = (panelW - 44) / 3;
+          dials.forEach((d, i) => {
+            const cx = px + 22 + i * cw + cw / 2;
+            const cy = py + panelH * 0.56;
+            const r = Math.min(cw * 0.34, panelH * 0.25);
+            const dash = 2 * Math.PI * r;
+            const off = dash * (1 - Math.max(0.15, d.pct));
+            svg += `
+              <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(167,232,255,0.14)" stroke-width="7"/>
+              <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${d.col}" stroke-width="7"
+                stroke-dasharray="${dash.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"
+                transform="rotate(-90 ${cx} ${cy})" stroke-linecap="round"/>
+              <text x="${cx}" y="${cy + 6}" text-anchor="middle" fill="#F4F8FD" font-family="JetBrains Mono" font-weight="700" font-size="16">${d.val}</text>
+              <text x="${cx}" y="${cy + r + 24}" text-anchor="middle" fill="#A7E8FF" font-family="JetBrains Mono" font-size="12">${d.label}</text>
+            `;
+          });
+        } else if (sceneIdx === 8) {
+          // Scene 9: D3-Computed Capability & Safety Benchmark Chart
+          const suites = [
+            { name: 'HUMANEVAL', target: 0.902, col: '#36D9FF' },
+            { name: 'MMLU-PRO', target: 0.894, col: '#A7E8FF' },
+            { name: 'MATH-500', target: 0.887, col: '#76B900' },
+            { name: 'RED-TEAM', target: 0.996, col: '#9B7BFF' },
+          ];
+          const xScale = window.d3
+            ? d3.scaleLinear().domain([0, 1]).range([0, panelW - 235])
+            : (v) => v * (panelW - 235);
+
+          svg += `<rect x="${px}" y="${py}" width="${panelW}" height="${panelH}" rx="14" fill="rgba(7,13,25,0.84)" stroke="rgba(155,123,255,0.42)" stroke-width="2"/>`;
+          svg += `<text x="${px + 22}" y="${py + 32}" fill="#A7E8FF" font-family="JetBrains Mono" font-size="16">AUTOMATED EVAL SUITE &amp; GUARDRAIL TELEMETRY</text>`;
+
+          const ease = Math.min(1, tNorm * 1.45);
+          suites.forEach((s, i) => {
+            const y = py + 52 + i * ((panelH - 68) / 4);
+            const cur = s.target * (0.35 + 0.65 * ease);
+            const bw = typeof xScale === 'function' ? xScale(cur) : cur * (panelW - 235);
+            svg += `<text x="${px + 22}" y="${y + 18}" fill="#F4F8FD" font-family="JetBrains Mono" font-size="15">${s.name}</text>`;
+            svg += `<rect x="${px + 150}" y="${y + 4}" width="${panelW - 235}" height="17" rx="8" fill="rgba(167,232,255,0.12)"/>`;
+            svg += `<rect x="${px + 150}" y="${y + 4}" width="${bw}" height="17" rx="8" fill="${s.col}"/>`;
+            svg += `<text x="${px + panelW - 72}" y="${y + 18}" fill="${s.col}" font-family="JetBrains Mono" font-weight="700" font-size="15">${(cur * 100).toFixed(1)}%</text>`;
+          });
+        }
+
+        diagramSvg.innerHTML = svg;
+      }
+
+      // =========================================================================
+      // 7. NON-REPEATING DOCUMENTARY HUD & MATHEMATICAL EQUATION LAYER
+      // =========================================================================
+      function renderHUD(sceneIdx) {
+        if (!state.showHUD) {
+          hudLayer.innerHTML = '';
+          return;
+        }
+
+        const sc = SCENES[sceneIdx];
+        const isPortrait = state.aspect === '9:16';
+
+        const headerClass = isPortrait
+          ? 'top-8 left-7 right-7 items-center text-center'
+          : 'top-8 left-11 max-w-3xl items-start text-left';
+
+        const formulaBoxClass = isPortrait
+          ? 'top-[22%] left-7 right-7 justify-center'
+          : 'top-8 right-11 max-w-xl justify-end';
+
+        const bottomDeckClass = isPortrait
+          ? 'bottom-8 left-7 right-7 flex-col items-center gap-3'
+          : 'bottom-8 left-11 right-11 flex-row items-end justify-between gap-6';
+
+        const telemetryHtml = sc.telemetry
+          .map(
+            (t) => `
+            <div class="hud-panel px-4 py-2.5 flex flex-col ${isPortrait ? 'items-center text-center flex-1' : 'items-start'}">
+              <span class="font-mono text-[11px] tracking-wider text-cyanai-200/75 uppercase">${t.k}</span>
+              <span class="font-mono text-sm sm:text-base font-bold mt-0.5" style="color:${t.c}">${t.v}</span>
+            </div>`
+          )
+          .join('');
+
+        hudLayer.innerHTML = `
+          <!-- Chapter Header & Title -->
+          <div class="hud-enter absolute ${headerClass} flex flex-col">
+            <div class="hud-tag inline-flex items-center gap-2.5 px-3 py-1 text-xs text-cyanai-400 mb-2.5">
+              <span class="font-bold">CHAPTER ${sc.code} / 10</span>
+              <span class="opacity-50">|</span>
+              <span>${sc.tag}</span>
+            </div>
+            <h1 class="font-display font-bold tracking-tight text-softwhite leading-[1.08] ${isPortrait ? 'text-4xl' : 'text-5xl'}">
+              ${sc.title}
+            </h1>
+            <p class="text-cyanai-200 mt-1.5 font-medium ${isPortrait ? 'text-base' : 'text-lg'}">
+              ${sc.subtitle}
+            </p>
+          </div>
+
+          <!-- Authentic Engineering / Mathematical Equation Pill -->
+          <div class="hud-enter absolute ${formulaBoxClass} flex">
+            <div class="hud-panel px-4 py-2.5 border-cyanai-400/35">
+              <div class="font-mono text-[10px] tracking-widest text-cyanai-400 uppercase mb-0.5">SYSTEM EQUATION / SPEC</div>
+              <div class="font-mono ${isPortrait ? 'text-sm' : 'text-base'} font-semibold text-softwhite">
+                ${sc.formula}
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Narration Caption & Telemetry Strip -->
+          <div class="hud-enter absolute ${bottomDeckClass} flex">
+            <div class="hud-panel px-4 py-3 ${isPortrait ? 'w-full text-center' : 'max-w-lg'}">
+              <p class="text-sm text-softwhite/95 leading-snug">${sc.caption}</p>
+            </div>
+            <div class="flex flex-wrap ${isPortrait ? 'w-full justify-center' : 'justify-end'} gap-2.5">
+              ${telemetryHtml}
+            </div>
+          </div>
+        `;
+
+        if (window.gsap) {
+          gsap.fromTo(
+            '.hud-enter',
+            { opacity: 0, y: 12 },
+            { opacity: 1, y: 0, duration: 0.48, stagger: 0.07, ease: 'power3.out' }
+          );
+        }
+      }
+
+      // =========================================================================
+      // 8. TIMELINE & STUDIO TOOLBAR CONTROLS
+      // =========================================================================
+      const scenePillsContainer = document.getElementById('scene-pills');
+      const chapterTicksContainer = document.getElementById('chapter-ticks');
+
+      SCENES.forEach((sc, idx) => {
+        const btn = document.createElement('button');
+        btn.className = `scene-pill ${idx === 0 ? 'active' : ''}`;
+        btn.textContent = sc.code;
+        btn.title = `${sc.code}: ${sc.title}`;
+        btn.addEventListener('click', () => goToScene(idx, true));
+        scenePillsContainer.appendChild(btn);
+
+        const tick = document.createElement('span');
+        tick.className = 'tick-mark';
+        chapterTicksContainer.appendChild(tick);
+      });
+
+      function syncActivePill() {
+        scenePillsContainer.querySelectorAll('.scene-pill').forEach((p, idx) => {
+          p.classList.toggle('active', idx === state.sceneIndex);
+        });
+      }
+
+      function goToScene(idx, autoPlay = state.playing) {
+        const clamped = ((idx % SCENES.length) + SCENES.length) % SCENES.length;
+        state.sceneIndex = clamped;
+        state.sceneTime = 0;
+        state.playing = autoPlay;
+        updatePlayButtonUI();
+        syncActivePill();
+        renderHUD(clamped);
+        renderVectorOverlay(clamped, 0);
+        updateThreeScene(clamped, 0, getGlobalElapsed());
+        syncScrubberAndTime();
+      }
+
+      function getGlobalElapsed() {
+        let sum = 0;
+        for (let i = 0; i < state.sceneIndex; i++) sum += SCENES[i].duration;
+        return sum + state.sceneTime;
+      }
+
+      function setGlobalTime(globalSec) {
+        const clampedGlobal = Math.max(0, Math.min(TOTAL_DURATION - 0.01, globalSec));
+        let acc = 0;
+        for (let i = 0; i < SCENES.length; i++) {
+          if (clampedGlobal < acc + SCENES[i].duration || i === SCENES.length - 1) {
+            const changed = i !== state.sceneIndex;
+            state.sceneIndex = i;
+            state.sceneTime = Math.max(0, clampedGlobal - acc);
+            if (changed) {
+              syncActivePill();
+              renderHUD(i);
+            }
+            break;
+          }
+          acc += SCENES[i].duration;
+        }
+        const tNorm = state.sceneTime / SCENES[state.sceneIndex].duration;
+        renderVectorOverlay(state.sceneIndex, tNorm);
+        updateThreeScene(state.sceneIndex, tNorm, clampedGlobal);
+        syncScrubberAndTime();
+      }
+
+      function syncScrubberAndTime() {
+        const elapsed = getGlobalElapsed();
+        scrubber.value = Math.round((elapsed / TOTAL_DURATION) * 1000);
+        timeReadout.textContent = `${formatTime(elapsed)} / ${formatTime(TOTAL_DURATION)}`;
+      }
+
+      function updatePlayButtonUI() {
+        const iconPlay = document.getElementById('icon-play');
+        const labelPlay = document.getElementById('label-play');
+        const btnPlay = document.getElementById('btn-play');
+        if (state.playing) {
+          iconPlay.textContent = '❚❚';
+          labelPlay.textContent = 'Pause';
+          btnPlay.classList.add('active');
+        } else {
+          iconPlay.textContent = '▶';
+          labelPlay.textContent = 'Play';
+          btnPlay.classList.remove('active');
+        }
+      }
+
+      document.getElementById('btn-play').addEventListener('click', () => {
+        state.playing = !state.playing;
+        updatePlayButtonUI();
+        showToast(state.playing ? 'Playback resumed' : 'Playback paused');
+      });
+
+      document.getElementById('btn-restart').addEventListener('click', () => {
+        goToScene(state.sceneIndex, true);
+        showToast(`Restarted Chapter ${SCENES[state.sceneIndex].code}`);
+      });
+
+      document.getElementById('btn-prev').addEventListener('click', () => {
+        goToScene(state.sceneIndex - 1, state.playing);
+      });
+
+      document.getElementById('btn-next').addEventListener('click', () => {
+        goToScene(state.sceneIndex + 1, state.playing);
+      });
+
+      scrubber.addEventListener('input', (e) => {
+        setGlobalTime((Number(e.target.value) / 1000) * TOTAL_DURATION);
+      });
+
+      const btnHudToggle = document.getElementById('btn-hud-toggle');
+      btnHudToggle.addEventListener('click', () => {
+        state.showHUD = !state.showHUD;
+        btnHudToggle.classList.toggle('active', state.showHUD);
+        renderHUD(state.sceneIndex);
+        showToast(state.showHUD ? 'Telemetry & Equations HUD enabled' : 'Clean 3D viewport mode');
+      });
+
+      const btn169 = document.getElementById('btn-ar-16-9');
+      const btn916 = document.getElementById('btn-ar-9-16');
+
+      function setAspectRatio(ar) {
+        if (state.aspect === ar) return;
+        state.aspect = ar;
+        if (ar === '16:9') {
+          btn169.className = 'px-2.5 py-1.5 font-mono text-xs font-bold bg-cyanai-400 text-obsidian transition';
+          btn916.className = 'px-2.5 py-1.5 font-mono text-xs font-bold text-cyanai-200 hover:text-softwhite transition';
+        } else {
+          btn916.className = 'px-2.5 py-1.5 font-mono text-xs font-bold bg-cyanai-400 text-obsidian transition';
+          btn169.className = 'px-2.5 py-1.5 font-mono text-xs font-bold text-cyanai-200 hover:text-softwhite transition';
+        }
+        updateStageLayout();
+        showToast(`Recomposed stage for ${ar}`);
+      }
+
+      btn169.addEventListener('click', () => setAspectRatio('16:9'));
+      btn916.addEventListener('click', () => setAspectRatio('9:16'));
+
+      document.getElementById('btn-fullscreen').addEventListener('click', () => {
+        try {
+          if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(() => showToast('Fullscreen blocked by frame'));
+          } else {
+            document.exitFullscreen();
+          }
+        } catch (err) {
+          showToast('Fullscreen unavailable');
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          state.playing = !state.playing;
+          updatePlayButtonUI();
+        } else if (e.code === 'ArrowRight') {
+          goToScene(state.sceneIndex + 1, state.playing);
+        } else if (e.code === 'ArrowLeft') {
+          goToScene(state.sceneIndex - 1, state.playing);
+        }
+      });
+
+      window.addEventListener('resize', updateStageLayout);
+      document.addEventListener('fullscreenchange', () => setTimeout(updateStageLayout, 60));
+
+      // =========================================================================
+      // 9. MAIN 60FPS ANIMATION LOOP
+      // =========================================================================
+      let lastTimestamp = performance.now();
+
+      function tick(now) {
+        const dt = Math.min(0.1, (now - lastTimestamp) / 1000);
+        lastTimestamp = now;
+
+        const curScene = SCENES[state.sceneIndex];
+        if (state.playing) {
+          state.sceneTime += dt;
+          if (state.sceneTime >= curScene.duration) {
+            const nextIdx = (state.sceneIndex + 1) % SCENES.length;
+            state.sceneIndex = nextIdx;
+            state.sceneTime = 0;
+            syncActivePill();
+            renderHUD(nextIdx);
+          }
+        }
+
+        const activeScene = SCENES[state.sceneIndex];
+        const tNorm = Math.min(1, state.sceneTime / activeScene.duration);
+        const globalElapsed = getGlobalElapsed();
+
+        renderVectorOverlay(state.sceneIndex, tNorm);
+        updateThreeScene(state.sceneIndex, tNorm, globalElapsed);
+        syncScrubberAndTime();
+
+        requestAnimationFrame(tick);
+      }
+
+      window.addEventListener('load', () => {
+        initThreeJS();
+        updateStageLayout();
+        requestAnimationFrame(tick);
+      });
+    })();
+  </script>
+</body>
+</html>

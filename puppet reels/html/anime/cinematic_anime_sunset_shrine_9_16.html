@@ -1,0 +1,1478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cinematic Anime Sunset Shrine — 9:16</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #161424 0%, #09080f 75%, #040307 100%);
+      font-family: 'Inter', sans-serif;
+    }
+    /* 9:16 Vertical Stage Container */
+    #stage-wrapper {
+      position: relative;
+      height: min(94vh, 177.78vw);
+      width: min(52.875vh, 100vw);
+      aspect-ratio: 9 / 16;
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow:
+        0 28px 80px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(255, 255, 255, 0.12),
+        0 0 60px rgba(255, 132, 74, 0.14);
+      background: #0d0b1a;
+    }
+    .render-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #layer-three {
+      z-index: 1;
+    }
+    #layer-shrine {
+      z-index: 2;
+      pointer-events: none;
+    }
+    #layer-fx {
+      z-index: 3;
+      pointer-events: none;
+    }
+    /* Subtle cinematic letterbox & vignette inside 9:16 frame */
+    #vignette-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      pointer-events: none;
+      background: radial-gradient(ellipse at 50% 48%, rgba(0,0,0,0) 56%, rgba(6, 4, 14, 0.52) 100%);
+    }
+    .font-cinzel {
+      font-family: 'Cinzel', serif;
+    }
+    /* Custom subtle glass controls */
+    .glass-bar {
+      background: rgba(14, 13, 24, 0.55);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .ctrl-btn {
+      transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+    }
+    .ctrl-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+    .ctrl-btn:active {
+      transform: scale(0.95);
+    }
+  </style>
+</head>
+<body class="flex items-center justify-center w-screen h-screen">
+
+  <!-- 9:16 Vertical Anime Viewport -->
+  <div id="stage-wrapper">
+    <!-- Layer 1: Three.js 3D Cel-Shaded Environment + GLSL Shaders -->
+    <canvas id="layer-three" class="render-layer"></canvas>
+
+    <!-- Layer 2: Multi-Joint Rigged Cliffside Torii, Lanterns, Ribbons & Enchanted Blade -->
+    <canvas id="layer-shrine" class="render-layer"></canvas>
+
+    <!-- Layer 3: Atmospheric Sakura Petals, Spirit Wisps, Lens Flare & Film Grain -->
+    <canvas id="layer-fx" class="render-layer"></canvas>
+
+    <!-- Cinematic Vignette -->
+    <div id="vignette-overlay"></div>
+
+    <!-- Top Minimal Anime Scene Title Overlay -->
+    <div id="title-hud" class="absolute top-5 left-5 right-5 z-10 flex items-start justify-between pointer-events-none transition-opacity duration-500">
+      <div>
+        <div class="text-[10px] tracking-[0.28em] uppercase text-amber-200/80 font-medium">Scene 01 // Wind Ridge</div>
+        <h1 class="font-cinzel text-white/95 text-base sm:text-lg tracking-wider drop-shadow-[0_2px_10px_rgba(0,0,0,0.65)]">
+          SHRINE OF THE FALLING SUN
+        </h1>
+      </div>
+      <div class="glass-bar px-2.5 py-1 rounded-full flex items-center gap-1.5">
+        <span id="live-dot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span id="clock-readout" class="text-[10px] font-mono text-white/80 tracking-wider">00.0s</span>
+      </div>
+    </div>
+
+    <!-- Bottom Minimal Floating Glass Controls -->
+    <div id="controls-hud" class="absolute bottom-4 left-4 right-4 z-10 flex items-center justify-between gap-2 glass-bar px-3 py-2 rounded-2xl transition-opacity duration-300">
+      <div class="flex items-center gap-1.5">
+        <!-- Play / Pause -->
+        <button id="btn-play" title="Play / Pause" class="ctrl-btn w-9 h-9 rounded-xl border border-white/10 bg-white/5 text-white flex items-center justify-center cursor-pointer">
+          <svg id="icon-pause" class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+            <rect x="6" y="5" width="4" height="14" rx="1"></rect>
+            <rect x="14" y="5" width="4" height="14" rx="1"></rect>
+          </svg>
+          <svg id="icon-play" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M8 5.14v14l11-7-11-7z"></path>
+          </svg>
+        </button>
+
+        <!-- Restart Deterministic Timeline -->
+        <button id="btn-restart" title="Restart Timeline" class="ctrl-btn w-9 h-9 rounded-xl border border-white/10 bg-white/5 text-white/90 flex items-center justify-center cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M5.64 17.36A9 9 0 1 0 6.34 6.34L4 9" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Atmosphere / Mood Toggle -->
+      <button id="btn-mood" class="ctrl-btn px-3 h-9 rounded-xl border border-amber-300/25 bg-amber-500/15 text-amber-100 text-xs font-medium tracking-wide flex items-center gap-2 cursor-pointer">
+        <span id="mood-indicator" class="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+        <span id="mood-label">Golden Sunset</span>
+      </button>
+
+      <!-- Camera Shot Toggle -->
+      <button id="btn-cam" title="Switch Camera Framing" class="ctrl-btn px-2.5 h-9 rounded-xl border border-white/10 bg-white/5 text-white/90 text-xs font-medium flex items-center gap-1.5 cursor-pointer">
+        <svg class="w-3.5 h-3.5 text-sky-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+        </svg>
+        <span id="cam-label">Cine</span>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * DETERMINISTIC MULTI-LAYER ANIME RENDERER (9:16 VERTICAL, 60 FPS TARGET)
+     * ----------------------------------------------------------------------------
+     * Architecture:
+     * 1. Deterministic Master Clock (`elapsedSeconds`) synchronizing all layers.
+     * 2. Layer 1 (Three.js + GLSL): Cel-shaded anime sky dome, sun disc, drifting
+     *    cumulus clouds, layered mountain ridges, Fresnel valley river/mist,
+     *    volumetric god-ray shafts, and wind-animated instanced cliff grass.
+     * 3. Layer 2 (2D Canvas Skeletal/Harmonic Rig): Foreground stone cliff,
+     *    traditional vermilion Torii gate, stone lanterns with spirit flames,
+     *    multi-joint crimson silk ribbons & shide paper streamers, and an
+     *    enchanted katana emitting cyan/gold energy runes.
+     * 4. Layer 3 (2D Canvas Atmospheric FX): 3D-tumbling sakura petals, glowing
+     *    spirit fireflies, anamorphic lens flare, and cinematic film grain.
+     * ============================================================================
+     */
+
+    (function () {
+      'use strict';
+
+      // --- DOM & Canvas Setup ---
+      const stage = document.getElementById('stage-wrapper');
+      const threeCanvas = document.getElementById('layer-three');
+      const shrineCanvas = document.getElementById('layer-shrine');
+      const fxCanvas = document.getElementById('layer-fx');
+
+      const shrineCtx = shrineCanvas.getContext('2d');
+      const fxCtx = fxCanvas.getContext('2d');
+
+      const btnPlay = document.getElementById('btn-play');
+      const iconPause = document.getElementById('icon-pause');
+      const iconPlay = document.getElementById('icon-play');
+      const btnRestart = document.getElementById('btn-restart');
+      const btnMood = document.getElementById('btn-mood');
+      const moodLabel = document.getElementById('mood-label');
+      const moodIndicator = document.getElementById('mood-indicator');
+      const btnCam = document.getElementById('btn-cam');
+      const camLabel = document.getElementById('cam-label');
+      const clockReadout = document.getElementById('clock-readout');
+      const liveDot = document.getElementById('live-dot');
+
+      // --- Deterministic State ---
+      const state = {
+        isPlaying: true,
+        elapsedSeconds: 0,
+        lastPerfTime: performance.now(),
+        moodIndex: 0, // 0 = Golden Sunset, 1 = Mystical Twilight
+        camMode: 0,   // 0 = Cinematic Dolly/Pan, 1 = Low Hero Angle, 2 = High Vista
+        width: 540,
+        height: 960,
+        dpr: Math.min(window.devicePixelRatio || 1, 2)
+      };
+
+      // --- Color Palettes for Smooth Mood Interpolation ---
+      const MOODS = [
+        {
+          name: 'Golden Sunset',
+          dotColor: '#fbbf24',
+          dotShadow: '0 0 8px #fbbf24',
+          skyTop: new THREE.Color('#1c2559'),
+          skyMid: new THREE.Color('#b84a62'),
+          skyHorizon: new THREE.Color('#ffae52'),
+          sunColor: new THREE.Color('#fff5d6'),
+          sunGlow: new THREE.Color('#ff8c3b'),
+          mountainFar: new THREE.Color('#4a3869'),
+          mountainMid: new THREE.Color('#30244d'),
+          mountainNear: new THREE.Color('#1c1633'),
+          waterDeep: new THREE.Color('#231d42'),
+          waterHighlight: new THREE.Color('#ffbe6b'),
+          rayColor: new THREE.Color('#ffd38c'),
+          fogColor: new THREE.Color('#d96b52'),
+          grassBase: new THREE.Color('#131926'),
+          grassTip: new THREE.Color('#e88d4f'),
+          shrineTint: 'sunset',
+          sakuraPrimary: '#ffd1dc',
+          sakuraShadow: '#f28da8',
+          wispColor: '#ffe07d'
+        },
+        {
+          name: 'Mystical Twilight',
+          dotColor: '#38bdf8',
+          dotShadow: '0 0 8px #38bdf8',
+          skyTop: new THREE.Color('#070b1e'),
+          skyMid: new THREE.Color('#1b2d5c'),
+          skyHorizon: new THREE.Color('#4787b8'),
+          sunColor: new THREE.Color('#e0f7ff'),
+          sunGlow: new THREE.Color('#4cc9f0'),
+          mountainFar: new THREE.Color('#1a2a4a'),
+          mountainMid: new THREE.Color('#111c36'),
+          mountainNear: new THREE.Color('#0a1024'),
+          waterDeep: new THREE.Color('#091229'),
+          waterHighlight: new THREE.Color('#6ee7f5'),
+          rayColor: new THREE.Color('#7dd3fc'),
+          fogColor: new THREE.Color('#274c77'),
+          grassBase: new THREE.Color('#08101c'),
+          grassTip: new THREE.Color('#38bdf8'),
+          shrineTint: 'twilight',
+          sakuraPrimary: '#e0f2fe',
+          sakuraShadow: '#7dd3fc',
+          wispColor: '#67e8f9'
+        }
+      ];
+
+      // Current interpolated mood colors
+      const activeColors = {
+        skyTop: MOODS[0].skyTop.clone(),
+        skyMid: MOODS[0].skyMid.clone(),
+        skyHorizon: MOODS[0].skyHorizon.clone(),
+        sunColor: MOODS[0].sunColor.clone(),
+        sunGlow: MOODS[0].sunGlow.clone(),
+        mountainFar: MOODS[0].mountainFar.clone(),
+        mountainMid: MOODS[0].mountainMid.clone(),
+        mountainNear: MOODS[0].mountainNear.clone(),
+        waterDeep: MOODS[0].waterDeep.clone(),
+        waterHighlight: MOODS[0].waterHighlight.clone(),
+        rayColor: MOODS[0].rayColor.clone(),
+        fogColor: MOODS[0].fogColor.clone(),
+        grassBase: MOODS[0].grassBase.clone(),
+        grassTip: MOODS[0].grassTip.clone(),
+        moodMix: 0
+      };
+
+      // =========================================================================
+      // LAYER 1: THREE.JS 3D ANIME ENVIRONMENT + CUSTOM GLSL SHADERS
+      // =========================================================================
+      let renderer, scene, camera;
+      let skyUniforms, waterUniforms, rayMeshes = [], cloudGroup, grassMesh, grassUniforms;
+      let farMountainMat, midMountainMat, nearMountainMat;
+
+      function initThreeLayer() {
+        renderer = new THREE.WebGLRenderer({
+          canvas: threeCanvas,
+          antialias: true,
+          powerPreference: 'high-performance'
+        });
+        renderer.setPixelRatio(state.dpr);
+        renderer.setSize(state.width, state.height, false);
+        renderer.outputEncoding = THREE.sRGBEncoding;
+
+        scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(activeColors.fogColor.getHex(), 0.0085);
+
+        camera = new THREE.PerspectiveCamera(42, state.width / state.height, 0.1, 400);
+        camera.position.set(0, 7.2, 26);
+        camera.lookAt(0, 5.5, -40);
+
+        // 1. Anime Gradient Sky Dome + Cel-Shaded Sun Disc & Halo Shader
+        skyUniforms = {
+          uTime: { value: 0 },
+          uTopColor: { value: activeColors.skyTop },
+          uMidColor: { value: activeColors.skyMid },
+          uHorizonColor: { value: activeColors.skyHorizon },
+          uSunColor: { value: activeColors.sunColor },
+          uSunGlow: { value: activeColors.sunGlow },
+          uSunDir: { value: new THREE.Vector3(0.06, 0.21, -0.97).normalize() }
+        };
+
+        const skyMat = new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          depthWrite: false,
+          uniforms: skyUniforms,
+          vertexShader: `
+            varying vec3 vWorldDir;
+            void main() {
+              vec4 worldPos = modelMatrix * vec4(position, 1.0);
+              vWorldDir = normalize(worldPos.xyz);
+              gl_Position = projectionMatrix * viewMatrix * worldPos;
+            }
+          `,
+          fragmentShader: `
+            uniform float uTime;
+            uniform vec3 uTopColor;
+            uniform vec3 uMidColor;
+            uniform vec3 uHorizonColor;
+            uniform vec3 uSunColor;
+            uniform vec3 uSunGlow;
+            uniform vec3 uSunDir;
+            varying vec3 vWorldDir;
+
+            void main() {
+              vec3 dir = normalize(vWorldDir);
+              float h = clamp(dir.y * 1.45 + 0.08, 0.0, 1.0);
+
+              // Three-band Makoto Shinkai style gradient
+              vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.42, h));
+              col = mix(col, uTopColor, smoothstep(0.36, 0.95, h));
+
+              // Sun disc and atmospheric anime bloom halo
+              float sunCos = max(dot(dir, normalize(uSunDir)), 0.0);
+              float sunDisc = smoothstep(0.9962, 0.9974, sunCos);
+              float innerHalo = pow(sunCos, 28.0) * 0.65;
+              float outerHalo = pow(sunCos, 5.0) * 0.35;
+
+              col += uSunGlow * (innerHalo + outerHalo);
+              col = mix(col, uSunColor, sunDisc);
+
+              // Subtle high-altitude cirrus streaks
+              float streak = sin(dir.x * 18.0 + dir.y * 24.0 + uTime * 0.08) * 0.5 + 0.5;
+              float band = smoothstep(0.18, 0.55, h) * (1.0 - smoothstep(0.55, 0.85, h));
+              col += uSunGlow * streak * band * 0.06;
+
+              gl_FragColor = vec4(col, 1.0);
+            }
+          `
+        });
+        const skyDome = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 24), skyMat);
+        scene.add(skyDome);
+
+        // 2. Layered Cel-Shaded Mountain Ridges (Far, Mid, Near)
+        function createMountainRidge(width, depth, heightScale, seed, material, zPos, yOffset) {
+          const geo = new THREE.PlaneGeometry(width, depth, 96, 48);
+          geo.rotateX(-Math.PI / 2);
+          const pos = geo.attributes.position;
+
+          for (let i = 0; i < pos.count; i++) {
+            const x = pos.getX(i);
+            const z = pos.getZ(i);
+            const distFromCenter = Math.abs(x) / (width * 0.5);
+            // Valley dip in the middle so river & sun shine through
+            const valleyFactor = smoothstepJS(0.05, 0.52, distFromCenter) * 0.78 + 0.22;
+            const zMask = 1.0 - Math.pow(Math.abs(z) / (depth * 0.5), 2.0);
+
+            const ridge1 = Math.sin(x * 0.09 + seed) * Math.cos(z * 0.11 + seed * 1.7);
+            const ridge2 = Math.abs(Math.sin(x * 0.21 - seed * 0.6 + z * 0.08));
+            const ridge3 = Math.cos(x * 0.45 + z * 0.35) * 0.25;
+
+            const h = Math.max(0, (ridge1 * 0.5 + 0.5 + ridge2 * 0.7 + ridge3) * heightScale * valleyFactor * zMask);
+            pos.setY(i, h);
+          }
+          geo.computeVertexNormals();
+          const mesh = new THREE.Mesh(geo, material);
+          mesh.position.set(0, yOffset, zPos);
+          scene.add(mesh);
+          return mesh;
+        }
+
+        function createCelMountainMaterial(baseColorUniform, rimColorUniform) {
+          return new THREE.ShaderMaterial({
+            uniforms: {
+              uBaseColor: { value: baseColorUniform },
+              uRimColor: { value: rimColorUniform },
+              uSunDir: skyUniforms.uSunDir,
+              uFogColor: { value: activeColors.fogColor },
+              uFogDensity: { value: 0.0082 }
+            },
+            vertexShader: `
+              varying vec3 vNormal;
+              varying vec3 vWorldPos;
+              void main() {
+                vNormal = normalize(normalMatrix * normal);
+                vec4 wp = modelMatrix * vec4(position, 1.0);
+                vWorldPos = wp.xyz;
+                gl_Position = projectionMatrix * viewMatrix * wp;
+              }
+            `,
+            fragmentShader: `
+              uniform vec3 uBaseColor;
+              uniform vec3 uRimColor;
+              uniform vec3 uSunDir;
+              uniform vec3 uFogColor;
+              uniform float uFogDensity;
+              varying vec3 vNormal;
+              varying vec3 vWorldPos;
+
+              void main() {
+                vec3 n = normalize(vNormal);
+                float ndotl = dot(n, normalize(uSunDir));
+                // 3-step anime cel shading bands
+                float cel = step(0.15, ndotl) * 0.55 + step(0.55, ndotl) * 0.45;
+                // Atmospheric ridge rim light
+                float heightRim = smoothstep(2.0, 22.0, vWorldPos.y) * 0.35;
+                vec3 col = mix(uBaseColor, uRimColor, cel * 0.52 + heightRim);
+
+                // Exponential aerial perspective fog
+                float dist = length(cameraPosition - vWorldPos);
+                float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
+                col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.88));
+
+                gl_FragColor = vec4(col, 1.0);
+              }
+            `
+          });
+        }
+
+        farMountainMat = createCelMountainMaterial(activeColors.mountainFar, activeColors.sunGlow);
+        midMountainMat = createCelMountainMaterial(activeColors.mountainMid, activeColors.sunGlow);
+        nearMountainMat = createCelMountainMaterial(activeColors.mountainNear, activeColors.sunGlow);
+
+        createMountainRidge(220, 65, 23, 1.2, farMountainMat, -125, -4);
+        createMountainRidge(170, 52, 16, 4.7, midMountainMat, -82, -5);
+        createMountainRidge(130, 42, 11, 8.3, nearMountainMat, -44, -6);
+
+        // 3. Shimmering Anime Valley Water / River with Custom Fresnel & Sun-Path GLSL Shader
+        waterUniforms = {
+          uTime: { value: 0 },
+          uDeepColor: { value: activeColors.waterDeep },
+          uHighlightColor: { value: activeColors.waterHighlight },
+          uSunDir: skyUniforms.uSunDir,
+          uFogColor: { value: activeColors.fogColor }
+        };
+
+        const waterMat = new THREE.ShaderMaterial({
+          uniforms: waterUniforms,
+          vertexShader: `
+            uniform float uTime;
+            varying vec3 vWorldPos;
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              vec3 p = position;
+              p.y += sin(p.x * 0.6 + uTime * 1.4) * 0.08 + cos(p.z * 0.5 - uTime * 1.1) * 0.08;
+              vec4 wp = modelMatrix * vec4(p, 1.0);
+              vWorldPos = wp.xyz;
+              gl_Position = projectionMatrix * viewMatrix * wp;
+            }
+          `,
+          fragmentShader: `
+            uniform float uTime;
+            uniform vec3 uDeepColor;
+            uniform vec3 uHighlightColor;
+            uniform vec3 uSunDir;
+            uniform vec3 uFogColor;
+            varying vec3 vWorldPos;
+            varying vec2 vUv;
+
+            void main() {
+              vec3 viewDir = normalize(cameraPosition - vWorldPos);
+              // Procedural animated ripple normal
+              float w1 = sin(vWorldPos.x * 2.2 + vWorldPos.z * 1.6 + uTime * 2.3);
+              float w2 = cos(vWorldPos.x * 3.5 - vWorldPos.z * 2.8 - uTime * 1.9);
+              vec3 n = normalize(vec3((w1 + w2) * 0.045, 1.0, (w1 - w2) * 0.045));
+
+              // Fresnel reflection
+              float fresnel = pow(1.0 - max(dot(viewDir, n), 0.0), 3.2);
+
+              // Specular anime glitter path along center valley
+              vec3 halfVec = normalize(normalize(uSunDir) + viewDir);
+              float spec = pow(max(dot(n, halfVec), 0.0), 64.0);
+              float sparkle = step(0.42, spec) * 1.35 + smoothstep(0.15, 0.5, spec) * 0.6;
+
+              // Center river mask
+              float riverMask = 1.0 - smoothstep(4.0, 26.0, abs(vWorldPos.x + sin(vWorldPos.z * 0.06) * 5.0));
+
+              vec3 col = mix(uDeepColor, uHighlightColor, fresnel * 0.55 + sparkle * riverMask);
+
+              float dist = length(cameraPosition - vWorldPos);
+              float fogFactor = 1.0 - exp(-pow(dist * 0.0085, 2.0));
+              col = mix(col, uFogColor, clamp(fogFactor, 0.0, 0.92));
+
+              gl_FragColor = vec4(col, 1.0);
+            }
+          `
+        });
+
+        const waterPlane = new THREE.Mesh(new THREE.PlaneGeometry(240, 180, 64, 64), waterMat);
+        waterPlane.rotation.x = -Math.PI / 2;
+        waterPlane.position.set(0, -4.8, -75);
+        scene.add(waterPlane);
+
+        // 4. Stylized 3D Anime Cumulus Cloud Clusters
+        cloudGroup = new THREE.Group();
+        const cloudMat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          uniforms: {
+            uSunColor: { value: activeColors.sunColor },
+            uShadowColor: { value: activeColors.mountainFar },
+            uRimColor: { value: activeColors.sunGlow }
+          },
+          vertexShader: `
+            varying vec3 vNormal;
+            varying vec3 vLocalPos;
+            void main() {
+              vNormal = normalize(normalMatrix * normal);
+              vLocalPos = position;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+          `,
+          fragmentShader: `
+            uniform vec3 uSunColor;
+            uniform vec3 uShadowColor;
+            uniform vec3 uRimColor;
+            varying vec3 vNormal;
+            varying vec3 vLocalPos;
+            void main() {
+              float topLight = smoothstep(-0.3, 0.7, vNormal.y);
+              float rim = pow(1.0 - abs(vNormal.z), 2.0);
+              vec3 col = mix(uShadowColor, uRimColor, topLight * 0.75);
+              col = mix(col, uSunColor, smoothstep(0.45, 0.95, topLight) * 0.8 + rim * 0.25);
+              gl_FragColor = vec4(col, 0.86);
+            }
+          `
+        });
+
+        const puffGeo = new THREE.IcosahedronGeometry(1, 2);
+        const cloudConfigs = [
+          { x: -24, y: 22, z: -115, scale: 1.35, speed: 0.42 },
+          { x: 22, y: 25, z: -128, scale: 1.55, speed: 0.34 },
+          { x: -8, y: 31, z: -145, scale: 1.8, speed: 0.26 },
+          { x: 32, y: 18, z: -98, scale: 1.1, speed: 0.52 },
+          { x: -34, y: 17, z: -92, scale: 1.05, speed: 0.48 }
+        ];
+
+        cloudConfigs.forEach((cfg, idx) => {
+          const cluster = new THREE.Group();
+          cluster.userData = { baseX: cfg.x, speed: cfg.speed };
+          const puffOffsets = [
+            [0, 0, 0, 5.2, 2.5, 2.8],
+            [-3.8, -0.5, 0.4, 3.8, 2.0, 2.2],
+            [4.0, -0.4, -0.3, 4.1, 2.1, 2.3],
+            [-1.6, 1.4, 0.2, 3.4, 2.2, 2.1],
+            [1.9, 1.2, -0.2, 3.2, 2.0, 2.0]
+          ];
+          puffOffsets.forEach((p) => {
+            const puff = new THREE.Mesh(puffGeo, cloudMat);
+            puff.position.set(p[0], p[1], p[2]);
+            puff.scale.set(p[3], p[4], p[5]);
+            cluster.add(puff);
+          });
+          cluster.position.set(cfg.x, cfg.y, cfg.z);
+          cluster.scale.setScalar(cfg.scale);
+          cloudGroup.add(cluster);
+        });
+        scene.add(cloudGroup);
+
+        // 5. Volumetric God-Ray Light Shafts (Additive GLSL Planes)
+        const rayMat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          uniforms: {
+            uTime: { value: 0 },
+            uRayColor: { value: activeColors.rayColor }
+          },
+          vertexShader: `
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+          `,
+          fragmentShader: `
+            uniform float uTime;
+            uniform vec3 uRayColor;
+            varying vec2 vUv;
+            void main() {
+              float edgeFade = sin(vUv.x * 3.14159265);
+              edgeFade = pow(max(edgeFade, 0.0), 1.8);
+              float verticalFade = smoothstep(0.0, 0.35, vUv.y) * (1.0 - smoothstep(0.55, 1.0, vUv.y));
+              float shimmer = 0.72 + 0.28 * sin(vUv.x * 14.0 + uTime * 0.9);
+              float alpha = edgeFade * verticalFade * shimmer * 0.14;
+              gl_FragColor = vec4(uRayColor, alpha);
+            }
+          `
+        });
+
+        const rayConfigs = [
+          { x: -7, y: 12, z: -65, rotZ: -0.26, w: 18, h: 58 },
+          { x: 4, y: 13, z: -72, rotZ: -0.18, w: 24, h: 64 },
+          { x: 14, y: 11, z: -60, rotZ: -0.32, w: 15, h: 52 }
+        ];
+        rayConfigs.forEach((rc) => {
+          const ray = new THREE.Mesh(new THREE.PlaneGeometry(rc.w, rc.h), rayMat);
+          ray.position.set(rc.x, rc.y, rc.z);
+          ray.rotation.z = rc.rotZ;
+          scene.add(ray);
+          rayMeshes.push(ray);
+        });
+
+        // 6. Wind-Swept Instanced Foreground Grass on Cliff Edge
+        const bladeCount = 900;
+        const bladeGeo = new THREE.PlaneGeometry(0.11, 1.35, 1, 4);
+        bladeGeo.translate(0, 0.675, 0); // Pivot at root
+
+        grassUniforms = {
+          uTime: { value: 0 },
+          uBaseColor: { value: activeColors.grassBase },
+          uTipColor: { value: activeColors.grassTip }
+        };
+
+        const grassMat = new THREE.ShaderMaterial({
+          side: THREE.DoubleSide,
+          uniforms: grassUniforms,
+          vertexShader: `
+            uniform float uTime;
+            varying float vHeightRatio;
+            varying float vRand;
+
+            void main() {
+              vHeightRatio = clamp(position.y / 1.35, 0.0, 1.0);
+              vec4 worldOrigin = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+              vRand = fract(sin(dot(worldOrigin.xz, vec2(12.9898, 78.233))) * 43758.5453);
+
+              vec3 pos = position;
+              // Taper blade toward tip
+              pos.x *= (1.0 - vHeightRatio * 0.85);
+
+              // Wind gust wave + high-frequency flutter
+              float gust = sin(uTime * 2.1 + worldOrigin.x * 0.45 + worldOrigin.z * 0.3) * 0.38;
+              float flutter = sin(uTime * 5.2 + vRand * 6.28) * 0.09;
+              float bend = (gust + flutter + 0.24) * pow(vHeightRatio, 1.7);
+
+              pos.x += bend;
+              pos.z += bend * 0.25;
+
+              gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(pos, 1.0);
+            }
+          `,
+          fragmentShader: `
+            uniform vec3 uBaseColor;
+            uniform vec3 uTipColor;
+            varying float vHeightRatio;
+            varying float vRand;
+            void main() {
+              vec3 col = mix(uBaseColor, uTipColor, pow(vHeightRatio, 1.5) * (0.75 + vRand * 0.35));
+              gl_FragColor = vec4(col, 1.0);
+            }
+          `
+        });
+
+        grassMesh = new THREE.InstancedMesh(bladeGeo, grassMat, bladeCount);
+        const dummy = new THREE.Object3D();
+        // Deterministic pseudo-random distribution across foreground cliff ledge
+        let seedVal = 1337;
+        function seededRand() {
+          seedVal = (seedVal * 16807) % 2147483647;
+          return (seedVal - 1) / 2147483646;
+        }
+
+        for (let i = 0; i < bladeCount; i++) {
+          const rx = (seededRand() - 0.5) * 14.5;
+          const rz = 12.5 + seededRand() * 6.5;
+          const ry = 0.85 - (rz - 12.5) * 0.06 + Math.sin(rx * 0.4) * 0.12;
+          dummy.position.set(rx, ry, rz);
+          dummy.rotation.y = seededRand() * Math.PI;
+          const scaleY = 0.65 + seededRand() * 0.95;
+          dummy.scale.set(1, scaleY, 1);
+          dummy.updateMatrix();
+          grassMesh.setMatrixAt(i, dummy.matrix);
+        }
+        scene.add(grassMesh);
+      }
+
+      function smoothstepJS(edge0, edge1, x) {
+        const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+        return t * t * (3 - 2 * t);
+      }
+
+      function updateThreeLayer(t) {
+        // Smoothly interpolate mood palette
+        const targetMood = MOODS[state.moodIndex];
+        const lerpSpeed = 0.05;
+        activeColors.skyTop.lerp(targetMood.skyTop, lerpSpeed);
+        activeColors.skyMid.lerp(targetMood.skyMid, lerpSpeed);
+        activeColors.skyHorizon.lerp(targetMood.skyHorizon, lerpSpeed);
+        activeColors.sunColor.lerp(targetMood.sunColor, lerpSpeed);
+        activeColors.sunGlow.lerp(targetMood.sunGlow, lerpSpeed);
+        activeColors.mountainFar.lerp(targetMood.mountainFar, lerpSpeed);
+        activeColors.mountainMid.lerp(targetMood.mountainMid, lerpSpeed);
+        activeColors.mountainNear.lerp(targetMood.mountainNear, lerpSpeed);
+        activeColors.waterDeep.lerp(targetMood.waterDeep, lerpSpeed);
+        activeColors.waterHighlight.lerp(targetMood.waterHighlight, lerpSpeed);
+        activeColors.rayColor.lerp(targetMood.rayColor, lerpSpeed);
+        activeColors.fogColor.lerp(targetMood.fogColor, lerpSpeed);
+        activeColors.grassBase.lerp(targetMood.grassBase, lerpSpeed);
+        activeColors.grassTip.lerp(targetMood.grassTip, lerpSpeed);
+
+        // Update shader uniforms
+        skyUniforms.uTime.value = t;
+        waterUniforms.uTime.value = t;
+        grassUniforms.uTime.value = t;
+        rayMeshes.forEach((r) => (r.material.uniforms.uTime.value = t));
+
+        // Drift clouds smoothly and wrap seamlessly
+        cloudGroup.children.forEach((cluster) => {
+          const span = 110;
+          const rawX = cluster.userData.baseX + t * cluster.userData.speed;
+          const wrappedX = ((((rawX + span * 0.5) % span) + span) % span) - span * 0.5;
+          cluster.position.x = wrappedX;
+        });
+
+        // Cinematic Camera Choreography (Deterministic Dolly + Breath + Shot Modes)
+        let targetPos = new THREE.Vector3(0, 7.2, 26);
+        let targetLook = new THREE.Vector3(0, 5.5, -40);
+
+        if (state.camMode === 0) {
+          // Cinematic slow crane & breathing dolly
+          targetPos.x = Math.sin(t * 0.24) * 1.15;
+          targetPos.y = 7.1 + Math.sin(t * 0.35) * 0.28;
+          targetPos.z = 25.5 - Math.sin(t * 0.18) * 1.4;
+          targetLook.x = Math.sin(t * 0.16) * 0.8;
+          targetLook.y = 5.6 + Math.cos(t * 0.28) * 0.25;
+        } else if (state.camMode === 1) {
+          // Low dramatic upward hero angle
+          targetPos.x = Math.sin(t * 0.3) * 0.75;
+          targetPos.y = 4.9 + Math.sin(t * 0.4) * 0.18;
+          targetPos.z = 22.8;
+          targetLook.y = 8.4;
+        } else {
+          // High panoramic vista overlooking the valley
+          targetPos.x = Math.cos(t * 0.22) * 1.4;
+          targetPos.y = 10.6;
+          targetPos.z = 28.5;
+          targetLook.y = 3.2;
+        }
+
+        camera.position.lerp(targetPos, 0.06);
+        camera.lookAt(targetLook);
+
+        renderer.render(scene, camera);
+      }
+
+      // =========================================================================
+      // LAYER 2: 2D LAYERED VECTOR/CANVAS RIGGED CLIFFSIDE TORII, LANTERNS,
+      //          MULTI-BONE SILK BANNERS & ENCHANTED KATANA
+      // =========================================================================
+      // Pre-seeded floating arcane runes around the katana
+      const arcaneRunes = Array.from({ length: 14 }, (_, i) => ({
+        angleOffset: (i / 14) * Math.PI * 2,
+        radius: 18 + (i % 4) * 9,
+        speed: 0.7 + (i % 3) * 0.35,
+        yPhase: i * 0.9,
+        size: 5 + (i % 3) * 2,
+        glyph: ['剣', '光', '風', '魂', '星', '焔', '空'][i % 7]
+      }));
+
+      function drawShrineLayer(t) {
+        const w = state.width;
+        const h = state.height;
+        shrineCtx.clearRect(0, 0, w, h);
+
+        // Parallax offset synchronized with camera shot & breathing motion
+        const camShiftX = Math.sin(t * 0.24) * (state.camMode === 0 ? -14 : -8);
+        const camShiftY =
+          state.camMode === 1 ? 36 : state.camMode === 2 ? -42 : Math.sin(t * 0.35) * 6;
+
+        shrineCtx.save();
+        shrineCtx.translate(camShiftX, camShiftY);
+
+        const isTwilight = state.moodIndex === 1;
+        const cliffDark = isTwilight ? '#070b18' : '#130e24';
+        const cliffMid = isTwilight ? '#111a33' : '#251a3d';
+        const cliffRim = isTwilight ? '#38bdf8' : '#ff9e54';
+
+        // 1. Foreground Rocky Cliff Plateau & Stone Steps
+        const cliffTopY = h * 0.79;
+        shrineCtx.save();
+        shrineCtx.beginPath();
+        shrineCtx.moveTo(-40, h + 60);
+        shrineCtx.lineTo(-40, cliffTopY + 18);
+        shrineCtx.quadraticCurveTo(w * 0.22, cliffTopY - 8, w * 0.5, cliffTopY + 4);
+        shrineCtx.quadraticCurveTo(w * 0.78, cliffTopY - 12, w + 40, cliffTopY + 16);
+        shrineCtx.lineTo(w + 40, h + 60);
+        shrineCtx.closePath();
+
+        const cliffGrad = shrineCtx.createLinearGradient(0, cliffTopY - 15, 0, h);
+        cliffGrad.addColorStop(0, cliffMid);
+        cliffGrad.addColorStop(0.28, cliffDark);
+        cliffGrad.addColorStop(1, '#040308');
+        shrineCtx.fillStyle = cliffGrad;
+        shrineCtx.fill();
+
+        // Rim-light edge highlight along cliff crest
+        shrineCtx.strokeStyle = cliffRim;
+        shrineCtx.globalAlpha = 0.48;
+        shrineCtx.lineWidth = 2.2;
+        shrineCtx.beginPath();
+        shrineCtx.moveTo(-40, cliffTopY + 18);
+        shrineCtx.quadraticCurveTo(w * 0.22, cliffTopY - 8, w * 0.5, cliffTopY + 4);
+        shrineCtx.quadraticCurveTo(w * 0.78, cliffTopY - 12, w + 40, cliffTopY + 16);
+        shrineCtx.stroke();
+        shrineCtx.restore();
+
+        // Stone Shrine Flagstones / Pedestal
+        const cx = w * 0.5;
+        const baseY = cliffTopY + 6;
+        drawStoneBase(shrineCtx, cx, baseY, w, isTwilight);
+
+        // 2. Ancient Vermilion Torii Gate (Anchored on Cliff Edge)
+        const toriiW = w * 0.58;
+        const toriiH = h * 0.34;
+        const toriiY = baseY - toriiH;
+        drawToriiGate(shrineCtx, cx, toriiY, toriiW, toriiH, isTwilight);
+
+        // 3. Multi-Bone Fluttering Crimson Silk Banners & Shide Zigzag Streamers
+        // Left & Right banners attached under the Torii Nuki (tie beam)
+        const nukiY = toriiY + toriiH * 0.23;
+        drawSilkRibbon(shrineCtx, cx - toriiW * 0.31, nukiY, 12, toriiH * 0.48, t, 0.0, isTwilight);
+        drawSilkRibbon(shrineCtx, cx + toriiW * 0.31, nukiY, 12, toriiH * 0.48, t, 1.35, isTwilight);
+
+        // White Shide (sacred zigzag paper streamers) hanging from central plaque
+        drawShideStreamer(shrineCtx, cx - 22, nukiY + 2, 26, t, 0.4);
+        drawShideStreamer(shrineCtx, cx + 22, nukiY + 2, 26, t, 2.1);
+
+        // 4. Twin Stone Lanterns (Tōrō) with Flickering Spirit Flames
+        drawStoneLantern(shrineCtx, cx - toriiW * 0.43, baseY + 6, 0.88, t, 0.0, isTwilight);
+        drawStoneLantern(shrineCtx, cx + toriiW * 0.43, baseY + 6, 0.88, t, 1.9, isTwilight);
+
+        // 5. Enchanted Katana Planted in the Altar Stone with Energy Aura & Orbiting Runes
+        drawEnchantedKatana(shrineCtx, cx, baseY + 10, t, isTwilight);
+
+        // 6. Foreground Silhouette Swaying Grass Tufts at Very Bottom Edge
+        drawForegroundGrassTufts(shrineCtx, w, h, t, isTwilight);
+
+        shrineCtx.restore();
+      }
+
+      function drawStoneBase(ctx, cx, baseY, w, isTwilight) {
+        ctx.save();
+        const slabColor = isTwilight ? '#182442' : '#2c2042';
+        const topRim = isTwilight ? 'rgba(125, 211, 252, 0.42)' : 'rgba(255, 190, 120, 0.48)';
+
+        // Lower wide stone step
+        ctx.fillStyle = slabColor;
+        ctx.beginPath();
+        ctx.roundRect(cx - w * 0.36, baseY + 4, w * 0.72, 16, 4);
+        ctx.fill();
+
+        // Upper shrine altar stone
+        ctx.beginPath();
+        ctx.roundRect(cx - w * 0.24, baseY - 4, w * 0.48, 12, 3);
+        ctx.fill();
+
+        // Top sunlit rim edge
+        ctx.strokeStyle = topRim;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - w * 0.24 + 3, baseY - 4);
+        ctx.lineTo(cx + w * 0.24 - 3, baseY - 4);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawToriiGate(ctx, cx, topY, width, height, isTwilight) {
+        ctx.save();
+        const pillarOffset = width * 0.28;
+        const pillarWidth = Math.max(12, width * 0.056);
+
+        // Vermilion gradient with atmospheric sunset/twilight shading
+        const pillarGrad = ctx.createLinearGradient(cx - pillarOffset, topY, cx + pillarOffset, topY + height);
+        if (isTwilight) {
+          pillarGrad.addColorStop(0, '#5e233b');
+          pillarGrad.addColorStop(0.5, '#3d162b');
+          pillarGrad.addColorStop(1, '#1d0b1a');
+        } else {
+          pillarGrad.addColorStop(0, '#c93838');
+          pillarGrad.addColorStop(0.55, '#8f222d');
+          pillarGrad.addColorStop(1, '#471222');
+        }
+
+        const capDark = isTwilight ? '#0c1224' : '#1b1126';
+        const rimHighlight = isTwilight ? 'rgba(103, 232, 249, 0.48)' : 'rgba(255, 200, 130, 0.58)';
+
+        // Left & Right Hashira (Main Pillars) with slight inward Japanese architectural tilt
+        [-1, 1].forEach((side) => {
+          const topX = cx + side * pillarOffset;
+          const botX = cx + side * (pillarOffset + 6);
+
+          ctx.fillStyle = pillarGrad;
+          ctx.beginPath();
+          ctx.moveTo(topX - pillarWidth * 0.46, topY + height * 0.08);
+          ctx.lineTo(topX + pillarWidth * 0.46, topY + height * 0.08);
+          ctx.lineTo(botX + pillarWidth * 0.54, topY + height);
+          ctx.lineTo(botX - pillarWidth * 0.54, topY + height);
+          ctx.closePath();
+          ctx.fill();
+
+          // Dark Kamebara (stone base wraps)
+          ctx.fillStyle = capDark;
+          ctx.beginPath();
+          ctx.roundRect(botX - pillarWidth * 0.64, topY + height - 18, pillarWidth * 1.28, 18, 2);
+          ctx.fill();
+
+          // Rim light on inner edge facing the sun
+          ctx.strokeStyle = rimHighlight;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(topX - side * pillarWidth * 0.45, topY + height * 0.1);
+          ctx.lineTo(botX - side * pillarWidth * 0.52, topY + height - 18);
+          ctx.stroke();
+        });
+
+        // Nuki (Lower Horizontal Tie Beam)
+        const nukiY = topY + height * 0.22;
+        const nukiH = Math.max(9, height * 0.042);
+        ctx.fillStyle = pillarGrad;
+        ctx.beginPath();
+        ctx.roundRect(cx - width * 0.41, nukiY, width * 0.82, nukiH, 3);
+        ctx.fill();
+
+        // Gakuzuka (Center vertical strut between Nuki and Kasagi)
+        ctx.fillRect(cx - pillarWidth * 0.35, topY + height * 0.07, pillarWidth * 0.7, height * 0.16);
+
+        // Shimaki (Secondary lintel beneath Kasagi)
+        ctx.fillStyle = pillarGrad;
+        ctx.beginPath();
+        ctx.moveTo(cx - width * 0.47, topY + height * 0.055);
+        ctx.quadraticCurveTo(cx, topY + height * 0.085, cx + width * 0.47, topY + height * 0.055);
+        ctx.lineTo(cx + width * 0.45, topY + height * 0.095);
+        ctx.quadraticCurveTo(cx, topY + height * 0.12, cx - width * 0.45, topY + height * 0.095);
+        ctx.closePath();
+        ctx.fill();
+
+        // Kasagi (Curved Top Lintels with iconic upward sori tips)
+        ctx.fillStyle = capDark;
+        ctx.beginPath();
+        ctx.moveTo(cx - width * 0.52, topY + height * 0.012);
+        ctx.quadraticCurveTo(cx, topY + height * 0.068, cx + width * 0.52, topY + height * 0.012);
+        ctx.lineTo(cx + width * 0.48, topY + height * 0.065);
+        ctx.quadraticCurveTo(cx, topY + height * 0.095, cx - width * 0.48, topY + height * 0.065);
+        ctx.closePath();
+        ctx.fill();
+
+        // Top Kasagi Sunlit Rim
+        ctx.strokeStyle = rimHighlight;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(cx - width * 0.52, topY + height * 0.012);
+        ctx.quadraticCurveTo(cx, topY + height * 0.068, cx + width * 0.52, topY + height * 0.012);
+        ctx.stroke();
+
+        // Gaku (Ornate Shrine Name Plaque in Center)
+        const plaqueW = pillarWidth * 1.45;
+        const plaqueH = height * 0.115;
+        const plaqueY = topY + height * 0.105;
+        ctx.fillStyle = capDark;
+        ctx.strokeStyle = isTwilight ? '#38bdf8' : '#f59e0b';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(cx - plaqueW * 0.5, plaqueY, plaqueW, plaqueH, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      /**
+       * Multi-Joint Harmonic Cloth Physics for Hanging Crimson Silk Banners
+       */
+      function drawSilkRibbon(ctx, anchorX, anchorY, ribbonWidth, length, t, phase, isTwilight) {
+        const joints = 14;
+        const segLen = length / joints;
+        const leftPts = [];
+        const rightPts = [];
+
+        let currX = anchorX;
+        let currY = anchorY;
+
+        for (let i = 0; i <= joints; i++) {
+          const ratio = i / joints;
+          // Traveling wind wave along the fabric spine
+          const primaryWave = Math.sin(t * 4.2 - ratio * 4.6 + phase) * (18 * Math.pow(ratio, 1.35));
+          const gustDrift = Math.sin(t * 1.7 + phase * 0.7) * (14 * ratio);
+          const flutter = Math.cos(t * 8.5 - ratio * 9.0 + phase) * (3.5 * ratio);
+
+          currX = anchorX + primaryWave + gustDrift + flutter;
+          currY = anchorY + i * segLen - Math.abs(primaryWave) * 0.12;
+
+          const halfW = ribbonWidth * 0.5 * (1 - ratio * 0.25);
+          leftPts.push({ x: currX - halfW, y: currY });
+          rightPts.push({ x: currX + halfW, y: currY });
+        }
+
+        ctx.save();
+        const grad = ctx.createLinearGradient(anchorX, anchorY, anchorX, anchorY + length);
+        if (isTwilight) {
+          grad.addColorStop(0, '#9d174d');
+          grad.addColorStop(0.6, '#e11d48');
+          grad.addColorStop(1, '#fda4af');
+        } else {
+          grad.addColorStop(0, '#991b1b');
+          grad.addColorStop(0.55, '#dc2626');
+          grad.addColorStop(1, '#fbbf24');
+        }
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(leftPts[0].x, leftPts[0].y);
+        for (let i = 1; i <= joints; i++) {
+          ctx.lineTo(leftPts[i].x, leftPts[i].y);
+        }
+        // Swallowtail split tip
+        const tipMidX = (leftPts[joints].x + rightPts[joints].x) * 0.5;
+        const tipMidY = leftPts[joints].y - 8;
+        ctx.lineTo(tipMidX, tipMidY);
+        for (let i = joints; i >= 0; i--) {
+          ctx.lineTo(rightPts[i].x, rightPts[i].y);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // Gold trim border
+        ctx.strokeStyle = isTwilight ? 'rgba(125, 211, 252, 0.55)' : 'rgba(253, 224, 71, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawShideStreamer(ctx, x, y, len, t, phase) {
+        ctx.save();
+        const sway = Math.sin(t * 5.0 + phase) * 6;
+        ctx.translate(x, y);
+        ctx.rotate(sway * 0.04);
+
+        ctx.fillStyle = 'rgba(255, 252, 245, 0.92)';
+        ctx.beginPath();
+        ctx.moveTo(-4, 0);
+        ctx.lineTo(4, 0);
+        ctx.lineTo(2, len * 0.35);
+        ctx.lineTo(7, len * 0.35);
+        ctx.lineTo(1, len * 0.72);
+        ctx.lineTo(6, len * 0.72);
+        ctx.lineTo(-1, len);
+        ctx.lineTo(-5, len * 0.68);
+        ctx.lineTo(0, len * 0.68);
+        ctx.lineTo(-6, len * 0.32);
+        ctx.lineTo(-1, len * 0.32);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawStoneLantern(ctx, x, baseY, scale, t, phase, isTwilight) {
+        ctx.save();
+        ctx.translate(x, baseY);
+        ctx.scale(scale, scale);
+
+        const stoneDark = isTwilight ? '#141e38' : '#241938';
+        const stoneLight = isTwilight ? '#273a66' : '#3d2a5c';
+        const flameColor = isTwilight ? '#38bdf8' : '#ffaa33';
+        const flameCore = '#ffffff';
+
+        // Pedestal & Shaft
+        ctx.fillStyle = stoneDark;
+        ctx.beginPath();
+        ctx.roundRect(-14, -8, 28, 8, 2);
+        ctx.roundRect(-6, -34, 12, 26, 2);
+        ctx.roundRect(-13, -39, 26, 6, 2);
+        ctx.fill();
+
+        // Firebox (Hibukuro)
+        ctx.fillStyle = stoneLight;
+        ctx.fillRect(-10, -56, 20, 17);
+
+        // Glowing Spirit Flame Window
+        const flicker = 0.85 + Math.sin(t * 9.5 + phase) * 0.1 + Math.cos(t * 15.2 + phase) * 0.05;
+        const glowRadius = 26 * flicker;
+        const glow = ctx.createRadialGradient(0, -47, 1, 0, -47, glowRadius);
+        glow.addColorStop(0, flameCore);
+        glow.addColorStop(0.35, flameColor);
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, -47, glowRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Window lattice bars
+        ctx.fillStyle = stoneDark;
+        ctx.fillRect(-10, -56, 3, 17);
+        ctx.fillRect(7, -56, 3, 17);
+        ctx.fillRect(-1, -56, 2, 17);
+
+        // Pagoda Roof (Kasa) & Jewel Finial (Hōju)
+        ctx.fillStyle = stoneDark;
+        ctx.beginPath();
+        ctx.moveTo(-19, -56);
+        ctx.quadraticCurveTo(0, -68, 19, -56);
+        ctx.lineTo(14, -54);
+        ctx.lineTo(-14, -54);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(0, -66, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      /**
+       * Enchanted Katana Planted in the Stone Altar with Glowing Runes & Aura
+       */
+      function drawEnchantedKatana(ctx, cx, baseY, t, isTwilight) {
+        ctx.save();
+        ctx.translate(cx, baseY);
+
+        const energyPrimary = isTwilight ? '#38bdf8' : '#38e8ff';
+        const energySecondary = isTwilight ? '#a855f7' : '#fbbf24';
+        const pulse = 0.82 + Math.sin(t * 3.4) * 0.18;
+
+        // 1. Volumetric Ground Magic Seal Glow
+        const aura = ctx.createRadialGradient(0, -28, 2, 0, -28, 62 * pulse);
+        aura.addColorStop(0, 'rgba(255, 255, 255, 0.72)');
+        aura.addColorStop(0.28, isTwilight ? 'rgba(56, 189, 248, 0.42)' : 'rgba(56, 232, 255, 0.38)');
+        aura.addColorStop(0.65, isTwilight ? 'rgba(168, 85, 247, 0.14)' : 'rgba(251, 191, 36, 0.16)');
+        aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, -28, 62 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Slight heroic tilt for the planted sword
+        ctx.save();
+        ctx.rotate(-0.075);
+
+        // Blade embedded into stone altar (from y = 0 up to y = -58)
+        const bladeGrad = ctx.createLinearGradient(-3, -58, 4, 0);
+        bladeGrad.addColorStop(0, '#ffffff');
+        bladeGrad.addColorStop(0.5, energyPrimary);
+        bladeGrad.addColorStop(1, '#1e293b');
+
+        ctx.shadowColor = energyPrimary;
+        ctx.shadowBlur = 14 * pulse;
+        ctx.fillStyle = bladeGrad;
+        ctx.beginPath();
+        ctx.moveTo(-2.4, 0);
+        ctx.lineTo(-2.8, -58);
+        ctx.lineTo(2.8, -58);
+        ctx.lineTo(2.0, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // Glowing Hamon (blade energy edge)
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(2.2, -2);
+        ctx.lineTo(2.6, -57);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Tsuba (Ornate Circular Sword Guard)
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = energySecondary;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(0, -59, 9.5, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Tsuka (Wrapped Hilt)
+        ctx.fillStyle = '#1e1b4b';
+        ctx.beginPath();
+        ctx.roundRect(-2.6, -86, 5.2, 26, 2);
+        ctx.fill();
+
+        // Diamond Ito wrap highlights
+        ctx.fillStyle = energySecondary;
+        for (let wy = -82; wy <= -64; wy += 4.5) {
+          ctx.beginPath();
+          ctx.moveTo(0, wy);
+          ctx.lineTo(2.1, wy + 1.8);
+          ctx.lineTo(0, wy + 3.6);
+          ctx.lineTo(-2.1, wy + 1.8);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // 2. Orbiting Floating Kanji / Arcane Runes
+        ctx.font = '600 10px serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        arcaneRunes.forEach((rune) => {
+          const ang = rune.angleOffset + t * rune.speed;
+          const rx = Math.cos(ang) * rune.radius;
+          const ry = -34 + Math.sin(ang) * (rune.radius * 0.28) - ((t * 14 + rune.yPhase * 10) % 44);
+          const alpha = Math.sin(((t * 14 + rune.yPhase * 10) % 44) / 44 * Math.PI) * 0.85;
+
+          ctx.fillStyle = isTwilight
+            ? `rgba(125, 211, 252, ${alpha.toFixed(2)})`
+            : `rgba(165, 243, 252, ${alpha.toFixed(2)})`;
+          ctx.fillText(rune.glyph, rx, ry);
+        });
+
+        ctx.restore();
+      }
+
+      function drawForegroundGrassTufts(ctx, w, h, t, isTwilight) {
+        ctx.save();
+        ctx.fillStyle = isTwilight ? '#050814' : '#080612';
+        const count = 28;
+        for (let i = 0; i < count; i++) {
+          const x = (i / (count - 1)) * w;
+          const height = 26 + ((i * 37) % 34);
+          const sway = Math.sin(t * 2.6 + i * 0.65) * 14 + 8;
+
+          ctx.beginPath();
+          ctx.moveTo(x - 5, h + 10);
+          ctx.quadraticCurveTo(x + sway * 0.4, h - height * 0.5, x + sway, h - height);
+          ctx.quadraticCurveTo(x + sway * 0.5 + 4, h - height * 0.45, x + 5, h + 10);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // LAYER 3: TOP ATMOSPHERIC FX (3D SAKURA PETALS, WISPS, FLARE, FILM GRAIN)
+      // =========================================================================
+      const SAKURA_COUNT = 46;
+      const sakuraPetals = Array.from({ length: SAKURA_COUNT }, (_, i) => {
+        const s1 = Math.sin(i * 12.9898) * 43758.5453;
+        const r1 = s1 - Math.floor(s1);
+        const s2 = Math.sin(i * 78.233) * 43758.5453;
+        const r2 = s2 - Math.floor(s2);
+        return {
+          seedX: r1,
+          seedY: r2,
+          speedX: 38 + (i % 7) * 11,
+          speedY: 42 + (i % 5) * 14,
+          size: 4.5 + (i % 4) * 1.9,
+          rotSpeed: 1.8 + (i % 5) * 0.65,
+          tumbleSpeed: 2.4 + (i % 4) * 0.8,
+          phase: i * 1.37
+        };
+      });
+
+      const WISP_COUNT = 26;
+      const spiritWisps = Array.from({ length: WISP_COUNT }, (_, i) => ({
+        baseX: ((i * 73) % 100) / 100,
+        baseY: 0.45 + ((i * 41) % 52) / 100,
+        radius: 1.5 + (i % 3) * 1.1,
+        speed: 0.55 + (i % 4) * 0.25,
+        phase: i * 0.83
+      }));
+
+      // Offscreen subtle tileable film grain pattern
+      const grainCanvas = document.createElement('canvas');
+      grainCanvas.width = 128;
+      grainCanvas.height = 128;
+      const grainCtx = grainCanvas.getContext('2d');
+      const grainImg = grainCtx.createImageData(128, 128);
+      for (let i = 0; i < grainImg.data.length; i += 4) {
+        const v = (Math.random() * 255) | 0;
+        grainImg.data[i] = v;
+        grainImg.data[i + 1] = v;
+        grainImg.data[i + 2] = v;
+        grainImg.data[i + 3] = 11; // Ultra-fine grain opacity
+      }
+      grainCtx.putImageData(grainImg, 0, 0);
+
+      function drawFxLayer(t) {
+        const w = state.width;
+        const h = state.height;
+        fxCtx.clearRect(0, 0, w, h);
+
+        const mood = MOODS[state.moodIndex];
+
+        // 1. Subtle Anamorphic Horizontal Lens Flare from Setting Sun
+        const flareX = w * 0.53 + Math.sin(t * 0.24) * 10;
+        const flareY = h * 0.43 + (state.camMode === 1 ? 30 : state.camMode === 2 ? -35 : 0);
+        const flareAlpha = 0.16 + Math.sin(t * 1.8) * 0.03;
+
+        fxCtx.save();
+        fxCtx.globalCompositeOperation = 'screen';
+        const anamorphicGrad = fxCtx.createLinearGradient(0, flareY, w, flareY);
+        anamorphicGrad.addColorStop(0, 'rgba(0,0,0,0)');
+        anamorphicGrad.addColorStop(0.5, state.moodIndex === 1 ? `rgba(56, 189, 248, ${flareAlpha})` : `rgba(255, 190, 110, ${flareAlpha})`);
+        anamorphicGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        fxCtx.fillStyle = anamorphicGrad;
+        fxCtx.fillRect(0, flareY - 2, w, 4);
+        fxCtx.restore();
+
+        // 2. Floating Spirit Wisps / Fireflies
+        fxCtx.save();
+        fxCtx.globalCompositeOperation = 'lighter';
+        spiritWisps.forEach((wisp) => {
+          const x = ((wisp.baseX * w + Math.sin(t * wisp.speed + wisp.phase) * 34) + w) % w;
+          const y = wisp.baseY * h - ((t * 16 * wisp.speed + wisp.phase * 40) % (h * 0.48));
+          const pulse = 0.35 + 0.65 * Math.pow(Math.sin(t * 2.4 + wisp.phase) * 0.5 + 0.5, 2);
+
+          const grad = fxCtx.createRadialGradient(x, y, 0, x, y, wisp.radius * 5.5);
+          grad.addColorStop(0, '#ffffff');
+          grad.addColorStop(0.35, mood.wispColor);
+          grad.addColorStop(1, 'rgba(0,0,0,0)');
+
+          fxCtx.globalAlpha = pulse * 0.85;
+          fxCtx.fillStyle = grad;
+          fxCtx.beginPath();
+          fxCtx.arc(x, y, wisp.radius * 5.5, 0, Math.PI * 2);
+          fxCtx.fill();
+        });
+        fxCtx.restore();
+
+        // 3. Wind-Swept Sakura Petals with 3D Tumble Perspective
+        fxCtx.save();
+        sakuraPetals.forEach((p) => {
+          const px = (((p.seedX * w + t * p.speedX + Math.sin(t * 1.5 + p.phase) * 28) % (w + 40)) + (w + 40)) % (w + 40) - 20;
+          const py = (((p.seedY * h + t * p.speedY + Math.cos(t * 1.2 + p.phase) * 16) % (h + 40)) + (h + 40)) % (h + 40) - 20;
+
+          const rot = t * p.rotSpeed + p.phase;
+          const flip = Math.cos(t * p.tumbleSpeed + p.phase);
+
+          fxCtx.save();
+          fxCtx.translate(px, py);
+          fxCtx.rotate(rot);
+          fxCtx.scale(1, Math.max(0.22, Math.abs(flip)));
+
+          // Petal teardrop with notch
+          const petalGrad = fxCtx.createLinearGradient(-p.size, -p.size, p.size, p.size);
+          petalGrad.addColorStop(0, mood.sakuraPrimary);
+          petalGrad.addColorStop(1, mood.sakuraShadow);
+          fxCtx.fillStyle = petalGrad;
+
+          fxCtx.beginPath();
+          fxCtx.moveTo(0, -p.size);
+          fxCtx.bezierCurveTo(p.size * 0.9, -p.size * 0.5, p.size * 0.8, p.size * 0.7, 0, p.size);
+          fxCtx.lineTo(0, p.size * 0.65);
+          fxCtx.lineTo(-p.size * 0.25, p.size * 0.95);
+          fxCtx.bezierCurveTo(-p.size * 0.85, p.size * 0.65, -p.size * 0.9, -p.size * 0.5, 0, -p.size);
+          fxCtx.fill();
+
+          fxCtx.restore();
+        });
+        fxCtx.restore();
+
+        // 4. Subtle Animated Cinematic Film Grain
+        fxCtx.save();
+        const grainShiftX = ((t * 197) % 128) | 0;
+        const grainShiftY = ((t * 313) % 128) | 0;
+        fxCtx.translate(-grainShiftX, -grainShiftY);
+        const pattern = fxCtx.createPattern(grainCanvas, 'repeat');
+        fxCtx.fillStyle = pattern;
+        fxCtx.fillRect(0, 0, w + 128, h + 128);
+        fxCtx.restore();
+      }
+
+      // =========================================================================
+      // RESPONSIVE RESIZING & MASTER 60 FPS RENDER LOOP
+      // =========================================================================
+      function handleResize() {
+        const rect = stage.getBoundingClientRect();
+        state.width = Math.max(240, Math.round(rect.width));
+        state.height = Math.max(426, Math.round(rect.height));
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        if (renderer && camera) {
+          camera.aspect = state.width / state.height;
+          camera.updateProjectionMatrix();
+          renderer.setPixelRatio(state.dpr);
+          renderer.setSize(state.width, state.height, false);
+        }
+
+        [shrineCanvas, fxCanvas].forEach((c) => {
+          c.width = Math.round(state.width * state.dpr);
+          c.height = Math.round(state.height * state.dpr);
+        });
+
+        shrineCtx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+        fxCtx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      }
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+
+        const dt = Math.min((now - state.lastPerfTime) / 1000, 0.05);
+        state.lastPerfTime = now;
+
+        if (state.isPlaying) {
+          state.elapsedSeconds += dt;
+        }
+
+        const t = state.elapsedSeconds;
+        clockReadout.textContent = `${t.toFixed(1).padStart(4, '0')}s`;
+
+        updateThreeLayer(t);
+        drawShrineLayer(t);
+        drawFxLayer(t);
+      }
+
+      // =========================================================================
+      // INTERACTIVE UI CONTROLS (PLAY/PAUSE, RESTART, MOOD, CAMERA ANGLE)
+      // =========================================================================
+      btnPlay.addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        iconPause.classList.toggle('hidden', !state.isPlaying);
+        iconPlay.classList.toggle('hidden', state.isPlaying);
+        liveDot.classList.toggle('bg-emerald-400', state.isPlaying);
+        liveDot.classList.toggle('bg-amber-400', !state.isPlaying);
+      });
+
+      btnRestart.addEventListener('click', () => {
+        state.elapsedSeconds = 0;
+        if (!state.isPlaying) {
+          state.isPlaying = true;
+          iconPause.classList.remove('hidden');
+          iconPlay.classList.add('hidden');
+        }
+      });
+
+      btnMood.addEventListener('click', () => {
+        state.moodIndex = (state.moodIndex + 1) % MOODS.length;
+        const m = MOODS[state.moodIndex];
+        moodLabel.textContent = m.name;
+        moodIndicator.style.backgroundColor = m.dotColor;
+        moodIndicator.style.boxShadow = m.dotShadow;
+      });
+
+      const CAM_NAMES = ['Cine', 'Hero', 'Vista'];
+      btnCam.addEventListener('click', () => {
+        state.camMode = (state.camMode + 1) % CAM_NAMES.length;
+        camLabel.textContent = CAM_NAMES[state.camMode];
+      });
+
+      window.addEventListener('resize', handleResize);
+
+      window.onload = function () {
+        initThreeLayer();
+        handleResize();
+        state.lastPerfTime = performance.now();
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>

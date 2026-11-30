@@ -1,0 +1,1557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Hidden Nutritional Universe — Microgreens & Sprouts Documentary Player</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-app: #070d0a;
+      --bg-panel: #0e1712;
+      --bg-card: rgba(16, 28, 22, 0.78);
+      --border-subtle: rgba(167, 243, 208, 0.14);
+      --border-accent: rgba(52, 211, 153, 0.42);
+      --text-primary: #f2f8f4;
+      --text-secondary: #a8bdb1;
+      --text-muted: #6f867a;
+      --accent-emerald: #34d399;
+      --accent-lime: #a3e635;
+      --accent-amber: #fbbf24;
+      --accent-teal: #2dd4bf;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100vh;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+    }
+
+    .font-editorial {
+      font-family: 'Instrument Serif', Georgia, serif;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Logical 1920x1080 Stage & Responsive Scaler */
+    .stage-viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      max-height: calc(100vh - 156px);
+      background: #060c09;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+      box-shadow:
+        0 28px 80px rgba(0, 0, 0, 0.75),
+        0 0 0 1px rgba(52, 211, 153, 0.08) inset;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* When in fullscreen mode, allow full viewport expansion */
+    .player-shell:fullscreen {
+      background: #050907;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .player-shell:fullscreen .stage-viewport {
+      max-height: calc(100vh - 118px);
+      width: min(100vw - 32px, calc((100vh - 118px) * 16 / 9));
+    }
+
+    .player-shell:fullscreen .controls-dock {
+      width: min(100vw - 32px, calc((100vh - 118px) * 16 / 9));
+    }
+
+    /* 1920x1080 logical coordinate canvas transformed smoothly to fit stage-viewport */
+    .logical-stage {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 1920px;
+      height: 1080px;
+      transform-origin: center center;
+      overflow: hidden;
+      background: radial-gradient(circle at 22% 18%, #10261c 0%, #09140f 48%, #050a08 100%);
+    }
+
+    /* Scene Transition Animations */
+    .scene-layer {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      opacity: 0;
+      pointer-events: none;
+      will-change: transform, opacity, clip-path, filter;
+    }
+
+    .scene-layer.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    @keyframes transFadeIn {
+      0% { opacity: 0; transform: scale(0.985); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    @keyframes transZoomIn {
+      0% { opacity: 0; transform: scale(1.08); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    @keyframes transSlideRight {
+      0% { opacity: 0; transform: translateX(96px); }
+      100% { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes transSlideLeft {
+      0% { opacity: 0; transform: translateX(-96px); }
+      100% { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes transSlideUp {
+      0% { opacity: 0; transform: translateY(72px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes transBlurFocus {
+      0% { opacity: 0; filter: blur(18px); transform: scale(1.03); }
+      100% { opacity: 1; filter: blur(0px); transform: scale(1); }
+    }
+
+    @keyframes transCircleReveal {
+      0% { opacity: 0.4; clip-path: circle(2% at 50% 50%); }
+      100% { opacity: 1; clip-path: circle(80% at 50% 50%); }
+    }
+
+    @keyframes transWipeLeft {
+      0% { opacity: 0.5; clip-path: inset(0 0 0 100%); }
+      100% { opacity: 1; clip-path: inset(0 0 0 0); }
+    }
+
+    .anim-fade { animation: transFadeIn 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-zoom { animation: transZoomIn 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-slide-right { animation: transSlideRight 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-slide-left { animation: transSlideLeft 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-slide-up { animation: transSlideUp 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-blur { animation: transBlurFocus 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-circle { animation: transCircleReveal 1.0s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+    .anim-wipe { animation: transWipeLeft 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    /* Ambient Motion Graphics Helpers */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-10px) rotate(1.2deg); }
+    }
+
+    @keyframes pulseSoft {
+      0%, 100% { opacity: 0.55; transform: scale(1); }
+      50% { opacity: 0.95; transform: scale(1.04); }
+    }
+
+    @keyframes growBar {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+
+    @keyframes growStem {
+      from { transform: scaleY(0); }
+      to { transform: scaleY(1); }
+    }
+
+    @keyframes driftOrbit {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .float-slow { animation: floatSlow 6s ease-in-out infinite; }
+    .pulse-soft { animation: pulseSoft 4.2s ease-in-out infinite; }
+    .orbit-slow { animation: driftOrbit 38s linear infinite; transform-origin: center; }
+
+    .bar-fill {
+      transform-origin: left center;
+      animation: growBar 1.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Custom Range Input Styling for Timeline */
+    input[type="range"].timeline-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(167, 243, 208, 0.16);
+      outline: none;
+      cursor: pointer;
+      transition: height 0.15s ease;
+    }
+
+    input[type="range"].timeline-slider:hover {
+      height: 11px;
+    }
+
+    input[type="range"].timeline-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #34d399;
+      border: 2px solid #062116;
+      box-shadow: 0 0 12px rgba(52, 211, 153, 0.65);
+      cursor: pointer;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    input[type="range"].timeline-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.18);
+      background: #6ee7b7;
+    }
+
+    input[type="range"].timeline-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #34d399;
+      border: 2px solid #062116;
+      box-shadow: 0 0 12px rgba(52, 211, 153, 0.65);
+      cursor: pointer;
+    }
+
+    /* Custom Scrollbar for Scene Selector Dropdown / List */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(10, 20, 15, 0.6);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(52, 211, 153, 0.3);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-between px-3 py-3 sm:px-6 sm:py-4">
+
+  <!-- Main Documentary Player Shell -->
+  <main id="playerShell" class="player-shell w-full max-w-[1440px] flex flex-col gap-3 sm:gap-4">
+
+    <!-- Compact Documentary Header Strip (Outside 16:9 Stage) -->
+    <header class="w-full flex flex-wrap items-center justify-between gap-2 px-1">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-mono-tech uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-400/30 shrink-0">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          16:9 Documentary
+        </span>
+        <h1 class="text-sm sm:text-base md:text-lg font-semibold tracking-tight text-emerald-50 truncate">
+          The Hidden Nutritional Universe: Science, Culture, and Reality of Microgreens and Sprouts
+        </h1>
+      </div>
+      <div class="hidden md:flex items-center gap-3 text-xs font-mono-tech text-emerald-200/70 shrink-0">
+        <span>20 SCENES</span>
+        <span class="text-emerald-500/40">•</span>
+        <span>30s / SCENE</span>
+        <span class="text-emerald-500/40">•</span>
+        <span>10:00 TOTAL</span>
+      </div>
+    </header>
+
+    <!-- 16:9 Video Stage Viewport -->
+    <section id="stageViewport" class="stage-viewport" aria-label="Animated Documentary Video Stage">
+      <div id="logicalStage" class="logical-stage">
+        <!-- Active Scene Container & Transition Layer injected/managed cleanly -->
+        <div id="sceneContainer" class="w-full h-full relative"></div>
+      </div>
+    </section>
+
+    <!-- Video Preview & Transport Control Bar (Below Stage, Never Overlapping) -->
+    <section class="controls-dock w-full rounded-2xl bg-[#0d1712]/95 border border-emerald-200/15 px-3 py-2.5 sm:px-5 sm:py-3 shadow-xl flex flex-col gap-2.5" aria-label="Video Playback Controls">
+
+      <!-- Top Row: Interactive Timeline Scrubber + Timers -->
+      <div class="flex items-center gap-3 w-full">
+        <span id="currentSceneTimeLabel" class="font-mono-tech text-xs sm:text-sm text-emerald-300 w-12 sm:w-14 shrink-0 tabular-nums">
+          00:00
+        </span>
+
+        <div class="relative flex-1 flex items-center">
+          <input
+            id="timelineSlider"
+            type="range"
+            min="0"
+            max="600"
+            step="0.1"
+            value="0"
+            aria-label="Timeline scrubber across 600 seconds"
+            class="timeline-slider"
+          />
+        </div>
+
+        <span id="totalVideoTimeLabel" class="font-mono-tech text-xs sm:text-sm text-emerald-100/75 w-24 sm:w-28 text-right shrink-0 tabular-nums">
+          00:00 / 10:00
+        </span>
+      </div>
+
+      <!-- Bottom Row: Transport Buttons, Scene Selector, Status, and Fullscreen -->
+      <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+
+        <!-- Left Group: Play/Pause, Restart, Prev, Next -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+          <button
+            id="playPauseBtn"
+            type="button"
+            aria-label="Play or Pause Documentary"
+            class="inline-flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 active:scale-[0.98] text-slate-950 font-semibold text-xs sm:text-sm transition cursor-pointer shadow-md shadow-emerald-500/20"
+          >
+            <svg id="playIcon" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5.14v13.72a1 1 0 0 0 1.52.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14Z" />
+            </svg>
+            <svg id="pauseIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6.75 5a1.75 1.75 0 0 0-1.75 1.75v10.5A1.75 1.75 0 0 0 6.75 19h1.5A1.75 1.75 0 0 0 10 17.25V6.75A1.75 1.75 0 0 0 8.25 5h-1.5Zm9 0A1.75 1.75 0 0 0 14 6.75v10.5A1.75 1.75 0 0 0 15.75 19h1.5A1.75 1.75 0 0 0 19 17.25V6.75A1.75 1.75 0 0 0 17.25 5h-1.5Z" />
+            </svg>
+            <span id="playPauseLabel">Pause</span>
+          </button>
+
+          <button
+            id="restartBtn"
+            type="button"
+            title="Restart from Scene 1"
+            aria-label="Restart from Scene 1"
+            class="p-2 rounded-xl bg-emerald-950/80 hover:bg-emerald-900/80 text-emerald-200 border border-emerald-300/15 transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+              <path d="M3 3v5h5" />
+            </svg>
+          </button>
+
+          <button
+            id="prevSceneBtn"
+            type="button"
+            title="Previous Scene"
+            aria-label="Previous Scene"
+            class="p-2 rounded-xl bg-emerald-950/80 hover:bg-emerald-900/80 text-emerald-200 border border-emerald-300/15 transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="19 20 9 12 19 4 19 20" />
+              <line x1="5" y1="19" x2="5" y2="5" />
+            </svg>
+          </button>
+
+          <button
+            id="nextSceneBtn"
+            type="button"
+            title="Next Scene"
+            aria-label="Next Scene"
+            class="p-2 rounded-xl bg-emerald-950/80 hover:bg-emerald-900/80 text-emerald-200 border border-emerald-300/15 transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="5 4 15 12 5 20 5 4" />
+              <line x1="19" y1="5" x2="19" y2="19" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Center Group: Scene Counter & Quick Scene Dropdown -->
+        <div class="flex items-center gap-2 flex-1 sm:flex-initial justify-center min-w-0">
+          <span id="sceneCounterBadge" class="font-mono-tech text-xs sm:text-sm font-semibold px-2.5 py-1.5 rounded-lg bg-emerald-500/10 text-emerald-300 border border-emerald-400/25 shrink-0">
+            Scene 1 / 20
+          </span>
+
+          <label for="sceneSelect" class="sr-only">Jump to Scene</label>
+          <select
+            id="sceneSelect"
+            aria-label="Select Scene"
+            class="max-w-[200px] sm:max-w-[290px] w-full px-3 py-1.5 rounded-lg bg-[#112018] text-emerald-100 text-xs sm:text-sm border border-emerald-300/20 focus:outline-none focus:border-emerald-400 cursor-pointer truncate"
+          ></select>
+        </div>
+
+        <!-- Right Group: Transition Indicator & Fullscreen Toggle -->
+        <div class="flex items-center gap-2">
+          <span id="transitionBadge" class="hidden xl:inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono-tech text-emerald-200/70 bg-emerald-950/60 border border-emerald-300/10">
+            FX: FADE
+          </span>
+
+          <button
+            id="fullscreenBtn"
+            type="button"
+            title="Toggle Fullscreen"
+            aria-label="Toggle Fullscreen"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-950/80 hover:bg-emerald-900/80 text-emerald-100 text-xs sm:text-sm border border-emerald-300/15 transition cursor-pointer"
+          >
+            <svg id="expandIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+              <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+              <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+              <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+            </svg>
+            <svg id="compressIcon" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 14h6v6" />
+              <path d="M20 10h-6V4" />
+              <path d="M14 10l7-7" />
+              <path d="M3 21l7-7" />
+            </svg>
+            <span class="hidden sm:inline">Fullscreen</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Non-intrusive Status / Notification Toast (Replaces alert/confirm) -->
+    <div id="statusToast" class="hidden fixed bottom-24 right-6 z-50 px-4 py-2.5 rounded-xl bg-emerald-950/95 border border-emerald-400/40 text-emerald-100 text-xs sm:text-sm shadow-2xl">
+      <span id="statusToastText"></span>
+    </div>
+
+  </main>
+
+  <script>
+    /**
+     * =========================================================================
+     * DOCUMENTARY DATA MODEL — 20 SCENES (30s EACH = 600s TOTAL)
+     * Every scene uses clear English text, distinct visual layout patterns,
+     * tailored SVG/motion graphics, and zero overlapping typography.
+     * =========================================================================
+     */
+    const SCENE_DURATION = 30; // seconds per scene
+    const TOTAL_SCENES = 20;
+    const TOTAL_DURATION = SCENE_DURATION * TOTAL_SCENES; // 600 seconds
+
+    const SCENES = [
+      {
+        id: 1,
+        title: "The Tiny Green Revolution",
+        subtitle: "Window Tray Seedlings vs. Gourmet Garnish",
+        layout: "split-left-visual",
+        transition: "anim-fade",
+        transitionLabel: "FADE",
+        badge: "SCENE 01 • OPENING",
+        explanation:
+          "Beside a sunlit kitchen window, mustard, mung bean, and wheat seeds sprout in just ten days. Often dismissed as a restaurant garnish, these bright shoots mark a quiet food revolution.",
+        keyPoints: [
+          "10-day germination on a bright windowsill",
+          "Mustard, mung bean, and wheat seedlings",
+          "Far more than a decorative plate garnish"
+        ],
+        accent: "#34d399"
+      },
+      {
+        id: 2,
+        title: "Beyond Culinary Garnish",
+        subtitle: "Biochemical Power Inside Tender Shoots",
+        layout: "hero-center-card",
+        transition: "anim-zoom",
+        transitionLabel: "ZOOM",
+        badge: "SCENE 02 • BIOCHEMISTRY",
+        explanation:
+          "Beneath delicate stems and leaves lies concentrated biochemical vitality. Modern nutritional science reveals why these young plants carry extraordinary density at a tiny scale.",
+        keyPoints: [
+          "Dense phytonutrients in early growth stages",
+          "Silent shift from garnish to functional food",
+          "High metabolic activity in young seedlings"
+        ],
+        accent: "#a3e635"
+      },
+      {
+        id: 3,
+        title: "The 2012 USDA & Maryland Study",
+        subtitle: "25 Microgreen Varieties Analyzed",
+        layout: "top-header-grid",
+        transition: "anim-slide-right",
+        transitionLabel: "SLIDE RIGHT",
+        badge: "SCENE 03 • RESEARCH MILESTONE",
+        explanation:
+          "In 2012, USDA and University of Maryland researchers examined 25 microgreen varieties, measuring concentrated vitamins and carotenoids compared with mature vegetables.",
+        keyPoints: [
+          "Published in 2012 by USDA & Univ. of Maryland",
+          "25 distinct microgreen cultivars evaluated",
+          "Benchmarking young shoots against mature crops"
+        ],
+        accent: "#2dd4bf"
+      },
+      {
+        id: 4,
+        title: "4x to 40x Nutrient Density",
+        subtitle: "Vitamins C, E, K & Beta-Carotene",
+        layout: "comparison-bars",
+        transition: "anim-slide-left",
+        transitionLabel: "SLIDE LEFT",
+        badge: "SCENE 04 • NUTRIENT MULTIPLIERS",
+        explanation:
+          "Researchers found key nutrients—including Vitamin C, Vitamin E, Vitamin K, and beta-carotene—ranging from four times up to forty times higher than mature counterparts.",
+        keyPoints: [
+          "Vitamin C & E support cellular protection",
+          "Vitamin K & beta-carotene in high concentration",
+          "Up to 4x–40x levels versus mature greens"
+        ],
+        accent: "#34d399"
+      },
+      {
+        id: 5,
+        title: "A Handful Equals a Plate",
+        subtitle: "Concentrated Portion Equivalence",
+        layout: "split-right-visual",
+        transition: "anim-circle",
+        transitionLabel: "CIRCLE REVEAL",
+        badge: "SCENE 05 • PORTION EQUIVALENCE",
+        explanation:
+          "A small handful of microgreens can deliver nutritional value comparable to a full plate of mature vegetables, transforming how daily meals are planned.",
+        keyPoints: [
+          "Compact serving with rich micronutrient load",
+          "Easy addition to bowls, salads, and meals",
+          "Practical nutrition for busy daily routines"
+        ],
+        accent: "#a3e635"
+      },
+      {
+        id: 6,
+        title: "Shifting Global Perspectives",
+        subtitle: "Nutritionists, Growers & Households",
+        layout: "bento-quad",
+        transition: "anim-blur",
+        transitionLabel: "BLUR FOCUS",
+        badge: "SCENE 06 • GLOBAL IMPACT",
+        explanation:
+          "This discovery reshaped thinking among nutritionists, growers, and health-conscious households worldwide, elevating microgreens from novelty to everyday staple.",
+        keyPoints: [
+          "Nutritionists highlight micronutrient density",
+          "Growers adopt fast, space-efficient cycles",
+          "Families cultivate fresh greens at home"
+        ],
+        accent: "#38bdf8"
+      },
+      {
+        id: 7,
+        title: "Ancient Indian Tradition",
+        subtitle: "Soaking Mung Beans & Chickpeas",
+        layout: "timeline-horizontal",
+        transition: "anim-slide-up",
+        transitionLabel: "SLIDE UP",
+        badge: "SCENE 07 • HERITAGE ROOTS",
+        explanation:
+          "Sprouting is deeply rooted in Indian tradition. For millennia, families have soaked mung beans and chickpeas to sprout them as wholesome, digestible everyday nourishment.",
+        keyPoints: [
+          "Multi-millennia Indian household practice",
+          "Mung beans and chickpeas soaked and sprouted",
+          "Accessible plant protein and daily vitality"
+        ],
+        accent: "#fbbf24"
+      },
+      {
+        id: 8,
+        title: "Cooling & Ayurvedic Roots",
+        subtitle: "Sabja Seeds, Tender Ginger & Tulsi",
+        layout: "split-left-visual",
+        transition: "anim-wipe",
+        transitionLabel: "WIPE REVEAL",
+        badge: "SCENE 08 • AYURVEDIC WISDOM",
+        explanation:
+          "Traditional drinks paired soaked sabja (basil) seeds with summer heat relief, while Ayurveda valued tender ginger and tulsi shoots for balance and wellness.",
+        keyPoints: [
+          "Soaked sabja seeds used in cooling drinks",
+          "Tender ginger and tulsi shoots in Ayurveda",
+          "Seasonal alignment with climate and digestion"
+        ],
+        accent: "#34d399"
+      },
+      {
+        id: 9,
+        title: "Modern Science Meets Heritage",
+        subtitle: "Re-Examining Tradition with Evidence",
+        layout: "hero-center-card",
+        transition: "anim-zoom",
+        transitionLabel: "ZOOM",
+        badge: "SCENE 09 • SCIENCE & TRADITION",
+        explanation:
+          "Today, modern botanical and nutritional science revisits ancestral habits, translating time-tested food practices into measurable biochemical insights.",
+        keyPoints: [
+          "Bridging traditional food wisdom and lab data",
+          "Measuring enzymatic and vitamin shifts",
+          "Respecting heritage while testing claims"
+        ],
+        accent: "#2dd4bf"
+      },
+      {
+        id: 10,
+        title: "Homegrown Varieties & Risks",
+        subtitle: "Evidence, Myths & Food Safety",
+        layout: "top-header-grid",
+        transition: "anim-slide-right",
+        transitionLabel: "SLIDE RIGHT",
+        badge: "SCENE 10 • REALITY CHECK",
+        explanation:
+          "Growing chia, sabja, wheatgrass, mung bean, and ginger at home raises practical questions: what is proven, what is exaggerated, and how do we prevent health risks?",
+        keyPoints: [
+          "Home staples: chia, sabja, wheatgrass, mung, ginger",
+          "Separating strong evidence from hype",
+          "Managing moisture and microbial safety risks"
+        ],
+        accent: "#fbbf24"
+      },
+      {
+        id: 11,
+        title: "Ancient Chinese Medicine (3000 BCE)",
+        subtitle: "Early Therapeutic Uses of Mung Sprouts",
+        layout: "split-right-visual",
+        transition: "anim-slide-left",
+        transitionLabel: "SLIDE LEFT",
+        badge: "SCENE 11 • 3000 BCE HISTORY",
+        explanation:
+          "Ancient Chinese medical texts dating back around 3000 BCE documented mung bean sprouts to help address skin conditions, digestive discomfort, and inflammation.",
+        keyPoints: [
+          "Recorded in texts around 3000 BCE",
+          "Associated with digestion and skin support",
+          "Early global recognition of sprouted legumes"
+        ],
+        accent: "#34d399"
+      },
+      {
+        id: 12,
+        title: "Maritime History & Scurvy",
+        subtitle: "Voyages, Vitamin C & Captain James Cook",
+        layout: "comparison-bars",
+        transition: "anim-circle",
+        transitionLabel: "CIRCLE REVEAL",
+        badge: "SCENE 12 • MARITIME HISTORY",
+        explanation:
+          "On long ocean voyages without fresh produce, sailors suffered scurvy. Eighteenth-century British navy efforts and Captain James Cook used sprouted seeds to combat it.",
+        keyPoints: [
+          "Lack of fresh fruit/veg caused scurvy at sea",
+          "Sprouting boosts Vitamin C availability",
+          "18th-century naval and expedition applications"
+        ],
+        accent: "#38bdf8"
+      },
+      {
+        id: 13,
+        title: "Sprouts as Satvic Food in India",
+        subtitle: "Ayurvedic & Yogic Nourishment",
+        layout: "bento-quad",
+        transition: "anim-blur",
+        transitionLabel: "BLUR FOCUS",
+        badge: "SCENE 13 • SATVIC PHILOSOPHY",
+        explanation:
+          "In Indian Ayurvedic and yogic traditions, sprouted grains and legumes are regarded as satvic food—pure, uplifting, and rich in vital prana.",
+        keyPoints: [
+          "Aligned with satvic dietary principles",
+          "Valued for clarity, lightness, and vitality",
+          "Prepared fresh for mindful daily eating"
+        ],
+        accent: "#a3e635"
+      },
+      {
+        id: 14,
+        title: "Birth of Modern Microgreens (1980s)",
+        subtitle: "San Francisco Fine Dining Innovation",
+        layout: "timeline-horizontal",
+        transition: "anim-slide-up",
+        transitionLabel: "SLIDE UP",
+        badge: "SCENE 14 • 1980S CALIFORNIA",
+        explanation:
+          "Modern microgreens emerged in 1980s California as San Francisco chefs harvested tender 10-to-14-day shoots for vivid color, aroma, and concentrated flavor.",
+        keyPoints: [
+          "Originated in 1980s San Francisco kitchens",
+          "Harvested at roughly 10 to 14 days",
+          "Celebrated for bold flavor and visual appeal"
+        ],
+        accent: "#34d399"
+      },
+      {
+        id: 15,
+        title: "Commercial Farms (1990s) & NASA",
+        subtitle: "Scale-Up & Nutrition Beyond Earth",
+        layout: "split-left-visual",
+        transition: "anim-wipe",
+        transitionLabel: "WIPE REVEAL",
+        badge: "SCENE 15 • 1990S & SPACE RESEARCH",
+        explanation:
+          "By the 1990s, Southern California commercial growers scaled production, while NASA studied microgreens for compact, low-water, fast nutrition on long space missions.",
+        keyPoints: [
+          "Southern California commercial expansion in 1990s",
+          "NASA evaluated rapid, compact space nutrition",
+          "Minimal water and footprint per harvest"
+        ],
+        accent: "#2dd4bf"
+      },
+      {
+        id: 16,
+        title: "Urbanization & Self-Reliance",
+        subtitle: "Clean Home Growing in Changing Cities",
+        layout: "hero-center-card",
+        transition: "anim-fade",
+        transitionLabel: "FADE",
+        badge: "SCENE 16 • SUSTAINABLE LIVING",
+        explanation:
+          "Amid rapid urbanization, shrinking farmland, and chemical agricultural inputs, home microgreens offer an accessible way to grow clean greens in small spaces.",
+        keyPoints: [
+          "Addresses dense urban living and space limits",
+          "Reduces reliance on long supply chains",
+          "Simple home cultivation without heavy inputs"
+        ],
+        accent: "#a3e635"
+      },
+      {
+        id: 17,
+        title: "Sprouts vs. Microgreens Overview",
+        subtitle: "Botanical, Growth & Safety Differences",
+        layout: "top-header-grid",
+        transition: "anim-slide-right",
+        transitionLabel: "SLIDE RIGHT",
+        badge: "SCENE 17 • KEY DISTINCTION",
+        explanation:
+          "Sprouts and microgreens are not the same. Their botany, growing conditions, and nutrient profiles differ—directly affecting flavor, nutrition, and food safety.",
+        keyPoints: [
+          "Different growth stages and environments",
+          "Distinct nutrient and flavor profiles",
+          "Important food-safety considerations for each"
+        ],
+        accent: "#34d399"
+      },
+      {
+        id: 18,
+        title: "How Sprouts Grow (2–7 Days)",
+        subtitle: "Dark, Humid Germination Without Soil",
+        layout: "split-right-visual",
+        transition: "anim-slide-left",
+        transitionLabel: "SLIDE LEFT",
+        badge: "SCENE 18 • SPROUT MECHANICS",
+        explanation:
+          "Sprouts grow in 2 to 7 days from soaked seeds in dark, humid conditions without soil or sunlight—using stored seed energy while eaten whole with seed, root, and stem.",
+        keyPoints: [
+          "Ready in 2–7 days in dark, humid moisture",
+          "No soil or sunlight required during growth",
+          "Seed, root, and stem are consumed together"
+        ],
+        accent: "#fbbf24"
+      },
+      {
+        id: 19,
+        title: "How Microgreens Grow (7–21 Days)",
+        subtitle: "Sunlight, Airflow & True Leaves",
+        layout: "comparison-bars",
+        transition: "anim-zoom",
+        transitionLabel: "ZOOM",
+        badge: "SCENE 19 • MICROGREEN MECHANICS",
+        explanation:
+          "Microgreens grow for 7 to 21 days to 1–3 inches in soil or cocopeat with light and air. True leaves form and photosynthesis boosts chlorophyll, carotenoids, and antioxidants.",
+        keyPoints: [
+          "Harvested at 7–21 days (1–3 inches tall)",
+          "Soil or cocopeat with light and airflow",
+          "Photosynthesis elevates chlorophyll & antioxidants"
+        ],
+        accent: "#34d399"
+      },
+      {
+        id: 20,
+        title: "Harvesting Only Above Soil",
+        subtitle: "Leaving Roots Behind for Purity & Taste",
+        layout: "split-left-visual",
+        transition: "anim-circle",
+        transitionLabel: "CIRCLE REVEAL",
+        badge: "SCENE 20 • CLEAN HARVEST",
+        explanation:
+          "For microgreens, stems and leaves are snipped just above the growing medium while roots stay behind—yielding richer flavor, concentrated nutrients, and lower bacterial risk.",
+        keyPoints: [
+          "Cut above medium; roots are left behind",
+          "Richer taste and concentrated phytonutrients",
+          "Lower bacterial risk than warm, wet sprouts"
+        ],
+        accent: "#34d399"
+      }
+    ];
+
+    /**
+     * =========================================================================
+     * TAILORED SVG MOTION GRAPHIC BUILDERS PER SCENE (1..20)
+     * Clean vector art with gentle CSS motion; zero overlapping labels.
+     * =========================================================================
+     */
+    function buildSceneArtwork(scene) {
+      const id = scene.id;
+
+      if (id === 1) {
+        // Window tray seedlings (mustard, mung bean, wheat) glowing softly
+        return `
+          <svg viewBox="0 0 760 560" class="w-full h-full" fill="none">
+            <defs>
+              <radialGradient id="sunGlow1" cx="50%" cy="35%" r="55%">
+                <stop offset="0%" stop-color="#34d399" stop-opacity="0.35" />
+                <stop offset="100%" stop-color="#34d399" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+            <ellipse cx="380" cy="270" rx="330" ry="220" fill="url(#sunGlow1)" class="pulse-soft" />
+            <!-- Window Frame -->
+            <rect x="130" y="68" width="500" height="310" rx="18" stroke="#6ee7b7" stroke-opacity="0.35" stroke-width="4" fill="#0d1d16" fill-opacity="0.65" />
+            <line x1="380" y1="68" x2="380" y2="378" stroke="#6ee7b7" stroke-opacity="0.25" stroke-width="3" />
+            <line x1="130" y1="220" x2="630" y2="220" stroke="#6ee7b7" stroke-opacity="0.25" stroke-width="3" />
+            <!-- Windowsill -->
+            <rect x="95" y="378" width="570" height="22" rx="8" fill="#1c3328" stroke="#a7f3d0" stroke-opacity="0.3" stroke-width="2" />
+            <!-- Growing Tray -->
+            <rect x="155" y="328" width="450" height="50" rx="10" fill="#13261d" stroke="#34d399" stroke-opacity="0.6" stroke-width="2.5" />
+            <rect x="167" y="320" width="426" height="12" rx="5" fill="#3f2e21" />
+            <!-- Seedlings Group (Mustard, Mung, Wheat) -->
+            <g class="float-slow">
+              <!-- Mustard -->
+              <path d="M225 320 Q220 265 198 238" stroke="#a3e635" stroke-width="5" stroke-linecap="round" />
+              <ellipse cx="186" cy="232" rx="22" ry="12" transform="rotate(-24 186 232)" fill="#a3e635" fill-opacity="0.85" />
+              <ellipse cx="212" cy="226" rx="20" ry="11" transform="rotate(18 212 226)" fill="#84cc16" fill-opacity="0.85" />
+              <!-- Mung -->
+              <path d="M380 320 Q382 252 380 212" stroke="#34d399" stroke-width="5" stroke-linecap="round" />
+              <ellipse cx="360" cy="206" rx="24" ry="12" transform="rotate(-20 360 206)" fill="#34d399" fill-opacity="0.9" />
+              <ellipse cx="400" cy="206" rx="24" ry="12" transform="rotate(20 400 206)" fill="#10b981" fill-opacity="0.9" />
+              <!-- Wheat -->
+              <path d="M525 320 Q534 250 554 196" stroke="#6ee7b7" stroke-width="5" stroke-linecap="round" />
+              <path d="M532 255 L506 234" stroke="#6ee7b7" stroke-width="4" stroke-linecap="round" />
+              <path d="M542 225 L568 202" stroke="#a7f3d0" stroke-width="4" stroke-linecap="round" />
+            </g>
+            <!-- Clean Legend Chips inside SVG bottom -->
+            <rect x="145" y="432" width="142" height="40" rx="10" fill="#10241b" stroke="#a3e635" stroke-opacity="0.45" />
+            <text x="216" y="457" text-anchor="middle" fill="#d9f99d" font-size="16" font-weight="600" font-family="Inter, sans-serif">Mustard Shoot</text>
+
+            <rect x="309" y="432" width="142" height="40" rx="10" fill="#10241b" stroke="#34d399" stroke-opacity="0.45" />
+            <text x="380" y="457" text-anchor="middle" fill="#a7f3d0" font-size="16" font-weight="600" font-family="Inter, sans-serif">Mung Sprout</text>
+
+            <rect x="473" y="432" width="142" height="40" rx="10" fill="#10241b" stroke="#6ee7b7" stroke-opacity="0.45" />
+            <text x="544" y="457" text-anchor="middle" fill="#bbf7d0" font-size="16" font-weight="600" font-family="Inter, sans-serif">Wheat Grass</text>
+          </svg>
+        `;
+      }
+
+      if (id === 2 || id === 9 || id === 16) {
+        // Biochemical core / science & nature harmony emblem
+        const ringColor = scene.accent;
+        return `
+          <svg viewBox="0 0 1120 260" class="w-full h-full" fill="none">
+            <rect x="60" y="24" width="1000" height="212" rx="28" fill="#0d1c15" fill-opacity="0.75" stroke="${ringColor}" stroke-opacity="0.3" stroke-width="2" />
+            <g class="orbit-slow" style="transform-origin: 210px 130px;">
+              <circle cx="210" cy="130" r="76" stroke="${ringColor}" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="8 8" />
+              <circle cx="210" cy="54" r="9" fill="${ringColor}" />
+              <circle cx="286" cy="130" r="8" fill="#a3e635" />
+            </g>
+            <circle cx="210" cy="130" r="46" fill="${ringColor}" fill-opacity="0.16" stroke="${ringColor}" stroke-width="2.5" />
+            <path d="M192 142 Q210 95 234 114 Q216 146 192 142 Z" fill="${ringColor}" />
+
+            <text x="330" y="106" fill="#ecfdf5" font-size="28" font-weight="700" font-family="Inter, sans-serif">${scene.subtitle}</text>
+            <text x="330" y="148" fill="#a7f3d0" font-size="19" font-family="Inter, sans-serif">Active phytonutrients • Rapid early-stage growth • High functional density</text>
+            <rect x="330" y="172" width="220" height="8" rx="4" fill="#183226" />
+            <rect x="330" y="172" width="176" height="8" rx="4" fill="${ringColor}" class="bar-fill" />
+          </svg>
+        `;
+      }
+
+      if (id === 3 || id === 10 || id === 17) {
+        // Structured 3-column visual strip for research / varieties / comparison overview
+        const cards =
+          id === 3
+            ? [
+                { t: "2012 Study", v: "USDA + UMD", c: "#2dd4bf" },
+                { t: "Sample Size", v: "25 Varieties", c: "#34d399" },
+                { t: "Focus", v: "Bioactive Density", c: "#a3e635" }
+              ]
+            : id === 10
+            ? [
+                { t: "Seeds & Grass", v: "Chia, Sabja, Wheat", c: "#34d399" },
+                { t: "Roots & Beans", v: "Ginger & Mung", c: "#fbbf24" },
+                { t: "Safety Lens", v: "Evidence & Hygiene", c: "#38bdf8" }
+              ]
+            : [
+                { t: "Sprouts", v: "2–7d • Dark & Wet", c: "#fbbf24" },
+                { t: "Microgreens", v: "7–21d • Light & Air", c: "#34d399" },
+                { t: "Harvest Rule", v: "Whole vs. Cut Stem", c: "#2dd4bf" }
+              ];
+
+        return `
+          <svg viewBox="0 0 1560 280" class="w-full h-full" fill="none">
+            ${cards
+              .map(
+                (item, idx) => `
+              <g transform="translate(${idx * 530}, 16)">
+                <rect x="0" y="0" width="500" height="240" rx="24" fill="#0d1c15" stroke="${item.c}" stroke-opacity="0.35" stroke-width="2" />
+                <circle cx="68" cy="76" r="24" fill="${item.c}" fill-opacity="0.18" stroke="${item.c}" stroke-width="2" />
+                <text x="68" y="83" text-anchor="middle" fill="${item.c}" font-size="18" font-weight="700" font-family="JetBrains Mono, monospace">0${idx + 1}</text>
+                <text x="112" y="72" fill="#94b8a6" font-size="17" font-weight="600" font-family="Inter, sans-serif">${item.t}</text>
+                <text x="112" y="106" fill="#f0fdf4" font-size="28" font-weight="700" font-family="Inter, sans-serif">${item.v}</text>
+                <rect x="44" y="156" width="412" height="10" rx="5" fill="#172e24" />
+                <rect x="44" y="156" width="${340 - idx * 45}" height="10" rx="5" fill="${item.c}" class="bar-fill" />
+                <text x="44" y="204" fill="#a7f3d0" font-size="16" font-family="Inter, sans-serif">Comparative nutritional & cultivation benchmark</text>
+              </g>
+            `
+              )
+              .join("")}
+          </svg>
+        `;
+      }
+
+      if (id === 4 || id === 12 || id === 19) {
+        // Horizontal metric comparison bars
+        const rows =
+          id === 4
+            ? [
+                { label: "Vitamin C", val: "Up to 40x", w: 680, col: "#34d399" },
+                { label: "Vitamin E", val: "High Density", w: 540, col: "#a3e635" },
+                { label: "Vitamin K", val: "Concentrated", w: 610, col: "#2dd4bf" },
+                { label: "Beta-Carotene", val: "4x–40x Range", w: 640, col: "#fbbf24" }
+              ]
+            : id === 12
+            ? [
+                { label: "Long Sea Voyages", val: "No Fresh Produce", w: 620, col: "#38bdf8" },
+                { label: "Scurvy Risk", val: "Vitamin C Deficit", w: 580, col: "#fbbf24" },
+                { label: "Sprouted Seeds", val: "Vitamin C Boost", w: 670, col: "#34d399" },
+                { label: "Naval Expeditions", val: "Practical Aid", w: 520, col: "#a3e635" }
+              ]
+            : [
+                { label: "Growth Window", val: "7–21 Days", w: 560, col: "#34d399" },
+                { label: "Target Height", val: "1–3 Inches", w: 470, col: "#a3e635" },
+                { label: "Photosynthesis", val: "True Leaves", w: 660, col: "#2dd4bf" },
+                { label: "Pigments", val: "Chlorophyll & Carotenoids", w: 640, col: "#fbbf24" }
+              ];
+
+        return `
+          <svg viewBox="0 0 1120 480" class="w-full h-full" fill="none">
+            <rect x="20" y="16" width="1080" height="448" rx="26" fill="#0c1a14" stroke="#34d399" stroke-opacity="0.25" stroke-width="2" />
+            ${rows
+              .map(
+                (r, i) => `
+              <g transform="translate(64, ${56 + i * 96})">
+                <text x="0" y="24" fill="#ecfdf5" font-size="22" font-weight="600" font-family="Inter, sans-serif">${r.label}</text>
+                <text x="950" y="24" text-anchor="end" fill="${r.col}" font-size="20" font-weight="600" font-family="JetBrains Mono, monospace">${r.val}</text>
+                <rect x="0" y="40" width="950" height="22" rx="11" fill="#162c22" />
+                <rect x="0" y="40" width="${r.w}" height="22" rx="11" fill="${r.col}" class="bar-fill" />
+              </g>
+            `
+              )
+              .join("")}
+          </svg>
+        `;
+      }
+
+      if (id === 5 || id === 11 || id === 18) {
+        // Side-by-side visual comparison (handful vs full plate / sprout anatomy)
+        const leftTitle = id === 5 ? "Small Handful" : id === 11 ? "3000 BCE Texts" : "Sprout (2–7 Days)";
+        const rightTitle = id === 5 ? "Full Mature Plate" : id === 11 ? "Traditional Uses" : "Whole Consumption";
+        const leftSub = id === 5 ? "Compact microgreen cluster" : id === 11 ? "Mung bean sprouts" : "Dark, humid, no soil";
+        const rightSub = id === 5 ? "Comparable nutrient load" : id === 11 ? "Digestion, skin & inflammation" : "Seed + root + stem";
+
+        return `
+          <svg viewBox="0 0 760 540" class="w-full h-full" fill="none">
+            <!-- Left Circle Card -->
+            <circle cx="215" cy="215" r="145" fill="#10261c" stroke="#34d399" stroke-width="3" />
+            <g class="float-slow" style="transform-origin: 215px 215px;">
+              <path d="M180 250 Q215 170 255 185" stroke="#34d399" stroke-width="7" stroke-linecap="round" />
+              <ellipse cx="182" cy="182" rx="34" ry="18" transform="rotate(-25 182 182)" fill="#a3e635" />
+              <ellipse cx="245" cy="176" rx="34" ry="18" transform="rotate(25 245 176)" fill="#34d399" />
+            </g>
+            <text x="215" y="405" text-anchor="middle" fill="#f0fdf4" font-size="24" font-weight="700" font-family="Inter, sans-serif">${leftTitle}</text>
+            <text x="215" y="438" text-anchor="middle" fill="#a7f3d0" font-size="18" font-family="Inter, sans-serif">${leftSub}</text>
+
+            <!-- Equivalence Symbol -->
+            <text x="380" y="228" text-anchor="middle" fill="#fbbf24" font-size="44" font-weight="700" font-family="JetBrains Mono, monospace">≈</text>
+
+            <!-- Right Circle Card -->
+            <circle cx="545" cy="215" r="145" fill="#0f221a" stroke="#a3e635" stroke-width="3" stroke-dasharray="10 6" />
+            <ellipse cx="545" cy="215" rx="92" ry="64" fill="#183628" stroke="#6ee7b7" stroke-width="2" />
+            <circle cx="515" cy="205" r="24" fill="#34d399" fill-opacity="0.55" />
+            <circle cx="565" cy="200" r="28" fill="#a3e635" fill-opacity="0.55" />
+            <circle cx="545" cy="232" r="22" fill="#2dd4bf" fill-opacity="0.55" />
+            <text x="545" y="405" text-anchor="middle" fill="#f0fdf4" font-size="24" font-weight="700" font-family="Inter, sans-serif">${rightTitle}</text>
+            <text x="545" y="438" text-anchor="middle" fill="#d9f99d" font-size="18" font-family="Inter, sans-serif">${rightSub}</text>
+          </svg>
+        `;
+      }
+
+      if (id === 6 || id === 13) {
+        // 4-tile grid inside stage for global perspectives or satvic traditions
+        const tiles =
+          id === 6
+            ? [
+                { h: "Nutritionists", d: "Concentrated micronutrients", c: "#34d399" },
+                { h: "Growers", d: "Short harvest cycles", c: "#a3e635" },
+                { h: "Households", d: "Fresh greens at home", c: "#38bdf8" },
+                { h: "Food Culture", d: "Everyday wellness shift", c: "#fbbf24" }
+              ]
+            : [
+                { h: "Ayurvedic Roots", d: "Balanced seasonal eating", c: "#34d399" },
+                { h: "Yogic Diet", d: "Satvic clarity & lightness", c: "#a3e635" },
+                { h: "Vital Prana", d: "Living sprouting energy", c: "#fbbf24" },
+                { h: "Mindful Meals", d: "Simple, fresh preparation", c: "#2dd4bf" }
+              ];
+
+        return `
+          <svg viewBox="0 0 1560 320" class="w-full h-full" fill="none">
+            ${tiles
+              .map((t, idx) => {
+                const col = idx % 2;
+                const row = Math.floor(idx / 2);
+                const x = col * 790;
+                const y = row * 168;
+                return `
+                  <g transform="translate(${x}, ${y})">
+                    <rect x="0" y="0" width="770" height="148" rx="20" fill="#0d1c15" stroke="${t.c}" stroke-opacity="0.35" stroke-width="2" />
+                    <circle cx="56" cy="74" r="14" fill="${t.c}" />
+                    <text x="92" y="66" fill="#f0fdf4" font-size="24" font-weight="700" font-family="Inter, sans-serif">${t.h}</text>
+                    <text x="92" y="102" fill="#a7f3d0" font-size="19" font-family="Inter, sans-serif">${t.d}</text>
+                  </g>
+                `;
+              })
+              .join("")}
+          </svg>
+        `;
+      }
+
+      if (id === 7 || id === 14) {
+        // Horizontal milestone progression strip
+        const steps =
+          id === 7
+            ? [
+                { step: "SOAK", label: "Mung & Chickpeas", sub: "Hydrating dry seeds" },
+                { step: "SPROUT", label: "Gentle Germination", sub: "Traditional home care" },
+                { step: "SERVE", label: "Everyday Meals", sub: "Wholesome plant food" }
+              ]
+            : [
+                { step: "1980s", label: "San Francisco", sub: "Fine-dining kitchens" },
+                { step: "10–14d", label: "Tender Harvest", sub: "Vibrant shoots cut young" },
+                { step: "FLAVOR", label: "Color & Aroma", sub: "Culinary experimentation" }
+              ];
+
+        return `
+          <svg viewBox="0 0 1560 260" class="w-full h-full" fill="none">
+            <line x1="220" y1="90" x2="1340" y2="90" stroke="#34d399" stroke-opacity="0.35" stroke-width="4" stroke-dasharray="10 8" />
+            ${steps
+              .map((s, i) => {
+                const cx = 240 + i * 540;
+                return `
+                  <g transform="translate(${cx - 190}, 24)">
+                    <circle cx="190" cy="66" r="42" fill="#10261c" stroke="${scene.accent}" stroke-width="3" />
+                    <text x="190" y="73" text-anchor="middle" fill="${scene.accent}" font-size="16" font-weight="700" font-family="JetBrains Mono, monospace">${s.step}</text>
+                    <text x="190" y="142" text-anchor="middle" fill="#f0fdf4" font-size="24" font-weight="700" font-family="Inter, sans-serif">${s.label}</text>
+                    <text x="190" y="176" text-anchor="middle" fill="#a7f3d0" font-size="18" font-family="Inter, sans-serif">${s.sub}</text>
+                  </g>
+                `;
+              })
+              .join("")}
+          </svg>
+        `;
+      }
+
+      // Default remaining scenes (8, 15, 20): botanical / space / harvest visual
+      return `
+        <svg viewBox="0 0 760 540" class="w-full h-full" fill="none">
+          <rect x="70" y="54" width="620" height="432" rx="28" fill="#0d1c15" stroke="${scene.accent}" stroke-opacity="0.35" stroke-width="2.5" />
+          <g class="float-slow" style="transform-origin: 380px 210px;">
+            <circle cx="380" cy="210" r="92" fill="${scene.accent}" fill-opacity="0.14" stroke="${scene.accent}" stroke-width="2" />
+            <path d="M380 275 L380 148" stroke="${scene.accent}" stroke-width="6" stroke-linecap="round" />
+            <path d="M380 212 Q325 182 325 142 Q368 148 380 192" fill="#34d399" />
+            <path d="M380 196 Q435 166 435 126 Q392 132 380 176" fill="#a3e635" />
+          </g>
+          <text x="380" y="362" text-anchor="middle" fill="#f0fdf4" font-size="26" font-weight="700" font-family="Inter, sans-serif">${scene.subtitle}</text>
+          <text x="380" y="402" text-anchor="middle" fill="#a7f3d0" font-size="18" font-family="Inter, sans-serif">${scene.keyPoints[0]}</text>
+        </svg>
+      `;
+    }
+
+    /**
+     * =========================================================================
+     * DISTINCT SCENE LAYOUT COMPOSER (ZERO OVERLAPPING TEXT)
+     * Uses explicit grid/flex coordinates inside 1920x1080 logical space.
+     * =========================================================================
+     */
+    function renderSceneHTML(scene) {
+      const keyListHTML = scene.keyPoints
+        .map(
+          (pt) => `
+          <div class="flex items-start gap-3.5 rounded-xl bg-emerald-950/55 border border-emerald-300/15 px-4 py-3">
+            <span class="mt-1.5 w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${scene.accent};"></span>
+            <p class="text-[22px] leading-[1.35] text-emerald-50 font-medium">${pt}</p>
+          </div>
+        `
+        )
+        .join("");
+
+      const headerBlock = `
+        <div class="flex flex-col gap-3">
+          <div class="flex items-center gap-4">
+            <span class="font-mono-tech text-[18px] tracking-widest uppercase px-4 py-1.5 rounded-full bg-emerald-400/15 text-emerald-300 border border-emerald-400/35">
+              ${scene.badge}
+            </span>
+            <span class="font-mono-tech text-[18px] text-emerald-200/65">
+              ${String(scene.id).padStart(2, "0")} / 20
+            </span>
+          </div>
+          <h2 class="font-editorial text-[74px] leading-[1.03] tracking-tight text-white">
+            ${scene.title}
+          </h2>
+          <p class="text-[25px] font-medium" style="color: ${scene.accent};">
+            ${scene.subtitle}
+          </p>
+        </div>
+      `;
+
+      const explanationBlock = `
+        <p class="text-[25px] leading-[1.52] text-emerald-100/90 max-w-[820px]">
+          ${scene.explanation}
+        </p>
+      `;
+
+      // Layout A: Split Left Visual / Right Content
+      if (scene.layout === "split-left-visual") {
+        return `
+          <div class="w-full h-full px-[88px] py-[68px] grid grid-cols-12 gap-[64px] items-center">
+            <div class="col-span-5 h-[840px] flex items-center justify-center rounded-3xl bg-emerald-950/35 border border-emerald-300/15 p-6">
+              ${buildSceneArtwork(scene)}
+            </div>
+            <div class="col-span-7 flex flex-col justify-center gap-7">
+              ${headerBlock}
+              ${explanationBlock}
+              <div class="flex flex-col gap-3.5 pt-1">
+                ${keyListHTML}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // Layout B: Split Right Visual / Left Content
+      if (scene.layout === "split-right-visual") {
+        return `
+          <div class="w-full h-full px-[88px] py-[68px] grid grid-cols-12 gap-[64px] items-center">
+            <div class="col-span-7 flex flex-col justify-center gap-7">
+              ${headerBlock}
+              ${explanationBlock}
+              <div class="flex flex-col gap-3.5 pt-1">
+                ${keyListHTML}
+              </div>
+            </div>
+            <div class="col-span-5 h-[840px] flex items-center justify-center rounded-3xl bg-emerald-950/35 border border-emerald-300/15 p-6">
+              ${buildSceneArtwork(scene)}
+            </div>
+          </div>
+        `;
+      }
+
+      // Layout C: Top Header + Explanation Row + Bottom Visual Strip
+      if (scene.layout === "top-header-grid") {
+        return `
+          <div class="w-full h-full px-[88px] py-[64px] flex flex-col justify-between gap-7">
+            <div class="grid grid-cols-12 gap-10 items-start">
+              <div class="col-span-7">
+                ${headerBlock}
+              </div>
+              <div class="col-span-5 flex flex-col gap-4 pt-2">
+                ${explanationBlock}
+              </div>
+            </div>
+            <div class="w-full h-[300px]">
+              ${buildSceneArtwork(scene)}
+            </div>
+            <div class="grid grid-cols-3 gap-5">
+              ${keyListHTML}
+            </div>
+          </div>
+        `;
+      }
+
+      // Layout D: Comparison Bars Left + Narrative Right
+      if (scene.layout === "comparison-bars") {
+        return `
+          <div class="w-full h-full px-[88px] py-[68px] grid grid-cols-12 gap-[60px] items-center">
+            <div class="col-span-7 h-[820px] flex items-center justify-center">
+              ${buildSceneArtwork(scene)}
+            </div>
+            <div class="col-span-5 flex flex-col justify-center gap-7">
+              ${headerBlock}
+              ${explanationBlock}
+              <div class="flex flex-col gap-3.5">
+                ${keyListHTML}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // Layout E: Bento Quad Grid + Header Strip
+      if (scene.layout === "bento-quad") {
+        return `
+          <div class="w-full h-full px-[88px] py-[64px] flex flex-col justify-between gap-6">
+            <div class="flex items-end justify-between gap-10">
+              <div class="max-w-[960px]">
+                ${headerBlock}
+              </div>
+              <p class="text-[22px] leading-[1.45] text-emerald-100/85 max-w-[740px]">
+                ${scene.explanation}
+              </p>
+            </div>
+            <div class="w-full h-[340px]">
+              ${buildSceneArtwork(scene)}
+            </div>
+            <div class="grid grid-cols-3 gap-5">
+              ${keyListHTML}
+            </div>
+          </div>
+        `;
+      }
+
+      // Layout F: Horizontal Timeline Progression
+      if (scene.layout === "timeline-horizontal") {
+        return `
+          <div class="w-full h-full px-[88px] py-[64px] flex flex-col justify-between gap-6">
+            <div class="grid grid-cols-12 gap-8 items-center">
+              <div class="col-span-6">
+                ${headerBlock}
+              </div>
+              <div class="col-span-6">
+                ${explanationBlock}
+              </div>
+            </div>
+            <div class="w-full h-[280px]">
+              ${buildSceneArtwork(scene)}
+            </div>
+            <div class="grid grid-cols-3 gap-5">
+              ${keyListHTML}
+            </div>
+          </div>
+        `;
+      }
+
+      // Layout G: Hero Center Panel + Key Takeaways
+      return `
+        <div class="w-full h-full px-[110px] py-[68px] flex flex-col justify-between gap-6">
+          <div class="flex flex-col gap-4 max-w-[1460px]">
+            ${headerBlock}
+            ${explanationBlock}
+          </div>
+          <div class="w-full h-[270px]">
+            ${buildSceneArtwork(scene)}
+          </div>
+          <div class="grid grid-cols-3 gap-5">
+            ${keyListHTML}
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * =========================================================================
+     * PLAYBACK ENGINE, RESPONSIVE STAGE SCALER & TRANSPORT CONTROLS
+     * =========================================================================
+     */
+    class DocumentaryPlayer {
+      constructor() {
+        this.stageViewport = document.getElementById("stageViewport");
+        this.logicalStage = document.getElementById("logicalStage");
+        this.sceneContainer = document.getElementById("sceneContainer");
+        this.playerShell = document.getElementById("playerShell");
+
+        this.playPauseBtn = document.getElementById("playPauseBtn");
+        this.playIcon = document.getElementById("playIcon");
+        this.pauseIcon = document.getElementById("pauseIcon");
+        this.playPauseLabel = document.getElementById("playPauseLabel");
+
+        this.restartBtn = document.getElementById("restartBtn");
+        this.prevSceneBtn = document.getElementById("prevSceneBtn");
+        this.nextSceneBtn = document.getElementById("nextSceneBtn");
+        this.sceneCounterBadge = document.getElementById("sceneCounterBadge");
+        this.sceneSelect = document.getElementById("sceneSelect");
+        this.transitionBadge = document.getElementById("transitionBadge");
+        this.fullscreenBtn = document.getElementById("fullscreenBtn");
+        this.expandIcon = document.getElementById("expandIcon");
+        this.compressIcon = document.getElementById("compressIcon");
+
+        this.timelineSlider = document.getElementById("timelineSlider");
+        this.currentSceneTimeLabel = document.getElementById("currentSceneTimeLabel");
+        this.totalVideoTimeLabel = document.getElementById("totalVideoTimeLabel");
+
+        this.toastEl = document.getElementById("statusToast");
+        this.toastTextEl = document.getElementById("statusToastText");
+
+        // Playback state
+        this.currentTime = 0; // seconds from 0 to 600
+        this.activeSceneIndex = -1;
+        this.isPlaying = true;
+        this.lastFrameTime = null;
+        this.rafId = null;
+        this.toastTimer = null;
+
+        this.populateSceneSelector();
+        this.bindEvents();
+        this.updateStageScale();
+        this.renderScene(0, true);
+        this.syncUI();
+        this.startLoop();
+      }
+
+      showToast(message) {
+        if (!this.toastEl || !this.toastTextEl) return;
+        this.toastTextEl.textContent = message;
+        this.toastEl.classList.remove("hidden");
+        clearTimeout(this.toastTimer);
+        this.toastTimer = setTimeout(() => {
+          this.toastEl.classList.add("hidden");
+        }, 2400);
+      }
+
+      formatMMSS(totalSeconds) {
+        const clamped = Math.max(0, Math.floor(totalSeconds));
+        const mins = Math.floor(clamped / 60);
+        const secs = clamped % 60;
+        return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+      }
+
+      populateSceneSelector() {
+        this.sceneSelect.innerHTML = "";
+        SCENES.forEach((scene, idx) => {
+          const opt = document.createElement("option");
+          opt.value = String(idx);
+          opt.textContent = `${String(scene.id).padStart(2, "0")}. ${scene.title}`;
+          this.sceneSelect.appendChild(opt);
+        });
+      }
+
+      updateStageScale() {
+        try {
+          const rect = this.stageViewport.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) return;
+          const scaleX = rect.width / 1920;
+          const scaleY = rect.height / 1080;
+          const scale = Math.min(scaleX, scaleY);
+          this.logicalStage.style.transform = `translate(-50%, -50%) scale(${scale})`;
+        } catch (err) {
+          console.error("Stage scale error:", err);
+        }
+      }
+
+      renderScene(index, forceTransition = false) {
+        const safeIndex = Math.max(0, Math.min(TOTAL_SCENES - 1, index));
+        if (safeIndex === this.activeSceneIndex && !forceTransition) return;
+
+        this.activeSceneIndex = safeIndex;
+        const scene = SCENES[safeIndex];
+
+        const layer = document.createElement("div");
+        layer.className = `scene-layer active ${scene.transition}`;
+        layer.innerHTML = renderSceneHTML(scene);
+
+        // Keep at most 2 layers briefly during transition to prevent DOM bloat
+        while (this.sceneContainer.children.length >= 2) {
+          this.sceneContainer.removeChild(this.sceneContainer.firstChild);
+        }
+        this.sceneContainer.appendChild(layer);
+
+        // Clean up older layer shortly after transition finishes
+        setTimeout(() => {
+          while (this.sceneContainer.children.length > 1) {
+            this.sceneContainer.removeChild(this.sceneContainer.firstChild);
+          }
+        }, 1050);
+
+        this.sceneCounterBadge.textContent = `Scene ${scene.id} / ${TOTAL_SCENES}`;
+        this.sceneSelect.value = String(safeIndex);
+        this.transitionBadge.textContent = `FX: ${scene.transitionLabel}`;
+      }
+
+      seekToTime(seconds) {
+        const clamped = Math.max(0, Math.min(TOTAL_DURATION, seconds));
+        this.currentTime = clamped;
+        const targetSceneIndex = Math.min(
+          TOTAL_SCENES - 1,
+          Math.floor(clamped / SCENE_DURATION)
+        );
+        const sceneChanged = targetSceneIndex !== this.activeSceneIndex;
+        this.renderScene(targetSceneIndex, sceneChanged);
+        this.syncUI();
+      }
+
+      goToScene(index) {
+        const clampedIndex = Math.max(0, Math.min(TOTAL_SCENES - 1, index));
+        this.currentTime = clampedIndex * SCENE_DURATION;
+        this.renderScene(clampedIndex, true);
+        this.syncUI();
+      }
+
+      togglePlayPause() {
+        if (this.currentTime >= TOTAL_DURATION) {
+          this.currentTime = 0;
+          this.renderScene(0, true);
+        }
+        this.isPlaying = !this.isPlaying;
+        this.syncPlayButton();
+        this.showToast(this.isPlaying ? "Playback resumed" : "Playback paused");
+      }
+
+      syncPlayButton() {
+        if (this.isPlaying) {
+          this.playIcon.classList.add("hidden");
+          this.pauseIcon.classList.remove("hidden");
+          this.playPauseLabel.textContent = "Pause";
+        } else {
+          this.playIcon.classList.remove("hidden");
+          this.pauseIcon.classList.add("hidden");
+          this.playPauseLabel.textContent = "Play";
+        }
+      }
+
+      syncUI() {
+        const sceneElapsed = this.currentTime % SCENE_DURATION;
+        const isExactEnd = this.currentTime >= TOTAL_DURATION;
+        const displaySceneElapsed = isExactEnd ? SCENE_DURATION : sceneElapsed;
+
+        this.currentSceneTimeLabel.textContent = `${this.formatMMSS(displaySceneElapsed)}`;
+        this.totalVideoTimeLabel.textContent = `${this.formatMMSS(this.currentTime)} / ${this.formatMMSS(TOTAL_DURATION)}`;
+
+        if (document.activeElement !== this.timelineSlider) {
+          this.timelineSlider.value = String(this.currentTime.toFixed(1));
+        }
+      }
+
+      startLoop() {
+        const tick = (timestamp) => {
+          try {
+            if (this.lastFrameTime === null) {
+              this.lastFrameTime = timestamp;
+            }
+            const deltaSeconds = (timestamp - this.lastFrameTime) / 1000;
+            this.lastFrameTime = timestamp;
+
+            if (this.isPlaying && deltaSeconds > 0 && deltaSeconds < 1.5) {
+              this.currentTime += deltaSeconds;
+
+              if (this.currentTime >= TOTAL_DURATION) {
+                this.currentTime = TOTAL_DURATION;
+                this.isPlaying = false;
+                this.syncPlayButton();
+                this.showToast("Documentary completed (10:00)");
+              } else {
+                const nextSceneIdx = Math.min(
+                  TOTAL_SCENES - 1,
+                  Math.floor(this.currentTime / SCENE_DURATION)
+                );
+                if (nextSceneIdx !== this.activeSceneIndex) {
+                  this.renderScene(nextSceneIdx, false);
+                }
+              }
+              this.syncUI();
+            }
+          } catch (err) {
+            console.error("Playback loop error:", err);
+          }
+
+          this.rafId = requestAnimationFrame(tick);
+        };
+
+        this.rafId = requestAnimationFrame(tick);
+      }
+
+      async toggleFullscreen() {
+        try {
+          if (!document.fullscreenElement) {
+            if (this.playerShell.requestFullscreen) {
+              await this.playerShell.requestFullscreen();
+            }
+          } else if (document.exitFullscreen) {
+            await document.exitFullscreen();
+          }
+        } catch (err) {
+          this.showToast("Fullscreen is not available in this frame");
+        }
+      }
+
+      bindEvents() {
+        window.addEventListener("resize", () => this.updateStageScale());
+
+        if (typeof ResizeObserver !== "undefined") {
+          const ro = new ResizeObserver(() => this.updateStageScale());
+          ro.observe(this.stageViewport);
+        }
+
+        document.addEventListener("fullscreenchange", () => {
+          const isFs = Boolean(document.fullscreenElement);
+          this.expandIcon.classList.toggle("hidden", isFs);
+          this.compressIcon.classList.toggle("hidden", !isFs);
+          setTimeout(() => this.updateStageScale(), 80);
+        });
+
+        this.playPauseBtn.addEventListener("click", () => this.togglePlayPause());
+
+        this.restartBtn.addEventListener("click", () => {
+          this.currentTime = 0;
+          this.isPlaying = true;
+          this.syncPlayButton();
+          this.renderScene(0, true);
+          this.syncUI();
+          this.showToast("Restarted from Scene 1");
+        });
+
+        this.prevSceneBtn.addEventListener("click", () => {
+          const prevIdx = Math.max(0, this.activeSceneIndex - 1);
+          this.goToScene(prevIdx);
+          this.showToast(`Moved to Scene ${prevIdx + 1}`);
+        });
+
+        this.nextSceneBtn.addEventListener("click", () => {
+          const nextIdx = Math.min(TOTAL_SCENES - 1, this.activeSceneIndex + 1);
+          this.goToScene(nextIdx);
+          this.showToast(`Moved to Scene ${nextIdx + 1}`);
+        });
+
+        this.sceneSelect.addEventListener("change", (e) => {
+          const idx = parseInt(e.target.value, 10);
+          if (!Number.isNaN(idx)) {
+            this.goToScene(idx);
+            this.showToast(`Jumped to Scene ${idx + 1}`);
+          }
+        });
+
+        this.timelineSlider.addEventListener("input", (e) => {
+          const val = parseFloat(e.target.value);
+          if (!Number.isNaN(val)) {
+            this.seekToTime(val);
+          }
+        });
+
+        this.fullscreenBtn.addEventListener("click", () => this.toggleFullscreen());
+
+        // Keyboard shortcuts for convenience
+        document.addEventListener("keydown", (e) => {
+          if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) {
+            return;
+          }
+          if (e.code === "Space") {
+            e.preventDefault();
+            this.togglePlayPause();
+          } else if (e.code === "ArrowRight") {
+            this.seekToTime(this.currentTime + 10);
+          } else if (e.code === "ArrowLeft") {
+            this.seekToTime(this.currentTime - 10);
+          }
+        });
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", () => {
+      new DocumentaryPlayer();
+    });
+  </script>
+</body>
+</html>

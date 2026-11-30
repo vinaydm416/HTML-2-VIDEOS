@@ -1,0 +1,2374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CPU vs GPU — 20-Point Visual Explainer Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+<!-- GSAP & Three.js with deterministic math & 2D Canvas fallbacks -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg-obsidian: #050811;
+    --bg-panel: rgba(10, 15, 28, 0.92);
+    --border: rgba(255, 255, 255, 0.11);
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+    --cpu-blue: #38BDF8;
+    --cpu-deep: #2563EB;
+    --gpu-orange: #F97316;
+    --gpu-emerald: #10B981;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle at 50% 0%, #0E172A 0%, #050811 76%);
+    color: var(--text);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    width: 100vw;
+  }
+
+  /* Top 20-Card Navigation Bar (Outside Clean Stage) */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 14px;
+    background: var(--bg-panel);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(14px);
+    z-index: 20;
+    flex-shrink: 0;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  .brand-dual {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .dot-cpu {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    background: var(--cpu-blue);
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.85);
+  }
+
+  .dot-gpu {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+    background: var(--gpu-orange);
+    box-shadow: 0 0 10px rgba(249, 115, 22, 0.85);
+  }
+
+  .pills {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px 0;
+  }
+  .pills::-webkit-scrollbar { display: none; }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    min-width: 30px;
+    height: 26px;
+    padding: 0 7px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+  }
+  .pill:hover {
+    color: var(--text);
+    border-color: rgba(56, 189, 248, 0.65);
+    background: rgba(56, 189, 248, 0.12);
+  }
+  .pill.active {
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.32), rgba(249, 115, 22, 0.28));
+    border-color: var(--cpu-blue);
+    color: #FFF;
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.42);
+  }
+
+  /* Centered Aspect-Locked Clean Video Stage */
+  .stage-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 18px;
+    min-height: 0;
+    position: relative;
+  }
+
+  .stage-frame {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #050811;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow: 0 26px 72px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(56, 189, 248, 0.16);
+    transition: aspect-ratio 0.28s ease;
+  }
+
+  .stage-frame.portrait {
+    aspect-ratio: 9 / 16;
+  }
+
+  canvas#stage {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* Toast Notification (No alert()) */
+  .toast {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-16px);
+    background: rgba(10, 15, 28, 0.95);
+    border: 1px solid rgba(56, 189, 248, 0.6);
+    color: #F8FAFC;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.25s ease;
+    z-index: 30;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* Bottom Transport & Export Deck (Outside Clean Stage) */
+  .transport {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 16px;
+    background: var(--bg-panel);
+    border-top: 1px solid var(--border);
+    backdrop-filter: blur(14px);
+    z-index: 20;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+
+  .btn-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .btn {
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: rgba(255, 255, 255, 0.045);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 6px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+  }
+  .btn:hover {
+    background: rgba(255, 255, 255, 0.11);
+    border-color: rgba(255, 255, 255, 0.26);
+  }
+  .btn.active {
+    border-color: var(--gpu-emerald);
+    color: var(--gpu-emerald);
+    background: rgba(16, 185, 129, 0.12);
+  }
+  .btn.ratio-btn {
+    border-color: rgba(249, 115, 22, 0.5);
+    color: #FFEDD5;
+  }
+  .btn.btn-play {
+    background: linear-gradient(135deg, #38BDF8, #2563EB);
+    border-color: #7DD3FC;
+    color: #050811;
+    font-weight: 700;
+    min-width: 78px;
+  }
+  .btn.btn-play:hover {
+    filter: brightness(1.08);
+  }
+  .btn.rec-btn.recording {
+    border-color: #EF4444;
+    background: rgba(239, 68, 68, 0.24);
+    color: #FCA5A5;
+    animation: pulseRec 1.1s infinite;
+  }
+
+  @keyframes pulseRec {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+    50% { box-shadow: 0 0 12px 2px rgba(239, 68, 68, 0.45); }
+  }
+
+  .scrubber-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 150px;
+  }
+
+  input[type="range"].scrubber {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"].scrubber::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--cpu-blue);
+    border: 2px solid #F8FAFC;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.9);
+    cursor: pointer;
+  }
+
+  .timecode {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: #E2E8F0;
+    white-space: nowrap;
+    min-width: 98px;
+    text-align: right;
+  }
+
+  @media (max-width: 920px) {
+    .brand span { display: none; }
+    .topbar { padding: 6px 10px; }
+    .transport { padding: 8px 10px; gap: 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Top 20-Card Navigation Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dual">
+        <span class="dot-cpu"></span>
+        <span class="dot-gpu"></span>
+      </div>
+      <span>CPU vs GPU · 20 POINTS</span>
+    </div>
+    <nav class="pills" id="cardPills" aria-label="CPU vs GPU 20 Cards Navigation"></nav>
+  </header>
+
+  <!-- Clean Aspect-Locked Video Stage -->
+  <main class="stage-wrap" id="stageWrap">
+    <div class="stage-frame" id="stageFrame">
+      <canvas id="stage"></canvas>
+      <div class="toast" id="toast">Ready</div>
+    </div>
+  </main>
+
+  <!-- Bottom Transport & Export Deck -->
+  <footer class="transport">
+    <div class="btn-group">
+      <button class="btn" id="btnPrev" title="Previous Card (Left Arrow)">◀ Prev</button>
+      <button class="btn btn-play" id="btnPlay" title="Play / Pause (Space)">Pause</button>
+      <button class="btn" id="btnRestart" title="Restart Card (R)">↺</button>
+      <button class="btn" id="btnNext" title="Next Card (Right Arrow)">Next ▶</button>
+    </div>
+
+    <div class="scrubber-wrap">
+      <input type="range" class="scrubber" id="scrubber" min="0" max="30" step="0.02" value="0" aria-label="Timeline Scrubber" />
+      <div class="timecode" id="timecode">00:00 / 00:30</div>
+    </div>
+
+    <div class="btn-group">
+      <button class="btn ratio-btn" id="btnRatio" title="Toggle 16:9 YouTube (30s) / 9:16 Instagram (4s)">16:9 · 30s</button>
+      <button class="btn active" id="btnAuto" title="Auto-advance through all 20 cards">Auto: ON</button>
+      <button class="btn" id="btnFull" title="Toggle Fullscreen (F)">Fullscreen</button>
+      <button class="btn rec-btn" id="btnRec" title="Export clean stage to WebM">● Record WebM</button>
+    </div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  // =========================================================================
+  // 1. DETERMINISTIC TIMELINE & OPTIONAL LIBRARY GUARDS
+  // =========================================================================
+  const hasGSAP = typeof window.gsap !== 'undefined';
+  const hasTHREE = typeof window.THREE !== 'undefined';
+
+  const CPU_COL = '#38BDF8';
+  const CPU_ALT = '#2563EB';
+  const GPU_COL = '#F97316';
+  const GPU_EMERALD = '#10B981';
+
+  function clamp(v, min = 0, max = 1) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  // Land decelerates (power3.out), leave accelerates (power2.in)
+  function easeOutCubic(t) {
+    const x = clamp(t);
+    return 1 - Math.pow(1 - x, 3);
+  }
+
+  function easeInQuad(t) {
+    const x = clamp(t);
+    return x * x;
+  }
+
+  function seg(t, start, end) {
+    if (end <= start) return t >= start ? 1 : 0;
+    return clamp((t - start) / (end - start));
+  }
+
+  // =========================================================================
+  // 2. ALL 20 CPU vs GPU CARDS (SIMPLE, MINIMAL, EASY TO UNDERSTAND)
+  // =========================================================================
+  const CARDS = [
+    {
+      num: '01',
+      tag: 'CORE ARCHITECTURE',
+      title: 'Primary Role: Brain vs. Accelerator',
+      subtitle: 'The CPU is the general-purpose brain running the whole system, while the GPU is a specialized math engine.',
+      bullets: [
+        'CPU — Orchestrates apps, OS & smart decisions',
+        'GPU — Crunches massive parallel math workloads',
+        'Two distinct silicon designs built for different jobs'
+      ],
+      takeaway: 'CPU acts as the versatile system brain; GPU acts as a high-speed math accelerator.',
+      accent: CPU_COL,
+      secondary: GPU_COL,
+      layout: 'split',
+      kind: 'primaryRole'
+    },
+    {
+      num: '02',
+      tag: 'CORE ARCHITECTURE',
+      title: 'Core Count: Few Giants vs. Thousands',
+      subtitle: 'CPUs pack 4 to 64 large, complex cores; GPUs pack thousands of compact, streamlined math cores.',
+      bullets: [
+        'CPU — 4 to 64 heavyweight cores for complex logic',
+        'GPU — 2,000 to 18,000+ lightweight cores',
+        'Trades individual core size for massive core volume'
+      ],
+      takeaway: 'A handful of powerhouse CPU cores vs. an army of thousands of GPU cores.',
+      accent: GPU_COL,
+      secondary: CPU_COL,
+      layout: 'split',
+      kind: 'coreCount'
+    },
+    {
+      num: '03',
+      tag: 'CORE ARCHITECTURE',
+      title: 'Sequential vs. Parallel Execution',
+      subtitle: 'CPUs race through sequential steps one after another, while GPUs run thousands of tasks at once.',
+      bullets: [
+        'CPU — Single-file express lane for dependent steps',
+        'GPU — 1,000-lane highway moving data simultaneously',
+        'Parallelism shines when tasks repeat across big data'
+      ],
+      takeaway: 'Sequential sprints win on step-by-step logic; parallel highways win on bulk math.',
+      accent: CPU_COL,
+      secondary: GPU_EMERALD,
+      layout: 'split',
+      kind: 'seqParallel'
+    },
+    {
+      num: '04',
+      tag: 'CORE ARCHITECTURE',
+      title: 'Latency vs. Throughput',
+      subtitle: 'CPUs minimize delay on a single task (low latency); GPUs maximize total work completed per second (throughput).',
+      bullets: [
+        'CPU — Instant response for one urgent instruction',
+        'GPU — Highest total volume processed over time',
+        'Sports car sprint vs. multi-car freight train'
+      ],
+      takeaway: 'CPUs optimize for instant single-task latency; GPUs optimize for massive batch throughput.',
+      accent: GPU_EMERALD,
+      secondary: CPU_COL,
+      layout: 'center',
+      kind: 'latencyThroughput'
+    },
+    {
+      num: '05',
+      tag: 'CORE ARCHITECTURE',
+      title: 'Control Logic vs. Pure Math ALUs',
+      subtitle: 'CPUs spend silicon on branch prediction to handle unpredictable code; GPUs dedicate silicon to math units.',
+      bullets: [
+        'CPU — Large control units & smart branch predictors',
+        'GPU — Minimal control logic, maximum math ALUs',
+        'More die area goes straight into arithmetic'
+      ],
+      takeaway: 'CPUs invest chip space in smart decision logic; GPUs invest it in raw math units.',
+      accent: CPU_COL,
+      secondary: GPU_COL,
+      layout: 'split',
+      kind: 'controlLogic'
+    },
+    {
+      num: '06',
+      tag: 'CORE ARCHITECTURE',
+      title: 'Deep Caches vs. Thread Concurrency',
+      subtitle: 'CPUs use giant L1/L2/L3 caches to avoid waiting; GPUs swap thousands of active threads to hide delays.',
+      bullets: [
+        'CPU — Multi-megabyte L1/L2/L3 caches keep data near',
+        'GPU — Smaller caches + instant warp context switching',
+        'Zero idle cycles while waiting on memory fetches'
+      ],
+      takeaway: 'CPUs hide memory delay with huge caches; GPUs hide it by switching active threads.',
+      accent: GPU_COL,
+      secondary: CPU_COL,
+      layout: 'split',
+      kind: 'cacheMemory'
+    },
+    {
+      num: '07',
+      tag: 'POWER & EFFICIENCY',
+      title: 'Baseline Idle Power Draw',
+      subtitle: 'CPUs sip minimal power at rest, whereas discrete GPUs draw noticeable baseline wattage even lightly loaded.',
+      bullets: [
+        'CPU — Drops to ultra-low wattage during idle',
+        'Discrete GPU — Keeps VRAM & board rails powered',
+        'Modern sleep states help narrow idle overhead'
+      ],
+      takeaway: 'CPUs idle at a whisper; discrete GPUs maintain higher baseline board power.',
+      accent: GPU_EMERALD,
+      secondary: GPU_COL,
+      layout: 'split',
+      kind: 'idlePower'
+    },
+    {
+      num: '08',
+      tag: 'POWER & EFFICIENCY',
+      title: 'Peak Wattage (TDP) Under Full Load',
+      subtitle: 'Desktop CPUs pull 65W–250W at peak, while flagship GPUs draw 300W–600W+ (and 1,000W+ in AI servers).',
+      bullets: [
+        'Desktop CPU — 65W to 250W full-load envelope',
+        'Flagship GPU — 300W to 600W+ under 3D/AI load',
+        'AI Data Center GPU — 700W to 1,200W+ per accelerator'
+      ],
+      takeaway: 'Flagship GPUs consume 2× to 4× more peak electrical power than desktop CPUs.',
+      accent: GPU_COL,
+      secondary: CPU_COL,
+      layout: 'center',
+      kind: 'peakWattage'
+    },
+    {
+      num: '09',
+      tag: 'POWER & EFFICIENCY',
+      title: 'Performance Per Watt in Parallel Math',
+      subtitle: 'Despite higher peak wattage, GPUs deliver vastly higher performance per watt on AI and 3D rendering.',
+      bullets: [
+        'GPU finishes parallel math in a fraction of the time',
+        'Lower total energy spent per frame or AI token',
+        'CPUs waste energy on control overhead for bulk math'
+      ],
+      takeaway: 'For AI and rendering, a GPU delivers far more completed work per joule of energy.',
+      accent: GPU_EMERALD,
+      secondary: CPU_COL,
+      layout: 'split',
+      kind: 'perfPerWatt'
+    },
+    {
+      num: '10',
+      tag: 'POWER & EFFICIENCY',
+      title: 'Power Supply (PSU) Requirements',
+      subtitle: 'A CPU-only PC runs easily on a 400W–550W PSU, while a high-end GPU demands 750W–1200W+ with PCIe cables.',
+      bullets: [
+        'CPU-Centric Build — 400W to 550W standard PSU',
+        'High-End GPU Rig — 750W to 1200W+ ATX 3.1 PSU',
+        'Requires dedicated 12V-2x6 or 8-pin PCIe power rails'
+      ],
+      takeaway: 'Adding a flagship discrete GPU roughly doubles your system power supply requirement.',
+      accent: GPU_COL,
+      secondary: CPU_COL,
+      layout: 'split',
+      kind: 'psuNeeds'
+    },
+    {
+      num: '11',
+      tag: 'POWER & EFFICIENCY',
+      title: 'Thermal Design & Cooling Hardware',
+      subtitle: 'CPUs use compact air or liquid coolers; discrete GPUs integrate massive heatsinks, fans, and vapor chambers.',
+      bullets: [
+        'CPU — Socketed tower air cooler or 240/360mm AIO',
+        'GPU — Built-in triple-fan shroud & copper vapor chamber',
+        'Must dissipate up to 600W from a compact silicon die'
+      ],
+      takeaway: 'GPUs carry self-contained multi-fan vapor-chamber coolers to tame intense heat.',
+      accent: GPU_COL,
+      secondary: CPU_COL,
+      layout: 'split',
+      kind: 'thermalDesign'
+    },
+    {
+      num: '12',
+      tag: 'POWER & EFFICIENCY',
+      title: 'Laptop Battery Life Impact',
+      subtitle: 'Engaging a discrete laptop GPU drains battery fast—so laptops switch to integrated graphics for light tasks.',
+      bullets: [
+        'Integrated GPU (iGPU) — 10+ hours of web & video',
+        'Discrete GPU (dGPU) — 1–2 hours of peak gaming/3D',
+        'Hybrid graphics switches dynamically to save battery'
+      ],
+      takeaway: 'Smart laptops park the discrete GPU on battery and rely on ultra-efficient iGPUs.',
+      accent: GPU_EMERALD,
+      secondary: GPU_COL,
+      layout: 'center',
+      kind: 'batteryImpact'
+    },
+    {
+      num: '13',
+      tag: 'MEMORY & WORKLOADS',
+      title: 'Memory Architecture: DDR vs. VRAM',
+      subtitle: 'CPUs connect to high-capacity DDR4/DDR5 system RAM; GPUs use ultra-fast GDDR6/GDDR7 or stacked HBM.',
+      bullets: [
+        'CPU System RAM — 32GB to 512GB+ DDR5 capacity',
+        'GPU VRAM — Dedicated GDDR7 or 3D-stacked HBM',
+        'Built for sustained parallel reads across thousands of cores'
+      ],
+      takeaway: 'CPUs optimize memory for giant capacity; GPUs optimize VRAM for extreme speed.',
+      accent: CPU_COL,
+      secondary: GPU_COL,
+      layout: 'split',
+      kind: 'memoryArch'
+    },
+    {
+      num: '14',
+      tag: 'MEMORY & WORKLOADS',
+      title: 'Memory Bandwidth Highway',
+      subtitle: 'Wide memory buses give GPUs massive bandwidth to feed thousands of hungry math cores simultaneously.',
+      bullets: [
+        'Desktop CPU — ~50 to 100 GB/s dual-channel DDR5',
+        'Flagship GPU — 1,000 to 1,800 GB/s wide GDDR bus',
+        'Data Center HBM GPU — 3,000 to 8,000+ GB/s'
+      ],
+      takeaway: 'GPUs move 10× to 50× more bytes per second than standard desktop CPUs.',
+      accent: GPU_COL,
+      secondary: CPU_COL,
+      layout: 'split',
+      kind: 'bandwidth'
+    },
+    {
+      num: '15',
+      tag: 'MEMORY & WORKLOADS',
+      title: 'Data Transfer Bottleneck (PCIe Bus)',
+      subtitle: 'Discrete GPUs must copy data across the PCIe slot from system RAM, adding transfer latency overhead.',
+      bullets: [
+        'CPU reads system RAM directly at nanosecond speed',
+        'Discrete GPU copies datasets over PCIe 4.0 / 5.0',
+        'Keeping data resident in VRAM avoids repeat transfers'
+      ],
+      takeaway: 'Crossing the PCIe bridge takes time—fast GPU workflows keep data inside VRAM.',
+      accent: CPU_COL,
+      secondary: GPU_COL,
+      layout: 'split',
+      kind: 'pcieBottleneck'
+    },
+    {
+      num: '16',
+      tag: 'MEMORY & WORKLOADS',
+      title: 'Clock Speeds: GHz Sprint vs. Pace',
+      subtitle: 'CPU cores sprint at 3.5 to 6.0 GHz, while GPU cores run at 1.5 to 2.8 GHz to stay cool and efficient.',
+      bullets: [
+        'CPU Cores — 3.5 to 6.0 GHz peak single-core boost',
+        'GPU Cores — 1.5 to 2.8 GHz steady parallel cadence',
+        'Lower clocks allow thousands of cores within power limits'
+      ],
+      takeaway: 'CPUs push maximum GHz per core; GPUs trade clock speed for massive core count.',
+      accent: CPU_COL,
+      secondary: GPU_EMERALD,
+      layout: 'center',
+      kind: 'clockSpeeds'
+    },
+    {
+      num: '17',
+      tag: 'MEMORY & WORKLOADS',
+      title: 'Instruction Sets: Complex vs. Vector',
+      subtitle: 'CPUs run rich x86/ARM instruction sets for OS logic; GPUs execute focused vector and matrix math instructions.',
+      bullets: [
+        'CPU (x86 / ARM) — Branching, security, I/O & OS control',
+        'GPU (SIMT / Tensor) — Repetitive SIMD & matrix ops',
+        'Tailored instruction decoding maximizes silicon efficiency'
+      ],
+      takeaway: 'CPUs speak a complex general language; GPUs speak fast, repetitive math.',
+      accent: CPU_COL,
+      secondary: GPU_COL,
+      layout: 'split',
+      kind: 'instructionSet'
+    },
+    {
+      num: '18',
+      tag: 'MEMORY & WORKLOADS',
+      title: 'Best CPU Workloads',
+      subtitle: 'Operating systems, databases, web browsing, file compression, and single-threaded apps thrive on CPUs.',
+      bullets: [
+        'Operating Systems & Multitasking Responsiveness',
+        'Relational Databases & Complex Transaction Logic',
+        'Web Browsing, Compilers & Single-Thread Apps'
+      ],
+      takeaway: 'Any task full of unpredictable branches and instant user interactions belongs on the CPU.',
+      accent: CPU_COL,
+      secondary: GPU_EMERALD,
+      layout: 'center',
+      kind: 'cpuWorkloads'
+    },
+    {
+      num: '19',
+      tag: 'MEMORY & WORKLOADS',
+      title: 'Best GPU Workloads',
+      subtitle: '3D gaming, 8K video rendering, deep learning AI training, and physics simulations thrive on GPUs.',
+      bullets: [
+        '3D Gaming & Real-Time Ray-Traced Graphics',
+        'Deep Learning AI Training & LLM Inference',
+        'Video Rendering, 3D VFX & Scientific Simulations'
+      ],
+      takeaway: 'Any workload that processes millions of pixels, tokens, or particles at once belongs on the GPU.',
+      accent: GPU_COL,
+      secondary: GPU_EMERALD,
+      layout: 'center',
+      kind: 'gpuWorkloads'
+    },
+    {
+      num: '20',
+      tag: 'HETEROGENEOUS SYNERGY',
+      title: 'Synergy: Working Together as One',
+      subtitle: 'GPUs never replace CPUs—modern computers pair a smart CPU orchestrator with a powerhouse GPU accelerator.',
+      bullets: [
+        'CPU prepares data, manages I/O & schedules tasks',
+        'GPU executes heavy parallel kernels in milliseconds',
+        'Together they unlock modern AI, science & graphics'
+      ],
+      takeaway: 'Heterogeneous computing combines CPU intelligence with GPU muscle.',
+      accent: GPU_EMERALD,
+      secondary: CPU_COL,
+      layout: 'split',
+      kind: 'synergy'
+    }
+  ];
+
+  // =========================================================================
+  // 3. OPTIONAL THREE.JS OFF-SCREEN DUAL-SILICON HERO (CPU + GPU CHIPS)
+  // =========================================================================
+  let threeDual = null;
+  if (hasTHREE) {
+    try {
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = 780;
+      offCanvas.height = 780;
+      const renderer = new THREE.WebGLRenderer({
+        canvas: offCanvas,
+        alpha: true,
+        antialias: true,
+        preserveDrawingBuffer: true
+      });
+      renderer.setSize(780, 780, false);
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+      camera.position.set(0, 2.3, 5.8);
+      camera.lookAt(0, 0, 0);
+
+      const root = new THREE.Group();
+      scene.add(root);
+
+      // Left Chip: CPU (Cobalt Blue, 4 Large Cores)
+      const cpuGroup = new THREE.Group();
+      cpuGroup.position.set(-1.35, 0, 0);
+      root.add(cpuGroup);
+
+      const cpuBase = new THREE.Mesh(
+        new THREE.BoxGeometry(1.75, 0.18, 1.75),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.65, roughness: 0.3 })
+      );
+      cpuGroup.add(cpuBase);
+
+      const cpuEdge = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(1.85, 0.34, 1.85)),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8 })
+      );
+      cpuGroup.add(cpuEdge);
+
+      const cpuCores = [];
+      const cpuCoreGeo = new THREE.BoxGeometry(0.62, 0.24, 0.62);
+      for (let x = 0; x < 2; x++) {
+        for (let z = 0; z < 2; z++) {
+          const m = new THREE.Mesh(
+            cpuCoreGeo,
+            new THREE.MeshStandardMaterial({
+              color: 0x38bdf8,
+              emissive: 0x0c4a6e,
+              roughness: 0.25,
+              metalness: 0.4
+            })
+          );
+          m.position.set((x - 0.5) * 0.78, 0.22, (z - 0.5) * 0.78);
+          cpuGroup.add(m);
+          cpuCores.push(m);
+        }
+      }
+
+      // Right Chip: GPU (Vibrant Orange/Emerald, 16 Parallel Cores)
+      const gpuGroup = new THREE.Group();
+      gpuGroup.position.set(1.35, 0, 0);
+      root.add(gpuGroup);
+
+      const gpuBase = new THREE.Mesh(
+        new THREE.BoxGeometry(2.05, 0.18, 2.05),
+        new THREE.MeshStandardMaterial({ color: 0x18120e, metalness: 0.65, roughness: 0.3 })
+      );
+      gpuGroup.add(gpuBase);
+
+      const gpuEdge = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(2.15, 0.34, 2.15)),
+        new THREE.LineBasicMaterial({ color: 0xf97316 })
+      );
+      gpuGroup.add(gpuEdge);
+
+      const gpuCores = [];
+      const gpuCoreGeo = new THREE.BoxGeometry(0.32, 0.22, 0.32);
+      for (let x = 0; x < 4; x++) {
+        for (let z = 0; z < 4; z++) {
+          const isEm = (x + z) % 3 === 0;
+          const m = new THREE.Mesh(
+            gpuCoreGeo,
+            new THREE.MeshStandardMaterial({
+              color: isEm ? 0x10b981 : 0xf97316,
+              emissive: isEm ? 0x064e3b : 0x7c2d12,
+              roughness: 0.28,
+              metalness: 0.4
+            })
+          );
+          m.position.set((x - 1.5) * 0.44, 0.22, (z - 1.5) * 0.44);
+          gpuGroup.add(m);
+          gpuCores.push({ mesh: m, idx: x * 4 + z });
+        }
+      }
+
+      const l1 = new THREE.PointLight(0x38bdf8, 1.8, 20);
+      l1.position.set(-3, 4, 3);
+      scene.add(l1);
+
+      const l2 = new THREE.PointLight(0xf97316, 1.8, 20);
+      l2.position.set(3, 4, 3);
+      scene.add(l2);
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+
+      threeDual = {
+        renderAt(t) {
+          cpuGroup.rotation.y = Math.sin(t * 0.6) * 0.38;
+          gpuGroup.rotation.y = -Math.sin(t * 0.6) * 0.38;
+          root.position.y = Math.sin(t * 1.4) * 0.1;
+          cpuCores.forEach((c, i) => {
+            c.position.y = 0.22 + (Math.floor(t * 3) % 4 === i ? 0.08 : 0);
+          });
+          gpuCores.forEach(({ mesh, idx }) => {
+            mesh.position.y = 0.22 + Math.sin(t * 4 + idx * 0.4) * 0.05;
+          });
+          renderer.render(scene, camera);
+          return offCanvas;
+        }
+      };
+    } catch (e) {
+      threeDual = null;
+    }
+  }
+
+  // =========================================================================
+  // 4. GSAP DETERMINISTIC MASTER CURVE (SEEKABLE BY `t`)
+  // =========================================================================
+  const motionProxy = { progress: 0 };
+  let masterCurve = null;
+  if (hasGSAP) {
+    try {
+      masterCurve = window.gsap.timeline({ paused: true });
+      masterCurve.to(motionProxy, { progress: 1, duration: 1, ease: 'power3.out' }, 0);
+    } catch (e) {
+      masterCurve = null;
+    }
+  }
+
+  // =========================================================================
+  // 5. STUDIO STATE & DOM CONTROLS
+  // =========================================================================
+  const state = {
+    cardIndex: 0,
+    elapsed: 0,
+    isPlaying: true,
+    autoAdvance: true,
+    isPortrait: false, // false = 16:9 YouTube (30s), true = 9:16 Instagram (4s)
+    lastTs: null,
+    mediaRecorder: null,
+    recordedChunks: []
+  };
+
+  function getDuration() {
+    return state.isPortrait ? 4.0 : 30.0;
+  }
+
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const stageFrame = document.getElementById('stageFrame');
+  const stageWrap = document.getElementById('stageWrap');
+  const pillsContainer = document.getElementById('cardPills');
+  const scrubber = document.getElementById('scrubber');
+  const timecodeEl = document.getElementById('timecode');
+  const btnPlay = document.getElementById('btnPlay');
+  const btnAuto = document.getElementById('btnAuto');
+  const btnRatio = document.getElementById('btnRatio');
+  const btnRec = document.getElementById('btnRec');
+  const toastEl = document.getElementById('toast');
+
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+  }
+
+  // Build top 20 numbered navigation pills
+  CARDS.forEach((card, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'pill' + (idx === 0 ? ' active' : '');
+    btn.textContent = card.num;
+    btn.title = `${card.num}: ${card.title}`;
+    btn.addEventListener('click', () => selectCard(idx, true));
+    pillsContainer.appendChild(btn);
+  });
+
+  function updateChrome() {
+    const dur = getDuration();
+    scrubber.max = dur.toFixed(2);
+    scrubber.value = state.elapsed.toFixed(2);
+
+    const fmt = (sec) => {
+      const s = Math.floor(sec);
+      const mm = String(Math.floor(s / 60)).padStart(2, '0');
+      const ss = String(s % 60).padStart(2, '0');
+      return `${mm}:${ss}`;
+    };
+    timecodeEl.textContent = `${fmt(state.elapsed)} / ${fmt(dur)}`;
+    btnPlay.textContent = state.isPlaying ? 'Pause' : 'Play';
+
+    Array.from(pillsContainer.children).forEach((el, i) => {
+      el.classList.toggle('active', i === state.cardIndex);
+    });
+  }
+
+  function selectCard(idx, resetTime = true) {
+    state.cardIndex = (idx + CARDS.length) % CARDS.length;
+    if (resetTime) state.elapsed = 0;
+    updateChrome();
+    renderFrame();
+  }
+
+  function fitStageFrame() {
+    const wrapRect = stageWrap.getBoundingClientRect();
+    const availW = Math.max(240, wrapRect.width - 28);
+    const availH = Math.max(180, wrapRect.height - 20);
+    const targetRatio = state.isPortrait ? (9 / 16) : (16 / 9);
+
+    let frameW = availW;
+    let frameH = frameW / targetRatio;
+    if (frameH > availH) {
+      frameH = availH;
+      frameW = frameH * targetRatio;
+    }
+
+    stageFrame.style.width = `${Math.floor(frameW)}px`;
+    stageFrame.style.height = `${Math.floor(frameH)}px`;
+
+    const logicalW = state.isPortrait ? 1080 : 1920;
+    const logicalH = state.isPortrait ? 1920 : 1080;
+    if (canvas.width !== logicalW || canvas.height !== logicalH) {
+      canvas.width = logicalW;
+      canvas.height = logicalH;
+    }
+    renderFrame();
+  }
+
+  window.addEventListener('resize', fitStageFrame);
+
+  // =========================================================================
+  // 6. DRAWING PRIMITIVES & OBSIDIAN DUAL-SILICON ATMOSPHERE
+  // =========================================================================
+  function roundRect(x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radiusOr(rad));
+    ctx.arcTo(x + w, y + h, x, y + h, radiusOr(rad));
+    ctx.arcTo(x, y + h, x, y, radiusOr(rad));
+    ctx.arcTo(x, y, x + w, y, radiusOr(rad));
+    ctx.closePath();
+  }
+
+  function radiusOr(r) {
+    return Math.max(0, r);
+  }
+
+  function drawGlassPanel(x, y, w, h, r = 20, borderCol = 'rgba(255,255,255,0.12)', fillCol = 'rgba(10, 15, 28, 0.88)') {
+    ctx.save();
+    roundRect(x, y, w, h, r);
+    ctx.fillStyle = fillCol;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = borderCol;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function wrapLines(text, maxWidth) {
+    const words = text.split(' ');
+    const lines = [];
+    let current = '';
+    for (const w of words) {
+      const test = current ? current + ' ' + w : w;
+      if (ctx.measureText(test).width <= maxWidth) {
+        current = test;
+      } else {
+        if (current) lines.push(current);
+        current = w;
+      }
+    }
+    if (current) lines.push(current);
+    return lines;
+  }
+
+  function drawWrappedText(text, x, y, maxWidth, lineHeight, align = 'left') {
+    ctx.textAlign = align;
+    const lines = wrapLines(text, maxWidth);
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, x, y + idx * lineHeight);
+    });
+    return lines.length;
+  }
+
+  function drawStageBackdrop(W, H, t, dur, card) {
+    // Deep obsidian backdrop (#050811)
+    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+    bgGrad.addColorStop(0, '#050811');
+    bgGrad.addColorStop(0.5, '#091022');
+    bgGrad.addColorStop(1, '#050811');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Dual-silicon radial glows: Cobalt Blue (left) & Amber-Orange / Emerald (right)
+    const drift = Math.sin(t * 0.45) * W * 0.04;
+    const gCpu = ctx.createRadialGradient(W * 0.25 + drift, H * 0.42, 30, W * 0.25 + drift, H * 0.42, W * 0.55);
+    gCpu.addColorStop(0, 'rgba(56, 189, 248, 0.14)');
+    gCpu.addColorStop(1, 'rgba(5, 8, 17, 0)');
+    ctx.fillStyle = gCpu;
+    ctx.fillRect(0, 0, W, H);
+
+    const gGpu = ctx.createRadialGradient(W * 0.74 - drift, H * 0.48, 30, W * 0.74 - drift, H * 0.48, W * 0.58);
+    gGpu.addColorStop(0, card.accent + '26');
+    gGpu.addColorStop(0.6, 'rgba(249, 115, 22, 0.09)');
+    gGpu.addColorStop(1, 'rgba(5, 8, 17, 0)');
+    ctx.fillStyle = gGpu;
+    ctx.fillRect(0, 0, W, H);
+
+    // Precision architectural micro-grid
+    ctx.save();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.04)';
+    ctx.lineWidth = 1;
+    const step = 64;
+    const shift = (t * 8) % step;
+    for (let x = -step + shift; x < W; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = -step + shift; y < H; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Floating dual-color telemetry particles
+    ctx.save();
+    for (let i = 0; i < 28; i++) {
+      const px = ((i * 193.7 + t * (14 + (i % 5) * 4)) % (W + 80)) - 40;
+      const py = ((i * 129.3 + Math.sin(t * 0.7 + i) * 32 + H) % H);
+      const r = 1.5 + (i % 3) * 1.1;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(56, 189, 248, 0.25)' : 'rgba(249, 115, 22, 0.24)';
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Subtle film-grain texture
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.015)';
+    const seed = Math.floor(t * 24);
+    for (let g = 0; g < 90; g++) {
+      const gx = ((g * 439 + seed * 97) % W);
+      const gy = ((g * 277 + seed * 53) % H);
+      ctx.fillRect(gx, gy, 2, 2);
+    }
+    ctx.restore();
+
+    // Top elapsed progress bar
+    const pct = clamp(t / dur);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillRect(0, 0, W, 6);
+    const barGrad = ctx.createLinearGradient(0, 0, W * pct, 0);
+    barGrad.addColorStop(0, CPU_COL);
+    barGrad.addColorStop(0.5, GPU_EMERALD);
+    barGrad.addColorStop(1, GPU_COL);
+    ctx.fillStyle = barGrad;
+    ctx.fillRect(0, 0, W * pct, 6);
+  }
+
+  function drawEditorialCopy(W, H, t, dur, card) {
+    const enterDur = Math.min(0.85, dur * 0.22);
+    const exitDur = Math.min(0.5, dur * 0.15);
+    const enter = easeOutCubic(seg(t, 0, enterDur));
+    const exit = easeInQuad(seg(t, dur - exitDur, dur));
+    const alpha = clamp(enter * (1 - exit));
+    const slideY = (1 - enter) * 26 - exit * 20;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    const padX = state.isPortrait ? 72 : 100;
+    const topY = state.isPortrait ? 78 : 76;
+
+    // Top-left Card Badge: "01 / 20 • CORE ARCHITECTURE"
+    const badgeText = `${card.num} / 20  •  ${card.tag}`;
+    ctx.font = '600 21px "JetBrains Mono", monospace';
+    const badgeW = ctx.measureText(badgeText).width + 44;
+    drawGlassPanel(padX, topY, badgeW, 46, 23, card.accent + '88', 'rgba(10, 15, 28, 0.92)');
+    ctx.fillStyle = card.accent;
+    ctx.beginPath();
+    ctx.arc(padX + 22, topY + 23, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F8FAFC';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badgeText, padX + 38, topY + 24);
+
+    // Top-right Silicon Legend Badge
+    const legendW = 250;
+    const legendX = W - padX - legendW;
+    drawGlassPanel(legendX, topY, legendW, 46, 23, 'rgba(255,255,255,0.14)', 'rgba(10, 15, 28, 0.88)');
+    ctx.fillStyle = CPU_COL;
+    ctx.beginPath();
+    ctx.arc(legendX + 26, topY + 23, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = '700 18px "JetBrains Mono", monospace';
+    ctx.fillStyle = CPU_COL;
+    ctx.fillText('CPU', legendX + 40, topY + 24);
+
+    ctx.fillStyle = '#64748B';
+    ctx.fillText('vs', legendX + 86, topY + 24);
+
+    ctx.fillStyle = GPU_COL;
+    ctx.beginPath();
+    ctx.arc(legendX + 124, topY + 23, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillText('GPU', legendX + 138, topY + 24);
+
+    const modeTag = state.isPortrait ? '9:16' : '16:9';
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = '600 16px "JetBrains Mono", monospace';
+    ctx.fillText(modeTag, legendX + 190, topY + 24);
+
+    // Headline, Subtitle & Minimal Bullet Points
+    ctx.textBaseline = 'alphabetic';
+    const isCenter = !state.isPortrait && card.layout === 'center';
+
+    if (state.isPortrait) {
+      const titleY = 202 + slideY;
+      ctx.font = '700 56px "Space Grotesk", sans-serif';
+      ctx.fillStyle = '#F8FAFC';
+      const titleLines = drawWrappedText(card.title, padX, titleY, W - padX * 2, 64, 'left');
+
+      const subY = titleY + titleLines * 64 + 12;
+      ctx.font = '400 28px "Inter", sans-serif';
+      ctx.fillStyle = '#CBD5E1';
+      const subLines = drawWrappedText(card.subtitle, padX, subY, W - padX * 2, 39, 'left');
+
+      let bY = subY + subLines * 39 + 26;
+      card.bullets.forEach((b, idx) => {
+        const bEnter = easeOutCubic(seg(t, 0.1 + idx * 0.08, enterDur + 0.15 + idx * 0.08));
+        ctx.save();
+        ctx.globalAlpha = alpha * bEnter;
+        ctx.fillStyle = idx === 0 ? CPU_COL : idx === 1 ? GPU_COL : GPU_EMERALD;
+        ctx.beginPath();
+        ctx.arc(padX + 10, bY - 8, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = '500 25px "Inter", sans-serif';
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillText(b, padX + 28, bY);
+        ctx.restore();
+        bY += 42;
+      });
+    } else if (isCenter) {
+      const titleY = 198 + slideY;
+      ctx.font = '700 60px "Space Grotesk", sans-serif';
+      ctx.fillStyle = '#F8FAFC';
+      drawWrappedText(card.title, W / 2, titleY, 1440, 68, 'center');
+
+      ctx.font = '400 27px "Inter", sans-serif';
+      ctx.fillStyle = '#CBD5E1';
+      drawWrappedText(card.subtitle, W / 2, titleY + 54, 1360, 38, 'center');
+    } else {
+      // Landscape Split-Left Editorial Column
+      const titleY = 248 + slideY;
+      ctx.font = '700 58px "Space Grotesk", sans-serif';
+      ctx.fillStyle = '#F8FAFC';
+      const titleLines = drawWrappedText(card.title, padX, titleY, 710, 66, 'left');
+
+      const subY = titleY + titleLines * 66 + 16;
+      ctx.font = '400 27px "Inter", sans-serif';
+      ctx.fillStyle = '#CBD5E1';
+      const subLines = drawWrappedText(card.subtitle, padX, subY, 690, 40, 'left');
+
+      let bY = subY + subLines * 40 + 36;
+      card.bullets.forEach((b, idx) => {
+        const bEnter = easeOutCubic(seg(t, 0.12 + idx * 0.1, enterDur + 0.2 + idx * 0.1));
+        const dotColor = idx === 0 ? CPU_COL : idx === 1 ? GPU_COL : GPU_EMERALD;
+        ctx.save();
+        ctx.globalAlpha = alpha * bEnter;
+        drawGlassPanel(padX, bY - 31, 680, 50, 14, dotColor + '44', 'rgba(255, 255, 255, 0.03)');
+        ctx.fillStyle = dotColor;
+        ctx.beginPath();
+        ctx.arc(padX + 24, bY - 6, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = '500 23px "Inter", sans-serif';
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillText(b, padX + 44, bY + 2);
+        ctx.restore();
+        bY += 64;
+      });
+    }
+
+    // Bottom Key Takeaway Strip
+    const stripH = 72;
+    const stripY = H - 58 - stripH;
+    drawGlassPanel(padX, stripY, W - padX * 2, stripH, 20, card.accent + '66', 'rgba(10, 15, 28, 0.94)');
+    ctx.fillStyle = card.accent;
+    roundRect(padX + 18, stripY + 17, 8, stripH - 34, 4);
+    ctx.fill();
+
+    ctx.font = '700 20px "JetBrains Mono", monospace';
+    ctx.fillStyle = card.accent;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('TAKEAWAY', padX + 42, stripY + stripH / 2);
+
+    ctx.font = '500 24px "Inter", sans-serif';
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillText(card.takeaway, padX + 188, stripY + stripH / 2);
+
+    ctx.restore();
+  }
+
+  function getVisualZone(W, H, card) {
+    if (state.isPortrait) {
+      return { cx: W * 0.5, cy: H * 0.67, w: W - 144, h: 720 };
+    }
+    if (card.layout === 'center') {
+      return { cx: W * 0.5, cy: H * 0.60, w: 1640, h: 530 };
+    }
+    return { cx: W * 0.70, cy: H * 0.50, w: 920, h: 680 };
+  }
+
+  // =========================================================================
+  // 7. 20 BESPOKE CONTINUOUS VISUALIZERS (SEEK-SAFE BY `t`)
+  // =========================================================================
+  function renderCardVisual(W, H, t, dur, card) {
+    const z = getVisualZone(W, H, card);
+    const enter = easeOutCubic(seg(t, 0.08, Math.min(0.95, dur * 0.25)));
+    const exit = 1 - easeInQuad(seg(t, dur - Math.min(0.5, dur * 0.15), dur));
+    ctx.save();
+    ctx.globalAlpha = enter * exit;
+
+    switch (card.kind) {
+      // 01: Primary Role — 3D Dual Silicon Chips + Role Labels
+      case 'primaryRole': {
+        if (threeDual) {
+          const hero = threeDual.renderAt(t);
+          const sz = Math.min(z.w, z.h) * 0.86 * enter;
+          ctx.drawImage(hero, z.cx - sz / 2, z.cy - sz / 2 - 20, sz, sz);
+        } else {
+          // Deterministic 2D dual chip fallback
+          const cw = 260;
+          drawGlassPanel(z.cx - cw - 30, z.cy - 140, cw, 240, 24, CPU_COL, 'rgba(12, 24, 44, 0.94)');
+          drawGlassPanel(z.cx + 30, z.cy - 140, cw, 240, 24, GPU_COL, 'rgba(34, 18, 12, 0.94)');
+        }
+
+        const bw = Math.min(z.w - 40, 820);
+        const halfW = (bw - 24) / 2;
+        const cardY = z.cy + 145;
+        drawGlassPanel(z.cx - bw / 2, cardY, halfW, 118, 20, CPU_COL, 'rgba(10, 18, 34, 0.94)');
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = CPU_COL;
+        ctx.font = '700 22px "JetBrains Mono", monospace';
+        ctx.fillText('CPU · SYSTEM BRAIN', z.cx - bw / 2 + halfW / 2, cardY + 38);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '500 20px "Inter", sans-serif';
+        ctx.fillText('OS, logic & task orchestration', z.cx - bw / 2 + halfW / 2, cardY + 78);
+
+        drawGlassPanel(z.cx + 12, cardY, halfW, 118, 20, GPU_COL, 'rgba(28, 16, 12, 0.94)');
+        ctx.fillStyle = GPU_COL;
+        ctx.font = '700 22px "JetBrains Mono", monospace';
+        ctx.fillText('GPU · MATH ACCELERATOR', z.cx + 12 + halfW / 2, cardY + 38);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '500 20px "Inter", sans-serif';
+        ctx.fillText('Pixels, tensors & parallel compute', z.cx + 12 + halfW / 2, cardY + 78);
+        break;
+      }
+
+      // 02: Core Count — 8 Large CPU Cores vs 128-Core GPU Matrix
+      case 'coreCount': {
+        const bw = Math.min(z.w - 32, 840);
+        const lx = z.cx - bw / 2;
+
+        // Top: CPU (4 to 64 Giant Cores)
+        const topY = z.cy - 245;
+        drawGlassPanel(lx, topY, bw, 190, 22, CPU_COL, 'rgba(10, 20, 38, 0.94)');
+        ctx.fillStyle = CPU_COL;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('CPU · 4 TO 64 LARGE POWERFUL CORES', lx + 26, topY + 36);
+
+        const cpuCols = 8;
+        const cGap = 12;
+        const cw = (bw - 52 - (cpuCols - 1) * cGap) / cpuCols;
+        for (let i = 0; i < cpuCols; i++) {
+          const cx = lx + 26 + i * (cw + cGap);
+          const lit = Math.floor(t * 3 + i) % 3 === 0;
+          drawGlassPanel(cx, topY + 66, cw, 96, 14, lit ? CPU_COL : 'rgba(56,189,248,0.35)', lit ? 'rgba(56,189,248,0.25)' : 'rgba(56,189,248,0.08)');
+          ctx.fillStyle = '#F8FAFC';
+          ctx.font = '700 16px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(`C${i + 1}`, cx + cw / 2, topY + 114);
+        }
+
+        // Bottom: GPU (Thousands of Compact Cores)
+        const botY = z.cy - 20;
+        drawGlassPanel(lx, botY, bw, 270, 22, GPU_COL, 'rgba(28, 16, 12, 0.94)');
+        ctx.fillStyle = GPU_COL;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('GPU · THOUSANDS OF COMPACT MATH CORES', lx + 26, botY + 36);
+
+        const gCols = 24;
+        const gRows = 5;
+        const gw = (bw - 52 - (gCols - 1) * 5) / gCols;
+        const gh = 30;
+        for (let r = 0; r < gRows; r++) {
+          for (let c = 0; c < gCols; c++) {
+            const gx = lx + 26 + c * (gw + 5);
+            const gy = botY + 66 + r * (gh + 6);
+            const pulse = Math.sin(t * 4.5 - c * 0.3 + r * 0.5) > 0;
+            ctx.fillStyle = pulse ? GPU_COL : 'rgba(16, 185, 129, 0.45)';
+            roundRect(gx, gy, gw, gh, 4);
+            ctx.fill();
+          }
+        }
+        break;
+      }
+
+      // 03: Sequential vs Parallel — Express Single Lane vs 10-Lane Highway
+      case 'seqParallel': {
+        const bw = Math.min(z.w - 32, 840);
+        const lx = z.cx - bw / 2;
+
+        // CPU Sequential Express Lane
+        const topY = z.cy - 240;
+        drawGlassPanel(lx, topY, bw, 175, 22, CPU_COL, 'rgba(10, 20, 38, 0.94)');
+        ctx.fillStyle = CPU_COL;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('CPU · SEQUENTIAL EXPRESS LANE (ONE TASK AT A TIME)', lx + 26, topY + 38);
+
+        const trackStart = lx + 34;
+        const trackEnd = lx + bw - 34;
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(trackStart, topY + 112);
+        ctx.lineTo(trackEnd, topY + 112);
+        ctx.stroke();
+
+        const pCpu = (t * 0.75) % 1;
+        ctx.fillStyle = CPU_COL;
+        roundRect(lerp(trackStart, trackEnd - 64, pCpu), topY + 94, 64, 36, 10);
+        ctx.fill();
+
+        // GPU Parallel Highway (8 Simultaneous Lanes)
+        const botY = z.cy - 30;
+        drawGlassPanel(lx, botY, bw, 280, 22, GPU_EMERALD, 'rgba(10, 26, 22, 0.94)');
+        ctx.fillStyle = GPU_EMERALD;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.fillText('GPU · PARALLEL HIGHWAY (THOUSANDS SIMULTANEOUSLY)', lx + 26, botY + 38);
+
+        for (let lane = 0; lane < 7; lane++) {
+          const ly = botY + 76 + lane * 28;
+          ctx.strokeStyle = 'rgba(16, 185, 129, 0.18)';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(trackStart, ly);
+          ctx.lineTo(trackEnd, ly);
+          ctx.stroke();
+
+          const pGpu = (t * 0.45 + lane * 0.04) % 1;
+          ctx.fillStyle = lane % 2 === 0 ? GPU_EMERALD : GPU_COL;
+          roundRect(lerp(trackStart, trackEnd - 44, pGpu), ly - 8, 44, 16, 6);
+          ctx.fill();
+        }
+        break;
+      }
+
+      // 04: Latency vs Throughput — Sports Car Sprint vs Freight Train Batch
+      case 'latencyThroughput': {
+        const cols = state.isPortrait ? 1 : 2;
+        const gap = 28;
+        const cw = (z.w - gap * (cols - 1)) / cols;
+        const ch = state.isPortrait ? 310 : 450;
+        const sx = z.cx - z.w / 2;
+        const sy = z.cy - (state.isPortrait ? (ch * 2 + gap) / 2 : ch / 2);
+
+        // Left: CPU Low Latency
+        drawGlassPanel(sx, sy, cw, ch, 24, CPU_COL, 'rgba(10, 20, 38, 0.94)');
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = CPU_COL;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.fillText('CPU · LOW LATENCY', sx + 28, sy + 44);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '700 34px "Space Grotesk", sans-serif';
+        ctx.fillText('Minimal Delay per Task', sx + 28, sy + 96);
+
+        const ping = (t * 1.4) % 1;
+        ctx.strokeStyle = CPU_COL;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(sx + cw / 2, sy + ch * 0.64, 24 + ping * 84, 0, Math.PI * 2);
+        ctx.globalAlpha = enter * exit * (1 - ping);
+        ctx.stroke();
+        ctx.globalAlpha = enter * exit;
+        ctx.fillStyle = CPU_COL;
+        ctx.beginPath();
+        ctx.arc(sx + cw / 2, sy + ch * 0.64, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Right: GPU High Throughput
+        const rx = state.isPortrait ? sx : sx + cw + gap;
+        const ry = state.isPortrait ? sy + ch + gap : sy;
+        drawGlassPanel(rx, ry, cw, ch, 24, GPU_EMERALD, 'rgba(10, 26, 22, 0.94)');
+        ctx.fillStyle = GPU_EMERALD;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.fillText('GPU · HIGH THROUGHPUT', rx + 28, ry + 44);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '700 34px "Space Grotesk", sans-serif';
+        ctx.fillText('Massive Batch Volume', rx + 28, ry + 96);
+
+        // Dense grid of data packets streaming upward
+        const colsGrid = 10;
+        const rowsGrid = 4;
+        const pw = (cw - 56 - (colsGrid - 1) * 8) / colsGrid;
+        for (let r = 0; r < rowsGrid; r++) {
+          for (let c = 0; c < colsGrid; c++) {
+            const px = rx + 28 + c * (pw + 8);
+            const py = ry + ch * 0.45 + r * 36;
+            const lit = ((Math.floor(t * 6) + r + c) % 3) !== 0;
+            ctx.fillStyle = lit ? GPU_EMERALD : 'rgba(249, 115, 22, 0.35)';
+            roundRect(px, py, pw, 24, 6);
+            ctx.fill();
+          }
+        }
+        break;
+      }
+
+      // 05: Control Logic vs Pure Math ALUs — Die Floorplan Comparison
+      case 'controlLogic': {
+        const bw = Math.min(z.w - 32, 840);
+        const halfW = (bw - 28) / 2;
+        const bh = 460;
+        const by = z.cy - bh / 2;
+
+        // Left: CPU Die Floorplan
+        const lx = z.cx - bw / 2;
+        drawGlassPanel(lx, by, halfW, bh, 24, CPU_COL, 'rgba(10, 20, 38, 0.94)');
+        ctx.fillStyle = CPU_COL;
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('CPU DIE ALLOCATION', lx + halfW / 2, by + 42);
+
+        // Large Control & Cache Blocks + Small ALU
+        drawGlassPanel(lx + 24, by + 76, halfW - 48, 130, 16, CPU_COL, 'rgba(56, 189, 248, 0.22)');
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '700 20px "Space Grotesk", sans-serif';
+        ctx.fillText('Branch Prediction & Control', lx + halfW / 2, by + 141);
+
+        drawGlassPanel(lx + 24, by + 220, halfW - 48, 120, 16, '#60A5FA', 'rgba(37, 99, 235, 0.22)');
+        ctx.fillText('Deep L1 / L2 / L3 Cache', lx + halfW / 2, by + 280);
+
+        drawGlassPanel(lx + 24, by + 354, halfW - 48, 80, 16, GPU_COL, 'rgba(249, 115, 22, 0.22)');
+        ctx.fillText('Math ALUs', lx + halfW / 2, by + 394);
+
+        // Right: GPU Die Floorplan
+        const rx = z.cx + 14;
+        drawGlassPanel(rx, by, halfW, bh, 24, GPU_COL, 'rgba(28, 16, 12, 0.94)');
+        ctx.fillStyle = GPU_COL;
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.fillText('GPU DIE ALLOCATION', rx + halfW / 2, by + 42);
+
+        drawGlassPanel(rx + 24, by + 76, halfW - 48, 56, 14, CPU_COL, 'rgba(56, 189, 248, 0.16)');
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = '600 18px "Space Grotesk", sans-serif';
+        ctx.fillText('Lean Warp Control', rx + halfW / 2, by + 104);
+
+        // Giant Math ALU Grid
+        const gridY = by + 148;
+        const gridH = 286;
+        drawGlassPanel(rx + 24, gridY, halfW - 48, gridH, 16, GPU_COL, 'rgba(249, 115, 22, 0.14)');
+        for (let r = 0; r < 6; r++) {
+          for (let c = 0; c < 6; c++) {
+            const cw = (halfW - 76 - 25) / 6;
+            const ch = (gridH - 64 - 25) / 6;
+            const pulse = Math.sin(t * 4 + r + c) > 0;
+            ctx.fillStyle = pulse ? GPU_COL : 'rgba(16, 185, 129, 0.45)';
+            roundRect(rx + 38 + c * (cw + 5), gridY + 46 + r * (ch + 5), cw, ch, 4);
+            ctx.fill();
+          }
+        }
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '700 19px "Space Grotesk", sans-serif';
+        ctx.fillText('80%+ Pure Math ALUs', rx + halfW / 2, gridY + 24);
+        break;
+      }
+
+      // 06: Cache Memory vs Thread Concurrency
+      case 'cacheMemory': {
+        const bw = Math.min(z.w - 32, 840);
+        const lx = z.cx - bw / 2;
+
+        // CPU Multi-Level Cache Funnel
+        const topY = z.cy - 240;
+        drawGlassPanel(lx, topY, bw, 200, 22, CPU_COL, 'rgba(10, 20, 38, 0.94)');
+        ctx.fillStyle = CPU_COL;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('CPU · GIANT MULTI-LEVEL CACHE HIERARCHY', lx + 26, topY + 36);
+
+        const caches = [
+          { label: 'L1 Cache (Fastest)', w: 0.26, col: '#38BDF8' },
+          { label: 'L2 Cache (Mid)', w: 0.52, col: '#60A5FA' },
+          { label: 'L3 Shared Cache (Up to 128MB+)', w: 0.92, col: '#2563EB' }
+        ];
+        caches.forEach((c, i) => {
+          const cw = (bw - 52) * c.w;
+          const cy = topY + 62 + i * 42;
+          ctx.fillStyle = c.col + '44';
+          roundRect(lx + 26, cy, cw, 34, 8);
+          ctx.fill();
+          ctx.fillStyle = '#F8FAFC';
+          ctx.font = '600 16px "JetBrains Mono", monospace';
+          ctx.fillText(c.label, lx + 38, cy + 17);
+        });
+
+        // GPU Warp Context Swapping
+        const botY = z.cy - 10;
+        drawGlassPanel(lx, botY, bw, 250, 22, GPU_COL, 'rgba(28, 16, 12, 0.94)');
+        ctx.fillStyle = GPU_COL;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.fillText('GPU · INSTANT THREAD CONCURRENCY HIDES DELAY', lx + 26, botY + 36);
+
+        const activeWarp = Math.floor(t * 2.5) % 4;
+        for (let w = 0; w < 4; w++) {
+          const wy = botY + 66 + w * 42;
+          const isRun = w === activeWarp;
+          drawGlassPanel(lx + 26, wy, bw - 52, 34, 10, isRun ? GPU_EMERALD : 'rgba(255,255,255,0.1)', isRun ? 'rgba(16, 185, 129, 0.25)' : 'rgba(255,255,255,0.03)');
+          ctx.fillStyle = isRun ? GPU_EMERALD : '#94A3B8';
+          ctx.font = '700 16px "JetBrains Mono", monospace';
+          ctx.fillText(isRun ? `WARP ${w}  →  EXECUTING MATH NOW (0-CYCLE SWAP)` : `WARP ${w}  →  WAITING ON MEMORY FETCH`, lx + 42, wy + 17);
+        }
+        break;
+      }
+
+      // 07: Baseline Idle Power Draw
+      case 'idlePower': {
+        const bw = Math.min(z.w - 32, 820);
+        const lx = z.cx - bw / 2;
+        const rows = [
+          { label: 'Desktop CPU (Idle / Light Web)', watts: '10W – 20W', fill: 0.16, col: CPU_COL },
+          { label: 'Laptop Integrated GPU (Idle)', watts: '2W – 5W', fill: 0.08, col: GPU_EMERALD },
+          { label: 'High-End Discrete GPU (Idle Board)', watts: '20W – 50W+', fill: 0.42, col: GPU_COL }
+        ];
+        const rh = 135;
+        const gap = 24;
+        const topY = z.cy - (rh * 3 + gap * 2) / 2;
+
+        rows.forEach((r, i) => {
+          const y = topY + i * (rh + gap);
+          const breathe = 1 + Math.sin(t * 2.5 + i) * 0.06;
+          drawGlassPanel(lx, y, bw, rh, 22, r.col, 'rgba(10, 15, 28, 0.94)');
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#F8FAFC';
+          ctx.font = '700 24px "Space Grotesk", sans-serif';
+          ctx.fillText(r.label, lx + 28, y + 42);
+
+          ctx.textAlign = 'right';
+          ctx.fillStyle = r.col;
+          ctx.font = '700 24px "JetBrains Mono", monospace';
+          ctx.fillText(r.watts, lx + bw - 28, y + 42);
+
+          const barW = bw - 56;
+          ctx.fillStyle = 'rgba(255,255,255,0.08)';
+          roundRect(lx + 28, y + 76, barW, 24, 12);
+          ctx.fill();
+
+          ctx.fillStyle = r.col;
+          roundRect(lx + 28, y + 76, barW * r.fill * breathe, 24, 12);
+          ctx.fill();
+        });
+        break;
+      }
+
+      // 08: Peak Wattage (TDP) — Vertical Power Tower Comparison
+      case 'peakWattage': {
+        const tiers = [
+          { name: 'Mainstream CPU', watts: '65W – 125W', pct: 0.14, col: CPU_COL },
+          { name: 'Flagship CPU', watts: '170W – 250W', pct: 0.25, col: '#60A5FA' },
+          { name: 'Flagship GPU', watts: '450W – 600W+', pct: 0.58, col: GPU_COL },
+          { name: 'AI Server GPU', watts: '1,000W – 1,200W+', pct: 1.0, col: '#EF4444' }
+        ];
+        const cols = state.isPortrait ? 1 : 4;
+        const gap = 24;
+        const cw = (z.w - gap * (cols - 1)) / cols;
+        const ch = state.isPortrait ? 152 : 440;
+        const sx = z.cx - z.w / 2;
+        const sy = z.cy - (state.isPortrait ? (ch * 4 + gap * 3) / 2 : ch / 2);
+
+        tiers.forEach((tier, i) => {
+          const x = state.isPortrait ? sx : sx + i * (cw + gap);
+          const y = state.isPortrait ? sy + i * (ch + gap) : sy;
+          const pulse = 0.96 + Math.sin(t * 3 + i) * 0.04;
+          drawGlassPanel(x, y, cw, ch, 22, tier.col, 'rgba(10, 15, 28, 0.94)');
+
+          if (state.isPortrait) {
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#F8FAFC';
+            ctx.font = '700 28px "Space Grotesk", sans-serif';
+            ctx.fillText(tier.name, x + 28, y + 46);
+            ctx.fillStyle = tier.col;
+            ctx.font = '700 24px "JetBrains Mono", monospace';
+            ctx.fillText(tier.watts, x + 28, y + 92);
+          } else {
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = tier.col;
+            ctx.font = '700 24px "JetBrains Mono", monospace';
+            ctx.fillText(tier.watts, x + cw / 2, y + 48);
+
+            const maxBarH = 240;
+            const bh = Math.max(24, maxBarH * tier.pct * pulse);
+            const bx = x + cw / 2 - 38;
+            const by = y + 325 - bh;
+            ctx.fillStyle = 'rgba(255,255,255,0.06)';
+            roundRect(bx, y + 85, 76, maxBarH, 16);
+            ctx.fill();
+
+            ctx.fillStyle = tier.col;
+            roundRect(bx, by, 76, bh, 16);
+            ctx.fill();
+
+            ctx.fillStyle = '#F8FAFC';
+            ctx.font = '700 24px "Space Grotesk", sans-serif';
+            ctx.fillText(tier.name, x + cw / 2, y + ch - 48);
+          }
+        });
+        break;
+      }
+
+      // 09: Performance Per Watt — Energy Efficiency Race
+      case 'perfPerWatt': {
+        const bw = Math.min(z.w - 32, 820);
+        const lx = z.cx - bw / 2;
+        const bh = 460;
+        const by = z.cy - bh / 2;
+
+        drawGlassPanel(lx, by, bw, bh, 24, GPU_EMERALD, 'rgba(10, 22, 20, 0.94)');
+        ctx.fillStyle = GPU_EMERALD;
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('WORK COMPLETED PER JOULE (AI & 3D RENDERING)', lx + 28, by + 44);
+
+        const items = [
+          { label: 'GPU Parallel Acceleration', val: '10× – 25× More Work / Watt', pct: 0.94, col: GPU_EMERALD },
+          { label: 'CPU Scalar / Vector Math', val: '1× Baseline Efficiency', pct: 0.16, col: CPU_COL }
+        ];
+
+        items.forEach((it, idx) => {
+          const iy = by + 115 + idx * 165;
+          ctx.fillStyle = '#F8FAFC';
+          ctx.font = '700 26px "Space Grotesk", sans-serif';
+          ctx.fillText(it.label, lx + 28, iy);
+
+          ctx.fillStyle = it.col;
+          ctx.font = '700 21px "JetBrains Mono", monospace';
+          ctx.fillText(it.val, lx + 28, iy + 36);
+
+          const trackW = bw - 56;
+          ctx.fillStyle = 'rgba(255,255,255,0.08)';
+          roundRect(lx + 28, iy + 62, trackW, 34, 14);
+          ctx.fill();
+
+          const pulse = 0.96 + Math.sin(t * 3 + idx) * 0.04;
+          ctx.fillStyle = it.col;
+          roundRect(lx + 28, iy + 62, trackW * it.pct * pulse, 34, 14);
+          ctx.fill();
+        });
+        break;
+      }
+
+      // 10: Power Supply (PSU) Requirements
+      case 'psuNeeds': {
+        const bw = Math.min(z.w - 32, 820);
+        const halfW = (bw - 28) / 2;
+        const bh = 440;
+        const by = z.cy - bh / 2;
+
+        // CPU System PSU
+        const lx = z.cx - bw / 2;
+        drawGlassPanel(lx, by, halfW, bh, 24, CPU_COL, 'rgba(10, 20, 38, 0.94)');
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = CPU_COL;
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.fillText('CPU-CENTRIC PC', lx + halfW / 2, by + 48);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '700 44px "Space Grotesk", sans-serif';
+        ctx.fillText('400W – 550W', lx + halfW / 2, by + 116);
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = '400 21px "Inter", sans-serif';
+        drawWrappedText('Standard ATX power supply with motherboard 8-pin EPS connector', lx + halfW / 2, by + 210, halfW - 48, 32, 'center');
+
+        // Flagship GPU Rig PSU
+        const rx = z.cx + 14;
+        drawGlassPanel(rx, by, halfW, bh, 24, GPU_COL, 'rgba(28, 16, 12, 0.94)');
+        ctx.fillStyle = GPU_COL;
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.fillText('HIGH-END GPU RIG', rx + halfW / 2, by + 48);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '700 44px "Space Grotesk", sans-serif';
+        ctx.fillText('750W – 1200W+', rx + halfW / 2, by + 116);
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = '400 21px "Inter", sans-serif';
+        drawWrappedText('ATX 3.1 PSU with dedicated 12V-2x6 / multi-8-pin PCIe power rails', rx + halfW / 2, by + 210, halfW - 48, 32, 'center');
+        break;
+      }
+
+      // 11: Thermal Design — Compact CPU Cooler vs Massive GPU Vapor Chamber
+      case 'thermalDesign': {
+        const bw = Math.min(z.w - 32, 820);
+        const lx = z.cx - bw / 2;
+
+        // Top: CPU Compact Cooler
+        const topY = z.cy - 235;
+        drawGlassPanel(lx, topY, bw, 205, 22, CPU_COL, 'rgba(10, 20, 38, 0.94)');
+        ctx.fillStyle = CPU_COL;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('CPU COOLING · COMPACT TOWER OR LIQUID AIO', lx + 28, topY + 38);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '500 22px "Inter", sans-serif';
+        ctx.fillText('Single socket cold-plate + external heatsink or radiator', lx + 28, topY + 84);
+
+        // Animated airflow waves
+        for (let w = 0; w < 5; w++) {
+          const wx = lx + 40 + ((t * 140 + w * 140) % (bw - 120));
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.45)';
+          roundRect(wx, topY + 126, 48, 12, 6);
+          ctx.fill();
+        }
+
+        // Bottom: GPU Triple-Fan Vapor Chamber
+        const botY = z.cy + 15;
+        drawGlassPanel(lx, botY, bw, 225, 22, GPU_COL, 'rgba(28, 16, 12, 0.94)');
+        ctx.fillStyle = GPU_COL;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.fillText('GPU COOLING · TRIPLE-FAN VAPOR CHAMBER SHROUD', lx + 28, botY + 38);
+
+        // 3 Spinning GPU Fans
+        [0.24, 0.5, 0.76].forEach((pos, idx) => {
+          const fx = lx + bw * pos;
+          const fy = botY + 136;
+          ctx.strokeStyle = GPU_COL;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 46, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.save();
+          ctx.translate(fx, fy);
+          ctx.rotate(t * 7 + idx);
+          ctx.strokeStyle = '#FDBA74';
+          ctx.lineWidth = 3;
+          for (let b = 0; b < 6; b++) {
+            const a = (b * Math.PI) / 3;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(a) * 38, Math.sin(a) * 38);
+            ctx.stroke();
+          }
+          ctx.restore();
+        });
+        break;
+      }
+
+      // 12: Laptop Battery Impact — iGPU vs dGPU Runtime
+      case 'batteryImpact': {
+        const cols = state.isPortrait ? 1 : 2;
+        const gap = 28;
+        const cw = (z.w - gap * (cols - 1)) / cols;
+        const ch = state.isPortrait ? 310 : 440;
+        const sx = z.cx - z.w / 2;
+        const sy = z.cy - (state.isPortrait ? (ch * 2 + gap) / 2 : ch / 2);
+
+        const modes = [
+          {
+            title: 'Integrated Graphics (iGPU)',
+            hrs: '10 – 14 Hours',
+            desc: 'Discrete GPU sleeps completely during browsing, docs & video',
+            fill: 0.88,
+            col: GPU_EMERALD
+          },
+          {
+            title: 'Discrete GPU Active (dGPU)',
+            hrs: '1.5 – 2.5 Hours',
+            desc: 'Full gaming or 3D rendering draws high battery current rapidly',
+            fill: 0.22,
+            col: GPU_COL
+          }
+        ];
+
+        modes.forEach((m, i) => {
+          const x = state.isPortrait ? sx : sx + i * (cw + gap);
+          const y = state.isPortrait ? sy + i * (ch + gap) : sy;
+          drawGlassPanel(x, y, cw, ch, 24, m.col, 'rgba(10, 15, 28, 0.94)');
+
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = m.col;
+          ctx.font = '700 20px "JetBrains Mono", monospace';
+          ctx.fillText(m.title, x + 28, y + 46);
+
+          ctx.fillStyle = '#F8FAFC';
+          ctx.font = '700 42px "Space Grotesk", sans-serif';
+          ctx.fillText(m.hrs, x + 28, y + 106);
+
+          ctx.fillStyle = '#CBD5E1';
+          ctx.font = '400 21px "Inter", sans-serif';
+          drawWrappedText(m.desc, x + 28, y + 162, cw - 56, 30, 'left');
+
+          // Battery gauge
+          const by = y + ch - 76;
+          const bw = cw - 56;
+          ctx.strokeStyle = m.col;
+          ctx.lineWidth = 3;
+          roundRect(x + 28, by, bw, 34, 10);
+          ctx.stroke();
+
+          const animFill = m.fill * (0.94 + Math.sin(t * 2 + i) * 0.06);
+          ctx.fillStyle = m.col;
+          roundRect(x + 34, by + 6, (bw - 12) * animFill, 22, 6);
+          ctx.fill();
+        });
+        break;
+      }
+
+      // 13: Memory Architecture — DDR5 System RAM vs GDDR7 / HBM VRAM
+      case 'memoryArch': {
+        const bw = Math.min(z.w - 32, 820);
+        const halfW = (bw - 28) / 2;
+        const bh = 450;
+        const by = z.cy - bh / 2;
+
+        // CPU System RAM
+        const lx = z.cx - bw / 2;
+        drawGlassPanel(lx, by, halfW, bh, 24, CPU_COL, 'rgba(10, 20, 38, 0.94)');
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = CPU_COL;
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.fillText('CPU SYSTEM RAM', lx + halfW / 2, by + 46);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '700 36px "Space Grotesk", sans-serif';
+        ctx.fillText('DDR4 / DDR5', lx + halfW / 2, by + 98);
+
+        for (let s = 0; s < 4; s++) {
+          const sy = by + 156 + s * 56;
+          drawGlassPanel(lx + 34, sy, halfW - 68, 40, 10, CPU_COL + '88', 'rgba(56, 189, 248, 0.14)');
+          ctx.fillStyle = '#E2E8F0';
+          ctx.font = '600 16px "JetBrains Mono", monospace';
+          ctx.fillText(`DIMM SLOT ${s + 1} · HIGH CAPACITY`, lx + halfW / 2, sy + 20);
+        }
+
+        // GPU VRAM / HBM Stack
+        const rx = z.cx + 14;
+        drawGlassPanel(rx, by, halfW, bh, 24, GPU_COL, 'rgba(28, 16, 12, 0.94)');
+        ctx.fillStyle = GPU_COL;
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.fillText('GPU VIDEO MEMORY', rx + halfW / 2, by + 46);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '700 36px "Space Grotesk", sans-serif';
+        ctx.fillText('GDDR7 / HBM', rx + halfW / 2, by + 98);
+
+        for (let h = 0; h < 4; h++) {
+          const hy = by + 156 + h * 56;
+          const pulse = Math.sin(t * 4 + h) > 0;
+          drawGlassPanel(rx + 34, hy, halfW - 68, 40, 10, GPU_COL, pulse ? 'rgba(249, 115, 22, 0.32)' : 'rgba(249, 115, 22, 0.14)');
+          ctx.fillStyle = '#FFF7ED';
+          ctx.font = '600 16px "JetBrains Mono", monospace';
+          ctx.fillText(`3D HBM DIE LAYER ${h + 1} · ULTRA-FAST`, rx + halfW / 2, hy + 20);
+        }
+        break;
+      }
+
+      // 14: Memory Bandwidth — Narrow Bus vs Wide Multi-Terabyte Highway
+      case 'bandwidth': {
+        const bw = Math.min(z.w - 32, 820);
+        const lx = z.cx - bw / 2;
+
+        // CPU Narrow Bus
+        const topY = z.cy - 235;
+        drawGlassPanel(lx, topY, bw, 180, 22, CPU_COL, 'rgba(10, 20, 38, 0.94)');
+        ctx.fillStyle = CPU_COL;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('CPU MEMORY BUS · 128-BIT (~50 – 100 GB/s)', lx + 28, topY + 38);
+
+        for (let l = 0; l < 2; l++) {
+          const ly = topY + 86 + l * 34;
+          ctx.strokeStyle = CPU_COL;
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(lx + 28, ly);
+          ctx.lineTo(lx + bw - 28, ly);
+          ctx.stroke();
+          const px = lx + 28 + ((t * 260 + l * 180) % (bw - 80));
+          ctx.fillStyle = '#F8FAFC';
+          ctx.fillRect(px, ly - 5, 28, 10);
+        }
+
+        // GPU Ultra-Wide Bus
+        const botY = z.cy - 20;
+        drawGlassPanel(lx, botY, bw, 265, 22, GPU_COL, 'rgba(28, 16, 12, 0.94)');
+        ctx.fillStyle = GPU_COL;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.fillText('GPU MEMORY BUS · 512-BIT TO 4096-BIT (1 – 8+ TB/s)', lx + 28, botY + 38);
+
+        for (let l = 0; l < 8; l++) {
+          const ly = botY + 76 + l * 22;
+          ctx.strokeStyle = l % 2 === 0 ? GPU_COL : GPU_EMERALD;
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(lx + 28, ly);
+          ctx.lineTo(lx + bw - 28, ly);
+          ctx.stroke();
+          const px = lx + 28 + ((t * 360 + l * 95) % (bw - 80));
+          ctx.fillStyle = '#FFF';
+          ctx.fillRect(px, ly - 4, 34, 8);
+        }
+        break;
+      }
+
+      // 15: Data Transfer Bottleneck — Direct RAM vs PCIe Bridge
+      case 'pcieBottleneck': {
+        const bw = Math.min(z.w - 32, 820);
+        const lx = z.cx - bw / 2;
+
+        // Direct CPU Path
+        const topY = z.cy - 225;
+        drawGlassPanel(lx, topY, bw, 175, 22, GPU_EMERALD, 'rgba(10, 26, 22, 0.94)');
+        ctx.fillStyle = GPU_EMERALD;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('CPU  ↔  SYSTEM RAM (DIRECT NANOSECOND ACCESS)', lx + 28, topY + 42);
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '500 22px "Inter", sans-serif';
+        ctx.fillText('Zero copy overhead — CPU reads and writes system RAM directly.', lx + 28, topY + 106);
+
+        // PCIe Bottleneck Bridge
+        const botY = z.cy + 15;
+        drawGlassPanel(lx, botY, bw, 220, 22, GPU_COL, 'rgba(28, 16, 12, 0.94)');
+        ctx.fillStyle = GPU_COL;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.fillText('SYSTEM RAM  →  PCIe BUS  →  GPU VRAM (COPY OVERHEAD)', lx + 28, botY + 42);
+
+        const segW = (bw - 140) / 3;
+        const boxY = botY + 84;
+        drawGlassPanel(lx + 28, boxY, segW, 96, 14, CPU_COL, 'rgba(56,189,248,0.14)');
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '700 20px "Space Grotesk", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('System RAM', lx + 28 + segW / 2, boxY + 48);
+
+        drawGlassPanel(lx + 70 + segW, boxY + 16, segW, 64, 14, '#F59E0B', 'rgba(245,158,11,0.2)');
+        ctx.fillStyle = '#FDE68A';
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.fillText('PCIe 5.0 Bridge', lx + 70 + segW * 1.5, boxY + 48);
+
+        drawGlassPanel(lx + 112 + segW * 2, boxY, segW, 96, 14, GPU_COL, 'rgba(249,115,22,0.18)');
+        ctx.fillStyle = '#F8FAFC';
+        ctx.font = '700 20px "Space Grotesk", sans-serif';
+        ctx.fillText('GPU VRAM', lx + 112 + segW * 2.5, boxY + 48);
+        break;
+      }
+
+      // 16: Clock Speeds — 3.5–6.0 GHz vs 1.5–2.8 GHz Waveforms
+      case 'clockSpeeds': {
+        const bw = Math.min(z.w - 32, 1120);
+        const lx = z.cx - bw / 2;
+
+        const tracks = [
+          { label: 'CPU CORE CLOCK · 3.5 GHz – 6.0 GHz (HIGH-FREQUENCY SPRINT)', freq: 14, col: CPU_COL, y: z.cy - 220 },
+          { label: 'GPU CORE CLOCK · 1.5 GHz – 2.8 GHz (THERMAL-OPTIMIZED PACE)', freq: 6, col: GPU_EMERALD, y: z.cy + 20 }
+        ];
+
+        tracks.forEach((tr) => {
+          drawGlassPanel(lx, tr.y, bw, 195, 22, tr.col, 'rgba(10, 15, 28, 0.94)');
+          ctx.fillStyle = tr.col;
+          ctx.font = '700 19px "JetBrains Mono", monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(tr.label, lx + 28, tr.y + 38);
+
+          ctx.strokeStyle = tr.col;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          const sX = lx + 28;
+          const eX = lx + bw - 28;
+          for (let s = 0; s <= 120; s++) {
+            const u = s / 120;
+            const wx = lerp(sX, eX, u);
+            const wy = tr.y + 124 + Math.sin(u * Math.PI * 2 * tr.freq - t * tr.freq * 0.8) * 32;
+            if (s === 0) ctx.moveTo(wx, wy);
+            else ctx.lineTo(wx, wy);
+          }
+          ctx.stroke();
+        });
+        break;
+      }
+
+      // 17: Instruction Set — Complex x86/ARM vs Repetitive Vector/Matrix
+      case 'instructionSet': {
+        const bw = Math.min(z.w - 32, 820);
+        const halfW = (bw - 28) / 2;
+        const bh = 440;
+        const by = z.cy - bh / 2;
+
+        const lx = z.cx - bw / 2;
+        drawGlassPanel(lx, by, halfW, bh, 24, CPU_COL, 'rgba(10, 20, 38, 0.94)');
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = CPU_COL;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.fillText('CPU · x86 / ARM LOGIC', lx + 26, by + 44);
+
+        const cpuOps = ['IF / ELSE BRANCH', 'OS SYSCALL & I/O', 'POINTER CHASING', 'ENCRYPTION & LOCKS'];
+        cpuOps.forEach((op, i) => {
+          const oy = by + 96 + i * 78;
+          drawGlassPanel(lx + 26, oy, halfW - 52, 58, 12, CPU_COL + '66', 'rgba(56,189,248,0.1)');
+          ctx.fillStyle = '#F8FAFC';
+          ctx.font = '600 18px "JetBrains Mono", monospace';
+          ctx.fillText(op, lx + 44, oy + 29);
+        });
+
+        const rx = z.cx + 14;
+        drawGlassPanel(rx, by, halfW, bh, 24, GPU_COL, 'rgba(28, 16, 12, 0.94)');
+        ctx.fillStyle = GPU_COL;
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.fillText('GPU · VECTOR & MATRIX', rx + 26, by + 44);
+
+        const gpuOps = ['FMA: A × B + C', 'FMA: A × B + C', 'FMA: A × B + C', 'TENSOR MATRIX TILE'];
+        gpuOps.forEach((op, i) => {
+          const oy = by + 96 + i * 78;
+          drawGlassPanel(rx + 26, oy, halfW - 52, 58, 12, GPU_COL + '88', 'rgba(249,115,22,0.16)');
+          ctx.fillStyle = '#FFF7ED';
+          ctx.font = '600 18px "JetBrains Mono", monospace';
+          ctx.fillText(op, rx + 44, oy + 29);
+        });
+        break;
+      }
+
+      // 18: Best CPU Workloads — 4 Core Domains
+      case 'cpuWorkloads': {
+        const items = [
+          { title: 'Operating Systems', desc: 'Windows, macOS, Linux scheduling & drivers', col: CPU_COL },
+          { title: 'Databases & Servers', desc: 'SQL queries, transactions & API routing', col: '#60A5FA' },
+          { title: 'Web Browsing & Office', desc: 'Instant page rendering & single-thread apps', col: GPU_EMERALD },
+          { title: 'Compilation & Compression', desc: 'Code builds, encryption & file archiving', col: '#38BDF8' }
+        ];
+        const cols = state.isPortrait ? 1 : 2;
+        const gap = 24;
+        const cw = (z.w - gap * (cols - 1)) / cols;
+        const ch = state.isPortrait ? 150 : 210;
+        const sx = z.cx - z.w / 2;
+        const sy = z.cy - (state.isPortrait ? (ch * 4 + gap * 3) / 2 : (ch * 2 + gap) / 2);
+
+        items.forEach((it, i) => {
+          const x = sx + (i % cols) * (cw + gap);
+          const y = sy + Math.floor(i / cols) * (ch + gap) + Math.sin(t * 2 + i) * 5;
+          drawGlassPanel(x, y, cw, ch, 22, it.col, 'rgba(10, 20, 38, 0.94)');
+          ctx.fillStyle = it.col;
+          roundRect(x + 24, y + 28, 8, ch - 56, 4);
+          ctx.fill();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#F8FAFC';
+          ctx.font = '700 32px "Space Grotesk", sans-serif';
+          ctx.fillText(it.title, x + 52, y + ch * 0.38);
+          ctx.fillStyle = '#CBD5E1';
+          ctx.font = '400 22px "Inter", sans-serif';
+          ctx.fillText(it.desc, x + 52, y + ch * 0.68);
+        });
+        break;
+      }
+
+      // 19: Best GPU Workloads — 4 Parallel Domains
+      case 'gpuWorkloads': {
+        const items = [
+          { title: '3D Gaming & Ray Tracing', desc: 'Millions of pixels shaded at 120+ FPS', col: GPU_COL },
+          { title: 'Deep Learning & AI', desc: 'Neural network training & LLM token inference', col: GPU_EMERALD },
+          { title: 'Video & 3D Rendering', desc: '8K timeline playback, VFX & Blender cycles', col: '#F59E0B' },
+          { title: 'Scientific Simulations', desc: 'Climate grids, physics & molecular folding', col: CPU_COL }
+        ];
+        const cols = state.isPortrait ? 1 : 2;
+        const gap = 24;
+        const cw = (z.w - gap * (cols - 1)) / cols;
+        const ch = state.isPortrait ? 150 : 210;
+        const sx = z.cx - z.w / 2;
+        const sy = z.cy - (state.isPortrait ? (ch * 4 + gap * 3) / 2 : (ch * 2 + gap) / 2);
+
+        items.forEach((it, i) => {
+          const x = sx + (i % cols) * (cw + gap);
+          const y = sy + Math.floor(i / cols) * (ch + gap) + Math.sin(t * 2 + i) * 5;
+          drawGlassPanel(x, y, cw, ch, 22, it.col, 'rgba(26, 16, 12, 0.94)');
+          ctx.fillStyle = it.col;
+          roundRect(x + 24, y + 28, 8, ch - 56, 4);
+          ctx.fill();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#F8FAFC';
+          ctx.font = '700 32px "Space Grotesk", sans-serif';
+          ctx.fillText(it.title, x + 52, y + ch * 0.38);
+          ctx.fillStyle = '#CBD5E1';
+          ctx.font = '400 22px "Inter", sans-serif';
+          ctx.fillText(it.desc, x + 52, y + ch * 0.68);
+        });
+        break;
+      }
+
+      // 20: Synergy — Heterogeneous Computing Unified Loop
+      case 'synergy': {
+        const bw = Math.min(z.w - 32, 820);
+        const bh = 470;
+        const bx = z.cx - bw / 2;
+        const by = z.cy - bh / 2;
+
+        drawGlassPanel(bx, by, bw, bh, 26, GPU_EMERALD, 'rgba(10, 18, 28, 0.94)');
+        ctx.fillStyle = GPU_EMERALD;
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('HETEROGENEOUS COMPUTING · CPU + GPU TOGETHER', z.cx, by + 44);
+
+        const nodeW = 280;
+        const nodeH = 190;
+        const leftX = z.cx - bw / 2 + 44;
+        const rightX = z.cx + bw / 2 - 44 - nodeW;
+        const ny = z.cy - nodeH / 2 + 12;
+
+        // CPU Orchestrator
+        drawGlassPanel(leftX, ny, nodeW, nodeH, 22, CPU_COL, 'rgba(10, 22, 42, 0.96)');
+        ctx.fillStyle = CPU_COL;
+        ctx.font = '700 30px "Space Grotesk", sans-serif';
+        ctx.fillText('CPU Host', leftX + nodeW / 2, ny + 62);
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = '400 20px "Inter", sans-serif';
+        drawWrappedText('Prepares data & schedules kernels', leftX + nodeW / 2, ny + 118, nodeW - 36, 28, 'center');
+
+        // GPU Accelerator
+        drawGlassPanel(rightX, ny, nodeW, nodeH, 22, GPU_COL, 'rgba(32, 18, 12, 0.96)');
+        ctx.fillStyle = GPU_COL;
+        ctx.font = '700 30px "Space Grotesk", sans-serif';
+        ctx.fillText('GPU Device', rightX + nodeW / 2, ny + 62);
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = '400 20px "Inter", sans-serif';
+        drawWrappedText('Executes parallel math at scale', rightX + nodeW / 2, ny + 118, nodeW - 36, 28, 'center');
+
+        // Bidirectional Synergy Loop
+        const sX = leftX + nodeW;
+        const eX = rightX;
+        [-36, 36].forEach((dy, idx) => {
+          const ly = ny + nodeH / 2 + dy;
+          ctx.strokeStyle = idx === 0 ? CPU_COL : GPU_EMERALD;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(sX, ly);
+          ctx.lineTo(eX, ly);
+          ctx.stroke();
+
+          const p = (t * 0.9 + idx * 0.5) % 1;
+          const px = idx === 0 ? lerp(sX, eX, p) : lerp(eX, sX, p);
+          ctx.fillStyle = idx === 0 ? CPU_COL : GPU_EMERALD;
+          ctx.beginPath();
+          ctx.arc(px, ly, 8, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        break;
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 8. MASTER DETERMINISTIC RENDERER & SEEK(T) HOOK
+  // =========================================================================
+  function renderAtTime(cardIndex, elapsedSeconds) {
+    const W = canvas.width;
+    const H = canvas.height;
+    const dur = getDuration();
+    const idx = ((cardIndex % CARDS.length) + CARDS.length) % CARDS.length;
+    const t = clamp(elapsedSeconds, 0, dur);
+    const card = CARDS[idx];
+
+    if (masterCurve) {
+      masterCurve.seek(clamp(t / dur));
+    }
+
+    drawStageBackdrop(W, H, t, dur, card);
+    renderCardVisual(W, H, t, dur, card);
+    drawEditorialCopy(W, H, t, dur, card);
+  }
+
+  function renderFrame() {
+    renderAtTime(state.cardIndex, state.elapsed);
+  }
+
+  // Expose seek(t) for HyperFrames / Playwright / Remotion deterministic capture
+  window.seek = function (seconds) {
+    state.isPlaying = false;
+    state.elapsed = clamp(Number(seconds) || 0, 0, getDuration());
+    updateChrome();
+    renderFrame();
+  };
+
+  function tick(now) {
+    if (state.lastTs === null) state.lastTs = now;
+    const dt = Math.min(0.1, (now - state.lastTs) / 1000);
+    state.lastTs = now;
+
+    if (state.isPlaying) {
+      const dur = getDuration();
+      state.elapsed += dt;
+      if (state.elapsed >= dur) {
+        if (state.autoAdvance) {
+          state.cardIndex = (state.cardIndex + 1) % CARDS.length;
+          state.elapsed = 0;
+        } else {
+          state.elapsed = 0;
+        }
+      }
+      updateChrome();
+    }
+
+    renderFrame();
+    requestAnimationFrame(tick);
+  }
+
+  // =========================================================================
+  // 9. TRANSPORT CONTROLS, KEYBOARD SHORTCUTS & WEBM RECORDING
+  // =========================================================================
+  btnPlay.addEventListener('click', () => {
+    state.isPlaying = !state.isPlaying;
+    updateChrome();
+  });
+
+  document.getElementById('btnRestart').addEventListener('click', () => {
+    state.elapsed = 0;
+    state.isPlaying = true;
+    updateChrome();
+  });
+
+  document.getElementById('btnPrev').addEventListener('click', () => selectCard(state.cardIndex - 1, true));
+  document.getElementById('btnNext').addEventListener('click', () => selectCard(state.cardIndex + 1, true));
+
+  scrubber.addEventListener('input', (e) => {
+    state.elapsed = parseFloat(e.target.value) || 0;
+    updateChrome();
+    renderFrame();
+  });
+
+  btnAuto.addEventListener('click', () => {
+    state.autoAdvance = !state.autoAdvance;
+    btnAuto.textContent = state.autoAdvance ? 'Auto: ON' : 'Auto: OFF';
+    btnAuto.classList.toggle('active', state.autoAdvance);
+    showToast(state.autoAdvance ? 'Auto-Advance enabled across all 20 cards' : 'Looping current card');
+  });
+
+  btnRatio.addEventListener('click', () => {
+    state.isPortrait = !state.isPortrait;
+    state.elapsed = 0;
+    stageFrame.classList.toggle('portrait', state.isPortrait);
+    btnRatio.textContent = state.isPortrait ? '9:16 · 4s' : '16:9 · 30s';
+    fitStageFrame();
+    updateChrome();
+    showToast(state.isPortrait ? 'Switched to 9:16 Instagram (4s/card)' : 'Switched to 16:9 YouTube (30s/card)');
+  });
+
+  document.getElementById('btnFull').addEventListener('click', () => {
+    if (!document.fullscreenElement) {
+      stageFrame.requestFullscreen?.().catch(() => showToast('Fullscreen blocked by browser'));
+    } else {
+      document.exitFullscreen?.();
+    }
+  });
+
+  btnRec.addEventListener('click', () => {
+    if (state.mediaRecorder && state.mediaRecorder.state === 'recording') {
+      state.mediaRecorder.stop();
+      return;
+    }
+    try {
+      const stream = canvas.captureStream(30);
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+      const mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+      state.recordedChunks = [];
+      mr.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) state.recordedChunks.push(ev.data);
+      };
+      mr.onstop = () => {
+        btnRec.classList.remove('recording');
+        btnRec.textContent = '● Record WebM';
+        const blob = new Blob(state.recordedChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `cpu_vs_gpu_card_${CARDS[state.cardIndex].num}_${state.isPortrait ? '9x16' : '16x9'}.webm`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('WebM video exported!');
+      };
+      mr.start();
+      state.mediaRecorder = mr;
+      btnRec.classList.add('recording');
+      btnRec.textContent = '■ Stop Rec';
+      showToast('Recording clean stage to WebM...');
+    } catch (err) {
+      showToast('WebM recording unavailable in this browser');
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      state.isPlaying = !state.isPlaying;
+      updateChrome();
+    } else if (e.code === 'ArrowRight') {
+      selectCard(state.cardIndex + 1, true);
+    } else if (e.code === 'ArrowLeft') {
+      selectCard(state.cardIndex - 1, true);
+    } else if (e.key === 'r' || e.key === 'R') {
+      state.elapsed = 0;
+      state.isPlaying = true;
+      updateChrome();
+    } else if (e.key === 'f' || e.key === 'F') {
+      document.getElementById('btnFull').click();
+    }
+  });
+
+  window.addEventListener('load', () => {
+    fitStageFrame();
+    updateChrome();
+    requestAnimationFrame(tick);
+  });
+})();
+</script>
+</body>
+</html>

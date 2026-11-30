@@ -1,0 +1,2161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>How Does ChatGPT Actually Work? — Technology Documentary</title>
+
+  <!-- Google Fonts: Space Grotesk (700), Inter (400, 600), IBM Plex Mono (500, 700) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&family=Inter:wght@400;600&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
+
+  <!-- Classic UMD CDN Scripts Only (Zero bare ES module imports) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    :root {
+      --bg-midnight: #080D18;
+      --bg-deep: #101B2D;
+      --accent-blue: #3987FF;
+      --accent-cyan: #20D9E8;
+      --accent-violet: #9565FF;
+      --accent-orange: #FFAD55;
+      --accent-coral: #FF5A5F;
+      --text-white: #F5F7FC;
+      --text-grey: #A5B2C5;
+      --font-display: 'Space Grotesk', sans-serif;
+      --font-body: 'Inter', sans-serif;
+      --font-mono: 'IBM Plex Mono', monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #04070E;
+      color: var(--text-white);
+      font-family: var(--font-body);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Locked 16:9 Stage with responsive min() scaling and optional 9:16 toggle */
+    #viewport-wrapper {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at center, #0C1424 0%, #03050A 100%);
+    }
+
+    #stage {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: auto;
+      max-height: 100vh;
+      max-width: 100vw;
+      background-color: var(--bg-midnight);
+      overflow: hidden;
+      box-shadow: 0 28px 90px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(57, 135, 255, 0.18);
+      border-radius: 6px;
+      container-type: inline-size;
+      transition: aspect-ratio 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                  width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #stage.portrait-mode {
+      aspect-ratio: 9 / 16;
+      width: min(100vw, calc(100vh * 9 / 16));
+    }
+
+    /* WebGL Canvas & 2D Fallback Canvas */
+    #webgl-canvas, #fallback-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    #fallback-canvas {
+      display: none;
+    }
+
+    /* Subtle Studio Vignette & Technical Grid Overlay */
+    .studio-atmosphere {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse at 50% 45%, rgba(16, 27, 45, 0.05) 0%, rgba(8, 13, 24, 0.62) 100%),
+        linear-gradient(180deg, rgba(8, 13, 24, 0.55) 0%, transparent 18%, transparent 80%, rgba(8, 13, 24, 0.82) 100%);
+    }
+
+    .grid-hairlines {
+      position: absolute;
+      inset: 5%;
+      z-index: 2;
+      pointer-events: none;
+      border: 1px solid rgba(165, 178, 197, 0.08);
+    }
+
+    /* Corner Registration Reticles inside 5% safe margin */
+    .reticle {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-color: rgba(32, 217, 232, 0.45);
+      border-style: solid;
+      pointer-events: none;
+    }
+    .reticle.tl { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+    .reticle.tr { top: -1px; right: -1px; border-width: 2px 2px 0 0; }
+    .reticle.bl { bottom: -1px; left: -1px; border-width: 0 0 2px 2px; }
+    .reticle.br { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+
+    /* Top Documentary Header HUD inside 5% safe zone */
+    #top-hud {
+      position: absolute;
+      top: 5%;
+      left: 5%;
+      right: 5%;
+      z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 1.4cqw 1.8cqw;
+      pointer-events: none;
+    }
+
+    .doc-series-tag {
+      font-family: var(--font-mono);
+      font-size: clamp(9px, 0.85cqw, 14px);
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--accent-cyan);
+      display: flex;
+      align-items: center;
+      gap: 0.6cqw;
+    }
+
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      box-shadow: 0 0 8px var(--accent-cyan);
+    }
+
+    .scene-counter-pill {
+      font-family: var(--font-mono);
+      font-size: clamp(10px, 0.9cqw, 15px);
+      font-weight: 500;
+      color: var(--text-grey);
+      background: rgba(16, 27, 45, 0.72);
+      border: 1px solid rgba(57, 135, 255, 0.28);
+      padding: 0.35cqw 0.85cqw;
+      border-radius: 4px;
+      backdrop-filter: blur(8px);
+    }
+
+    .scene-counter-pill strong {
+      color: var(--text-white);
+      font-weight: 700;
+    }
+
+    /* Master Overlay Layer for All 10 Scenes (Strictly within 5% Safe Margins) */
+    #scenes-overlay {
+      position: absolute;
+      inset: 5%;
+      z-index: 6;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .scene-layer {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      visibility: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 4.5cqw 1.8cqw 4.8cqw 1.8cqw;
+    }
+
+    #stage.portrait-mode .scene-layer {
+      padding: 8cqw 3cqw 14cqw 3cqw;
+    }
+
+    /* Typography Hierarchy */
+    .chapter-kicker {
+      font-family: var(--font-mono);
+      font-size: clamp(10px, 0.92cqw, 15px);
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--accent-blue);
+      margin-bottom: 0.45cqw;
+    }
+
+    .chapter-title {
+      font-family: var(--font-display);
+      font-size: clamp(20px, 2.65cqw, 46px);
+      font-weight: 700;
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+      color: var(--text-white);
+      max-width: 56%;
+      text-shadow: 0 4px 24px rgba(8, 13, 24, 0.9);
+    }
+
+    #stage.portrait-mode .chapter-title {
+      max-width: 100%;
+      font-size: clamp(20px, 5.2cqw, 36px);
+    }
+
+    .chapter-subtitle {
+      font-family: var(--font-body);
+      font-size: clamp(11px, 1.05cqw, 18px);
+      font-weight: 400;
+      line-height: 1.48;
+      color: var(--text-grey);
+      max-width: 44%;
+      margin-top: 0.65cqw;
+      text-shadow: 0 2px 12px rgba(8, 13, 24, 0.95);
+    }
+
+    #stage.portrait-mode .chapter-subtitle {
+      max-width: 100%;
+      font-size: clamp(11px, 2.6cqw, 16px);
+    }
+
+    /* Technical Callout Panels & Diagrams (No generic PowerPoint boxes, crisp scientific HUD lines) */
+    .hud-panel {
+      background: linear-gradient(135deg, rgba(16, 27, 45, 0.78) 0%, rgba(8, 13, 24, 0.86) 100%);
+      border-left: 2px solid var(--accent-cyan);
+      border-top: 1px solid rgba(165, 178, 197, 0.14);
+      border-right: 1px solid rgba(165, 178, 197, 0.08);
+      border-bottom: 1px solid rgba(165, 178, 197, 0.14);
+      backdrop-filter: blur(10px);
+      padding: 0.9cqw 1.2cqw;
+      border-radius: 0 4px 4px 0;
+    }
+
+    .hud-panel.violet { border-left-color: var(--accent-violet); }
+    .hud-panel.orange { border-left-color: var(--accent-orange); }
+    .hud-panel.blue   { border-left-color: var(--accent-blue); }
+
+    .mono-label {
+      font-family: var(--font-mono);
+      font-size: clamp(9px, 0.82cqw, 13px);
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      color: var(--text-grey);
+      text-transform: uppercase;
+    }
+
+    .mono-value {
+      font-family: var(--font-mono);
+      font-size: clamp(11px, 1.1cqw, 18px);
+      font-weight: 700;
+      color: var(--text-white);
+    }
+
+    /* Scene-Specific Layouts */
+    .split-stage {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2cqw;
+      align-items: end;
+      width: 100%;
+    }
+
+    #stage.portrait-mode .split-stage {
+      grid-template-columns: 1fr;
+      gap: 1.8cqw;
+    }
+
+    .right-dock {
+      align-self: flex-end;
+      width: 44%;
+      margin-left: auto;
+    }
+
+    #stage.portrait-mode .right-dock {
+      width: 100%;
+    }
+
+    .bottom-strip {
+      width: 100%;
+      display: flex;
+      gap: 1.4cqw;
+      align-items: stretch;
+    }
+
+    #stage.portrait-mode .bottom-strip {
+      flex-direction: column;
+    }
+
+    /* Token Pills for Scene 2 & 7 */
+    .token-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55cqw;
+      margin-top: 0.6cqw;
+    }
+
+    .token-chip {
+      font-family: var(--font-mono);
+      font-size: clamp(10px, 0.92cqw, 15px);
+      padding: 0.32cqw 0.65cqw;
+      border-radius: 3px;
+      background: rgba(57, 135, 255, 0.14);
+      border: 1px solid rgba(57, 135, 255, 0.45);
+      color: var(--text-white);
+      display: inline-flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .token-chip span.tid {
+      font-size: 0.72em;
+      color: var(--accent-cyan);
+    }
+
+    /* Attention Heatmap Grid (Scene 6) */
+    .heatmap-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 3px;
+      margin-top: 0.6cqw;
+    }
+
+    .hm-cell {
+      aspect-ratio: 1;
+      border-radius: 2px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-mono);
+      font-size: clamp(7px, 0.65cqw, 11px);
+      color: rgba(245, 247, 252, 0.9);
+    }
+
+    /* Probability Bars (Scene 7) */
+    .prob-row {
+      display: flex;
+      align-items: center;
+      gap: 0.8cqw;
+      margin-top: 0.48cqw;
+    }
+
+    .prob-word {
+      width: 6.5cqw;
+      font-family: var(--font-mono);
+      font-size: clamp(10px, 0.9cqw, 14px);
+      color: var(--text-white);
+      text-align: right;
+    }
+
+    .prob-track {
+      flex: 1;
+      height: 0.85cqw;
+      min-height: 8px;
+      background: rgba(16, 27, 45, 0.9);
+      border-radius: 2px;
+      overflow: hidden;
+      border: 1px solid rgba(165, 178, 197, 0.15);
+    }
+
+    .prob-fill {
+      height: 100%;
+      border-radius: 1px;
+      transition: width 0.35s ease;
+    }
+
+    .prob-pct {
+      width: 3.4cqw;
+      font-family: var(--font-mono);
+      font-size: clamp(9px, 0.85cqw, 14px);
+      color: var(--accent-cyan);
+    }
+
+    /* Narration Subtitle Bar inside 5% safe zone */
+    #narration-bar {
+      position: absolute;
+      bottom: 6.2%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 78%;
+      max-width: 1120px;
+      z-index: 12;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .narration-caption {
+      display: inline-block;
+      font-family: var(--font-body);
+      font-size: clamp(11px, 1.05cqw, 18px);
+      font-weight: 400;
+      line-height: 1.4;
+      color: var(--text-white);
+      background: rgba(8, 13, 24, 0.82);
+      border: 1px solid rgba(165, 178, 197, 0.18);
+      padding: 0.45cqw 1.2cqw;
+      border-radius: 4px;
+      backdrop-filter: blur(8px);
+    }
+
+    /* Sleek Auto-Hiding Player Controls Bar */
+    #player-controls {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 30;
+      background: linear-gradient(180deg, transparent 0%, rgba(4, 7, 14, 0.94) 38%, rgba(4, 7, 14, 0.99) 100%);
+      padding: 16px 20px 12px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      opacity: 1;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    #stage.controls-hidden #player-controls {
+      opacity: 0;
+      transform: translateY(12px);
+      pointer-events: none;
+    }
+
+    /* Timeline Scrubber & Scene Markers */
+    .scrubber-wrapper {
+      position: relative;
+      width: 100%;
+      height: 18px;
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+    }
+
+    .scrubber-track {
+      position: relative;
+      width: 100%;
+      height: 4px;
+      background: rgba(165, 178, 197, 0.22);
+      border-radius: 2px;
+      overflow: visible;
+    }
+
+    .scrubber-fill {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-blue), var(--accent-cyan), var(--accent-violet));
+      border-radius: 2px;
+    }
+
+    .scrubber-thumb {
+      position: absolute;
+      top: 50%;
+      left: 0%;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--text-white);
+      box-shadow: 0 0 10px var(--accent-cyan);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    .scene-ticks {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .scene-tick {
+      position: absolute;
+      top: -3px;
+      width: 2px;
+      height: 10px;
+      background: rgba(245, 247, 252, 0.45);
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .ctrl-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .ctrl-btn {
+      background: rgba(16, 27, 45, 0.85);
+      border: 1px solid rgba(165, 178, 197, 0.22);
+      color: var(--text-white);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.18s ease;
+    }
+
+    .ctrl-btn:hover {
+      background: rgba(57, 135, 255, 0.22);
+      border-color: var(--accent-blue);
+      color: #fff;
+    }
+
+    .ctrl-btn.active {
+      background: rgba(32, 217, 232, 0.2);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+
+    .ctrl-btn.export-btn {
+      border-color: rgba(149, 101, 255, 0.5);
+      color: #D8C7FF;
+    }
+
+    .ctrl-btn.export-btn.recording {
+      background: rgba(255, 90, 95, 0.25);
+      border-color: var(--accent-coral);
+      color: #FF8B8E;
+      animation: pulseRec 1.2s infinite;
+    }
+
+    @keyframes pulseRec {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.55; }
+    }
+
+    .scene-pills {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .scene-num-btn {
+      width: 22px;
+      height: 22px;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      background: rgba(16, 27, 45, 0.7);
+      border: 1px solid rgba(165, 178, 197, 0.18);
+      color: var(--text-grey);
+      border-radius: 3px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .scene-num-btn:hover {
+      border-color: var(--accent-cyan);
+      color: var(--text-white);
+    }
+
+    .scene-num-btn.active {
+      background: var(--accent-blue);
+      border-color: var(--accent-cyan);
+      color: #fff;
+    }
+
+    .now-playing-info {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-grey);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .now-playing-info .badge {
+      color: var(--accent-cyan);
+      font-weight: 700;
+    }
+
+    /* Toast Notification (Zero alert() usage) */
+    #status-toast {
+      position: absolute;
+      top: 13%;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 40;
+      background: rgba(16, 27, 45, 0.94);
+      border: 1px solid var(--accent-cyan);
+      color: var(--text-white);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 8px 16px;
+      border-radius: 4px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+    }
+
+    #status-toast.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 780px) {
+      .scene-pills { display: none; }
+      .now-playing-info span.title-text { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport-wrapper">
+    <div id="stage">
+      <!-- Primary 3D WebGL Renderer Canvas -->
+      <canvas id="webgl-canvas"></canvas>
+
+      <!-- Graceful 2D Canvas Fallback if WebGL is unavailable -->
+      <canvas id="fallback-canvas"></canvas>
+
+      <!-- Studio Lighting Vignette & 5% Safe Margin Reticles -->
+      <div class="studio-atmosphere"></div>
+      <div class="grid-hairlines">
+        <div class="reticle tl"></div>
+        <div class="reticle tr"></div>
+        <div class="reticle bl"></div>
+        <div class="reticle br"></div>
+      </div>
+
+      <!-- Top Documentary Series HUD -->
+      <header id="top-hud">
+        <div class="doc-series-tag">
+          <span class="live-dot"></span>
+          <span>SYSTEMS EXPLAINED // ARCHITECTURE OF LARGE LANGUAGE MODELS</span>
+        </div>
+        <div class="scene-counter-pill">
+          CHAPTER <strong id="hud-scene-num">01</strong> / 10 &nbsp;|&nbsp; <span id="hud-timecode">00:00 / 01:40</span>
+        </div>
+      </header>
+
+      <!-- Toast Message Box -->
+      <div id="status-toast"></div>
+
+      <!-- 10 Synchronized Scene Overlay Layers -->
+      <main id="scenes-overlay">
+
+        <!-- SCENE 01: What is ChatGPT? -->
+        <section class="scene-layer" id="scene-1">
+          <div>
+            <div class="chapter-kicker">01 // FOUNDATION MODEL OVERVIEW</div>
+            <h1 class="chapter-title">What is ChatGPT?</h1>
+            <p class="chapter-subtitle">
+              Unlike traditional software hard-coded with rigid human rules, ChatGPT is a probabilistic neural engine trained to recognize deep statistical patterns across human language.
+            </p>
+          </div>
+          <div class="split-stage">
+            <div class="hud-panel blue" id="s1-left-panel">
+              <div class="mono-label">TRADITIONAL DETERMINISTIC SOFTWARE</div>
+              <svg width="100%" viewBox="0 0 360 110" style="margin-top:8px; display:block;">
+                <rect x="6" y="10" width="94" height="32" rx="4" fill="#101B2D" stroke="#3987FF" stroke-width="1.5"/>
+                <text x="53" y="30" fill="#F5F7FC" font-family="IBM Plex Mono" font-size="11" text-anchor="middle">INPUT_QUERY</text>
+                <line x1="100" y1="26" x2="140" y2="26" stroke="#3987FF" stroke-width="1.5"/>
+                <polygon points="140,22 148,26 140,30" fill="#3987FF"/>
+                <rect x="150" y="6" width="104" height="40" rx="4" fill="#101B2D" stroke="#A5B2C5" stroke-width="1.2"/>
+                <text x="202" y="23" fill="#20D9E8" font-family="IBM Plex Mono" font-size="10" text-anchor="middle">IF (x == y)</text>
+                <text x="202" y="38" fill="#A5B2C5" font-family="IBM Plex Mono" font-size="10" text-anchor="middle">ELSE RETURN 0</text>
+                <line x1="254" y1="26" x2="288" y2="26" stroke="#3987FF" stroke-width="1.5"/>
+                <rect x="290" y="10" width="64" height="32" rx="4" fill="#101B2D" stroke="#3987FF" stroke-width="1.5"/>
+                <text x="322" y="30" fill="#F5F7FC" font-family="IBM Plex Mono" font-size="10" text-anchor="middle">STATIC</text>
+                <text x="6" y="74" fill="#A5B2C5" font-family="Inter" font-size="11">• Explicit logic trees written line-by-line by engineers</text>
+                <text x="6" y="93" fill="#FFAD55" font-family="Inter" font-size="11">• Breaks immediately on unseen phrasing or ambiguity</text>
+              </svg>
+            </div>
+            <div class="hud-panel violet" id="s1-right-panel">
+              <div class="mono-label" style="color:#C3A6FF;">GENERATIVE NEURAL ARCHITECTURE</div>
+              <svg width="100%" viewBox="0 0 360 110" style="margin-top:8px; display:block;">
+                <circle cx="42" cy="30" r="18" fill="rgba(149,101,255,0.18)" stroke="#9565FF" stroke-width="1.5"/>
+                <text x="42" y="34" fill="#F5F7FC" font-family="IBM Plex Mono" font-size="10" text-anchor="middle">PROMPT</text>
+                <path d="M64,30 C110,8 140,52 186,30" fill="none" stroke="#20D9E8" stroke-width="1.8" stroke-dasharray="4 3"/>
+                <circle cx="206" cy="30" r="22" fill="rgba(32,217,232,0.14)" stroke="#20D9E8" stroke-width="1.6"/>
+                <text x="206" y="34" fill="#20D9E8" font-family="IBM Plex Mono" font-size="10" text-anchor="middle">175B+ W</text>
+                <line x1="232" y1="30" x2="274" y2="30" stroke="#9565FF" stroke-width="1.8"/>
+                <rect x="278" y="12" width="76" height="36" rx="4" fill="rgba(149,101,255,0.2)" stroke="#9565FF" stroke-width="1.5"/>
+                <text x="316" y="34" fill="#F5F7FC" font-family="IBM Plex Mono" font-size="10" text-anchor="middle">SYNTHESIS</text>
+                <text x="6" y="74" fill="#A5B2C5" font-family="Inter" font-size="11">• Learns statistical representations from trillions of words</text>
+                <text x="6" y="93" fill="#20D9E8" font-family="Inter" font-size="11">• Generalizes context, nuance, code, and reasoning</text>
+              </svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCENE 02: How Does ChatGPT Understand Your Prompt? -->
+        <section class="scene-layer" id="scene-2">
+          <div>
+            <div class="chapter-kicker">02 // TOKENIZATION &amp; VECTOR EMBEDDINGS</div>
+            <h1 class="chapter-title">How Does ChatGPT Understand Your Prompt?</h1>
+            <p class="chapter-subtitle">
+              Neural networks cannot read raw letters. Text is sliced into sub-word tokens and mapped into a high-dimensional geometric space where semantic meaning becomes distance and direction.
+            </p>
+          </div>
+          <div class="split-stage">
+            <div class="hud-panel blue">
+              <div class="mono-label">STEP A // SUB-WORD TOKENIZER (BPE)</div>
+              <div class="token-row" id="s2-tokens">
+                <div class="token-chip"><span>"Explain"</span><span class="tid">ID: 46889</span></div>
+                <div class="token-chip"><span>" quantum"</span><span class="tid">ID: 31802</span></div>
+                <div class="token-chip"><span>" entangle"</span><span class="tid">ID: 82914</span></div>
+                <div class="token-chip"><span>"ment"</span><span class="tid">ID: 453</span></div>
+              </div>
+              <div style="margin-top:0.8cqw;">
+                <div class="mono-label">STEP B // 12,288-DIMENSIONAL EMBEDDING VECTOR</div>
+                <div class="mono-value" style="font-size:clamp(10px,0.88cqw,14px); color:#20D9E8; margin-top:4px;">
+                  v("quantum") = [ 0.184, -0.742, 0.419, 0.903, -0.118, ... ]
+                </div>
+              </div>
+            </div>
+            <div class="hud-panel violet">
+              <div class="mono-label" style="color:#C3A6FF;">3D SEMANTIC LATENT SPACE CLUSTERING</div>
+              <svg width="100%" viewBox="0 0 360 95" style="margin-top:6px;">
+                <line x1="20" y1="80" x2="340" y2="80" stroke="rgba(165,178,197,0.25)" stroke-width="1"/>
+                <line x1="20" y1="12" x2="20" y2="80" stroke="rgba(165,178,197,0.25)" stroke-width="1"/>
+                <circle cx="95" cy="34" r="5" fill="#20D9E8"/>
+                <text x="105" y="37" fill="#F5F7FC" font-family="IBM Plex Mono" font-size="10">Quantum</text>
+                <circle cx="122" cy="52" r="5" fill="#3987FF"/>
+                <text x="132" y="55" fill="#A5B2C5" font-family="IBM Plex Mono" font-size="10">Physics</text>
+                <line x1="95" y1="34" x2="122" y2="52" stroke="#20D9E8" stroke-width="1.2" stroke-dasharray="3 2"/>
+                <text x="72" y="72" fill="#20D9E8" font-family="IBM Plex Mono" font-size="9">cos(θ) = 0.91 (CLOSE)</text>
+                <circle cx="268" cy="28" r="5" fill="#FFAD55"/>
+                <text x="278" y="31" fill="#FFAD55" font-family="IBM Plex Mono" font-size="10">Espresso</text>
+                <text x="235" y="72" fill="#A5B2C5" font-family="IBM Plex Mono" font-size="9">cos(θ) = 0.04 (DISTANT)</text>
+              </svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCENE 03: How is ChatGPT Trained? -->
+        <section class="scene-layer" id="scene-3">
+          <div>
+            <div class="chapter-kicker">03 // PRE-TRAINING AT HYPERSCALE</div>
+            <h1 class="chapter-title">How is ChatGPT Trained?</h1>
+            <p class="chapter-subtitle">
+              Across thousands of interconnected GPUs, the model ingests trillions of tokens—predicting masked words, measuring prediction error, and nudging weights via backpropagation.
+            </p>
+          </div>
+          <div class="split-stage">
+            <div class="hud-panel blue">
+              <div class="mono-label">COMPUTE CLUSTER TELEMETRY</div>
+              <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:0.8cqw; margin-top:0.6cqw;">
+                <div>
+                  <div class="mono-label">CORPUS</div>
+                  <div class="mono-value" style="color:#20D9E8;">13T Tokens</div>
+                </div>
+                <div>
+                  <div class="mono-label">ACCELERATORS</div>
+                  <div class="mono-value" style="color:#3987FF;">25,000 GPUs</div>
+                </div>
+                <div>
+                  <div class="mono-label">EPOCH LOSS</div>
+                  <div class="mono-value" id="s3-loss-val" style="color:#FFAD55;">4.82 → 1.41</div>
+                </div>
+              </div>
+            </div>
+            <div class="hud-panel">
+              <div class="mono-label">CROSS-ENTROPY LOSS CONVERGENCE CURVE</div>
+              <svg width="100%" viewBox="0 0 360 105" style="margin-top:6px;">
+                <line x1="34" y1="12" x2="34" y2="86" stroke="rgba(165,178,197,0.3)" stroke-width="1"/>
+                <line x1="34" y1="86" x2="345" y2="86" stroke="rgba(165,178,197,0.3)" stroke-width="1"/>
+                <text x="10" y="20" fill="#A5B2C5" font-family="IBM Plex Mono" font-size="9">5.0</text>
+                <text x="10" y="86" fill="#A5B2C5" font-family="IBM Plex Mono" font-size="9">1.0</text>
+                <text x="180" y="100" fill="#A5B2C5" font-family="IBM Plex Mono" font-size="9" text-anchor="middle">TRAINING STEPS (BILLIONS OF TOKENS)</text>
+                <path id="s3-loss-curve" d="M 38 18 Q 95 22, 145 52 T 340 78" fill="none" stroke="#20D9E8" stroke-width="2.6" stroke-linecap="round"/>
+                <circle id="s3-loss-dot" cx="340" cy="78" r="4.5" fill="#FFAD55"/>
+              </svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCENE 04: What Are Neural Networks? -->
+        <section class="scene-layer" id="scene-4">
+          <div>
+            <div class="chapter-kicker">04 // DEEP LEARNING FOUNDATIONS</div>
+            <h1 class="chapter-title">What Are Neural Networks?</h1>
+            <p class="chapter-subtitle">
+              Inspired by biological synapses, artificial neural networks pass numerical signals through cascading layers of weighted nodes and non-linear activation functions.
+            </p>
+          </div>
+          <div class="right-dock">
+            <div class="hud-panel violet">
+              <div class="mono-label" style="color:#C3A6FF;">MATHEMATICAL NEURON ACTIVATION</div>
+              <div class="mono-value" style="margin-top:6px; color:#F5F7FC;">
+                y = GELU( &Sigma; (w&#7522; &middot; x&#7522;) + b )
+              </div>
+              <svg width="100%" viewBox="0 0 340 92" style="margin-top:8px;">
+                <circle cx="32" cy="22" r="9" fill="#101B2D" stroke="#3987FF" stroke-width="1.8"/>
+                <circle cx="32" cy="48" r="9" fill="#101B2D" stroke="#3987FF" stroke-width="1.8"/>
+                <circle cx="32" cy="74" r="9" fill="#101B2D" stroke="#3987FF" stroke-width="1.8"/>
+                <line x1="41" y1="22" x2="148" y2="48" stroke="#20D9E8" stroke-width="2.2"/>
+                <line x1="41" y1="48" x2="148" y2="48" stroke="#9565FF" stroke-width="1.4"/>
+                <line x1="41" y1="74" x2="148" y2="48" stroke="#3987FF" stroke-width="1"/>
+                <circle cx="164" cy="48" r="16" fill="rgba(149,101,255,0.24)" stroke="#20D9E8" stroke-width="2"/>
+                <text x="164" y="52" fill="#F5F7FC" font-family="IBM Plex Mono" font-size="10" text-anchor="middle">&Sigma; + f</text>
+                <line x1="180" y1="48" x2="262" y2="48" stroke="#FFAD55" stroke-width="2.2"/>
+                <rect x="266" y="34" width="66" height="28" rx="4" fill="rgba(255,173,85,0.16)" stroke="#FFAD55" stroke-width="1.5"/>
+                <text x="299" y="52" fill="#FFAD55" font-family="IBM Plex Mono" font-size="10" text-anchor="middle">0.894</text>
+              </svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCENE 05: Transformer Architecture -->
+        <section class="scene-layer" id="scene-5">
+          <div>
+            <div class="chapter-kicker">05 // THE "T" IN GPT</div>
+            <h1 class="chapter-title">Transformer Architecture</h1>
+            <p class="chapter-subtitle">
+              Introduced in 2017, the Transformer processes entire sequences in parallel through stacked blocks of Multi-Head Self-Attention and Feed-Forward Neural Networks.
+            </p>
+          </div>
+          <div class="right-dock">
+            <div class="hud-panel blue">
+              <div class="mono-label">EXPLODED LAYER STACK (96X BLOCKS)</div>
+              <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
+                <div style="display:flex; justify-content:space-between; padding:5px 8px; background:rgba(255,173,85,0.14); border-left:3px solid #FFAD55; font-family:IBM Plex Mono; font-size:11px;">
+                  <span>05. LINEAR + SOFTMAX</span><span style="color:#FFAD55;">PROBABILITIES</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; padding:5px 8px; background:rgba(149,101,255,0.16); border-left:3px solid #9565FF; font-family:IBM Plex Mono; font-size:11px;">
+                  <span>04. FEED-FORWARD MLP</span><span style="color:#C3A6FF;">KNOWLEDGE RECALL</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; padding:5px 8px; background:rgba(32,217,232,0.16); border-left:3px solid #20D9E8; font-family:IBM Plex Mono; font-size:11px;">
+                  <span>03. MULTI-HEAD ATTENTION</span><span style="color:#20D9E8;">CONTEXT ROUTING</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; padding:5px 8px; background:rgba(57,135,255,0.16); border-left:3px solid #3987FF; font-family:IBM Plex Mono; font-size:11px;">
+                  <span>02. POSITIONAL ENCODING</span><span style="color:#8AB8FF;">WORD ORDER</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; padding:5px 8px; background:rgba(16,27,45,0.85); border-left:3px solid #A5B2C5; font-family:IBM Plex Mono; font-size:11px;">
+                  <span>01. INPUT EMBEDDINGS</span><span style="color:#A5B2C5;">TOKEN VECTORS</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCENE 06: Attention Mechanism -->
+        <section class="scene-layer" id="scene-6">
+          <div>
+            <div class="chapter-kicker">06 // CONTEXTUAL SELF-ATTENTION</div>
+            <h1 class="chapter-title">Attention Mechanism</h1>
+            <p class="chapter-subtitle">
+              Every word emits Query, Key, and Value vectors—allowing the model to dynamically weigh which surrounding words resolve ambiguity, no matter how far apart they appear.
+            </p>
+          </div>
+          <div class="split-stage">
+            <div class="hud-panel">
+              <div class="mono-label">QUERY &rarr; KEY DEPENDENCY ARCS</div>
+              <svg width="100%" viewBox="0 0 380 120" style="margin-top:6px;">
+                <!-- Attention Curves -->
+                <path d="M 48 86 C 48 24, 290 24, 290 86" fill="none" stroke="#FFAD55" stroke-width="3.2" opacity="0.95"/>
+                <path d="M 118 86 C 118 42, 290 42, 290 86" fill="none" stroke="#20D9E8" stroke-width="1.8" opacity="0.7"/>
+                <path d="M 212 86 C 212 56, 290 56, 290 86" fill="none" stroke="#9565FF" stroke-width="1.2" opacity="0.45"/>
+                <!-- Words -->
+                <rect x="14" y="86" width="68" height="24" rx="3" fill="rgba(255,173,85,0.22)" stroke="#FFAD55" stroke-width="1.5"/>
+                <text x="48" y="102" fill="#FFAD55" font-family="IBM Plex Mono" font-size="11" font-weight="700" text-anchor="middle">bank</text>
+
+                <rect x="90" y="86" width="56" height="24" rx="3" fill="#101B2D" stroke="#3987FF" stroke-width="1"/>
+                <text x="118" y="102" fill="#F5F7FC" font-family="IBM Plex Mono" font-size="11" text-anchor="middle">flooded</text>
+
+                <rect x="154" y="86" width="44" height="24" rx="3" fill="#101B2D" stroke="#A5B2C5" stroke-width="0.8"/>
+                <text x="176" y="102" fill="#A5B2C5" font-family="IBM Plex Mono" font-size="11" text-anchor="middle">after</text>
+
+                <rect x="206" y="86" width="46" height="24" rx="3" fill="#101B2D" stroke="#A5B2C5" stroke-width="0.8"/>
+                <text x="229" y="102" fill="#A5B2C5" font-family="IBM Plex Mono" font-size="11" text-anchor="middle">heavy</text>
+
+                <rect x="260" y="86" width="62" height="24" rx="3" fill="rgba(32,217,232,0.22)" stroke="#20D9E8" stroke-width="1.5"/>
+                <text x="291" y="102" fill="#20D9E8" font-family="IBM Plex Mono" font-size="11" font-weight="700" text-anchor="middle">river</text>
+
+                <text x="170" y="20" fill="#FFAD55" font-family="IBM Plex Mono" font-size="10" text-anchor="middle">ATTENTION WEIGHT: 0.87 (RIVERBANK, NOT FINANCE)</text>
+              </svg>
+            </div>
+            <div class="hud-panel violet">
+              <div class="mono-label" style="color:#C3A6FF;">SOFTMAX( QK&#7488; / &radic;d&#8342; ) ATTENTION MATRIX</div>
+              <div class="heatmap-grid" id="s6-heatmap"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCENE 07: How Does ChatGPT Generate Answers? -->
+        <section class="scene-layer" id="scene-7">
+          <div>
+            <div class="chapter-kicker">07 // AUTOREGRESSIVE DECODING</div>
+            <h1 class="chapter-title">How Does ChatGPT Generate Answers?</h1>
+            <p class="chapter-subtitle">
+              ChatGPT writes one token at a time. At every step, it computes a probability distribution over its entire vocabulary, samples the next token, and feeds it back in.
+            </p>
+          </div>
+          <div class="split-stage">
+            <div class="hud-panel blue">
+              <div class="mono-label">AUTOREGRESSIVE STREAM BUFFER</div>
+              <div id="s7-stream-box" style="margin-top:8px; font-family:IBM Plex Mono; font-size:clamp(11px,1.05cqw,17px); line-height:1.55; color:#F5F7FC;">
+                "Intelligence emerges from predicting the <span id="s7-active-token" style="background:rgba(32,217,232,0.25); border-bottom:2px solid #20D9E8; padding:1px 5px; color:#20D9E8;">next</span> token."
+              </div>
+              <div class="mono-label" style="margin-top:10px; color:#A5B2C5;">TEMPERATURE: 0.7 &nbsp;|&nbsp; TOP-P NUCLEUS SAMPLING: 0.9</div>
+            </div>
+            <div class="hud-panel">
+              <div class="mono-label">NEXT-TOKEN PROBABILITY DISTRIBUTION</div>
+              <div class="prob-row">
+                <div class="prob-word">"next"</div>
+                <div class="prob-track"><div class="prob-fill" id="pbar-1" style="width:68%; background:#20D9E8;"></div></div>
+                <div class="prob-pct" id="ppct-1">68%</div>
+              </div>
+              <div class="prob-row">
+                <div class="prob-word">"future"</div>
+                <div class="prob-track"><div class="prob-fill" id="pbar-2" style="width:19%; background:#3987FF;"></div></div>
+                <div class="prob-pct" id="ppct-2">19%</div>
+              </div>
+              <div class="prob-row">
+                <div class="prob-word">"single"</div>
+                <div class="prob-track"><div class="prob-fill" id="pbar-3" style="width:8%; background:#9565FF;"></div></div>
+                <div class="prob-pct" id="ppct-3">8%</div>
+              </div>
+              <div class="prob-row">
+                <div class="prob-word">"hidden"</div>
+                <div class="prob-track"><div class="prob-fill" id="pbar-4" style="width:5%; background:#A5B2C5;"></div></div>
+                <div class="prob-pct" id="ppct-4">5%</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCENE 08: Parameters and Weights -->
+        <section class="scene-layer" id="scene-8">
+          <div>
+            <div class="chapter-kicker">08 // ENCODED WORLD KNOWLEDGE</div>
+            <h1 class="chapter-title">Parameters and Weights</h1>
+            <p class="chapter-subtitle">
+              Billions of floating-point numbers act like microscopic tuning dials across the network—storing grammar, facts, coding syntax, and reasoning heuristics inside tensor matrices.
+            </p>
+          </div>
+          <div class="right-dock">
+            <div class="hud-panel violet">
+              <div class="mono-label" style="color:#C3A6FF;">LIVE SYNAPTIC TENSOR TELEMETRY</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px;">
+                <div style="background:rgba(8,13,24,0.75); padding:8px; border-radius:4px;">
+                  <div class="mono-label">SCALE</div>
+                  <div class="mono-value" style="color:#20D9E8;">175B–1.8T</div>
+                </div>
+                <div style="background:rgba(8,13,24,0.75); padding:8px; border-radius:4px;">
+                  <div class="mono-label">PRECISION</div>
+                  <div class="mono-value" style="color:#9565FF;">FP16 / FP8</div>
+                </div>
+              </div>
+              <div id="s8-tensor-matrix" style="margin-top:8px; font-family:IBM Plex Mono; font-size:clamp(9px,0.82cqw,13px); color:#A5B2C5; line-height:1.5; background:rgba(8,13,24,0.8); padding:8px; border-radius:4px;">
+                W[42, 108] = +0.0419 &nbsp;&nbsp; W[42, 109] = -0.8821<br/>
+                W[43, 108] = +0.6304 &nbsp;&nbsp; W[43, 109] = +0.1190
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCENE 09: AI Hallucinations -->
+        <section class="scene-layer" id="scene-9">
+          <div>
+            <div class="chapter-kicker" style="color:#FFAD55;">09 // PROBABILISTIC FAILURE MODES</div>
+            <h1 class="chapter-title">AI Hallucinations</h1>
+            <p class="chapter-subtitle">
+              Because the model optimizes for linguistic plausibility rather than looking up a verified database, weak factual links can trigger confident, fluent fabrications.
+            </p>
+          </div>
+          <div class="split-stage">
+            <div class="hud-panel blue">
+              <div class="mono-label" style="color:#20D9E8;">VERIFIED FACTUAL PATHWAY</div>
+              <div class="mono-value" style="font-size:clamp(11px,0.95cqw,15px); margin-top:6px;">
+                "Apollo 11 landed on the Moon in 1969."
+              </div>
+              <div style="margin-top:8px; display:flex; justify-content:space-between; font-family:IBM Plex Mono; font-size:11px;">
+                <span style="color:#20D9E8;">GROUNDING: HIGH</span>
+                <span style="color:#A5B2C5;">ENTROPY: LOW (0.14)</span>
+              </div>
+            </div>
+            <div class="hud-panel orange">
+              <div class="mono-label" style="color:#FFAD55;">FABRICATED ASSOCIATIVE JUMP</div>
+              <div class="mono-value" style="font-size:clamp(11px,0.95cqw,15px); margin-top:6px; color:#FFD3A1;">
+                "Dr. Elena Vance won the 1974 Lunar Prize..."
+              </div>
+              <div style="margin-top:8px; display:flex; justify-content:space-between; font-family:IBM Plex Mono; font-size:11px;">
+                <span style="color:#FF5A5F;">GROUNDING: NONE</span>
+                <span style="color:#FFAD55;">FLUENCY: 98.4% (ILLUSION)</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCENE 10: How Does ChatGPT Improve? (RLHF) -->
+        <section class="scene-layer" id="scene-10">
+          <div>
+            <div class="chapter-kicker">10 // ALIGNMENT &amp; RLHF</div>
+            <h1 class="chapter-title">How Does ChatGPT Improve?</h1>
+            <p class="chapter-subtitle">
+              Through Reinforcement Learning from Human Feedback (RLHF), human reviewers rank model outputs to train a Reward Model—aligning responses to be helpful, honest, and safe.
+            </p>
+          </div>
+          <div class="bottom-strip">
+            <div class="hud-panel" style="flex:1.2;">
+              <div class="mono-label">CLOSED-LOOP RLHF PIPELINE</div>
+              <svg width="100%" viewBox="0 0 420 88" style="margin-top:6px;">
+                <rect x="4" y="24" width="84" height="36" rx="4" fill="#101B2D" stroke="#3987FF" stroke-width="1.5"/>
+                <text x="46" y="46" fill="#F5F7FC" font-family="IBM Plex Mono" font-size="10" text-anchor="middle">LLM POLICY</text>
+                <line x1="88" y1="42" x2="122" y2="42" stroke="#20D9E8" stroke-width="1.5"/>
+                <rect x="124" y="14" width="96" height="56" rx="4" fill="#101B2D" stroke="#20D9E8" stroke-width="1.5"/>
+                <text x="172" y="37" fill="#20D9E8" font-family="IBM Plex Mono" font-size="10" text-anchor="middle">HUMAN RANK</text>
+                <text x="172" y="53" fill="#A5B2C5" font-family="IBM Plex Mono" font-size="9" text-anchor="middle">A &gt; B CHOICE</text>
+                <line x1="220" y1="42" x2="254" y2="42" stroke="#9565FF" stroke-width="1.5"/>
+                <rect x="256" y="24" width="98" height="36" rx="4" fill="rgba(149,101,255,0.2)" stroke="#9565FF" stroke-width="1.5"/>
+                <text x="305" y="46" fill="#F5F7FC" font-family="IBM Plex Mono" font-size="10" text-anchor="middle">REWARD MODEL</text>
+                <path d="M 354 42 L 395 42 L 395 78 L 46 78 L 46 62" fill="none" stroke="#FFAD55" stroke-width="1.5" stroke-dasharray="4 3"/>
+                <text x="220" y="74" fill="#FFAD55" font-family="IBM Plex Mono" font-size="9" text-anchor="middle">PPO WEIGHT UPDATE</text>
+              </svg>
+            </div>
+            <div class="hud-panel violet" style="flex:1;">
+              <div class="mono-label" style="color:#C3A6FF;">PRE-RLHF VS. ALIGNED OUTPUT</div>
+              <div style="margin-top:6px; font-size:clamp(10px,0.88cqw,14px); line-height:1.45;">
+                <div style="color:#A5B2C5; margin-bottom:4px;"><strong style="color:#FFAD55;">RAW BASE:</strong> Repeats prompt or rambles unhelpfully.</div>
+                <div style="color:#F5F7FC;"><strong style="color:#20D9E8;">ALIGNED:</strong> Structured, accurate, step-by-step clarity.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+
+      <!-- Synchronized Documentary Narration Subtitles -->
+      <div id="narration-bar">
+        <div class="narration-caption" id="narration-text">
+          ChatGPT doesn't think with pre-programmed rules—it navigates a vast mathematical landscape of human language.
+        </div>
+      </div>
+
+      <!-- Interactive Video Player & Export Controls -->
+      <footer id="player-controls">
+        <div class="scrubber-wrapper" id="scrubber">
+          <div class="scrubber-track">
+            <div class="scrubber-fill" id="scrubber-fill"></div>
+            <div class="scene-ticks" id="scene-ticks"></div>
+            <div class="scrubber-thumb" id="scrubber-thumb"></div>
+          </div>
+        </div>
+
+        <div class="controls-row">
+          <div class="ctrl-group">
+            <button class="ctrl-btn" id="btn-play" title="Play / Pause (Space)">&#9646;&#9646; PAUSE</button>
+            <button class="ctrl-btn" id="btn-restart" title="Restart Documentary">&#8634; RESTART</button>
+            <button class="ctrl-btn" id="btn-prev" title="Previous Chapter (Left Arrow)">&#9664;</button>
+            <button class="ctrl-btn" id="btn-next" title="Next Chapter (Right Arrow)">&#9654;</button>
+          </div>
+
+          <div class="now-playing-info">
+            <span class="badge" id="ctrl-badge">01 / 10</span>
+            <span class="title-text" id="ctrl-title">What is ChatGPT?</span>
+          </div>
+
+          <div class="scene-pills" id="scene-pills"></div>
+
+          <div class="ctrl-group">
+            <button class="ctrl-btn" id="btn-aspect" title="Toggle 16:9 / 9:16 Stage">16:9</button>
+            <button class="ctrl-btn export-btn" id="btn-export" title="Record & Export WebM Video">&#9679; EXPORT WEBM</button>
+            <button class="ctrl-btn" id="btn-fullscreen" title="Toggle Fullscreen">&#x26F6;</button>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* ==========================================================================
+         1. DOCUMENTARY CHAPTER METADATA & NARRATION SCRIPT (100s Total, 10s/Scene)
+         ========================================================================== */
+      const SCENES = [
+        {
+          id: 1,
+          title: "What is ChatGPT?",
+          duration: 10,
+          narration: "ChatGPT doesn't rely on hard-coded IF-ELSE rules—it is a probabilistic neural network trained on human language patterns."
+        },
+        {
+          id: 2,
+          title: "How Does ChatGPT Understand Your Prompt?",
+          duration: 10,
+          narration: "Your prompt is sliced into sub-word tokens and converted into numerical vectors inside a 12,288-dimensional semantic space."
+        },
+        {
+          id: 3,
+          title: "How is ChatGPT Trained?",
+          duration: 10,
+          narration: "Across tens of thousands of GPUs, the model reads trillions of words, gradually driving prediction loss toward convergence."
+        },
+        {
+          id: 4,
+          title: "What Are Neural Networks?",
+          duration: 10,
+          narration: "Signals propagate through layered artificial neurons, where learned weights amplify or suppress patterns at every step."
+        },
+        {
+          id: 5,
+          title: "Transformer Architecture",
+          duration: 10,
+          narration: "Stacked Transformer blocks combine positional encoding, multi-head attention, and feed-forward layers to process entire prompts in parallel."
+        },
+        {
+          id: 6,
+          title: "Attention Mechanism",
+          duration: 10,
+          narration: "Self-attention lets every word dynamically inspect every other word—linking 'bank' to 'river' to resolve meaning in context."
+        },
+        {
+          id: 7,
+          title: "How Does ChatGPT Generate Answers?",
+          duration: 10,
+          narration: "Answers are generated token by token, sampling the most probable next word from a live vocabulary distribution."
+        },
+        {
+          id: 8,
+          title: "Parameters and Weights",
+          duration: 10,
+          narration: "Hundreds of billions of floating-point weights encode world knowledge, syntax, and reasoning patterns directly inside tensor matrices."
+        },
+        {
+          id: 9,
+          title: "AI Hallucinations",
+          duration: 10,
+          narration: "When factual connections are sparse, next-token prediction can bridge gaps with fluent, confident-sounding fabrications."
+        },
+        {
+          id: 10,
+          title: "How Does ChatGPT Improve? (RLHF)",
+          duration: 10,
+          narration: "Reinforcement Learning from Human Feedback ranks model answers to train a Reward Model—aligning ChatGPT to be helpful and accurate."
+        }
+      ];
+
+      const TOTAL_DURATION = SCENES.reduce((acc, s) => acc + s.duration, 0);
+
+      /* ==========================================================================
+         2. DOM REFERENCES & UI HYDRATION
+         ========================================================================== */
+      const stageEl = document.getElementById("stage");
+      const webglCanvas = document.getElementById("webgl-canvas");
+      const fallbackCanvas = document.getElementById("fallback-canvas");
+      const hudSceneNum = document.getElementById("hud-scene-num");
+      const hudTimecode = document.getElementById("hud-timecode");
+      const narrationText = document.getElementById("narration-text");
+      const scrubberEl = document.getElementById("scrubber");
+      const scrubberFill = document.getElementById("scrubber-fill");
+      const scrubberThumb = document.getElementById("scrubber-thumb");
+      const sceneTicksEl = document.getElementById("scene-ticks");
+      const scenePillsEl = document.getElementById("scene-pills");
+      const ctrlBadge = document.getElementById("ctrl-badge");
+      const ctrlTitle = document.getElementById("ctrl-title");
+      const btnPlay = document.getElementById("btn-play");
+      const btnRestart = document.getElementById("btn-restart");
+      const btnPrev = document.getElementById("btn-prev");
+      const btnNext = document.getElementById("btn-next");
+      const btnAspect = document.getElementById("btn-aspect");
+      const btnExport = document.getElementById("btn-export");
+      const btnFullscreen = document.getElementById("btn-fullscreen");
+      const toastEl = document.getElementById("status-toast");
+
+      let toastTimer = null;
+      function showToast(msg, durationMs = 3000) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("visible");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.remove("visible");
+        }, durationMs);
+      }
+
+      // Build Scene 6 Attention Heatmap Cells
+      const heatmapEl = document.getElementById("s6-heatmap");
+      const hmWords = ["The", "bank", "flood", "after", "heavy", "river"];
+      const hmWeights = [
+        [0.62, 0.12, 0.08, 0.05, 0.06, 0.07],
+        [0.08, 0.24, 0.19, 0.04, 0.07, 0.87],
+        [0.06, 0.44, 0.28, 0.09, 0.14, 0.52],
+        [0.05, 0.11, 0.36, 0.22, 0.18, 0.08],
+        [0.04, 0.09, 0.21, 0.15, 0.31, 0.64],
+        [0.07, 0.85, 0.41, 0.06, 0.29, 0.32]
+      ];
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 6; c++) {
+          const val = hmWeights[r][c];
+          const cell = document.createElement("div");
+          cell.className = "hm-cell";
+          const isHot = val > 0.7;
+          cell.style.background = isHot
+            ? `rgba(255, 173, 85, ${0.35 + val * 0.55})`
+            : `rgba(32, 217, 232, ${0.08 + val * 0.65})`;
+          cell.style.border = isHot ? "1px solid #FFAD55" : "1px solid rgba(57,135,255,0.2)";
+          cell.textContent = val.toFixed(2);
+          cell.title = `${hmWords[r]} -> ${hmWords[c]}: ${val}`;
+          heatmapEl.appendChild(cell);
+        }
+      }
+
+      // Build Timeline Scene Ticks & Quick Jump Buttons 1..10
+      let accTime = 0;
+      SCENES.forEach((sc, idx) => {
+        if (idx > 0) {
+          const tick = document.createElement("div");
+          tick.className = "scene-tick";
+          tick.style.left = `${(accTime / TOTAL_DURATION) * 100}%`;
+          sceneTicksEl.appendChild(tick);
+        }
+        const startT = accTime;
+        const btn = document.createElement("button");
+        btn.className = "scene-num-btn";
+        btn.textContent = String(sc.id);
+        btn.title = `${String(sc.id).padStart(2, "0")}: ${sc.title}`;
+        btn.addEventListener("click", () => {
+          masterTL.seek(startT + 0.05);
+          updateUIState();
+        });
+        scenePillsEl.appendChild(btn);
+        accTime += sc.duration;
+      });
+
+      /* ==========================================================================
+         3. THREE.JS WEBGL 3D ENGINE (WITH GRACEFUL 2D CANVAS FALLBACK)
+         ========================================================================== */
+      let useWebGL = true;
+      let renderer, scene, camera;
+      const sceneGroups = {};
+      const animState = {
+        activeScene: 1,
+        camX: 0,
+        camY: 1.2,
+        camZ: 14,
+        lookX: 0,
+        lookY: 0,
+        lookZ: 0,
+        pulseSpeed: 1.0,
+        weightMod: 0.5,
+        rlhfProgress: 0.0
+      };
+
+      function initThreeJS() {
+        try {
+          renderer = new THREE.WebGLRenderer({
+            canvas: webglCanvas,
+            antialias: true,
+            alpha: false,
+            powerPreference: "high-performance",
+            preserveDrawingBuffer: true
+          });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setClearColor(0x080D18, 1);
+
+          scene = new THREE.Scene();
+          scene.fog = new THREE.FogExp2(0x080D18, 0.024);
+
+          camera = new THREE.PerspectiveCamera(44, 16 / 9, 0.1, 150);
+          camera.position.set(0, 1.2, 14);
+
+          // Studio Three-Point & Rim Lighting
+          const ambientLight = new THREE.AmbientLight(0x1E3154, 1.4);
+          scene.add(ambientLight);
+
+          const keyLight = new THREE.DirectionalLight(0x3987FF, 2.2);
+          keyLight.position.set(10, 14, 12);
+          scene.add(keyLight);
+
+          const cyanRim = new THREE.PointLight(0x20D9E8, 2.4, 40);
+          cyanRim.position.set(-10, 6, 8);
+          scene.add(cyanRim);
+
+          const violetFill = new THREE.PointLight(0x9565FF, 2.0, 40);
+          violetFill.position.set(8, -6, 6);
+          scene.add(violetFill);
+
+          buildAll3DScenes();
+        } catch (err) {
+          console.warn("WebGL unavailable, activating 2D Canvas fallback:", err);
+          useWebGL = false;
+          webglCanvas.style.display = "none";
+          fallbackCanvas.style.display = "block";
+        }
+      }
+
+      /* Build 10 Distinct 3D Architectural Geometries */
+      function buildAll3DScenes() {
+        // --- SCENE 1: 3D Neural Core + Converging Text Fragment Shards ---
+        const g1 = new THREE.Group();
+        const coreGeo = new THREE.IcosahedronGeometry(2.3, 2);
+        const coreWire = new THREE.MeshBasicMaterial({
+          color: 0x3987FF,
+          wireframe: true,
+          transparent: true,
+          opacity: 0.42
+        });
+        const coreMesh = new THREE.Mesh(coreGeo, coreWire);
+        g1.add(coreMesh);
+
+        const innerCore = new THREE.Mesh(
+          new THREE.OctahedronGeometry(1.35, 1),
+          new THREE.MeshStandardMaterial({
+            color: 0x9565FF,
+            emissive: 0x391982,
+            roughness: 0.25,
+            metalness: 0.7
+          })
+        );
+        g1.add(innerCore);
+
+        // Orbiting Data Shards converging toward core
+        const shards = [];
+        const shardGeo = new THREE.BoxGeometry(0.45, 0.14, 0.08);
+        for (let i = 0; i < 42; i++) {
+          const mat = new THREE.MeshStandardMaterial({
+            color: i % 3 === 0 ? 0x20D9E8 : (i % 3 === 1 ? 0x3987FF : 0x9565FF),
+            emissive: 0x102442,
+            roughness: 0.3
+          });
+          const m = new THREE.Mesh(shardGeo, mat);
+          const angle = (i / 42) * Math.PI * 2;
+          const radius = 3.6 + (i % 5) * 0.85;
+          const y = ((i % 7) - 3) * 0.65;
+          m.position.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
+          m.lookAt(0, 0, 0);
+          g1.add(m);
+          shards.push({ mesh: m, angle, radius, y, speed: 0.4 + (i % 4) * 0.15 });
+        }
+        g1.userData = { coreMesh, innerCore, shards };
+        sceneGroups[1] = g1;
+        scene.add(g1);
+
+        // --- SCENE 2: 3D Semantic Embedding Space Constellation ---
+        const g2 = new THREE.Group();
+        // Coordinate Axes
+        const axisMat = new THREE.LineBasicMaterial({ color: 0x2B4268, transparent: true, opacity: 0.65 });
+        const axesPts = [
+          new THREE.Vector3(-5, 0, 0), new THREE.Vector3(5, 0, 0),
+          new THREE.Vector3(0, -4, 0), new THREE.Vector3(0, 4, 0),
+          new THREE.Vector3(0, 0, -5), new THREE.Vector3(0, 0, 5)
+        ];
+        const axesGeo = new THREE.BufferGeometry().setFromPoints(axesPts);
+        g2.add(new THREE.LineSegments(axesGeo, axisMat));
+
+        const clusters = [
+          { center: new THREE.Vector3(-2.4, 1.4, 1.2), color: 0x20D9E8, count: 14 }, // Physics/Quantum
+          { center: new THREE.Vector3(2.5, 1.1, -1.0), color: 0x9565FF, count: 14 }, // Language/AI
+          { center: new THREE.Vector3(0.4, -1.8, 2.1), color: 0xFFAD55, count: 12 }  // Culinary/Other
+        ];
+        const nodeGeo = new THREE.SphereGeometry(0.14, 16, 16);
+        clusters.forEach((cl) => {
+          const pts = [];
+          for (let i = 0; i < cl.count; i++) {
+            const n = new THREE.Mesh(
+              nodeGeo,
+              new THREE.MeshStandardMaterial({ color: cl.color, emissive: cl.color, emissiveIntensity: 0.45 })
+            );
+            n.position.set(
+              cl.center.x + Math.sin(i * 2.1) * 0.95,
+              cl.center.y + Math.cos(i * 1.7) * 0.85,
+              cl.center.z + Math.sin(i * 1.3) * 0.95
+            );
+            g2.add(n);
+            pts.push(n.position);
+          }
+          const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+          g2.add(new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: cl.color, transparent: true, opacity: 0.35 })));
+        });
+        sceneGroups[2] = g2;
+        scene.add(g2);
+
+        // --- SCENE 3: Isometric 3D GPU Compute Cluster & Data Streams ---
+        const g3 = new THREE.Group();
+        const rackGeo = new THREE.BoxGeometry(1.1, 2.6, 1.1);
+        const rackMat = new THREE.MeshStandardMaterial({
+          color: 0x101B2D,
+          metalness: 0.8,
+          roughness: 0.25
+        });
+        const bladeMat = new THREE.MeshBasicMaterial({ color: 0x20D9E8 });
+        const bladeGeo = new THREE.BoxGeometry(1.14, 0.06, 1.14);
+
+        for (let row = -1; row <= 1; row++) {
+          for (let col = -2; col <= 2; col++) {
+            const rack = new THREE.Mesh(rackGeo, rackMat);
+            rack.position.set(col * 1.85, -0.4, row * 1.85);
+            g3.add(rack);
+            for (let b = -1.0; b <= 1.0; b += 0.4) {
+              const blade = new THREE.Mesh(bladeGeo, bladeMat);
+              blade.position.set(col * 1.85, -0.4 + b, row * 1.85);
+              g3.add(blade);
+            }
+          }
+        }
+        // Streaming training particles
+        const streamCount = 120;
+        const streamGeo = new THREE.BufferGeometry();
+        const streamPos = new Float32Array(streamCount * 3);
+        for (let i = 0; i < streamCount; i++) {
+          streamPos[i * 3] = ((i % 12) - 5.5) * 0.85;
+          streamPos[i * 3 + 1] = 1.5 + (i % 10) * 0.55;
+          streamPos[i * 3 + 2] = ((i % 7) - 3) * 0.85;
+        }
+        streamGeo.setAttribute("position", new THREE.BufferAttribute(streamPos, 3));
+        const streamPts = new THREE.Points(
+          streamGeo,
+          new THREE.PointsMaterial({ color: 0x3987FF, size: 0.16, transparent: true, opacity: 0.9 })
+        );
+        g3.add(streamPts);
+        g3.userData = { streamPts };
+        sceneGroups[3] = g3;
+        scene.add(g3);
+
+        // --- SCENE 4: Multi-Layer 3D Neural Lattice with Signal Pulses ---
+        const g4 = new THREE.Group();
+        const layers = [4, 6, 6, 3];
+        const layerX = [-4.5, -1.5, 1.5, 4.5];
+        const layerNodes = [];
+        const nSphere = new THREE.SphereGeometry(0.24, 18, 18);
+
+        layers.forEach((count, lIdx) => {
+          const arr = [];
+          for (let i = 0; i < count; i++) {
+            const y = (i - (count - 1) / 2) * 1.15;
+            const z = ((i % 2) - 0.5) * 1.2;
+            const mat = new THREE.MeshStandardMaterial({
+              color: 0x3987FF,
+              emissive: 0x10254A,
+              roughness: 0.3
+            });
+            const m = new THREE.Mesh(nSphere, mat);
+            m.position.set(layerX[lIdx], y, z);
+            g4.add(m);
+            arr.push(m);
+          }
+          layerNodes.push(arr);
+        });
+
+        const synapsePts = [];
+        for (let l = 0; l < layerNodes.length - 1; l++) {
+          layerNodes[l].forEach((a) => {
+            layerNodes[l + 1].forEach((b) => {
+              synapsePts.push(a.position, b.position);
+            });
+          });
+        }
+        const synGeo = new THREE.BufferGeometry().setFromPoints(synapsePts);
+        g4.add(new THREE.LineSegments(synGeo, new THREE.LineBasicMaterial({ color: 0x3987FF, transparent: true, opacity: 0.25 })));
+        g4.userData = { layerNodes };
+        sceneGroups[4] = g4;
+        scene.add(g4);
+
+        // --- SCENE 5: Exploded 3D Transformer Architectural Stack ---
+        const g5 = new THREE.Group();
+        const stackSpecs = [
+          { y: -2.6, color: 0x3987FF, h: 0.28, w: 4.2 },
+          { y: -1.3, color: 0x20D9E8, h: 0.28, w: 4.0 },
+          { y: 0.1,  color: 0x9565FF, h: 0.45, w: 3.8 },
+          { y: 1.6,  color: 0x3987FF, h: 0.45, w: 3.6 },
+          { y: 3.0,  color: 0xFFAD55, h: 0.28, w: 3.2 }
+        ];
+        const slabs = [];
+        stackSpecs.forEach((sp) => {
+          const slab = new THREE.Mesh(
+            new THREE.BoxGeometry(sp.w, sp.h, sp.w),
+            new THREE.MeshStandardMaterial({
+              color: sp.color,
+              emissive: sp.color,
+              emissiveIntensity: 0.22,
+              transparent: true,
+              opacity: 0.82,
+              roughness: 0.2,
+              metalness: 0.5
+            })
+          );
+          slab.position.set(-1.6, sp.y, 0);
+          g5.add(slab);
+          slabs.push({ mesh: slab, baseY: sp.y });
+        });
+        // Vertical Data Packet Elevator
+        const packet = new THREE.Mesh(
+          new THREE.SphereGeometry(0.24, 16, 16),
+          new THREE.MeshBasicMaterial({ color: 0xFFFFFF })
+        );
+        packet.position.set(-1.6, -2.6, 0);
+        g5.add(packet);
+        g5.userData = { slabs, packet };
+        sceneGroups[5] = g5;
+        scene.add(g5);
+
+        // --- SCENE 6: 3D Attention Ribbon Arcs ---
+        const g6 = new THREE.Group();
+        const tokenPositions = [-4.2, -2.5, -0.8, 0.9, 2.6, 4.3];
+        tokenPositions.forEach((tx, idx) => {
+          const pillar = new THREE.Mesh(
+            new THREE.BoxGeometry(0.75, 0.35, 0.75),
+            new THREE.MeshStandardMaterial({
+              color: (idx === 1 || idx === 5) ? 0xFFAD55 : 0x3987FF,
+              emissive: (idx === 1 || idx === 5) ? 0x663B08 : 0x10254A
+            })
+          );
+          pillar.position.set(tx, -0.6, 0);
+          g6.add(pillar);
+        });
+        // High-weight Quadratic Bezier Attention Arc between index 1 ("bank") and index 5 ("river")
+        const curve1 = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(tokenPositions[1], -0.4, 0),
+          new THREE.Vector3((tokenPositions[1] + tokenPositions[5]) / 2, 3.2, 0),
+          new THREE.Vector3(tokenPositions[5], -0.4, 0)
+        );
+        const tube1 = new THREE.Mesh(
+          new THREE.TubeGeometry(curve1, 40, 0.08, 12, false),
+          new THREE.MeshBasicMaterial({ color: 0xFFAD55 })
+        );
+        g6.add(tube1);
+
+        const curve2 = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(tokenPositions[2], -0.4, 0),
+          new THREE.Vector3((tokenPositions[2] + tokenPositions[5]) / 2, 2.0, 0.4),
+          new THREE.Vector3(tokenPositions[5], -0.4, 0)
+        );
+        const tube2 = new THREE.Mesh(
+          new THREE.TubeGeometry(curve2, 32, 0.045, 10, false),
+          new THREE.MeshBasicMaterial({ color: 0x20D9E8, transparent: true, opacity: 0.75 })
+        );
+        g6.add(tube2);
+        sceneGroups[6] = g6;
+        scene.add(g6);
+
+        // --- SCENE 7: Autoregressive Token Sequence Chain ---
+        const g7 = new THREE.Group();
+        const chainBlocks = [];
+        for (let i = 0; i < 7; i++) {
+          const blk = new THREE.Mesh(
+            new THREE.BoxGeometry(0.95, 0.95, 0.95),
+            new THREE.MeshStandardMaterial({
+              color: i === 6 ? 0x20D9E8 : 0x3987FF,
+              emissive: i === 6 ? 0x126E78 : 0x10254A,
+              roughness: 0.25
+            })
+          );
+          blk.position.set((i - 3) * 1.45, 0.6, 0);
+          g7.add(blk);
+          chainBlocks.push(blk);
+        }
+        g7.userData = { chainBlocks };
+        sceneGroups[7] = g7;
+        scene.add(g7);
+
+        // --- SCENE 8: Dense Molecular Parameter Weight Lattice ---
+        const g8 = new THREE.Group();
+        const molNodes = [];
+        const molGeo = new THREE.OctahedronGeometry(0.18, 1);
+        for (let x = -2; x <= 2; x++) {
+          for (let y = -2; y <= 2; y++) {
+            for (let z = -1; z <= 1; z++) {
+              const m = new THREE.Mesh(
+                molGeo,
+                new THREE.MeshStandardMaterial({
+                  color: (x + y + z) % 2 === 0 ? 0x9565FF : 0x20D9E8,
+                  emissive: 0x1E1242
+                })
+              );
+              m.position.set(x * 1.35 - 1.4, y * 1.15, z * 1.35);
+              g8.add(m);
+              molNodes.push(m);
+            }
+          }
+        }
+        const molPts = [];
+        for (let i = 0; i < molNodes.length; i++) {
+          for (let j = i + 1; j < molNodes.length; j++) {
+            if (molNodes[i].position.distanceTo(molNodes[j].position) < 1.65) {
+              molPts.push(molNodes[i].position, molNodes[j].position);
+            }
+          }
+        }
+        g8.add(new THREE.LineSegments(
+          new THREE.BufferGeometry().setFromPoints(molPts),
+          new THREE.LineBasicMaterial({ color: 0x9565FF, transparent: true, opacity: 0.38 })
+        ));
+        g8.userData = { molNodes };
+        sceneGroups[8] = g8;
+        scene.add(g8);
+
+        // --- SCENE 9: Diagnostic Hallucination Fork (Cyan Grounded vs Orange Fabricated) ---
+        const g9 = new THREE.Group();
+        const rootNode = new THREE.Mesh(
+          new THREE.SphereGeometry(0.45, 20, 20),
+          new THREE.MeshStandardMaterial({ color: 0x3987FF, emissive: 0x16386E })
+        );
+        rootNode.position.set(-4.2, 0.5, 0);
+        g9.add(rootNode);
+
+        // Grounded Cyan Chain
+        for (let i = 1; i <= 4; i++) {
+          const n = new THREE.Mesh(
+            new THREE.SphereGeometry(0.32, 16, 16),
+            new THREE.MeshStandardMaterial({ color: 0x20D9E8, emissive: 0x0E5E66 })
+          );
+          n.position.set(-4.2 + i * 2.0, 1.6, 0);
+          g9.add(n);
+        }
+        g9.add(new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-4.2, 0.5, 0),
+            new THREE.Vector3(-2.2, 1.6, 0),
+            new THREE.Vector3(3.8, 1.6, 0)
+          ]),
+          new THREE.LineBasicMaterial({ color: 0x20D9E8 })
+        ));
+
+        // Hallucinated Warm Orange / Coral Divergent Jump
+        for (let i = 1; i <= 4; i++) {
+          const n = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.35, 0),
+            new THREE.MeshStandardMaterial({ color: 0xFFAD55, emissive: 0x7A3A06 })
+          );
+          n.position.set(-4.2 + i * 2.0, -0.9 - Math.sin(i) * 0.35, 0.4);
+          g9.add(n);
+        }
+        g9.add(new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-4.2, 0.5, 0),
+            new THREE.Vector3(-2.2, -1.2, 0.4),
+            new THREE.Vector3(3.8, -0.6, 0.4)
+          ]),
+          new THREE.LineBasicMaterial({ color: 0xFF5A5F })
+        ));
+        sceneGroups[9] = g9;
+        scene.add(g9);
+
+        // --- SCENE 10: RLHF Closed-Loop Torus & Alignment Orbit ---
+        const g10 = new THREE.Group();
+        const torus = new THREE.Mesh(
+          new THREE.TorusGeometry(2.6, 0.14, 16, 64),
+          new THREE.MeshStandardMaterial({
+            color: 0x3987FF,
+            emissive: 0x143366,
+            metalness: 0.7,
+            roughness: 0.2
+          })
+        );
+        torus.rotation.x = Math.PI * 0.32;
+        torus.position.y = 0.8;
+        g10.add(torus);
+
+        const rewardSatellite = new THREE.Mesh(
+          new THREE.SphereGeometry(0.36, 20, 20),
+          new THREE.MeshStandardMaterial({ color: 0x20D9E8, emissive: 0x167882 })
+        );
+        g10.add(rewardSatellite);
+        g10.userData = { torus, rewardSatellite };
+        sceneGroups[10] = g10;
+        scene.add(g10);
+      }
+
+      /* ==========================================================================
+         4. RESIZE OBSERVER (ADAPTS TO 16:9, 9:16, AND FULLSCREEN CLEANLY)
+         ========================================================================== */
+      function handleResize() {
+        const rect = stageEl.getBoundingClientRect();
+        const w = Math.max(1, Math.floor(rect.width));
+        const h = Math.max(1, Math.floor(rect.height));
+
+        if (useWebGL && renderer && camera) {
+          renderer.setSize(w, h, false);
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+        } else {
+          fallbackCanvas.width = w;
+          fallbackCanvas.height = h;
+        }
+      }
+
+      const resizeObserver = new ResizeObserver(handleResize);
+      resizeObserver.observe(stageEl);
+      window.addEventListener("resize", handleResize);
+
+      /* ==========================================================================
+         5. MASTER GSAP TIMELINE (100 SECONDS ACROSS 10 SYNCHRONIZED CHAPTERS)
+         ========================================================================== */
+      const masterTL = gsap.timeline({
+        paused: false,
+        repeat: -1,
+        onUpdate: updateUIState
+      });
+
+      function buildMasterTimeline() {
+        let cursor = 0;
+
+        SCENES.forEach((sc, index) => {
+          const sceneNum = sc.id;
+          const layerEl = document.getElementById(`scene-${sceneNum}`);
+          const d = sc.duration;
+
+          // Activate Scene Layer & 3D Group Visibility at exact scene start
+          masterTL.call(() => {
+            setActiveScene(sceneNum);
+          }, null, cursor);
+
+          // Fade in HTML/SVG overlay cleanly
+          masterTL.fromTo(
+            layerEl,
+            { autoAlpha: 0, y: 14 },
+            { autoAlpha: 1, y: 0, duration: 0.75, ease: "power3.out" },
+            cursor
+          );
+
+          // Scene-specific camera trajectories & internal animations
+          if (sceneNum === 1) {
+            masterTL.fromTo(animState, { camZ: 16, camY: 2.0 }, { camZ: 11.5, camY: 0.6, duration: d, ease: "sine.inOut" }, cursor);
+          } else if (sceneNum === 2) {
+            masterTL.fromTo(animState, { camX: -2.2, camZ: 12 }, { camX: 1.8, camZ: 10.5, duration: d, ease: "sine.inOut" }, cursor);
+          } else if (sceneNum === 3) {
+            masterTL.fromTo(animState, { camY: 4.8, camZ: 13.5 }, { camY: 3.2, camZ: 11.0, duration: d, ease: "sine.inOut" }, cursor);
+            const curvePath = document.getElementById("s3-loss-curve");
+            if (curvePath) {
+              const len = curvePath.getTotalLength();
+              gsap.set(curvePath, { strokeDasharray: len, strokeDashoffset: len });
+              masterTL.to(curvePath, { strokeDashoffset: 0, duration: d - 1.5, ease: "power2.out" }, cursor + 0.5);
+            }
+          } else if (sceneNum === 4) {
+            masterTL.fromTo(animState, { camX: -1.5, camZ: 12.5 }, { camX: 1.2, camZ: 11.5, duration: d, ease: "sine.inOut" }, cursor);
+          } else if (sceneNum === 5) {
+            masterTL.fromTo(animState, { camY: -1.5, camZ: 12.5 }, { camY: 1.8, camZ: 11.2, duration: d, ease: "sine.inOut" }, cursor);
+          } else if (sceneNum === 6) {
+            masterTL.fromTo(animState, { camX: 0, camY: 2.2, camZ: 12.5 }, { camX: 0.6, camY: 1.2, camZ: 10.8, duration: d, ease: "sine.inOut" }, cursor);
+          } else if (sceneNum === 7) {
+            masterTL.fromTo(animState, { camZ: 12.2 }, { camZ: 10.4, duration: d, ease: "sine.inOut" }, cursor);
+          } else if (sceneNum === 8) {
+            masterTL.fromTo(animState, { camX: 1.5, camZ: 11.5 }, { camX: -0.8, camZ: 9.8, duration: d, ease: "sine.inOut" }, cursor);
+          } else if (sceneNum === 9) {
+            masterTL.fromTo(animState, { camY: 1.4, camZ: 12.2 }, { camY: 0.4, camZ: 10.8, duration: d, ease: "sine.inOut" }, cursor);
+          } else if (sceneNum === 10) {
+            masterTL.fromTo(animState, { camY: 2.4, camZ: 12.0 }, { camY: 1.4, camZ: 10.5, duration: d, ease: "sine.inOut" }, cursor);
+          }
+
+          // Smooth exit fade out at end of chapter
+          masterTL.to(
+            layerEl,
+            { autoAlpha: 0, y: -10, duration: 0.65, ease: "power2.in" },
+            cursor + d - 0.65
+          );
+
+          cursor += d;
+        });
+      }
+
+      function setActiveScene(sceneNum) {
+        animState.activeScene = sceneNum;
+        const scObj = SCENES[sceneNum - 1];
+        hudSceneNum.textContent = String(sceneNum).padStart(2, "0");
+        ctrlBadge.textContent = `${String(sceneNum).padStart(2, "0")} / 10`;
+        ctrlTitle.textContent = scObj.title;
+        narrationText.textContent = scObj.narration;
+
+        // Toggle 3D groups cleanly
+        Object.keys(sceneGroups).forEach((k) => {
+          sceneGroups[k].visible = Number(k) === sceneNum;
+        });
+
+        // Highlight active scene pill
+        const pills = scenePillsEl.querySelectorAll(".scene-num-btn");
+        pills.forEach((p, idx) => {
+          p.classList.toggle("active", idx + 1 === sceneNum);
+        });
+      }
+
+      function formatTime(sec) {
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+      }
+
+      function updateUIState() {
+        const t = masterTL.time();
+        const pct = (t / TOTAL_DURATION) * 100;
+        scrubberFill.style.width = `${pct}%`;
+        scrubberThumb.style.left = `${pct}%`;
+        hudTimecode.textContent = `${formatTime(t)} / ${formatTime(TOTAL_DURATION)}`;
+
+        const currentChapter = Math.min(10, Math.floor(t / 10) + 1);
+        if (currentChapter !== animState.activeScene) {
+          setActiveScene(currentChapter);
+        }
+
+        // Dynamic live telemetry updates inside Scene 7 & Scene 8
+        if (currentChapter === 7) {
+          const subStep = Math.floor((t % 10) / 2.5);
+          const samples = [
+            { w: "next", p1: 68, p2: 19, p3: 8, p4: 5 },
+            { w: "token", p1: 74, p2: 14, p3: 7, p4: 5 },
+            { w: "within", p1: 59, p2: 24, p3: 11, p4: 6 },
+            { w: "context", p1: 81, p2: 10, p3: 6, p4: 3 }
+          ][subStep % 4];
+          const tokEl = document.getElementById("s7-active-token");
+          if (tokEl && tokEl.textContent !== samples.w) {
+            tokEl.textContent = samples.w;
+            document.getElementById("pbar-1").style.width = `${samples.p1}%`;
+            document.getElementById("ppct-1").textContent = `${samples.p1}%`;
+            document.getElementById("pbar-2").style.width = `${samples.p2}%`;
+            document.getElementById("ppct-2").textContent = `${samples.p2}%`;
+            document.getElementById("pbar-3").style.width = `${samples.p3}%`;
+            document.getElementById("ppct-3").textContent = `${samples.p3}%`;
+            document.getElementById("pbar-4").style.width = `${samples.p4}%`;
+            document.getElementById("ppct-4").textContent = `${samples.p4}%`;
+          }
+        } else if (currentChapter === 8) {
+          const tensorBox = document.getElementById("s8-tensor-matrix");
+          if (tensorBox && Math.floor(t * 4) % 2 === 0) {
+            const v1 = (Math.sin(t * 2.1) * 0.85).toFixed(4);
+            const v2 = (Math.cos(t * 1.7) * 0.92).toFixed(4);
+            const v3 = (Math.sin(t * 1.3 + 1) * 0.64).toFixed(4);
+            const v4 = (Math.cos(t * 2.5) * 0.41).toFixed(4);
+            tensorBox.innerHTML = `W[42, 108] = ${v1 >= 0 ? "+" : ""}${v1} &nbsp;&nbsp; W[42, 109] = ${v2 >= 0 ? "+" : ""}${v2}<br/>W[43, 108] = ${v3 >= 0 ? "+" : ""}${v3} &nbsp;&nbsp; W[43, 109] = ${v4 >= 0 ? "+" : ""}${v4}`;
+          }
+        }
+      }
+
+      /* ==========================================================================
+         6. REAL-TIME ANIMATION LOOP (3D WEBGL + 2D FALLBACK)
+         ========================================================================== */
+      const clock = new THREE.Clock();
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const elapsed = clock.getElapsedTime();
+
+        if (useWebGL && renderer && scene && camera) {
+          camera.position.set(animState.camX, animState.camY, animState.camZ);
+          camera.lookAt(animState.lookX, animState.lookY, animState.lookZ);
+
+          const s = animState.activeScene;
+          const grp = sceneGroups[s];
+
+          if (grp) {
+            if (s === 1 && grp.userData.coreMesh) {
+              grp.userData.coreMesh.rotation.y = elapsed * 0.35;
+              grp.userData.coreMesh.rotation.x = Math.sin(elapsed * 0.3) * 0.2;
+              grp.userData.innerCore.rotation.y = -elapsed * 0.6;
+              grp.userData.shards.forEach((sh, idx) => {
+                const r = sh.radius - ((elapsed * sh.speed + idx * 0.2) % 2.4);
+                const a = sh.angle + elapsed * 0.45;
+                sh.mesh.position.set(Math.cos(a) * r, sh.y * (r / sh.radius), Math.sin(a) * r);
+                sh.mesh.lookAt(0, 0, 0);
+              });
+            } else if (s === 2) {
+              grp.rotation.y = elapsed * 0.28;
+            } else if (s === 3 && grp.userData.streamPts) {
+              grp.rotation.y = Math.PI * 0.22 + Math.sin(elapsed * 0.25) * 0.15;
+              const posAttr = grp.userData.streamPts.geometry.attributes.position;
+              for (let i = 0; i < posAttr.count; i++) {
+                let y = posAttr.getY(i) - 0.06;
+                if (y < -1.2) y = 5.5;
+                posAttr.setY(i, y);
+              }
+              posAttr.needsUpdate = true;
+            } else if (s === 4 && grp.userData.layerNodes) {
+              grp.rotation.y = Math.sin(elapsed * 0.4) * 0.22;
+              const activeLayer = Math.floor(elapsed * 2.5) % 4;
+              grp.userData.layerNodes.forEach((layer, lIdx) => {
+                layer.forEach((node, nIdx) => {
+                  const lit = lIdx === activeLayer && (nIdx + Math.floor(elapsed)) % 2 === 0;
+                  node.material.emissive.setHex(lit ? 0x20D9E8 : 0x10254A);
+                  node.scale.setScalar(lit ? 1.32 : 1.0);
+                });
+              });
+            } else if (s === 5 && grp.userData.slabs) {
+              grp.rotation.y = elapsed * 0.32;
+              grp.userData.slabs.forEach((item, idx) => {
+                item.mesh.position.y = item.baseY + Math.sin(elapsed * 1.8 + idx) * 0.14;
+              });
+              const packetY = -2.6 + ((elapsed * 2.2) % 5.6);
+              grp.userData.packet.position.y = packetY;
+            } else if (s === 6) {
+              grp.rotation.y = Math.sin(elapsed * 0.35) * 0.18;
+            } else if (s === 7 && grp.userData.chainBlocks) {
+              grp.userData.chainBlocks.forEach((blk, idx) => {
+                blk.position.y = 0.6 + Math.sin(elapsed * 2.4 + idx * 0.6) * 0.15;
+              });
+            } else if (s === 8 && grp.userData.molNodes) {
+              grp.rotation.y = elapsed * 0.25;
+              grp.rotation.x = Math.sin(elapsed * 0.2) * 0.15;
+              grp.userData.molNodes.forEach((m, idx) => {
+                const sc = 0.8 + Math.sin(elapsed * 3.0 + idx) * 0.35;
+                m.scale.setScalar(sc);
+              });
+            } else if (s === 9) {
+              grp.rotation.y = Math.sin(elapsed * 0.3) * 0.16;
+            } else if (s === 10 && grp.userData.torus) {
+              grp.userData.torus.rotation.z = elapsed * 0.4;
+              const orbitA = elapsed * 1.6;
+              grp.userData.rewardSatellite.position.set(
+                Math.cos(orbitA) * 2.6,
+                0.8 + Math.sin(orbitA) * 1.3,
+                Math.sin(orbitA) * 2.2
+              );
+            }
+          }
+
+          renderer.render(scene, camera);
+        } else {
+          render2DFallback(elapsed);
+        }
+      }
+
+      /* Graceful 2D Canvas Scientific Visualization Fallback */
+      function render2DFallback(elapsed) {
+        const ctx = fallbackCanvas.getContext("2d");
+        const w = fallbackCanvas.width;
+        const h = fallbackCanvas.height;
+        ctx.fillStyle = "#080D18";
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.strokeStyle = "rgba(57, 135, 255, 0.25)";
+        ctx.lineWidth = 1.5;
+        const cx = w * 0.5;
+        const cy = h * 0.46;
+        for (let r = 40; r <= 220; r += 45) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, r + Math.sin(elapsed * 2 + r) * 6, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      /* ==========================================================================
+         7. INTERACTIVE CONTROLS, KEYBOARD SHORTCUTS & WEBM EXPORT
+         ========================================================================== */
+      btnPlay.addEventListener("click", () => {
+        if (masterTL.paused()) {
+          masterTL.play();
+          btnPlay.innerHTML = "&#9646;&#9646; PAUSE";
+        } else {
+          masterTL.pause();
+          btnPlay.innerHTML = "&#9654; PLAY";
+        }
+      });
+
+      btnRestart.addEventListener("click", () => {
+        masterTL.seek(0);
+        masterTL.play();
+        btnPlay.innerHTML = "&#9646;&#9646; PAUSE";
+        showToast("Restarted Documentary (Chapter 01)");
+      });
+
+      function stepScene(delta) {
+        const nextIdx = Math.max(0, Math.min(9, (animState.activeScene - 1) + delta));
+        masterTL.seek(nextIdx * 10 + 0.05);
+        updateUIState();
+      }
+
+      btnPrev.addEventListener("click", () => stepScene(-1));
+      btnNext.addEventListener("click", () => stepScene(1));
+
+      // Timeline Scrubber Seek
+      scrubberEl.addEventListener("click", (e) => {
+        const rect = scrubberEl.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        masterTL.seek(ratio * TOTAL_DURATION);
+        updateUIState();
+      });
+
+      // Aspect Ratio Toggle (16:9 <-> 9:16)
+      btnAspect.addEventListener("click", () => {
+        const isPortrait = stageEl.classList.toggle("portrait-mode");
+        btnAspect.textContent = isPortrait ? "9:16" : "16:9";
+        btnAspect.classList.toggle("active", isPortrait);
+        handleResize();
+        showToast(`Stage Aspect Ratio: ${isPortrait ? "9:16 Vertical" : "16:9 Widescreen"}`);
+      });
+
+      // Fullscreen Toggle
+      btnFullscreen.addEventListener("click", () => {
+        if (!document.fullscreenElement) {
+          stageEl.requestFullscreen().catch(() => {
+            showToast("Fullscreen blocked by browser permissions.");
+          });
+        } else {
+          document.exitFullscreen();
+        }
+      });
+
+      // Keyboard Shortcuts (Space, ArrowLeft, ArrowRight)
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "Space") {
+          e.preventDefault();
+          btnPlay.click();
+        } else if (e.code === "ArrowLeft") {
+          e.preventDefault();
+          stepScene(-1);
+        } else if (e.code === "ArrowRight") {
+          e.preventDefault();
+          stepScene(1);
+        }
+      });
+
+      // Auto-hide Controls on Mouse Inactivity
+      let hideControlsTimer = null;
+      function revealControls() {
+        stageEl.classList.remove("controls-hidden");
+        clearTimeout(hideControlsTimer);
+        hideControlsTimer = setTimeout(() => {
+          if (!masterTL.paused()) {
+            stageEl.classList.add("controls-hidden");
+          }
+        }, 3200);
+      }
+      stageEl.addEventListener("mousemove", revealControls);
+      stageEl.addEventListener("touchstart", revealControls, { passive: true });
+
+      /* ==========================================================================
+         8. COMPOSITED WEBM VIDEO EXPORT (canvas.captureStream(30) + MediaRecorder)
+         ========================================================================== */
+      let isRecording = false;
+      let mediaRecorder = null;
+
+      btnExport.addEventListener("click", () => {
+        if (isRecording) {
+          if (mediaRecorder && mediaRecorder.state !== "inactive") {
+            mediaRecorder.stop();
+          }
+          return;
+        }
+
+        const activeCanvas = useWebGL ? webglCanvas : fallbackCanvas;
+        if (!activeCanvas.captureStream || typeof MediaRecorder === "undefined") {
+          showToast("WebM captureStream is not supported in this browser.");
+          return;
+        }
+
+        try {
+          // Composite 3D WebGL stage + documentary HUD badge onto an offscreen export canvas
+          const exportCanvas = document.createElement("canvas");
+          exportCanvas.width = 1280;
+          exportCanvas.height = 720;
+          const eCtx = exportCanvas.getContext("2d");
+
+          const stream = exportCanvas.captureStream(30);
+          const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+            ? "video/webm;codecs=vp9"
+            : "video/webm";
+
+          mediaRecorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 5000000 });
+          const chunks = [];
+
+          mediaRecorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+          };
+
+          mediaRecorder.onstop = () => {
+            isRecording = false;
+            btnExport.classList.remove("recording");
+            btnExport.innerHTML = "&#9679; EXPORT WEBM";
+            const blob = new Blob(chunks, { type: "video/webm" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "How-Does-ChatGPT-Actually-Work.webm";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("Export Complete: How-Does-ChatGPT-Actually-Work.webm");
+          };
+
+          // Start clean recording from Scene 01
+          isRecording = true;
+          btnExport.classList.add("recording");
+          btnExport.innerHTML = "&#9632; STOP REC";
+          masterTL.seek(0);
+          masterTL.play();
+          btnPlay.innerHTML = "&#9646;&#9646; PAUSE";
+          mediaRecorder.start(250);
+          showToast("Recording WebM from Chapter 01... Click STOP REC anytime to download.");
+
+          function drawCompositeFrame() {
+            if (!isRecording) return;
+            eCtx.fillStyle = "#080D18";
+            eCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+            eCtx.drawImage(activeCanvas, 0, 0, exportCanvas.width, exportCanvas.height);
+
+            // Render crisp documentary lower-third & chapter title onto exported frame
+            const sc = SCENES[animState.activeScene - 1];
+            eCtx.fillStyle = "rgba(8, 13, 24, 0.78)";
+            eCtx.fillRect(48, 44, 640, 74);
+            eCtx.fillStyle = "#20D9E8";
+            eCtx.font = "bold 14px monospace";
+            eCtx.fillText(`CHAPTER ${String(sc.id).padStart(2, "0")} / 10 // HOW DOES CHATGPT ACTUALLY WORK?`, 64, 70);
+            eCtx.fillStyle = "#F5F7FC";
+            eCtx.font = "bold 24px sans-serif";
+            eCtx.fillText(sc.title, 64, 102);
+
+            eCtx.fillStyle = "rgba(8, 13, 24, 0.85)";
+            eCtx.fillRect(80, 628, 1120, 52);
+            eCtx.fillStyle = "#F5F7FC";
+            eCtx.font = "16px sans-serif";
+            eCtx.fillText(sc.narration, 100, 660);
+
+            if (masterTL.time() >= TOTAL_DURATION - 0.15) {
+              mediaRecorder.stop();
+              return;
+            }
+            requestAnimationFrame(drawCompositeFrame);
+          }
+          drawCompositeFrame();
+        } catch (err) {
+          isRecording = false;
+          btnExport.classList.remove("recording");
+          btnExport.innerHTML = "&#9679; EXPORT WEBM";
+          showToast("Unable to start MediaRecorder in this environment.");
+        }
+      });
+
+      /* ==========================================================================
+         9. INITIALIZATION ON WINDOW LOAD
+         ========================================================================== */
+      window.addEventListener("load", () => {
+        initThreeJS();
+        handleResize();
+        buildMasterTimeline();
+        setActiveScene(1);
+        animate();
+        revealControls();
+      });
+    })();
+  </script>
+</body>
+</html>
