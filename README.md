@@ -6,173 +6,390 @@ A personal library of **126 interactive HTML video & motion-graphics templates**
 
 -------
 
-## **1. Technologies to add**
+## **1. Add technologies for every stage of HTML creation**
 
-These should be documented with installation instructions, examples and use cases.
+**A. HTML development**
 
-**Core HTML and visual design**
+- HTML5 – scene structure.
+- CSS3 – visual styling and animation.
+- JavaScript – scene logic and interactions.
+- TypeScript – maintainable complex animation projects.
+- Web Components – reusable HTML elements.
+- Lit – lightweight component development.
+- Alpine.js – simple interactive HTML components.
 
-- HTML5 – scene structure and composition.
-- CSS3 – cinematic layouts, transitions and visual effects.
-- JavaScript – animation logic and interactions.
-- SVG – vector illustrations, characters, diagrams and motion.
-- Canvas API – procedural drawing and effects.
-- WebGL – advanced browser graphics.
+**B. CSS animation and visual effects**
 
-**Animation libraries**
+- GSAP – complex timelines.
+- Motion – smooth interactive animations.
+- Anime.js – element and SVG animation.
+- AutoAnimate – automatic layout transitions.
+- CSS Houdini – custom CSS rendering and effects.
+- Lenis – smooth scrolling.
+- Splitting.js – character and word animation.
+- Typed.js – animated typing effects.
 
-1. [GSAP](https://github.com/greensock/GSAP?utm_source=chatgpt.com) – cinematic timelines, scene transitions, text animation, stagger, morphing and complex motion.
-2. [Anime.js](https://github.com/juliangarnier/anime?utm_source=chatgpt.com) – SVG, CSS, DOM and text animation.
-3. [Motion](https://github.com/motiondivision/motion?utm_source=chatgpt.com) – smooth transitions, springs and interactive motion.
-4. [Theatre.js](https://github.com/theatre-js/theatre?utm_source=chatgpt.com) – visual keyframe animation and motion design.
-5. [Mo.js](https://github.com/mojs/mojs?utm_source=chatgpt.com) – motion graphics, bursts, explosions and geometric effects.
-6. [Vivus](https://github.com/maxwellito/vivus?utm_source=chatgpt.com) – SVG drawing animations.
-7. [tsParticles](https://github.com/tsparticles/tsparticles?utm_source=chatgpt.com) – fire, smoke-like particles, stars, sparks, dust and backgrounds.
-8. [Matter.js](https://github.com/liabru/matter-js?utm_source=chatgpt.com) – physics, collisions, falling objects and destruction.
-9. [Lottie Web](https://github.com/airbnb/lottie-web?utm_source=chatgpt.com) – animated vector assets.
-10. [Rive](https://github.com/rive-app/rive-wasm?utm_source=chatgpt.com) – interactive animated characters and illustrations.
+**C. SVG and illustration**
 
-**2D and 3D graphics**
+- SVG.js – SVG manipulation.
+- Snap.svg – SVG animation.
+- Vivus – SVG path drawing.
+- Flubber – shape morphing.
+- Paper.js – vector drawing.
+- Rough.js – hand-drawn illustration.
+- Fabric.js – interactive canvas objects.
+- Konva.js – canvas-based graphics and layers.
 
-- [Three.js](https://github.com/mrdoob/three.js?utm_source=chatgpt.com) – 3D environments, cameras, lighting and cinematic scenes.
-- [PixiJS](https://github.com/pixijs/pixijs?utm_source=chatgpt.com) – high-performance 2D graphics.
-- [p5.js](https://github.com/processing/p5.js?utm_source=chatgpt.com) – generative art and creative animations.
-- [Paper.js](https://github.com/paperjs/paper.js?utm_source=chatgpt.com) – vector illustrations and paths.
-- [Flubber](https://github.com/veltman/flubber?utm_source=chatgpt.com) – SVG shape morphing.
-- [React Postprocessing](https://github.com/pmndrs/react-postprocessing?utm_source=chatgpt.com) – visual post-processing for Three.js-based React scenes.
+**D. Canvas and creative coding**
 
-These libraries solve different problems; users should select them according to the animation rather than loading everything into every HTML file.&#x20;
+- p5.js – generative animations.
+- PixiJS – high-performance 2D graphics.
+- Two.js – 2D drawing.
+- Zdog – pseudo-3D illustrations.
+- regl – WebGL effects.
+- OGL – lightweight 3D graphics.
+- glslCanvas – shader-based visuals.
 
-[image](https://www.google.com/s2/favicons?domain=https://www.itechguides.com\&sz=32)
+**E. 3D and environments**
 
-itechguides.com+2
+- Three.js – 3D scenes.
+- Babylon.js – 3D environments and rendering.
+- React Three Fiber – React-based 3D.
+- Theatre.js – keyframe animation.
+- GSAP – 3D object and camera sequencing.
+- cannon-es – 3D physics.
 
+## **2. Add technologies for HTML editing and manipulation**
 
+This is an important category missing from your current resource collection.
 
-## **2. Animation styles library**
+- [**Fabric.js**](https://github.com/fabricjs/fabric.js?utm_source=chatgpt.com) – manipulate canvas objects, images, shapes and text.
+- [**Konva.js**](https://github.com/konvajs/konva?utm_source=chatgpt.com) – layer-based canvas editing.
+- [**Tiptap**](https://github.com/ueberdosis/tiptap?utm_source=chatgpt.com) – rich-text editing.
+- [**TinyMCE**](https://github.com/tinymce/tinymce?utm_source=chatgpt.com) – text editing.
+- [**Slate**](https://github.com/ianstormtaylor/slate?utm_source=chatgpt.com) – customizable text editor.
+- [**React Flow**](https://github.com/xyflow/xyflow?utm_source=chatgpt.com) – node-based visual workflows.
+- [**Moveable**](https://github.com/daybrush/moveable?utm_source=chatgpt.com) – drag, resize, rotate and transform elements.
+- [**Selecto**](https://github.com/daybrush/selecto?utm_source=chatgpt.com) – select multiple visual elements.
+- [**SortableJS**](https://github.com/SortableJS/Sortable?utm_source=chatgpt.com) – drag-and-drop ordering.
+- [**React RND**](https://github.com/bokuweb/react-rnd?utm_source=chatgpt.com) – resize and drag components.
 
-Create a dedicated collection of animation styles with HTML examples.
+These are useful for creating editable HTML scenes and visual design interfaces.
 
-- Cinematic animation
-- 2D character animation
-- 3D animation
-- Motion graphics
-- Kinetic typography
-- Infographic animation
-- Data visualization
-- Explainer animation
-- Cartoon animation
-- Anime animation
-- Paper cutout animation
-- Shadow puppetry animation
-- Stop-motion style
-- Whiteboard animation
-- Parallax animation
-- Isometric animation
-- Particle animation
-- Physics-based animation
-- Liquid and fluid animation
-- Morphing animation
-- Glitch animation
-- Retro and VHS animation
-- Futuristic HUD animation
-- Documentary-style animation
-- Historical storytelling
-- Mythological storytelling
-- Cinematic battle sequences
-- Architectural visualization
-- Product advertisements
+## **3. Add technologies for visual HTML editors**
 
-Each style should contain:
+These help build interfaces where users or AI agents can select, modify and arrange scene elements.
 
-- Description.
-- Visual references.
-- Recommended libraries.
-- Animation techniques.
-- HTML example.
-- Reusable prompts.
+- [Monaco Editor](https://github.com/microsoft/monaco-editor?utm_source=chatgpt.com) – VS Code-style HTML, CSS and JavaScript editor.
+- [CodeMirror](https://github.com/codemirror/dev?utm_source=chatgpt.com) – browser-based code editor.
+- [Ace Editor](https://github.com/ace-diff/ace?utm_source=chatgpt.com) – embeddable code editor.
+- [JS Beautifier](https://github.com/beautifier/js-beautify?utm_source=chatgpt.com) – format HTML, CSS and JavaScript.
+- [Prettier](https://github.com/prettier/prettier?utm_source=chatgpt.com) – automatic code formatting.
+- [PostCSS](https://github.com/postcss/postcss?utm_source=chatgpt.com) – transform and process CSS.
+- [Parse5](https://github.com/parse5/parse5?utm_source=chatgpt.com) – parse and manipulate HTML structures.
+- [Cheerio](https://github.com/cheeriojs/cheerio?utm_source=chatgpt.com) – HTML document manipulation.
+- [Acorn](https://github.com/acornjs/acorn?utm_source=chatgpt.com) – JavaScript parsing.
 
-## **3. GitHub repositories for reference**
+## **4. Add timeline and scene-editing technologies**
 
-Add a curated external repository collection:
+For building complex animations with multiple scenes, objects and keyframes:
 
-- [Web Animation Skill](https://github.com/yuzhang-ai/web-animation-skill?utm_source=chatgpt.com) – animation-library knowledge and implementation guidance.
-- [Theatre.js](https://github.com/theatre-js/theatre?utm_source=chatgpt.com) – visual motion design.
-- [GSAP](https://github.com/greensock/GSAP?utm_source=chatgpt.com) – advanced animation.
-- [Three.js](https://github.com/mrdoob/three.js?utm_source=chatgpt.com) – 3D visual experiences.
-- [React Three Fiber](https://github.com/pmndrs/react-three-fiber?utm_source=chatgpt.com) – declarative 3D scenes.
-- [tsParticles](https://github.com/tsparticles/tsparticles?utm_source=chatgpt.com) – particle effects.
-- [p5.js](https://github.com/processing/p5.js?utm_source=chatgpt.com) – generative visuals.
+- [GSAP Timeline](https://github.com/greensock/GSAP?utm_source=chatgpt.com) – sequence multiple animations.
+- [Slate](https://github.com/ianstormtaylor/slate?utm_source=chatgpt.com) – editable text content.
+- [Theatre.js](https://github.com/theatre-js/theatre?utm_source=chatgpt.com) – visual keyframes and animation sequencing.
+- [Motion](https://github.com/motiondivision/motion?utm_source=chatgpt.com) – spring and tween animation.
+- [Scene.js](https://github.com/peersyst/react-scenejs?utm_source=chatgpt.com) – scene-based animation.
+- [Scene.js by Daybrush](https://github.com/daybrush/scenejs?utm_source=chatgpt.com) – timeline-based animation.
+- [Moveable](https://github.com/daybrush/moveable?utm_source=chatgpt.com) – object transformation.
+- [Selecto](https://github.com/daybrush/selecto?utm_source=chatgpt.com) – element selection.
 
-## **4. AI agent skills to include**
+Build reusable systems for:
 
-Create a dedicated `/skills/` directory.
+- Scene duration and timing.
+- Keyframes and easing.
+- Object positioning.
+- Layer ordering.
+- Grouping and ungrouping.
+- Camera movement.
+- Text and image replacement.
+- Animation speed adjustment.
+- Scene transitions.
+- Reusable animation presets.
 
-I recommend these skills:
+## **5. Add image processing and visual asset technologies**
 
-1. `html-video-creator` – primary skill for creating complete animated HTML videos.
-2. `cinematic-animation` – cinematic camera movement, lighting, depth and transitions.
-3. `gsap-animation` – advanced GSAP timelines and sequencing.
-4. `motion-graphics` – professional motion graphics.
-5. `kinetic-typography` – animated text and typography.
-6. `2d-character-animation` – character movement and expressions.
-7. `3d-animation` – Three.js scenes and 3D effects.
-8. `particle-effects` – smoke, fire, explosions, sparks and dust.
-9. `physics-animation` – gravity, collisions and destruction.
-10. `svg-animation` – SVG drawing and morphing.
-11. `infographic-animation` – charts, diagrams and animated statistics.
-12. `storyboard-creator` – scene-by-scene visual storytelling.
-13. `visual-effects` – cinematic visual effects.
-14. `lighting-and-camera` – cinematic composition, camera movement and depth.
-15. `html-animation-optimization` – optimize HTML animation performance.
+- [Sharp](https://github.com/lovell/sharp?utm_source=chatgpt.com) – image resizing and optimization in development tooling.
+- [html2canvas](https://github.com/niklasvh/html2canvas?utm_source=chatgpt.com) – DOM-to-canvas snapshots (not a complete video renderer).
+- [Cropper.js](https://github.com/fengyuanchen/cropperjs?utm_source=chatgpt.com) – image cropping.
+- [Photopea](https://github.com/Photopea/Photopea?utm_source=chatgpt.com) – browser-based image editing reference.
+- [esbuild](https://github.com/evanw/esbuild?utm_source=chatgpt.com) – fast JavaScript and CSS bundling.
+- [Vite](https://github.com/vitejs/vite?utm_source=chatgpt.com) – development server and asset management.
 
-Useful existing skill reference: [web-animation-skill](https://github.com/yuzhang-ai/web-animation-skill?utm_source=chatgpt.com).&#x20;
+## **6. Add sound-reactive animation technologies**
 
-[image](https://www.google.com/s2/favicons?domain=https://github.com\&sz=32)
+These are for creating HTML animations that respond to audio, not exporting audio or video.
 
+- [Tone.js](https://github.com/Tonejs/Tone.js?utm_source=chatgpt.com) – audio timing and synthesis.
+- [WaveSurfer.js](https://github.com/katspaugh/wavesurfer.js?utm_source=chatgpt.com) – audio waveform visualization.
+- [Audiomotion Analyzer](https://github.com/audiomotion-js/audiomotion?utm_source=chatgpt.com) – real-time frequency visualization.
+- Web Audio API – audio frequency analysis.
+- Howler.js – browser audio playback.
+- Meyda – audio feature extraction.
 
------------
+Possible HTML animations:
 
-## **6. Primary skill: HTML Video Creator**
+- Music beat visualization.
+- Audio-reactive particles.
+- Sound-wave effects.
+- Frequency bars.
+- Animated equalizers.
+- Beat-synchronized typography.
 
-The most important addition should be one master skill that combines the other skills.
+## **7. Add visual design and typography technologies**
 
-It should instruct AI agents to:
+- [Google Fonts](https://github.com/google/fonts?utm_source=chatgpt.com) – typography.
+- [Tailwind CSS](https://github.com/tailwindlabs/tailwindcss?utm_source=chatgpt.com) – utility-first styling.
+- [DaisyUI](https://github.com/saadeghi/daisyui?utm_source=chatgpt.com) – reusable UI components.
+- [Open Props](https://github.com/argyleink/open-props?utm_source=chatgpt.com) – CSS design tokens.
+- [Chakra UI](https://github.com/chakra-ui/chakra-ui?utm_source=chatgpt.com) – interface components.
+- [Lucide](https://github.com/lucide-icons/lucide?utm_source=chatgpt.com) – icons.
+- [Ant Design](https://github.com/ant-design/ant-design?utm_source=chatgpt.com) – UI components.
 
-- Understand the user's story and creative brief.
-- Create a complete scene-by-scene storyboard.
-- Select appropriate animation technologies.
-- Create realistic visual environments.
-- Use professional camera movements.
-- Add cinematic lighting and shadows.
-- Create detailed character animations.
-- Add particles, smoke, fire, explosions and environmental effects where appropriate.
-- Use professional transitions.
-- Animate typography.
-- Maintain consistent characters and environments across scenes.
-- Add depth, perspective and visual composition.
-- Create smooth, continuous animation.
-- Produce a complete, standalone HTML file.
-- Include responsive 9:16, 16:9, 1:1 and 4:5 compositions where requested.
-- Ensure animations actually work when the HTML is opened in a browser.
+Add design references for:
 
-**No rendering instructions or video export tools.**
+- Cinematic color grading.
+- Typography hierarchy.
+- Color palettes.
+- Composition and framing.
+- Shadows and lighting.
+- Gradients and textures.
+- Depth and perspective.
+- Responsive layouts.
 
-## **7. Important: Make it clone-and-use friendly**
+## **8. Add HTML testing, debugging and optimization**
 
-Every skill should include its own `SKILL.md`, examples, reference files and reusable prompts.
+AI agents should not just create HTML; they should inspect and repair it.
 
-Every technology should have:
+- [Nu HTML Checker](https://github.com/validator/validator?utm_source=chatgpt.com) – HTML validation.
+- [html-validate](https://github.com/html-validate/html-validate?utm_source=chatgpt.com) – HTML quality rules.
+- [Stylelint](https://github.com/stylelint/stylelint?utm_source=chatgpt.com) – CSS validation.
+- [ESLint](https://github.com/eslint/eslint?utm_source=chatgpt.com) – JavaScript quality.
+- [Lighthouse](https://github.com/GoogleChrome/lighthouse?utm_source=chatgpt.com) – performance and accessibility audits.
+- [axe-core](https://github.com/dequelabs/axe-core?utm_source=chatgpt.com) – accessibility testing.
+- [webhint](https://github.com/webhintio/hint?utm_source=chatgpt.com) – web development diagnostics.
+- [Vitest](https://github.com/vitest-dev/vitest?utm_source=chatgpt.com) – JavaScript testing.
+- [Puppeteer](https://github.com/puppeteer/puppeteer?utm_source=chatgpt.com) – browser automation and interaction testing.
 
-- Official documentation.
-- GitHub repository.
-- Installation instructions.
-- Small working examples.
-- When to use it.
-- Limitations and licensing information.
+Testing should cover:
 
-Do not force users to install every library. Provide standalone HTML examples and optional dependencies.
+- Broken animations.
+- Missing images and fonts.
+- JavaScript errors.
+- Incorrect scene timing.
+- Overlapping elements.
+- Text clipping.
+- Incorrect aspect ratios.
+- Slow animations.
+- Browser compatibility.
+- Reduced-motion accessibility.
 
-**To update your actual GitHub repository:** GitHub access needs to be connected first. The GitHub connection option has been suggested. Once connected, I can work on the repository itself, create these folders and files, update the README, and preserve your existing 126 HTML templates and preview studio.
+Puppeteer here is for testing HTML behavior, not rendering or exporting videos.
 
-The goal is to turn your repository into a reusable, community-friendly **HTML Video Creation Toolkit for AI coding agents and human creators.**
+## **9. Add reusable HTML components**
+
+Create a separate `components/` collection.
+
+Include ready-to-use HTML/CSS/JS examples for:
+
+- Animated backgrounds.
+- Cinematic title sequences.
+- Animated text reveals.
+- 2D character movements.
+- Camera zoom and pan.
+- Parallax backgrounds.
+- Smoke and fire effects.
+- Explosion effects.
+- Particle systems.
+- Water and ocean effects.
+- Rain and snow.
+- Lighting and shadows.
+- 3D rotating objects.
+- Animated maps.
+- Charts and statistics.
+- Infographic elements.
+- Scene transitions.
+- Countdown animations.
+- Animated logos.
+- Lower thirds.
+- Documentary-style labels.
+- Cinematic overlays.
+- Film grain and texture.
+
+Every component should include a working HTML demo, source code, customization instructions and recommended dependencies.
+
+## **10. Add HTML architecture and reusable systems**
+
+For more advanced HTML projects, include:
+
+- Scene management architecture.
+- Reusable animation functions.
+- Central timeline controller.
+- Animation state management.
+- Character state management.
+- Camera controller.
+- Layer management.
+- Asset management.
+- CSS variables and design tokens.
+- Responsive scene composition.
+- Component-based architecture.
+- Animation presets.
+- Reusable transitions.
+- Dynamic scene generation.
+- Shared character definitions.
+
+These systems help AI agents create large projects without producing thousands of lines of disorganized code.
+
+## **11. Add AI agent skills for editing and fixing HTML**
+
+Your master skill collection should also have these specialized skills:
+
+1. `html-creator` – generate complete HTML animations.
+2. `html-editor` – edit existing HTML without damaging its structure.
+3. `html-refactor` – reorganize and simplify existing projects.
+4. `html-debugger` – identify and fix HTML, CSS and JS errors.
+5. `animation-enhancer` – improve existing animations.
+6. `cinematic-effects` – add cinematic visual effects.
+7. `camera-animation` – camera movement and perspective.
+8. `scene-editor` – add, remove, rearrange and modify scenes.
+9. `timeline-editor` – keyframes, timing and easing.
+10. `character-consistency` – preserve character appearance.
+11. `visual-consistency` – maintain a consistent art direction.
+12. `asset-manager` – manage images, fonts, SVGs and textures.
+13. `html-responsive-design` – recompose different aspect ratios.
+14. `html-performance` – optimize animation performance.
+15. `html-quality-checker` – inspect and validate finished HTML.
+16. `svg-illustration` – create vector illustrations.
+17. `3d-scene-creator` – create Three.js environments.
+18. `physics-effects` – gravity, collisions and destruction.
+19. `typography-designer` – professional text animation.
+20. `animation-style-transfer` – adapt an existing visual style into HTML.
+
+## **12. Recommended repository structure**
+
+I would organize everything like this:
+
+```
+html-2-videos-templates/
+│
+├── ANIMATION/
+├── MOTION GRAPHICS/
+├── TEMPLATES 50/
+├── YOUTUBE 16X9/
+│
+├── TECHNOLOGIES/
+│   ├── html-css-javascript/
+│   ├── animation-libraries/
+│   ├── svg-illustration/
+│   ├── canvas/
+│   ├── webgl-shaders/
+│   ├── 2d-animation/
+│   ├── 3d-animation/
+│   ├── physics/
+│   ├── typography/
+│   ├── image-processing/
+│   ├── audio-reactive/
+│   ├── html-editors/
+│   └── testing-debugging/
+│
+├── SKILLS/
+│   ├── html-creator/
+│   ├── html-editor/
+│   ├── html-refactor/
+│   ├── html-debugger/
+│   ├── animation-enhancer/
+│   ├── cinematic-animation/
+│   ├── motion-graphics/
+│   ├── character-animation/
+│   ├── 3d-animation/
+│   ├── visual-effects/
+│   ├── scene-editor/
+│   ├── timeline-editor/
+│   ├── camera-animation/
+│   ├── svg-illustration/
+│   ├── typography/
+│   ├── physics-effects/
+│   ├── asset-manager/
+│   ├── responsive-design/
+│   └── quality-checker/
+│
+├── COMPONENTS/
+│   ├── backgrounds/
+│   ├── characters/
+│   ├── camera-movements/
+│   ├── transitions/
+│   ├── particles/
+│   ├── explosions/
+│   ├── lighting/
+│   ├── typography/
+│   ├── 2d-effects/
+│   └── 3d-effects/
+│
+├── ANIMATION-STYLES/
+├── VISUAL-REFERENCES/
+├── PROMPTS/
+├── ASSETS/
+│
+├── DOCUMENTATION/
+│   ├── installation.md
+│   ├── getting-started.md
+│   ├── library-comparison.md
+│   ├── animation-techniques.md
+│   ├── html-editing-guide.md
+│   ├── troubleshooting.md
+│   └── licensing.md
+│
+└── README.md
+```
+
+## **13. My priority recommendations**
+
+Don't try to install every technology or create 100 skills immediately.
+
+Start with these:
+
+**Essential technologies**
+
+1. HTML, CSS and JavaScript.
+2. GSAP.
+3. Three.js.
+4. PixiJS.
+5. SVG.js / SVG.
+6. Canvas API.
+7. Matter.js.
+8. Theatre.js.
+9. Motion.
+10. Vite.
+11. Monaco Editor.
+12. Moveable.
+13. Prettier.
+14. ESLint.
+15. Puppeteer for browser testing.
+
+**Essential skills**
+
+1. HTML Creator.
+2. HTML Editor.
+3. HTML Debugger.
+4. Animation Enhancer.
+5. Cinematic Animation.
+6. Motion Graphics.
+7. Visual Effects.
+8. Scene Creator.
+9. Character Animation.
+10. HTML Quality Checker.
+
+**Most important:** Build a library of working examples for every technology. A list of GitHub links alone is not enough. Each technology should have a small demo, complete source, usage instructions and an AI-agent skill explaining when and how to use it.
+
+This will make your repository useful to people using Gemini Antigravity, Claude Code, Codex and other AI coding agents.
+
+The final goal is a community-driven **HTML Animation Creation & Editing Toolkit**, where anyone can clone the repository and create professional animated HTML content without needing to learn every technology from scratch.
