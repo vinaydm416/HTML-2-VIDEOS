@@ -6,14 +6,6 @@ A personal library of **126 interactive HTML video & motion-graphics templates**
 
 -------
 
-Understood. Your repository should become a **complete HTML Video Creation Resource Library**, not an HTML-to-video rendering application.
-
-The purpose:
-
-Anyone can clone your GitHub repository, use its skills, libraries, animation references, examples and prompts, and create professional animated HTML files for YouTube videos, Shorts, Reels, explainers, cinematic stories and motion graphics.
-
-**Important:** The resources should help create the HTML itself. No Remotion, FFmpeg, Playwright, video exporting or rendering workflows.
-
 ## **1. Technologies to add**
 
 These should be documented with installation instructions, examples and use cases.
