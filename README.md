@@ -4,8 +4,44 @@
 [![Total Files](https://img.shields.io/badge/Total%20Files-109-blue?style=for-the-badge)](https://github.com/vinaydm416/HTML-2-VIDEOS)
 [![Folders](https://img.shields.io/badge/Folders-16-orange?style=for-the-badge)](https://github.com/vinaydm416/HTML-2-VIDEOS)
 [![Branch](https://img.shields.io/badge/Branch-main-purple?style=for-the-badge&logo=git)](https://github.com/vinaydm416/HTML-2-VIDEOS/tree/main)
+[![Repo Size](https://img.shields.io/github/repo-size/vinaydm416/HTML-2-VIDEOS?style=for-the-badge&color=teal)](https://github.com/vinaydm416/HTML-2-VIDEOS)
+[![Last Commit](https://img.shields.io/github/last-commit/vinaydm416/HTML-2-VIDEOS?style=for-the-badge&color=brightgreen)](https://github.com/vinaydm416/HTML-2-VIDEOS/commits/main)
+[![Commit Activity](https://img.shields.io/github/commit-activity/m/vinaydm416/HTML-2-VIDEOS?style=for-the-badge&color=yellow)](https://github.com/vinaydm416/HTML-2-VIDEOS/graphs/commit-activity)
+[![Top Language](https://img.shields.io/github/languages/top/vinaydm416/HTML-2-VIDEOS?style=for-the-badge&color=red)](https://github.com/vinaydm416/HTML-2-VIDEOS)
 
 > **1-Tap Live Preview:** Open **[https://vinaydm416.github.io/HTML-2-VIDEOS/](https://vinaydm416.github.io/HTML-2-VIDEOS/)** to browse, search, and launch any HTML file in one click.
+
+---
+
+## 📈 GitHub Stats & Activity Graphs
+
+<p align="center">
+  <img src="https://github-readme-stats.vercel.app/api/pin/?username=vinaydm416&repo=HTML-2-VIDEOS&theme=tokyonight" alt="Repo Card" />
+  <img src="https://github-readme-stats.vercel.app/api/top-langs/?username=vinaydm416&layout=compact&theme=tokyonight" alt="Top Languages" />
+</p>
+
+<p align="center">
+  <img src="https://github-readme-activity-graph.vercel.app/graph?username=vinaydm416&theme=tokyo-night&area=true" alt="GitHub Activity Graph" />
+</p>
+
+---
+
+## 🥧 Folder Distribution (Pie Chart)
+
+```mermaid
+pie title File Distribution Across Folders
+    "New folder" : 34
+    "motion graphics" : 18
+    "50 motion graphics styles" : 12
+    "html/anime" : 11
+    "stickman/stickman" : 8
+    "(root)" : 5
+    "html" : 4
+    "html/llm" : 3
+    "html/nvidia" : 3
+    "puppet reels" : 3
+    "Other folders" : 8
+```
 
 ---
 
