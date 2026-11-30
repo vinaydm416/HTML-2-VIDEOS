@@ -1,6 +1,5 @@
 ﻿# 🎬 HTML-2-VIDEOS Studio
 
-A personal library of **126 interactive HTML video & motion-graphics templates**, organized by category with a built-in **1-Tap Live Preview Studio**.
 
 - **Live Preview Studio:** [https://vinaydm416.github.io/html-2-videos-templates/](https://vinaydm416.github.io/html-2-videos-templates/)
 
