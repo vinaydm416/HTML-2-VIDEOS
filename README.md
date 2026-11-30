@@ -1,6 +1,6 @@
 ﻿# 🎬 HTML-2-VIDEOS
 
-**1-Tap Live Preview:** [https://vinaydm416.github.io/HTML-2-VIDEOS/](https://vinaydm416.github.io/HTML-2-VIDEOS/)
+**1-Tap Live Preview:** ([https://vinaydm416.github.io/html-2-videos-templates/])
 
 **Total Files:** **125**
 
