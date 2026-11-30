@@ -1,0 +1,1902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Anime Stickman – The Living Notebook</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Inter:wght@500;600;700;800;900&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    /* Base reset and dark studio frame */
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100vh;
+      background-color: #07090e;
+      color: #f8fafc;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Centered vertical studio shell */
+    .studio-shell {
+      min-height: 100vh;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0.85rem 0.75rem;
+      background:
+        radial-gradient(circle at 50% 25%, rgba(56, 189, 248, 0.08), transparent 55%),
+        radial-gradient(circle at 50% 85%, rgba(245, 158, 11, 0.06), transparent 55%),
+        #07090e;
+    }
+
+    /* Strict 9:16 vertical stage container */
+    .stage-container {
+      width: min(92vw, calc(84vh * 9 / 16));
+      max-width: 480px;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #0b0d12;
+      box-shadow:
+        0 26px 75px rgba(0, 0, 0, 0.82),
+        0 0 0 1px rgba(255, 255, 255, 0.11);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Continuous top progress bar along the top edge of the 9:16 stage */
+    .timeline-track {
+      position: relative;
+      width: 100%;
+      height: 9px;
+      background: rgba(15, 23, 42, 0.96);
+      cursor: pointer;
+      touch-action: none;
+      user-select: none;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      z-index: 10;
+    }
+
+    .timeline-track:hover,
+    .timeline-track.is-scrubbing {
+      height: 12px;
+    }
+
+    .timeline-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8 0%, #818cf8 50%, #f43f5e 100%);
+      pointer-events: none;
+    }
+
+    .timeline-divider {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1.5px;
+      background: rgba(255, 255, 255, 0.36);
+      pointer-events: none;
+      transform: translateX(-50%);
+    }
+
+    .timeline-thumb {
+      position: absolute;
+      top: 50%;
+      left: 0%;
+      width: 13px;
+      height: 13px;
+      border-radius: 9999px;
+      background: #ffffff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.95);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    /* Strict 9:16 aspect ratio canvas stage (clean inside—no buttons or overlays) */
+    .aspect-9x16 {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 9 / 16;
+      background: #f8f4ea;
+      overflow: hidden;
+    }
+
+    canvas#stickmanCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Only two compact controls outside below the 9:16 stage */
+    .below-stage-controls {
+      width: min(92vw, calc(84vh * 9 / 16));
+      max-width: 480px;
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+    }
+
+    .nav-btn {
+      flex: 1;
+      max-width: 165px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 16px;
+      font-size: 0.875rem;
+      font-weight: 600;
+      border-radius: 11px;
+      color: #f8fafc;
+      background: rgba(30, 41, 59, 0.88);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      cursor: pointer;
+      transition: transform 0.14s ease, background-color 0.15s ease, border-color 0.15s ease;
+      touch-action: manipulation;
+    }
+
+    .nav-btn:hover:not(:disabled) {
+      background: rgba(51, 65, 85, 0.96);
+      border-color: rgba(125, 211, 252, 0.55);
+      transform: translateY(-1px);
+    }
+
+    .nav-btn:active:not(:disabled) {
+      transform: translateY(0px) scale(0.98);
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.36;
+      cursor: not-allowed;
+    }
+  </style>
+</head>
+<body>
+  <main class="studio-shell">
+    <div class="stage-container">
+      <!-- Continuous deterministic progress bar at top of 9:16 stage -->
+      <div
+        id="timelineTrack"
+        class="timeline-track"
+        role="slider"
+        aria-label="Animation timeline scrubber"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+        tabindex="0"
+      >
+        <div id="timelineFill" class="timeline-fill"></div>
+        <div id="timelineDividers"></div>
+        <div id="timelineThumb" class="timeline-thumb"></div>
+      </div>
+
+      <!-- 9:16 Vertical Stage Canvas (strictly clean inside) -->
+      <div class="aspect-9x16">
+        <canvas id="stickmanCanvas"></canvas>
+      </div>
+    </div>
+
+    <!-- Compact Previous / Next scene controls outside below the 9:16 stage -->
+    <div class="below-stage-controls">
+      <button id="prevBtn" type="button" class="nav-btn" aria-label="Previous Scene">
+        <span aria-hidden="true">←</span>
+        <span>Previous</span>
+      </button>
+      <button id="nextBtn" type="button" class="nav-btn" aria-label="Next Scene">
+        <span>Next</span>
+        <span aria-hidden="true">→</span>
+      </button>
+    </div>
+  </main>
+
+  <script>
+    /**
+     * =========================================================================
+     * ANIME STICKMAN – THE LIVING NOTEBOOK (60-SECOND 9:16 ENGINE)
+     * =========================================================================
+     * Logical 9:16 Resolution: 1080 x 1920
+     * Total Duration: 60.0 seconds across 5 scenes:
+     *  - Scene 1 (0:00–0:08): The Empty Notebook — Real notebook on desk, title
+     *    fades, human hand with black pen draws anime stickman, stickman blinks.
+     *  - Scene 2 (0:08–0:16): The Stickman Comes Alive — Stickman looks around,
+     *    inspects hands/legs, waves; hand points pen & asks to solve a problem.
+     *  - Scene 3 (0:16–0:25): The Challenge — Hand writes "25 × 4 + 10 = ?",
+     *    stickman scratches head, nods confidently: "Okay! Let's solve it!"
+     *  - Scene 4 (0:25–0:45): Solving the Problem — Camera close-up, stickman
+     *    walks over, picks up tiny drawn pencil, writes "25 × 4 = 100",
+     *    "100 + 10 = 110", checks math, smiles, circles "ANSWER = 110".
+     *  - Scene 5 (0:45–1:00): The Funny Ending — Stickman presents "110",
+     *    human gives thumbs-up, then asks for 100 more questions; stickman's
+     *    eyes go huge, collapses flat ("WHAT?! I JUST CAME TO LIFE!"), hand
+     *    laughs, stickman stares frustratedly straight at the top-down camera.
+     */
+
+    const SCENES = [
+      { id: 1, start: 0, end: 8, title: "The Empty Notebook" },
+      { id: 2, start: 8, end: 16, title: "The Stickman Comes Alive" },
+      { id: 3, start: 16, end: 25, title: "The Challenge" },
+      { id: 4, start: 25, end: 45, title: "Solving the Problem" },
+      { id: 5, start: 45, end: 60, title: "The Funny Ending" }
+    ];
+
+    const TOTAL_DURATION = 60.0;
+
+    // Logical 9:16 portrait canvas dimensions
+    const VW = 1080;
+    const VH = 1920;
+
+    // Notebook sheet bounds within the wooden desk frame
+    const PAGE = {
+      x: 72,
+      y: 78,
+      w: 956,
+      h: 1764,
+      marginX: 205,
+      firstRuleY: 270,
+      ruleGap: 72
+    };
+
+    // Stickman & Equation coordinates in logical notebook space
+    const STICKMAN_DRAW_X = 355;
+    const STICKMAN_GROUND_Y = PAGE.firstRuleY + PAGE.ruleGap * 8; // y = 846
+    const PENCIL_PICKUP_X = 505;
+    const PENCIL_PICKUP_Y = STICKMAN_GROUND_Y - 8;
+    const MATH_X = 435;
+    const Q_LINE_Y = PAGE.firstRuleY + PAGE.ruleGap * 2 - 12; // y = 402
+    const SOL1_LINE_Y = PAGE.firstRuleY + PAGE.ruleGap * 4 - 12; // y = 546
+    const SOL2_LINE_Y = PAGE.firstRuleY + PAGE.ruleGap * 5 - 12; // y = 618
+    const ANS_LINE_Y = PAGE.firstRuleY + PAGE.ruleGap * 7 - 12; // y = 762
+
+    // DOM Elements
+    const canvas = document.getElementById("stickmanCanvas");
+    const ctx = canvas.getContext("2d");
+    const timelineTrack = document.getElementById("timelineTrack");
+    const timelineFill = document.getElementById("timelineFill");
+    const timelineThumb = document.getElementById("timelineThumb");
+    const timelineDividers = document.getElementById("timelineDividers");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+
+    // Deterministic clock state
+    let elapsedSeconds = 0;
+    let lastFrameTimestamp = null;
+    let isScrubbing = false;
+
+    function clamp01(v) {
+      return Math.max(0, Math.min(1, v));
+    }
+
+    function lerp(a, b, u) {
+      return a + (b - a) * u;
+    }
+
+    function easeOutCubic(t) {
+      const c = clamp01(t);
+      return 1 - Math.pow(1 - c, 3);
+    }
+
+    function easeInOutQuad(t) {
+      const c = clamp01(t);
+      return c < 0.5 ? 2 * c * c : 1 - Math.pow(-2 * c + 2, 2) / 2;
+    }
+
+    function easeOutBack(t) {
+      const c = clamp01(t);
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(c - 1, 3) + c1 * Math.pow(c - 1, 2);
+    }
+
+    function seg(t, start, end) {
+      if (end <= start) return t >= end ? 1 : 0;
+      return clamp01((t - start) / (end - start));
+    }
+
+    function buildTimelineDividers() {
+      timelineDividers.innerHTML = "";
+      for (let i = 1; i < SCENES.length; i++) {
+        const pct = (SCENES[i].start / TOTAL_DURATION) * 100;
+        const tick = document.createElement("div");
+        tick.className = "timeline-divider";
+        tick.style.left = `${pct}%`;
+        timelineDividers.appendChild(tick);
+      }
+    }
+
+    function syncCanvasResolution() {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.max(1, Math.round(rect.width * dpr));
+      const targetH = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+    }
+
+    function getSceneIndexAtTime(t) {
+      if (t >= TOTAL_DURATION) return SCENES.length - 1;
+      for (let i = 0; i < SCENES.length; i++) {
+        if (t >= SCENES[i].start && t < SCENES[i].end) return i;
+      }
+      return 0;
+    }
+
+    function updateTimelineUI() {
+      const clamped = Math.max(0, Math.min(TOTAL_DURATION, elapsedSeconds));
+      const ratio = clamped / TOTAL_DURATION;
+      const pct = (ratio * 100).toFixed(3);
+
+      timelineFill.style.width = `${pct}%`;
+      timelineThumb.style.left = `${pct}%`;
+      timelineTrack.setAttribute("aria-valuenow", (ratio * 100).toFixed(1));
+
+      const idx = getSceneIndexAtTime(clamped);
+      prevBtn.disabled = idx <= 0 && clamped <= 0.02;
+      nextBtn.disabled = idx >= SCENES.length - 1 && clamped >= TOTAL_DURATION - 0.02;
+    }
+
+    function seekToTime(newTime) {
+      elapsedSeconds = Math.max(0, Math.min(TOTAL_DURATION, newTime));
+      updateTimelineUI();
+      renderFrame(elapsedSeconds);
+    }
+
+    function jumpToScene(index) {
+      const safeIdx = Math.max(0, Math.min(SCENES.length - 1, index));
+      seekToTime(SCENES[safeIdx].start + 0.001);
+    }
+
+    function scrubFromClientX(clientX) {
+      const rect = timelineTrack.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const ratio = clamp01((clientX - rect.left) / rect.width);
+      seekToTime(ratio * TOTAL_DURATION);
+    }
+
+    timelineTrack.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      isScrubbing = true;
+      timelineTrack.classList.add("is-scrubbing");
+      timelineTrack.setPointerCapture(e.pointerId);
+      scrubFromClientX(e.clientX);
+    });
+
+    timelineTrack.addEventListener("pointermove", (e) => {
+      if (!isScrubbing) return;
+      scrubFromClientX(e.clientX);
+    });
+
+    const endScrub = (e) => {
+      if (!isScrubbing) return;
+      isScrubbing = false;
+      timelineTrack.classList.remove("is-scrubbing");
+      if (e && timelineTrack.hasPointerCapture(e.pointerId)) {
+        timelineTrack.releasePointerCapture(e.pointerId);
+      }
+      lastFrameTimestamp = null;
+    };
+
+    timelineTrack.addEventListener("pointerup", endScrub);
+    timelineTrack.addEventListener("pointercancel", endScrub);
+
+    timelineTrack.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        seekToTime(elapsedSeconds + 1.0);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        seekToTime(elapsedSeconds - 1.0);
+      }
+    });
+
+    prevBtn.addEventListener("click", () => {
+      const idx = getSceneIndexAtTime(elapsedSeconds);
+      if (elapsedSeconds - SCENES[idx].start > 1.0 && idx > 0) {
+        jumpToScene(idx);
+      } else if (idx > 0) {
+        jumpToScene(idx - 1);
+      } else {
+        seekToTime(0);
+      }
+      lastFrameTimestamp = null;
+    });
+
+    nextBtn.addEventListener("click", () => {
+      const idx = getSceneIndexAtTime(elapsedSeconds);
+      if (idx < SCENES.length - 1) {
+        jumpToScene(idx + 1);
+      } else {
+        seekToTime(0);
+      }
+      lastFrameTimestamp = null;
+    });
+
+    /**
+     * =========================================================================
+     * PHOTOREALISTIC WOODEN DESK & SPIRAL RULED NOTEBOOK PAPER
+     * =========================================================================
+     */
+    function drawPhotorealisticDeskAndNotebook(c) {
+      // 1. Warm walnut/oak wooden desk surface
+      const deskGrad = c.createLinearGradient(0, 0, VW, VH);
+      deskGrad.addColorStop(0, "#5c3d28");
+      deskGrad.addColorStop(0.5, "#4a301f");
+      deskGrad.addColorStop(1, "#382214");
+      c.fillStyle = deskGrad;
+      c.fillRect(0, 0, VW, VH);
+
+      // Subtle wood grain planks & natural fiber streaks
+      c.save();
+      c.strokeStyle = "rgba(24, 12, 4, 0.24)";
+      c.lineWidth = 3;
+      for (let gx = 40; gx < VW; gx += 165) {
+        c.beginPath();
+        c.moveTo(gx, 0);
+        c.bezierCurveTo(gx + 14, VH * 0.33, gx - 12, VH * 0.66, gx + 6, VH);
+        c.stroke();
+      }
+      c.strokeStyle = "rgba(255, 224, 185, 0.05)";
+      c.lineWidth = 2;
+      for (let i = 0; i < 65; i++) {
+        const x = (i * 97 + 23) % VW;
+        c.beginPath();
+        c.moveTo(x, 0);
+        c.lineTo(x + 8, VH);
+        c.stroke();
+      }
+      c.restore();
+
+      // 2. Stacked notebook pages & realistic ambient drop shadow on desk
+      c.save();
+      c.shadowColor = "rgba(0, 0, 0, 0.58)";
+      c.shadowBlur = 34;
+      c.shadowOffsetX = 12;
+      c.shadowOffsetY = 18;
+      c.fillStyle = "#e6dfd1";
+      c.beginPath();
+      c.roundRect(PAGE.x - 10, PAGE.y + 8, PAGE.w + 16, PAGE.h + 10, 14);
+      c.fill();
+      c.restore();
+
+      // Underlying page edge sheets for depth
+      c.fillStyle = "#ece6d8";
+      c.beginPath();
+      c.roundRect(PAGE.x - 5, PAGE.y + 4, PAGE.w + 8, PAGE.h + 5, 12);
+      c.fill();
+
+      // 3. Main top ruled notebook sheet
+      const paperGrad = c.createLinearGradient(PAGE.x, PAGE.y, PAGE.x + PAGE.w, PAGE.y + PAGE.h);
+      paperGrad.addColorStop(0, "#fdfbf6");
+      paperGrad.addColorStop(0.5, "#faf6ec");
+      paperGrad.addColorStop(1, "#f4eee0");
+      c.fillStyle = paperGrad;
+      c.beginPath();
+      c.roundRect(PAGE.x, PAGE.y, PAGE.w, PAGE.h, 12);
+      c.fill();
+
+      // Clip to top sheet bounds for ruled lines & paper grain
+      c.save();
+      c.beginPath();
+      c.roundRect(PAGE.x, PAGE.y, PAGE.w, PAGE.h, 12);
+      c.clip();
+
+      // Fine paper fiber speckles
+      c.fillStyle = "rgba(115, 100, 80, 0.055)";
+      for (let i = 0; i < 240; i++) {
+        const px = PAGE.x + ((i * 211 + 41) % PAGE.w);
+        const py = PAGE.y + ((i * 313 + 79) % PAGE.h);
+        c.fillRect(px, py, 2.2, 2.2);
+      }
+
+      // Crisp blue horizontal ruled lines
+      c.strokeStyle = "rgba(37, 99, 235, 0.27)";
+      c.lineWidth = 2.1;
+      for (let y = PAGE.firstRuleY; y <= PAGE.y + PAGE.h - 48; y += PAGE.ruleGap) {
+        c.beginPath();
+        c.moveTo(PAGE.x, y);
+        c.lineTo(PAGE.x + PAGE.w, y);
+        c.stroke();
+      }
+
+      // Double vertical red/pink margin rule
+      c.strokeStyle = "rgba(225, 29, 72, 0.44)";
+      c.lineWidth = 2.4;
+      c.beginPath();
+      c.moveTo(PAGE.marginX, PAGE.y);
+      c.lineTo(PAGE.marginX, PAGE.y + PAGE.h);
+      c.moveTo(PAGE.marginX + 7, PAGE.y);
+      c.lineTo(PAGE.marginX + 7, PAGE.y + PAGE.h);
+      c.stroke();
+
+      c.restore();
+
+      // 4. Metallic spiral binder rings & punched holes along left edge
+      for (let hy = PAGE.y + 72; hy < PAGE.y + PAGE.h - 45; hy += 88) {
+        c.save();
+        // Punched hole shadow & paper hole
+        c.fillStyle = "#2b1d12";
+        c.beginPath();
+        c.arc(PAGE.x + 34, hy, 12.5, 0, Math.PI * 2);
+        c.fill();
+
+        // Metallic twin-wire spiral ring wrapping off left edge
+        const wireGrad = c.createLinearGradient(PAGE.x - 28, hy - 10, PAGE.x + 38, hy + 10);
+        wireGrad.addColorStop(0, "#1e293b");
+        wireGrad.addColorStop(0.45, "#cbd5e1");
+        wireGrad.addColorStop(0.75, "#475569");
+        wireGrad.addColorStop(1, "#0f172a");
+
+        c.strokeStyle = wireGrad;
+        c.lineWidth = 6.5;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(PAGE.x - 26, hy - 8);
+        c.bezierCurveTo(PAGE.x - 4, hy - 18, PAGE.x + 22, hy - 14, PAGE.x + 34, hy - 2);
+        c.stroke();
+
+        c.beginPath();
+        c.moveTo(PAGE.x - 26, hy + 5);
+        c.bezierCurveTo(PAGE.x - 4, hy - 5, PAGE.x + 22, hy - 1, PAGE.x + 34, hy + 9);
+        c.stroke();
+        c.restore();
+      }
+    }
+
+    // Tiny drawn wooden pencil resting on the notebook paper before Scene 4 pickup
+    function drawTinyNotebookPencil(c, x, y, angle, scale = 1) {
+      c.save();
+      c.translate(x, y);
+      c.rotate(angle);
+      c.scale(scale, scale);
+      c.lineCap = "round";
+      c.lineJoin = "round";
+
+      const len = 76;
+      const halfW = 6.5;
+
+      // Eraser + metal ferrule
+      c.fillStyle = "#f43f5e";
+      c.strokeStyle = "#111827";
+      c.lineWidth = 2.6;
+      c.beginPath();
+      c.roundRect(-len, -halfW, 13, halfW * 2, 3);
+      c.fill();
+      c.stroke();
+
+      c.fillStyle = "#cbd5e1";
+      c.fillRect(-len + 11, -halfW, 9, halfW * 2);
+      c.strokeRect(-len + 11, -halfW, 9, halfW * 2);
+
+      // Yellow hand-drawn pencil body
+      c.fillStyle = "#facc15";
+      c.fillRect(-len + 20, -halfW, len - 38, halfW * 2);
+      c.strokeRect(-len + 20, -halfW, len - 38, halfW * 2);
+
+      // Sharpened wood cone & graphite tip at (0, 0)
+      c.fillStyle = "#fed7aa";
+      c.beginPath();
+      c.moveTo(-18, -halfW);
+      c.lineTo(0, 0);
+      c.lineTo(-18, halfW);
+      c.closePath();
+      c.fill();
+      c.stroke();
+
+      c.fillStyle = "#111827";
+      c.beginPath();
+      c.moveTo(-6, -2.3);
+      c.lineTo(0, 0);
+      c.lineTo(-6, 2.3);
+      c.closePath();
+      c.fill();
+
+      c.restore();
+    }
+
+    /**
+     * =========================================================================
+     * STROKE & HANDWRITTEN EQUATION HELPERS
+     * =========================================================================
+     */
+    function strokePartialLine(c, x0, y0, x1, y1, u, width = 7.5, color = "#111827") {
+      const p = clamp01(u);
+      if (p <= 0) return;
+      c.save();
+      c.strokeStyle = color;
+      c.lineWidth = width;
+      c.lineCap = "round";
+      c.beginPath();
+      c.moveTo(x0, y0);
+      c.lineTo(lerp(x0, x1, p), lerp(y0, y1, p));
+      c.stroke();
+      c.restore();
+    }
+
+    function strokePartialArc(c, cx, cy, r, a0, a1, u, width = 7.5, color = "#111827") {
+      const p = clamp01(u);
+      if (p <= 0) return;
+      c.save();
+      c.strokeStyle = color;
+      c.lineWidth = width;
+      c.lineCap = "round";
+      c.beginPath();
+      c.arc(cx, cy, r, a0, lerp(a0, a1, p));
+      c.stroke();
+      c.restore();
+    }
+
+    function drawHandwrittenText(c, text, x, y, u, options = {}) {
+      const p = clamp01(u);
+      if (p <= 0) return 0;
+
+      const size = options.size || 56;
+      const color = options.color || "#0f172a";
+
+      c.save();
+      c.font = `700 ${size}px 'Caveat', cursive`;
+      c.fillStyle = color;
+      c.textBaseline = "alphabetic";
+
+      const fullW = c.measureText(text).width;
+      const clipW = fullW * p + 8;
+
+      c.beginPath();
+      c.rect(x - 6, y - size - 10, clipW, size + 24);
+      c.clip();
+      c.fillText(text, x, y);
+      c.restore();
+
+      return fullW * p;
+    }
+
+    /**
+     * =========================================================================
+     * PHOTOREALISTIC HUMAN HAND & BLACK PEN (ONLY HAND/WRIST VISIBLE)
+     * =========================================================================
+     */
+    function drawHumanHandAndPen(c, tipX, tipY, options = {}) {
+      const visible = options.visible !== undefined ? options.visible : 1;
+      if (visible <= 0.01) return;
+
+      const mode = options.mode || "write"; // "write" | "point" | "thumbsUp" | "approach" | "laugh"
+      const shakeY = options.shakeY || 0;
+      const scale = options.scale || 1;
+
+      // Soft cast shadow on notebook surface
+      c.save();
+      c.globalAlpha = clamp01(visible) * 0.25;
+      c.fillStyle = "#1c1917";
+      c.beginPath();
+      c.ellipse(tipX + 55 * scale, tipY + 42 * scale + shakeY * 0.5, 115 * scale, 38 * scale, 0.28, 0, Math.PI * 2);
+      c.fill();
+      c.restore();
+
+      c.save();
+      c.globalAlpha = clamp01(visible);
+      c.translate(tipX, tipY + shakeY);
+      c.scale(scale, scale);
+
+      if (mode === "thumbsUp") {
+        // Photorealistic thumbs-up gesture entering from right edge
+        const skinGrad = c.createLinearGradient(-35, -90, 210, 120);
+        skinGrad.addColorStop(0, "#f5cba7");
+        skinGrad.addColorStop(0.5, "#e2ab82");
+        skinGrad.addColorStop(1, "#c4845a");
+
+        // Wrist/forearm extending right
+        c.fillStyle = skinGrad;
+        c.beginPath();
+        c.moveTo(45, -18);
+        c.lineTo(290, 25);
+        c.lineTo(280, 125);
+        c.lineTo(38, 86);
+        c.closePath();
+        c.fill();
+
+        // Upright thumb
+        c.beginPath();
+        c.moveTo(-18, -10);
+        c.quadraticCurveTo(-24, -88, 2, -96);
+        c.quadraticCurveTo(26, -94, 24, -22);
+        c.closePath();
+        c.fill();
+
+        // Thumbnail highlight
+        c.fillStyle = "#fde8d7";
+        c.beginPath();
+        c.ellipse(-4, -76, 6, 11, -0.1, 0, Math.PI * 2);
+        c.fill();
+
+        // Four curled fingers stacked cleanly
+        for (let i = 0; i < 4; i++) {
+          const fy = -16 + i * 24;
+          c.fillStyle = i % 2 === 0 ? skinGrad : "#d59a70";
+          c.beginPath();
+          c.roundRect(-34, fy, 74, 22, 11);
+          c.fill();
+          c.strokeStyle = "rgba(120, 68, 38, 0.35)";
+          c.lineWidth = 1.8;
+          c.stroke();
+        }
+
+        // Black pen tucked casually in palm
+        c.strokeStyle = "#111827";
+        c.lineWidth = 11;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(22, 34);
+        c.lineTo(135, 95);
+        c.stroke();
+
+        c.restore();
+        return;
+      }
+
+      // Black rollerball/gel pen angled cleanly from nib at (0, 0) up-right
+      const penAng = mode === "point" ? -0.95 : mode === "approach" ? -0.58 : -0.74;
+      const penLen = 250;
+      const pxEnd = Math.cos(penAng) * penLen;
+      const pyEnd = Math.sin(penAng) * penLen;
+
+      // Metallic nib cone at (0, 0)
+      c.fillStyle = "#e2e8f0";
+      c.beginPath();
+      c.moveTo(0, 0);
+      c.lineTo(Math.cos(penAng - 0.13) * 28, Math.sin(penAng - 0.13) * 28);
+      c.lineTo(Math.cos(penAng + 0.13) * 28, Math.sin(penAng + 0.13) * 28);
+      c.closePath();
+      c.fill();
+
+      // Black ink tip dot
+      c.fillStyle = "#090d16";
+      c.beginPath();
+      c.arc(0, 0, 3.2, 0, Math.PI * 2);
+      c.fill();
+
+      // Matte black barrel
+      const penGrad = c.createLinearGradient(0, 0, pxEnd, pyEnd);
+      penGrad.addColorStop(0, "#1e293b");
+      penGrad.addColorStop(0.3, "#090d16");
+      penGrad.addColorStop(1, "#1e293b");
+      c.strokeStyle = penGrad;
+      c.lineWidth = 14;
+      c.lineCap = "round";
+      c.beginPath();
+      c.moveTo(Math.cos(penAng) * 24, Math.sin(penAng) * 24);
+      c.lineTo(pxEnd, pyEnd);
+      c.stroke();
+
+      // Glossy specular highlight & silver clip on black pen
+      c.strokeStyle = "rgba(255, 255, 255, 0.28)";
+      c.lineWidth = 2.4;
+      c.beginPath();
+      c.moveTo(Math.cos(penAng) * 34 - 3, Math.sin(penAng) * 34 - 3);
+      c.lineTo(Math.cos(penAng) * 215 - 3, Math.sin(penAng) * 215 - 3);
+      c.stroke();
+
+      // Shaded human skin gradient (warm realistic lighting)
+      const skinGrad = c.createLinearGradient(25, -45, 290, 195);
+      skinGrad.addColorStop(0, "#f6cfb0");
+      skinGrad.addColorStop(0.45, "#e5b088");
+      skinGrad.addColorStop(0.85, "#ce9167");
+      skinGrad.addColorStop(1, "#b4764c");
+
+      // Forearm & wrist entering from bottom-right
+      c.fillStyle = skinGrad;
+      c.beginPath();
+      c.moveTo(132, 62);
+      c.quadraticCurveTo(255, 92, 410, 230);
+      c.lineTo(335, 345);
+      c.quadraticCurveTo(190, 200, 96, 132);
+      c.closePath();
+      c.fill();
+
+      // Back of hand / palm
+      c.beginPath();
+      c.moveTo(46, 36);
+      c.quadraticCurveTo(98, -12, 168, 24);
+      c.quadraticCurveTo(208, 72, 164, 134);
+      c.quadraticCurveTo(106, 154, 52, 98);
+      c.closePath();
+      c.fill();
+
+      if (mode === "point") {
+        // Extended index finger pointing toward the stickman
+        c.fillStyle = skinGrad;
+        c.beginPath();
+        c.roundRect(-8, -38, 108, 24, 12);
+        c.fill();
+
+        c.fillStyle = "#fde8d7";
+        c.beginPath();
+        c.ellipse(-1, -26, 7, 8, 0, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = "#c98b60";
+        c.beginPath();
+        c.roundRect(58, 10, 68, 22, 11);
+        c.roundRect(68, 35, 62, 21, 10);
+        c.fill();
+      } else {
+        // Natural tripod pen grip (thumb + index + middle finger)
+        c.fillStyle = skinGrad;
+        c.beginPath();
+        c.roundRect(22, -20, 72, 22, 11);
+        c.fill();
+
+        c.beginPath();
+        c.roundRect(36, -44, 82, 23, 11.5);
+        c.fill();
+
+        c.fillStyle = "#c98b60";
+        c.beginPath();
+        c.roundRect(56, 6, 70, 22, 11);
+        c.roundRect(68, 30, 64, 21, 10.5);
+        c.fill();
+      }
+
+      // Subtle anatomical knuckle & wrist creases
+      c.strokeStyle = "rgba(130, 76, 42, 0.35)";
+      c.lineWidth = 2.2;
+      c.lineCap = "round";
+      c.beginPath();
+      c.moveTo(112, -26);
+      c.quadraticCurveTo(120, -14, 114, -2);
+      c.moveTo(126, 8);
+      c.quadraticCurveTo(134, 20, 128, 32);
+      c.moveTo(212, 176);
+      c.quadraticCurveTo(234, 168, 248, 184);
+      c.stroke();
+
+      c.restore();
+    }
+
+    /**
+     * =========================================================================
+     * CONSISTENT 2D ANIME STICKMAN RIG & HEAD-TRACKED SUBTITLE SYSTEM
+     * =========================================================================
+     */
+    function solveLimbIK(rx, ry, tx, ty, l1, l2, bend = 1) {
+      const dx = tx - rx;
+      const dy = ty - ry;
+      const maxR = (l1 + l2) * 0.999;
+      const minR = Math.abs(l1 - l2) + 0.01;
+      const dist = Math.max(minR, Math.min(maxR, Math.hypot(dx, dy)));
+      const baseA = Math.atan2(dy, dx);
+      const cosA = Math.max(-1, Math.min(1, (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist)));
+      const a1 = baseA + bend * Math.acos(cosA);
+      return {
+        jx: rx + Math.cos(a1) * l1,
+        jy: ry + Math.sin(a1) * l1,
+        ex: rx + Math.cos(baseA) * dist,
+        ey: ry + Math.sin(baseA) * dist
+      };
+    }
+
+    // Scene 1 progressive ink drawing of the anime stickman (1.2s to 6.5s)
+    function drawProgressiveAnimeStickman(c, t) {
+      const x = STICKMAN_DRAW_X;
+      const gy = STICKMAN_GROUND_Y;
+      const hipY = gy - 72;
+      const shoulderY = hipY - 68;
+      const headR = 32;
+      const headCY = shoulderY - headR - 6;
+
+      // 1. Round head [1.2s - 2.6s]
+      strokePartialArc(c, x, headCY, headR, -Math.PI * 0.5, Math.PI * 1.5, seg(t, 1.2, 2.6), 8);
+
+      // 2. Cute anime eyes & smile [2.6s - 3.6s]
+      const eyeP = seg(t, 2.6, 3.2);
+      if (eyeP > 0) {
+        c.save();
+        c.globalAlpha = eyeP;
+        // Left & right anime oval eyes with white specular dot
+        c.fillStyle = "#111827";
+        c.beginPath();
+        c.ellipse(x - 10, headCY - 2, 4.4, 6.2, 0, 0, Math.PI * 2);
+        c.ellipse(x + 10, headCY - 2, 4.4, 6.2, 0, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = "#ffffff";
+        c.beginPath();
+        c.arc(x - 11.4, headCY - 4, 1.8, 0, Math.PI * 2);
+        c.arc(x + 8.6, headCY - 4, 1.8, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+
+      strokePartialArc(c, x, headCY + 6, 9, 0.2, Math.PI - 0.2, seg(t, 3.2, 3.6), 3.6);
+
+      // 3. Torso [3.6s - 4.4s]
+      strokePartialLine(c, x, shoulderY, x, hipY, seg(t, 3.6, 4.4), 8.5);
+
+      // 4. Left & right arms [4.4s - 5.4s]
+      strokePartialLine(c, x, shoulderY + 6, x - 48, shoulderY + 54, seg(t, 4.4, 4.9), 7.5);
+      strokePartialLine(c, x, shoulderY + 6, x + 48, shoulderY + 54, seg(t, 4.9, 5.4), 7.5);
+
+      // 5. Left & right legs grounded on ruled line [5.4s - 6.5s]
+      strokePartialLine(c, x, hipY, x - 34, gy, seg(t, 5.4, 5.95), 7.5);
+      strokePartialLine(c, x, hipY, x + 34, gy, seg(t, 5.95, 6.5), 7.5);
+
+      // Blink twice + sparkle effect at [6.8s - 8.0s]
+      const blink1 = t >= 6.8 && t <= 7.05;
+      const blink2 = t >= 7.25 && t <= 7.5;
+      if (blink1 || blink2) {
+        c.save();
+        c.fillStyle = "#faf6ec";
+        c.fillRect(x - 18, headCY - 10, 36, 15);
+        c.strokeStyle = "#111827";
+        c.lineWidth = 3.5;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(x - 15, headCY - 2);
+        c.lineTo(x - 5, headCY - 2);
+        c.moveTo(x + 5, headCY - 2);
+        c.lineTo(x + 15, headCY - 2);
+        c.stroke();
+        c.restore();
+      }
+
+      if (t >= 6.8 && t <= 8.0) {
+        const sp = Math.sin(seg(t, 6.8, 8.0) * Math.PI);
+        drawAnimeSparkles(c, x - 46, headCY - 28, sp);
+      }
+
+      // Compute exact pen nib coordinate tracking the active ink stroke
+      let penX = 860;
+      let penY = 320;
+      let handVis = 0;
+
+      if (t < 1.2) {
+        const u = easeOutCubic(seg(t, 0.3, 1.2));
+        penX = lerp(950, x, u);
+        penY = lerp(260, headCY - headR, u);
+        handVis = u;
+      } else if (t < 2.6) {
+        const u = seg(t, 1.2, 2.6);
+        const a = -Math.PI * 0.5 + u * Math.PI * 2;
+        penX = x + Math.cos(a) * headR;
+        penY = headCY + Math.sin(a) * headR;
+        handVis = 1;
+      } else if (t < 3.6) {
+        const u = seg(t, 2.6, 3.6);
+        penX = lerp(x - 10, x + 8, u);
+        penY = lerp(headCY - 2, headCY + 12, u);
+        handVis = 1;
+      } else if (t < 4.4) {
+        const u = seg(t, 3.6, 4.4);
+        penX = x;
+        penY = lerp(shoulderY, hipY, u);
+        handVis = 1;
+      } else if (t < 4.9) {
+        const u = seg(t, 4.4, 4.9);
+        penX = lerp(x, x - 48, u);
+        penY = lerp(shoulderY + 6, shoulderY + 54, u);
+        handVis = 1;
+      } else if (t < 5.4) {
+        const u = seg(t, 4.9, 5.4);
+        penX = lerp(x, x + 48, u);
+        penY = lerp(shoulderY + 6, shoulderY + 54, u);
+        handVis = 1;
+      } else if (t < 5.95) {
+        const u = seg(t, 5.4, 5.95);
+        penX = lerp(x, x - 34, u);
+        penY = lerp(hipY, gy, u);
+        handVis = 1;
+      } else if (t < 6.5) {
+        const u = seg(t, 5.95, 6.5);
+        penX = lerp(x, x + 34, u);
+        penY = lerp(hipY, gy, u);
+        handVis = 1;
+      } else {
+        // Pull hand slightly back after completing the drawing
+        const u = easeInOutQuad(seg(t, 6.5, 7.6));
+        penX = lerp(x + 34, 790, u);
+        penY = lerp(gy, 680, u);
+        handVis = 1;
+      }
+
+      return { penX, penY, handVis };
+    }
+
+    // Full expressive anime stickman rig for Scenes 2–5
+    function drawAnimeStickman(c, pose) {
+      const x = pose.x !== undefined ? pose.x : STICKMAN_DRAW_X;
+      const gy = pose.gy !== undefined ? pose.gy : STICKMAN_GROUND_Y;
+      const collapsed = pose.collapsed || 0; // 0 = standing, 1 = dramatically flat on paper
+
+      if (collapsed > 0.01) {
+        // Dramatic anime flat collapse onto the ruled notebook paper
+        const flatY = gy - 8;
+        const headX = lerp(x, x - 92, collapsed);
+        const headY = lerp(gy - 178, flatY - 24, collapsed);
+        const shoulderX = lerp(x, x - 54, collapsed);
+        const shoulderY = lerp(gy - 140, flatY - 6, collapsed);
+        const hipX = lerp(x, x + 16, collapsed);
+        const hipY = lerp(gy - 72, flatY - 4, collapsed);
+
+        c.save();
+        c.strokeStyle = "#111827";
+        c.lineCap = "round";
+        c.lineJoin = "round";
+
+        // Spawled torso & limbs flat on the line
+        c.lineWidth = 8.5;
+        c.beginPath();
+        c.moveTo(shoulderX, shoulderY);
+        c.lineTo(hipX, hipY);
+        c.stroke();
+
+        c.lineWidth = 7.5;
+        c.beginPath();
+        // Arms splayed
+        c.moveTo(shoulderX, shoulderY);
+        c.lineTo(shoulderX - 24, flatY - 22);
+        c.moveTo(shoulderX, shoulderY);
+        c.lineTo(shoulderX + 28, flatY + 2);
+        // Legs splayed
+        c.moveTo(hipX, hipY);
+        c.lineTo(hipX + 58, flatY - 12);
+        c.moveTo(hipX, hipY);
+        c.lineTo(hipX + 64, flatY + 4);
+        c.stroke();
+
+        // Head resting on paper (lifts slightly at 57.5s-60s to stare frustratedly at camera)
+        const liftUp = pose.lookAtCamera || 0;
+        const finalHeadY = headY - liftUp * 12;
+
+        c.fillStyle = "#faf6ec";
+        c.lineWidth = 8;
+        c.beginPath();
+        c.arc(headX, finalHeadY, 32, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+
+        // Frustrated anime deadpan / half-lidded eyes + anime frustration cross mark
+        c.fillStyle = "#111827";
+        c.beginPath();
+        c.arc(headX - 10, finalHeadY + 2, 4.2, 0, Math.PI * 2);
+        c.arc(headX + 10, finalHeadY + 2, 4.2, 0, Math.PI * 2);
+        c.fill();
+
+        // Heavy flat upper eyelids for deadpan frustration
+        c.fillStyle = "#faf6ec";
+        c.fillRect(headX - 17, finalHeadY - 7, 34, 8);
+        c.strokeStyle = "#111827";
+        c.lineWidth = 3.2;
+        c.beginPath();
+        c.moveTo(headX - 16, finalHeadY + 1);
+        c.lineTo(headX - 4, finalHeadY + 1);
+        c.moveTo(headX + 4, finalHeadY + 1);
+        c.lineTo(headX + 16, finalHeadY + 1);
+        // Squiggly frustrated mouth
+        c.moveTo(headX - 11, finalHeadY + 14);
+        c.quadraticCurveTo(headX - 4, finalHeadY + 10, headX, finalHeadY + 14);
+        c.quadraticCurveTo(headX + 5, finalHeadY + 18, headX + 11, finalHeadY + 13);
+        c.stroke();
+
+        // Anime anger/frustration vein mark on upper-left of head
+        if (liftUp > 0.2) {
+          c.strokeStyle = "#e11d48";
+          c.lineWidth = 2.6;
+          const vx = headX - 24;
+          const vy = finalHeadY - 22;
+          c.beginPath();
+          c.moveTo(vx - 5, vy - 2);
+          c.lineTo(vx - 1, vy - 2);
+          c.lineTo(vx - 1, vy - 6);
+          c.moveTo(vx + 5, vy - 2);
+          c.lineTo(vx + 1, vy - 2);
+          c.lineTo(vx + 1, vy - 6);
+          c.moveTo(vx - 5, vy + 3);
+          c.lineTo(vx - 1, vy + 3);
+          c.lineTo(vx - 1, vy + 7);
+          c.moveTo(vx + 5, vy + 3);
+          c.lineTo(vx + 1, vy + 3);
+          c.lineTo(vx + 1, vy + 7);
+          c.stroke();
+        }
+
+        c.restore();
+        return { headX, headY: finalHeadY };
+      }
+
+      // Standing articulated anime stickman
+      const hipY = gy - 72;
+      const torsoLen = 68;
+      const lean = pose.lean || 0;
+      const nod = pose.nod || 0;
+      const headR = 32;
+
+      const shoulderX = x + Math.sin(lean) * torsoLen;
+      const shoulderY = hipY - Math.cos(lean) * torsoLen;
+      const headX = shoulderX + Math.sin(lean + nod) * (headR + 6);
+      const headY = shoulderY - Math.cos(lean + nod) * (headR + 6);
+
+      const lHand = pose.leftHand || { x: shoulderX - 46, y: shoulderY + 52 };
+      const rHand = pose.rightHand || { x: shoulderX + 46, y: shoulderY + 52 };
+      const lFoot = pose.leftFoot || { x: x - 32, y: gy };
+      const rFoot = pose.rightFoot || { x: x + 32, y: gy };
+
+      const lArm = solveLimbIK(shoulderX, shoulderY + 6, lHand.x, lHand.y, 34, 32, 1);
+      const rArm = solveLimbIK(shoulderX, shoulderY + 6, rHand.x, rHand.y, 34, 32, -1);
+      const lLeg = solveLimbIK(x, hipY, lFoot.x, lFoot.y, 37, 37, 1);
+      const rLeg = solveLimbIK(x, hipY, rFoot.x, rFoot.y, 37, 37, 1);
+
+      c.save();
+      c.strokeStyle = "#111827";
+      c.lineCap = "round";
+      c.lineJoin = "round";
+
+      // Back arm & back leg
+      c.lineWidth = 7.5;
+      c.beginPath();
+      c.moveTo(shoulderX, shoulderY + 6);
+      c.lineTo(lArm.jx, lArm.jy);
+      c.lineTo(lArm.ex, lArm.ey);
+      c.moveTo(x, hipY);
+      c.lineTo(lLeg.jx, lLeg.jy);
+      c.lineTo(lLeg.ex, lLeg.ey);
+      c.stroke();
+
+      // Torso
+      c.lineWidth = 8.5;
+      c.beginPath();
+      c.moveTo(x, hipY);
+      c.lineTo(shoulderX, shoulderY);
+      c.stroke();
+
+      // Front leg & front arm
+      c.lineWidth = 7.5;
+      c.beginPath();
+      c.moveTo(x, hipY);
+      c.lineTo(rLeg.jx, rLeg.jy);
+      c.lineTo(rLeg.ex, rLeg.ey);
+      c.moveTo(shoulderX, shoulderY + 6);
+      c.lineTo(rArm.jx, rArm.jy);
+      c.lineTo(rArm.ex, rArm.ey);
+      c.stroke();
+
+      // Drawn pencil held by stickman during Scene 4
+      if (pose.holdingPencil) {
+        drawTinyNotebookPencil(
+          c,
+          rArm.ex + 44,
+          rArm.ey - 16,
+          pose.pencilAngle !== undefined ? pose.pencilAngle : -0.45,
+          0.95
+        );
+      }
+
+      // Anime Head Circle
+      c.fillStyle = "#faf6ec";
+      c.lineWidth = 8;
+      c.beginPath();
+      c.arc(headX, headY, headR, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+
+      // Anime Facial Expressions
+      const lookX = (pose.lookX || 0) * 5.5;
+      const lookY = (pose.lookY || 0) * 4.5;
+      const expr = pose.expression || "happy";
+
+      if (expr === "hugeShock") {
+        // Huge comic anime shock eyes + vertical shock lines + wavy 'O' mouth
+        c.fillStyle = "#ffffff";
+        c.strokeStyle = "#111827";
+        c.lineWidth = 3.2;
+        c.beginPath();
+        c.arc(headX - 11, headY - 3, 9.5, 0, Math.PI * 2);
+        c.arc(headX + 11, headY - 3, 9.5, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+
+        c.fillStyle = "#111827";
+        c.beginPath();
+        c.arc(headX - 11 + lookX * 0.4, headY - 3 + lookY * 0.4, 3.2, 0, Math.PI * 2);
+        c.arc(headX + 11 + lookX * 0.4, headY - 3 + lookY * 0.4, 3.2, 0, Math.PI * 2);
+        c.fill();
+
+        // Shocked open oval mouth
+        c.beginPath();
+        c.ellipse(headX, headY + 15, 6.5, 8.5, 0, 0, Math.PI * 2);
+        c.stroke();
+
+        // Anime sweatdrop
+        drawAnimeSweatdrop(c, headX + 34, headY - 12);
+      } else if (expr === "proud") {
+        // Happy curved anime eyes (^ ^) + big proud grin
+        c.strokeStyle = "#111827";
+        c.lineWidth = 3.6;
+        c.beginPath();
+        c.arc(headX - 10, headY - 1, 5.5, Math.PI + 0.25, -0.25);
+        c.arc(headX + 10, headY - 1, 5.5, Math.PI + 0.25, -0.25);
+        c.stroke();
+
+        c.fillStyle = "#111827";
+        c.beginPath();
+        c.arc(headX, headY + 6, 10, 0.1, Math.PI - 0.1);
+        c.fill();
+      } else {
+        // Expressive anime eyes with specular catchlight
+        c.fillStyle = "#111827";
+        c.beginPath();
+        c.ellipse(headX - 10 + lookX, headY - 2 + lookY, 4.4, 6.2, 0, 0, Math.PI * 2);
+        c.ellipse(headX + 10 + lookX, headY - 2 + lookY, 4.4, 6.2, 0, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = "#ffffff";
+        c.beginPath();
+        c.arc(headX - 11.4 + lookX, headY - 4 + lookY, 1.8, 0, Math.PI * 2);
+        c.arc(headX + 8.6 + lookX, headY - 4 + lookY, 1.8, 0, Math.PI * 2);
+        c.fill();
+
+        // Mouth variations
+        c.strokeStyle = "#111827";
+        c.lineWidth = 3.4;
+        c.beginPath();
+        if (expr === "surprised") {
+          c.arc(headX + lookX * 0.6, headY + 11, 5, 0, Math.PI * 2);
+        } else if (expr === "thinking") {
+          c.moveTo(headX - 7, headY + 11);
+          c.quadraticCurveTo(headX, headY + 8, headX + 8, headY + 12);
+        } else {
+          c.arc(headX + lookX * 0.5, headY + 6, 9, 0.2, Math.PI - 0.2);
+        }
+        c.stroke();
+      }
+
+      c.restore();
+      return { headX, headY };
+    }
+
+    function drawAnimeSparkles(c, x, y, alpha) {
+      if (alpha <= 0.02) return;
+      c.save();
+      c.globalAlpha = clamp01(alpha);
+      c.fillStyle = "#f59e0b";
+      const pts = [
+        { dx: 0, dy: 0, s: 11 },
+        { dx: 26, dy: -16, s: 7 },
+        { dx: -16, dy: -22, s: 6 }
+      ];
+      pts.forEach((p) => {
+        c.beginPath();
+        c.moveTo(x + p.dx, y + p.dy - p.s);
+        c.lineTo(x + p.dx + p.s * 0.28, y + p.dy - p.s * 0.28);
+        c.lineTo(x + p.dx + p.s, y + p.dy);
+        c.lineTo(x + p.dx + p.s * 0.28, y + p.dy + p.s * 0.28);
+        c.lineTo(x + p.dx, y + p.dy + p.s);
+        c.lineTo(x + p.dx - p.s * 0.28, y + p.dy + p.s * 0.28);
+        c.lineTo(x + p.dx - p.s, y + p.dy);
+        c.lineTo(x + p.dx - p.s * 0.28, y + p.dy - p.s * 0.28);
+        c.closePath();
+        c.fill();
+      });
+      c.restore();
+    }
+
+    function drawAnimeSweatdrop(c, x, y) {
+      c.save();
+      c.fillStyle = "#38bdf8";
+      c.strokeStyle = "#0284c7";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(x, y - 12);
+      c.bezierCurveTo(x + 9, y, x + 9, y + 12, x, y + 12);
+      c.bezierCurveTo(x - 9, y + 12, x - 9, y, x, y - 12);
+      c.fill();
+      c.stroke();
+      c.restore();
+    }
+
+    /**
+     * =========================================================================
+     * FLOATING HEAD-TRACKED SUBTITLE BUBBLE (FOR STICKMAN & HUMAN DIALOGUE)
+     * =========================================================================
+     */
+    function drawHeadTrackedSubtitle(c, anchorX, anchorY, text, appearU, options = {}) {
+      const u = easeOutBack(appearU);
+      if (u <= 0.02) return;
+
+      const isHuman = options.speaker === "human";
+      const accent = isHuman ? "#f59e0b" : "#38bdf8";
+      const label = isHuman ? "HUMAN" : "STICKMAN";
+
+      c.save();
+      c.font = "800 31px 'Inter', sans-serif";
+      const textW = c.measureText(text).width;
+      const boxW = Math.min(VW - 80, Math.max(240, textW + 56));
+      const boxH = 82;
+
+      // Clamp horizontal center inside 9:16 canvas bounds so subtitle is never clipped
+      const clampedX = Math.max(boxW * 0.5 + 36, Math.min(VW - boxW * 0.5 - 36, anchorX));
+      const clampedY = Math.max(boxH + 42, anchorY);
+
+      c.translate(clampedX, clampedY);
+      c.scale(u, u);
+
+      // Soft drop shadow
+      c.shadowColor = "rgba(0, 0, 0, 0.34)";
+      c.shadowBlur = 18;
+      c.shadowOffsetY = 6;
+
+      // High-contrast anime dialogue pill
+      c.fillStyle = "rgba(15, 23, 42, 0.94)";
+      c.strokeStyle = accent;
+      c.lineWidth = 3.5;
+      c.beginPath();
+      c.roundRect(-boxW * 0.5, -boxH, boxW, boxH, 18);
+      c.fill();
+      c.shadowColor = "transparent";
+      c.stroke();
+
+      // Pointer triangle aimed toward stickman's head (or human hand)
+      const tailOffset = Math.max(-boxW * 0.35, Math.min(boxW * 0.35, anchorX - clampedX));
+      c.fillStyle = "rgba(15, 23, 42, 0.94)";
+      c.beginPath();
+      c.moveTo(tailOffset - 12, -2);
+      c.lineTo(tailOffset, 15);
+      c.lineTo(tailOffset + 12, -2);
+      c.closePath();
+      c.fill();
+
+      // Speaker tag pill at top-left of bubble
+      c.fillStyle = accent;
+      c.beginPath();
+      c.roundRect(-boxW * 0.5 + 16, -boxH - 13, 108, 24, 8);
+      c.fill();
+
+      c.fillStyle = "#090d16";
+      c.font = "900 14px 'Inter', sans-serif";
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillText(label, -boxW * 0.5 + 70, -boxH - 1);
+
+      // Crisp subtitle text
+      c.fillStyle = "#f8fafc";
+      c.font = "800 30px 'Inter', sans-serif";
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillText(text, 0, -boxH * 0.46 + 2);
+
+      c.restore();
+    }
+
+    // Opening title header on the empty notebook in Scene 1 (0s–2.2s)
+    function drawOpeningTitleCard(c, t) {
+      if (t > 2.4) return;
+      const alpha = 1 - seg(t, 1.3, 2.4);
+      c.save();
+      c.globalAlpha = clamp01(alpha);
+      c.fillStyle = "#0f172a";
+      c.font = "900 44px 'Inter', sans-serif";
+      c.textAlign = "center";
+      c.fillText("ANIME STICKMAN", VW * 0.5 + 34, 178);
+      c.fillStyle = "#2563eb";
+      c.font = "800 28px 'Inter', sans-serif";
+      c.fillText("THE LIVING NOTEBOOK", VW * 0.5 + 34, 222);
+      c.restore();
+    }
+
+    /**
+     * =========================================================================
+     * MASTER DETERMINISTIC 60-SECOND FRAME RENDERER
+     * =========================================================================
+     */
+    function renderFrame(t) {
+      syncCanvasResolution();
+
+      const scaleX = canvas.width / VW;
+      const scaleY = canvas.height / VH;
+
+      // Subtle top-down camera zoom during Scene 4 problem-solving close-up (25s–45s)
+      const zoomIn = easeInOutQuad(seg(t, 25.0, 26.8));
+      const zoomOut = easeInOutQuad(seg(t, 44.0, 45.8));
+      const zoomLevel = 1 + 0.14 * (zoomIn - zoomOut);
+      const camFocusX = lerp(VW * 0.5, 560, zoomIn - zoomOut);
+      const camFocusY = lerp(VH * 0.5, 620, zoomIn - zoomOut);
+
+      ctx.save();
+      ctx.scale(scaleX, scaleY);
+
+      // Apply camera transform
+      ctx.translate(VW * 0.5, VH * 0.5);
+      ctx.scale(zoomLevel, zoomLevel);
+      ctx.translate(-camFocusX, -camFocusY);
+
+      // 1. Photorealistic wooden desk & spiral ruled notebook
+      drawPhotorealisticDeskAndNotebook(ctx);
+
+      // 2. Tiny drawn pencil resting on the notebook before Scene 4 pickup (0s–28.2s)
+      if (t < 28.2) {
+        drawTinyNotebookPencil(ctx, PENCIL_PICKUP_X, PENCIL_PICKUP_Y, -0.18, 0.95);
+      }
+
+      // 3. Handwritten problem & stickman's step-by-step math solution
+      const qWriteU = seg(t, 16.6, 20.2);
+      const sol1U = seg(t, 29.0, 34.0);
+      const sol2U = seg(t, 34.2, 39.0);
+      const ansU = seg(t, 41.5, 43.8);
+      const circleU = seg(t, 43.8, 45.0);
+
+      const qWidth = drawHandwrittenText(ctx, "25 × 4 + 10 = ?", MATH_X, Q_LINE_Y, qWriteU, {
+        size: 62,
+        color: "#0f172a"
+      });
+
+      const sol1Width = drawHandwrittenText(ctx, "25 × 4 = 100", MATH_X, SOL1_LINE_Y, sol1U, {
+        size: 56,
+        color: "#1e3a8a"
+      });
+
+      const sol2Width = drawHandwrittenText(ctx, "100 + 10 = 110", MATH_X, SOL2_LINE_Y, sol2U, {
+        size: 56,
+        color: "#1e3a8a"
+      });
+
+      drawHandwrittenText(ctx, "ANSWER = 110", MATH_X, ANS_LINE_Y, ansU, {
+        size: 60,
+        color: "#047857"
+      });
+
+      // Hand-drawn green/ink oval around final "110"
+      if (circleU > 0) {
+        strokePartialArc(
+          ctx,
+          MATH_X + 275,
+          ANS_LINE_Y - 18,
+          64,
+          -Math.PI * 0.5,
+          Math.PI * 1.5,
+          circleU,
+          5.5,
+          "#059669"
+        );
+      }
+
+      // Opening title card on empty notebook in Scene 1
+      drawOpeningTitleCard(ctx, t);
+
+      // Coordinate Stickman & Human Hand across all 5 scenes
+      let handX = 850;
+      let handY = 620;
+      let handVis = 0;
+      let handMode = "write";
+      let handShakeY = 0;
+      let handScale = 1;
+
+      let activeSubtitle = null;
+
+      if (t < 8.0) {
+        // =====================================================================
+        // SCENE 1 (0:00–0:08): The Empty Notebook — Drawing the Stickman
+        // =====================================================================
+        const res = drawProgressiveAnimeStickman(ctx, t);
+        handX = res.penX;
+        handY = res.penY;
+        handVis = res.handVis;
+        handMode = "write";
+      } else if (t < 16.0) {
+        // =====================================================================
+        // SCENE 2 (0:08–0:16): The Stickman Comes Alive
+        // =====================================================================
+        const st = t - 8.0; // 0..8s inside Scene 2
+        let lookX = 0;
+        let expr = "surprised";
+        let lHand = { x: STICKMAN_DRAW_X - 48, y: STICKMAN_GROUND_Y - 86 };
+        let rHand = { x: STICKMAN_DRAW_X + 48, y: STICKMAN_GROUND_Y - 86 };
+
+        if (st < 2.2) {
+          // Looks left & right in cute surprise
+          lookX = Math.sin(st * Math.PI * 1.4);
+          expr = "surprised";
+        } else if (st < 4.2) {
+          // Inspects own hands
+          lookX = -0.5;
+          expr = "happy";
+          lHand = { x: STICKMAN_DRAW_X - 38, y: STICKMAN_GROUND_Y - 132 };
+          rHand = { x: STICKMAN_DRAW_X + 36, y: STICKMAN_GROUND_Y - 126 };
+        } else {
+          // Waves enthusiastically at human hand
+          const wave = Math.sin((st - 4.2) * 11) * 24;
+          lookX = 0.75;
+          expr = "happy";
+          rHand = {
+            x: STICKMAN_DRAW_X + 54 + wave * 0.5,
+            y: STICKMAN_GROUND_Y - 178 + Math.abs(wave) * 0.3
+          };
+        }
+
+        const rig = drawAnimeStickman(ctx, {
+          x: STICKMAN_DRAW_X,
+          gy: STICKMAN_GROUND_Y,
+          lookX,
+          expression: expr,
+          leftHand: lHand,
+          rightHand: rHand
+        });
+
+        // Human hand moves slightly closer and points the black pen toward him at 11.8s–16s
+        const pointU = easeInOutQuad(seg(t, 11.6, 12.6));
+        handVis = 1;
+        handMode = pointU > 0.35 ? "point" : "write";
+        handX = lerp(790, STICKMAN_DRAW_X + 115, pointU);
+        handY = lerp(680, rig.headY + 12, pointU);
+
+        if (t >= 12.4) {
+          activeSubtitle = {
+            x: rig.headX + 40,
+            y: rig.headY - 62,
+            text: "Hey! Can you solve a small maths problem?",
+            u: seg(t, 12.4, 13.0),
+            speaker: "human"
+          };
+        }
+      } else if (t < 25.0) {
+        // =====================================================================
+        // SCENE 3 (0:16–0:25): The Challenge ("25 × 4 + 10 = ?")
+        // =====================================================================
+        let lookX = 0.4;
+        let lookY = -0.6;
+        let expr = "thinking";
+        let nod = 0;
+        let rHand = { x: STICKMAN_DRAW_X + 48, y: STICKMAN_GROUND_Y - 86 };
+
+        if (t < 20.4) {
+          // Hand writes "25 × 4 + 10 = ?" while stickman watches
+          handVis = 1;
+          handMode = "write";
+          handX = MATH_X + qWidth;
+          handY = Q_LINE_Y - 8 + Math.sin(t * 28) * 3;
+          lookX = 0.45;
+          lookY = -0.7;
+        } else if (t < 22.4) {
+          // Hand pulls aside; stickman scratches his head with a tiny '?'
+          const pullU = easeInOutQuad(seg(t, 20.4, 21.4));
+          handVis = 1;
+          handMode = "write";
+          handX = lerp(MATH_X + qWidth, 835, pullU);
+          handY = lerp(Q_LINE_Y - 8, 690, pullU);
+
+          rHand = {
+            x: STICKMAN_DRAW_X + 24,
+            y: STICKMAN_GROUND_Y - 196 + Math.sin(t * 14) * 4
+          };
+        } else {
+          // Stickman looks at hand, nods confidently, and says "Okay! Let's solve it!"
+          handVis = 1;
+          handX = 835;
+          handY = 690;
+          lookX = 0.8;
+          lookY = 0.1;
+          expr = "happy";
+          nod = Math.sin((t - 22.4) * 11) * 0.16;
+
+          const rig = drawAnimeStickman(ctx, {
+            x: STICKMAN_DRAW_X,
+            gy: STICKMAN_GROUND_Y,
+            lookX,
+            lookY,
+            nod,
+            expression: expr,
+            rightHand: { x: STICKMAN_DRAW_X + 54, y: STICKMAN_GROUND_Y - 118 }
+          });
+
+          activeSubtitle = {
+            x: rig.headX,
+            y: rig.headY - 56,
+            text: "Okay! Let's solve it!",
+            u: seg(t, 22.4, 23.0),
+            speaker: "stickman"
+          };
+
+          // Tiny question mark drawn earlier fades out
+          drawHumanHandAndPen(ctx, handX, handY, { visible: handVis, mode: handMode });
+          if (activeSubtitle) {
+            drawHeadTrackedSubtitle(
+              ctx,
+              activeSubtitle.x,
+              activeSubtitle.y,
+              activeSubtitle.text,
+              activeSubtitle.u,
+              { speaker: activeSubtitle.speaker }
+            );
+          }
+          ctx.restore();
+          return;
+        }
+
+        const rig = drawAnimeStickman(ctx, {
+          x: STICKMAN_DRAW_X,
+          gy: STICKMAN_GROUND_Y,
+          lookX,
+          lookY,
+          expression: expr,
+          rightHand: rHand
+        });
+
+        // Floating anime '?' beside head while scratching
+        if (t >= 20.3 && t < 22.4) {
+          ctx.save();
+          ctx.fillStyle = "#2563eb";
+          ctx.font = "900 40px 'Inter', sans-serif";
+          ctx.fillText("?", rig.headX - 52, rig.headY - 22 + Math.sin(t * 8) * 4);
+          ctx.restore();
+        }
+      } else if (t < 45.0) {
+        // =====================================================================
+        // SCENE 4 (0:25–0:45): Solving the Problem Step-by-Step
+        // =====================================================================
+        // Hand rests near right margin watching stickman solve
+        handVis = 1 - seg(t, 25.0, 26.2) * 0.85;
+        handX = 875;
+        handY = 740;
+
+        const walkU = easeInOutQuad(seg(t, 25.2, 27.5));
+        const solveStandX = 335;
+        const curX = lerp(STICKMAN_DRAW_X, solveStandX, walkU);
+        const walkCycle = t < 27.5 ? Math.sin(t * 14) : 0;
+
+        let rHand = { x: curX + 46, y: STICKMAN_GROUND_Y - 86 };
+        let lHand = { x: curX - 44, y: STICKMAN_GROUND_Y - 86 };
+        let expr = "happy";
+        let holdingPencil = t >= 28.2;
+        let pencilAngle = -0.45;
+        let lean = 0.06;
+
+        if (t < 27.5) {
+          // Walking toward pencil & math problem
+          rHand = { x: curX + 42 - walkCycle * 14, y: STICKMAN_GROUND_Y - 86 };
+          lHand = { x: curX - 42 + walkCycle * 14, y: STICKMAN_GROUND_Y - 86 };
+        } else if (t < 28.8) {
+          // Bends slightly to pick up tiny drawn pencil
+          const bend = Math.sin(seg(t, 27.5, 28.8) * Math.PI);
+          lean = 0.25 * bend;
+          rHand = {
+            x: lerp(curX + 46, PENCIL_PICKUP_X - 42, bend),
+            y: lerp(STICKMAN_GROUND_Y - 86, PENCIL_PICKUP_Y - 6, bend)
+          };
+        } else if (t < 34.0) {
+          // Writing "25 × 4 = 100"
+          const targetX = MATH_X + sol1Width;
+          const scribble = Math.sin(t * 28) * 6;
+          rHand = {
+            x: lerp(curX + 52, targetX - 36 + scribble, 0.72),
+            y: lerp(STICKMAN_GROUND_Y - 96, SOL1_LINE_Y - 4, 0.72)
+          };
+          pencilAngle = -0.52;
+        } else if (t < 39.0) {
+          // Writing "100 + 10 = 110"
+          const targetX = MATH_X + sol2Width;
+          const scribble = Math.sin(t * 28) * 6;
+          rHand = {
+            x: lerp(curX + 52, targetX - 36 + scribble, 0.72),
+            y: lerp(STICKMAN_GROUND_Y - 96, SOL2_LINE_Y - 4, 0.72)
+          };
+          pencilAngle = -0.42;
+        } else if (t < 41.5) {
+          // Pauses, puts finger to chin, checks arithmetic, then smiles proudly
+          const checked = t >= 40.4;
+          expr = checked ? "proud" : "thinking";
+          lHand = { x: curX + 18, y: STICKMAN_GROUND_Y - 144 };
+          rHand = { x: curX + 56, y: STICKMAN_GROUND_Y - 102 };
+          if (checked) {
+            drawAnimeSparkles(ctx, curX - 45, STICKMAN_GROUND_Y - 195, seg(t, 40.4, 41.5));
+          }
+        } else {
+          // Writes "ANSWER = 110" and draws circle around 110
+          expr = "proud";
+          const targetX = MATH_X + 275;
+          const circAng = circleU * Math.PI * 2;
+          const cx = targetX + Math.cos(circAng) * 45;
+          const cy = ANS_LINE_Y - 16 + Math.sin(circAng) * 28;
+          rHand = {
+            x: lerp(curX + 52, cx - 35, 0.78),
+            y: lerp(STICKMAN_GROUND_Y - 96, cy, 0.78)
+          };
+          pencilAngle = -0.25;
+        }
+
+        drawAnimeStickman(ctx, {
+          x: curX,
+          gy: STICKMAN_GROUND_Y,
+          lean,
+          lookX: 0.7,
+          lookY: -0.25,
+          expression: expr,
+          holdingPencil,
+          pencilAngle,
+          leftHand: lHand,
+          rightHand: rHand,
+          leftFoot: { x: curX - 30 + walkCycle * 16, y: STICKMAN_GROUND_Y },
+          rightFoot: { x: curX + 30 - walkCycle * 16, y: STICKMAN_GROUND_Y }
+        });
+      } else {
+        // =====================================================================
+        // SCENE 5 (0:45–1:00): The Funny Ending
+        // =====================================================================
+        if (t < 48.5) {
+          // 45s–48.5s: Stickman turns toward human hand & points proudly at 110
+          const rig = drawAnimeStickman(ctx, {
+            x: 335,
+            gy: STICKMAN_GROUND_Y,
+            expression: "proud",
+            lookX: 0.75,
+            leftHand: { x: 292, y: STICKMAN_GROUND_Y - 90 },
+            rightHand: { x: 425, y: ANS_LINE_Y - 16 }
+          });
+
+          drawAnimeSparkles(ctx, rig.headX - 44, rig.headY - 24, 0.9);
+          activeSubtitle = {
+            x: rig.headX + 25,
+            y: rig.headY - 58,
+            text: "Done! The answer is 110!",
+            u: seg(t, 45.2, 45.8),
+            speaker: "stickman"
+          };
+        } else if (t < 50.5) {
+          // 48.5s–50.5s: Human hand gives a realistic thumbs-up gesture
+          const thumbIn = easeOutBack(seg(t, 48.5, 49.2));
+          handVis = 1;
+          handMode = "thumbsUp";
+          handX = lerp(980, 745, thumbIn);
+          handY = 675;
+
+          const rig = drawAnimeStickman(ctx, {
+            x: 335,
+            gy: STICKMAN_GROUND_Y,
+            expression: "proud",
+            lookX: 0.85,
+            leftHand: { x: 292, y: STICKMAN_GROUND_Y - 90 },
+            rightHand: { x: 400, y: STICKMAN_GROUND_Y - 125 }
+          });
+
+          activeSubtitle = {
+            x: rig.headX + 25,
+            y: rig.headY - 58,
+            text: "Done! The answer is 110!",
+            u: 1,
+            speaker: "stickman"
+          };
+        } else if (t < 53.5) {
+          // 50.5s–53.5s: Human brings pen closer: "Great! Now solve 100 more questions!"
+          const closeU = easeInOutQuad(seg(t, 50.5, 51.4));
+          handVis = 1;
+          handMode = "approach";
+          handX = lerp(820, 495, closeU);
+          handY = lerp(640, 695, closeU);
+
+          // Stickman's smile disappears & eyes go huge
+          const shocked = t >= 51.3;
+          const rig = drawAnimeStickman(ctx, {
+            x: 335,
+            gy: STICKMAN_GROUND_Y,
+            lean: shocked ? -0.14 : 0,
+            expression: shocked ? "hugeShock" : "surprised",
+            lookX: 0.8,
+            leftHand: { x: 280, y: shocked ? STICKMAN_GROUND_Y - 135 : STICKMAN_GROUND_Y - 90 },
+            rightHand: { x: 382, y: shocked ? STICKMAN_GROUND_Y - 135 : STICKMAN_GROUND_Y - 90 }
+          });
+
+          activeSubtitle = {
+            x: rig.headX + 55,
+            y: rig.headY - 62,
+            text: "Great! Now solve 100 more questions!",
+            u: seg(t, 50.8, 51.4),
+            speaker: "human"
+          };
+        } else {
+          // 53.5s–60.0s: Glances at empty notebook lines, collapses flat ("WHAT?! I JUST CAME TO LIFE!"),
+          // human hand shakes with laughter, stickman stares frustratedly at camera
+          const glanceU = seg(t, 53.5, 54.6);
+          const collapseU = easeOutCubic(seg(t, 54.6, 55.6));
+          const lookCamU = easeInOutQuad(seg(t, 57.5, 58.4));
+
+          const rig = drawAnimeStickman(ctx, {
+            x: 335,
+            gy: STICKMAN_GROUND_Y,
+            collapsed: collapseU,
+            lookAtCamera: lookCamU,
+            expression: "hugeShock",
+            lookX: glanceU < 1 ? 0.2 : 0.8,
+            lookY: glanceU < 1 ? 0.9 : 0,
+            leftHand: { x: 278, y: STICKMAN_GROUND_Y - 142 },
+            rightHand: { x: 386, y: STICKMAN_GROUND_Y - 142 }
+          });
+
+          // Human hand laughs (rhythmic vertical shaking)
+          handVis = 1;
+          handMode = "approach";
+          handX = 635;
+          handY = 720;
+          handShakeY = t >= 56.8 ? Math.sin((t - 56.8) * 26) * 16 : 0;
+
+          if (t >= 54.8 && t < 58.6) {
+            activeSubtitle = {
+              x: rig.headX + 60,
+              y: rig.headY - 58,
+              text: "WHAT?! I JUST CAME TO LIFE!",
+              u: seg(t, 54.8, 55.3),
+              speaker: "stickman"
+            };
+          }
+        }
+      }
+
+      // Render human hand & pen above notebook drawings
+      drawHumanHandAndPen(ctx, handX, handY, {
+        visible: handVis,
+        mode: handMode,
+        shakeY: handShakeY,
+        scale: handScale
+      });
+
+      // Render floating head-tracked subtitle last so it is always sharp and unobstructed
+      if (activeSubtitle) {
+        drawHeadTrackedSubtitle(
+          ctx,
+          activeSubtitle.x,
+          activeSubtitle.y,
+          activeSubtitle.text,
+          activeSubtitle.u,
+          { speaker: activeSubtitle.speaker }
+        );
+      }
+
+      ctx.restore();
+    }
+
+    // Continuous 60fps deterministic playback loop
+    function tick(timestamp) {
+      if (lastFrameTimestamp === null) {
+        lastFrameTimestamp = timestamp;
+      }
+      const dt = Math.min(0.1, Math.max(0, (timestamp - lastFrameTimestamp) / 1000));
+      lastFrameTimestamp = timestamp;
+
+      if (!isScrubbing) {
+        elapsedSeconds += dt;
+        if (elapsedSeconds >= TOTAL_DURATION) {
+          elapsedSeconds = elapsedSeconds % TOTAL_DURATION;
+        }
+        updateTimelineUI();
+      }
+
+      renderFrame(elapsedSeconds);
+      requestAnimationFrame(tick);
+    }
+
+    window.addEventListener("resize", () => {
+      syncCanvasResolution();
+      renderFrame(elapsedSeconds);
+    });
+
+    buildTimelineDividers();
+    updateTimelineUI();
+    renderFrame(0);
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

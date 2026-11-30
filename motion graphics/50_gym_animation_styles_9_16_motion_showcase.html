@@ -1,0 +1,2522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>50 Gym Animation Styles — 9:16 Motion Showcase</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=JetBrains+Mono:wght@500;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #07080b;
+      color: #f8fafc;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+    }
+    /* Responsive 9:16 vertical stage container */
+    .stage-wrapper {
+      aspect-ratio: 9 / 16;
+      height: min(84vh, calc(100dvh - 84px));
+      max-width: 94vw;
+      position: relative;
+      border-radius: 22px;
+      overflow: hidden;
+      background: #0b0d12;
+      box-shadow:
+        0 25px 60px -12px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(255, 255, 255, 0.1);
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+    /* Subtle glass overlay for top progress & title */
+    .hud-top-gradient {
+      background: linear-gradient(180deg, rgba(5, 6, 10, 0.84) 0%, rgba(5, 6, 10, 0.45) 68%, rgba(5, 6, 10, 0) 100%);
+    }
+    .font-display {
+      font-family: 'Oswald', sans-serif;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen w-screen bg-[#07080b] p-2 sm:p-4">
+
+  <!-- 9:16 Vertical Stage -->
+  <main class="stage-wrapper flex items-center justify-center">
+    <canvas id="reelCanvas"></canvas>
+
+    <!-- Minimalist Top Progress Bar & Clean Subtitle Header -->
+    <div class="hud-top-gradient pointer-events-none absolute top-0 left-0 right-0 pt-3 px-3.5 pb-8 z-10 flex flex-col gap-2">
+      <!-- Thin Continuous + Segment Progress Track -->
+      <div class="w-full flex items-center gap-1.5">
+        <!-- Global 50-scene progress segment indicator -->
+        <div class="flex-1 h-[3px] bg-white/15 rounded-full overflow-hidden">
+          <div id="overallProgress" class="h-full bg-white/45 rounded-full transition-all duration-150" style="width: 2%;"></div>
+        </div>
+        <!-- Active 10-second scene progress bar -->
+        <div class="flex-[2.2] h-[3px] bg-white/20 rounded-full overflow-hidden">
+          <div id="sceneProgress" class="h-full bg-white rounded-full" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- Clean Top-Aligned Title & Scene Counter -->
+      <div class="flex items-start justify-between gap-2 pt-0.5">
+        <h1 id="sceneTitle" class="text-[13px] sm:text-[15px] font-bold tracking-tight text-white drop-shadow leading-snug">
+          #01 — Kinetic Rep Counter HUD
+        </h1>
+        <span id="sceneTimer" class="font-mono-tech text-[11px] font-semibold text-white/75 shrink-0 pt-0.5">
+          0.0s
+        </span>
+      </div>
+    </div>
+
+    <!-- Subtle Pause Indicator Overlay (Only visible when paused) -->
+    <div id="pauseBadge" class="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-opacity duration-150 z-20">
+      <div class="px-4 py-2 rounded-full bg-black/70 border border-white/15 backdrop-blur-md text-xs font-mono-tech tracking-widest uppercase text-white/90">
+        PAUSED
+      </div>
+    </div>
+  </main>
+
+  <!-- Strictly Two Compact External Navigation Buttons -->
+  <nav class="mt-3 flex items-center justify-center gap-3 z-20" aria-label="Scene navigation">
+    <button
+      id="prevBtn"
+      type="button"
+      class="px-5 py-2 rounded-full bg-white/[0.07] hover:bg-white/[0.14] active:scale-95 border border-white/10 text-xs sm:text-sm font-semibold tracking-wide text-white/90 transition"
+    >
+      Prev
+    </button>
+    <button
+      id="nextBtn"
+      type="button"
+      class="px-5 py-2 rounded-full bg-white/[0.07] hover:bg-white/[0.14] active:scale-95 border border-white/10 text-xs sm:text-sm font-semibold tracking-wide text-white/90 transition"
+    >
+      Next
+    </button>
+  </nav>
+
+  <script>
+    /**
+     * 50 GYM & FITNESS MOTION GRAPHICS SHOWCASE
+     * Virtual Resolution: 1080 x 1920 (9:16 Vertical)
+     * Deterministic Time Loop: t in [0, 10) seconds per scene at 60fps
+     */
+    (function () {
+      const canvas = document.getElementById('reelCanvas');
+      const ctx = canvas.getContext('2d');
+      const sceneTitleEl = document.getElementById('sceneTitle');
+      const sceneTimerEl = document.getElementById('sceneTimer');
+      const sceneProgressEl = document.getElementById('sceneProgress');
+      const overallProgressEl = document.getElementById('overallProgress');
+      const pauseBadgeEl = document.getElementById('pauseBadge');
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+
+      const VW = 1080;
+      const VH = 1920;
+      const SCENE_DURATION = 10.0; // 10 seconds per animation style
+
+      let currentIndex = 0;
+      let elapsedInScene = 0;
+      let isPaused = false;
+      let lastTimestamp = null;
+
+      // Deterministic pseudo-random helper for clean procedural particles/noise
+      function hash(n) {
+        const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+        return x - Math.floor(x);
+      }
+
+      // Easing utilities
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeOutCubic = (x) => 1 - Math.pow(1 - clamp(x), 3);
+      const easeInOutCubic = (x) => {
+        x = clamp(x);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      };
+      const easeOutElastic = (x) => {
+        x = clamp(x);
+        if (x === 0 || x === 1) return x;
+        return Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1;
+      };
+      const easeOutBack = (x) => {
+        x = clamp(x);
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+      };
+
+      // Canvas Drawing Helpers
+      function roundRect(ctx, x, y, w, h, r) {
+        r = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      function drawGrid(ctx, spacing = 90, color = 'rgba(255,255,255,0.04)') {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        for (let x = 0; x <= VW; x += spacing) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, VH);
+          ctx.stroke();
+        }
+        for (let y = 0; y <= VH; y += spacing) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(VW, y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawCornerBrackets(ctx, x, y, w, h, len = 40, color = 'rgba(255,255,255,0.35)', lw = 4) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lw;
+        // TL
+        ctx.beginPath(); ctx.moveTo(x, y + len); ctx.lineTo(x, y); ctx.lineTo(x + len, y); ctx.stroke();
+        // TR
+        ctx.beginPath(); ctx.moveTo(x + w - len, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + len); ctx.stroke();
+        // BL
+        ctx.beginPath(); ctx.moveTo(x, y + h - len); ctx.lineTo(x, y + h); ctx.lineTo(x + len, y + h); ctx.stroke();
+        // BR
+        ctx.beginPath(); ctx.moveTo(x + w - len, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - len); ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawGlowText(ctx, text, x, y, font, fill, glowColor, blur = 28, align = 'center') {
+        ctx.save();
+        ctx.font = font;
+        ctx.textAlign = align;
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = glowColor;
+        ctx.shadowBlur = blur;
+        ctx.fillStyle = fill;
+        ctx.fillText(text, x, y);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 50 DISTINCT PROCEDURAL GYM & FITNESS MOTION GRAPHICS SCENES
+      // =========================================================================
+      const SCENES = [
+        // #01 Kinetic Rep Counter HUD
+        {
+          title: '#01 — Kinetic Rep Counter HUD',
+          render(ctx, t) {
+            ctx.fillStyle = '#07090e';
+            ctx.fillRect(0, 0, VW, VH);
+            drawGrid(ctx, 90, 'rgba(239, 68, 68, 0.06)');
+
+            const rep = Math.min(10, Math.floor(t) + 1);
+            const frac = t - Math.floor(t);
+            const slam = easeOutElastic(Math.min(1, frac * 2.2));
+            const ringScale = easeOutCubic(frac);
+
+            // Expanding shockwave rings
+            for (let i = 0; i < 3; i++) {
+              const rFrac = clamp(frac - i * 0.12);
+              if (rFrac > 0) {
+                ctx.save();
+                ctx.strokeStyle = `rgba(239, 68, 68, ${(1 - rFrac) * 0.65})`;
+                ctx.lineWidth = 10 * (1 - rFrac);
+                ctx.beginPath();
+                ctx.arc(VW / 2, VH * 0.48, 140 + rFrac * 460, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+              }
+            }
+
+            // Kinetic Side Ticker Bars
+            ctx.fillStyle = '#ef4444';
+            const barH = 540 * (rep / 10);
+            ctx.fillRect(85, VH * 0.48 + 270 - barH, 16, barH);
+            ctx.fillRect(VW - 101, VH * 0.48 + 270 - barH, 16, barH);
+
+            // Slamming Giant Numeral
+            ctx.save();
+            ctx.translate(VW / 2, VH * 0.48);
+            const scale = lerp(2.1, 1.0, slam);
+            ctx.scale(scale, scale);
+            drawGlowText(ctx, String(rep).padStart(2, '0'), 0, 0, '900 380px Oswald, sans-serif', '#ffffff', 'rgba(239,68,68,0.8)', 45);
+            ctx.restore();
+
+            // HUD Telemetry Labels
+            ctx.fillStyle = '#ef4444';
+            ctx.font = '700 34px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('SET 04 // WORKING LOAD 140 KG', VW / 2, VH * 0.25);
+
+            ctx.fillStyle = 'rgba(255,255,255,0.65)';
+            ctx.font = '700 30px "JetBrains Mono", monospace';
+            ctx.fillText(`TEMPO 3-1-X-0  •  RPE ${(7 + rep * 0.3).toFixed(1)}`, VW / 2, VH * 0.74);
+            drawCornerBrackets(ctx, 130, VH * 0.31, VW - 260, VH * 0.36, 55, 'rgba(239,68,68,0.55)', 6);
+          }
+        },
+
+        // #02 Barbell Path Trajectory Tracker
+        {
+          title: '#02 — Barbell Path Trajectory Tracker',
+          render(ctx, t) {
+            ctx.fillStyle = '#060b14';
+            ctx.fillRect(0, 0, VW, VH);
+            drawGrid(ctx, 72, 'rgba(56, 189, 248, 0.06)');
+
+            // 3 reps over 10s
+            const cycle = (t / 3.333) % 1;
+            const liftPhase = Math.sin(cycle * Math.PI); // 0 bottom, 1 top
+            const barY = lerp(1360, 560, easeInOutCubic(liftPhase));
+            const driftX = Math.sin(cycle * Math.PI * 2) * 34;
+            const barX = VW / 2 + driftX;
+
+            // Vertical Ideal Plumb Line
+            ctx.save();
+            ctx.setLineDash([16, 16]);
+            ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(VW / 2, 460);
+            ctx.lineTo(VW / 2, 1460);
+            ctx.stroke();
+            ctx.restore();
+
+            // Glowing Trail of Bar Path
+            ctx.save();
+            ctx.beginPath();
+            const steps = 60;
+            for (let i = 0; i <= steps; i++) {
+              const p = (i / steps) * cycle;
+              const py = lerp(1360, 560, easeInOutCubic(Math.sin(p * Math.PI)));
+              const px = VW / 2 + Math.sin(p * Math.PI * 2) * 34;
+              if (i === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 12;
+            ctx.lineCap = 'round';
+            ctx.shadowColor = '#38bdf8';
+            ctx.shadowBlur = 24;
+            ctx.stroke();
+            ctx.restore();
+
+            // Olympic Barbell End Sleeve & Plates
+            ctx.fillStyle = '#1e293b';
+            roundRect(ctx, barX - 240, barY - 22, 480, 44, 12);
+            ctx.fill();
+            ctx.fillStyle = '#38bdf8';
+            roundRect(ctx, barX - 190, barY - 110, 36, 220, 8);
+            ctx.fill();
+            roundRect(ctx, barX + 154, barY - 110, 36, 220, 8);
+            ctx.fill();
+
+            // Center Tracking Reticle
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.arc(barX, barY, 34, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Velocity Readout
+            const vel = (Math.abs(Math.cos(cycle * Math.PI)) * 0.92).toFixed(2);
+            drawGlowText(ctx, `${vel} m/s`, VW / 2, 330, '800 96px "JetBrains Mono", monospace', '#38bdf8', 'rgba(56,189,248,0.5)', 24);
+            ctx.fillStyle = 'rgba(255,255,255,0.6)';
+            ctx.font = '600 30px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(`BAR PATH DEVIATION: ${(Math.abs(driftX) * 0.12).toFixed(1)} cm`, VW / 2, 1580);
+          }
+        },
+
+        // #03 Squat Biomechanics Joint Angles
+        {
+          title: '#03 — Squat Biomechanics Joint Angles',
+          render(ctx, t) {
+            ctx.fillStyle = '#090d16';
+            ctx.fillRect(0, 0, VW, VH);
+            drawGrid(ctx, 90, 'rgba(16, 185, 129, 0.05)');
+
+            const depth = (1 - Math.cos((t / 5) * Math.PI * 2)) / 2; // 0 standing, 1 bottom squat
+            const ankle = { x: 480, y: 1450 };
+            const knee = { x: lerp(510, 690, depth), y: lerp(1110, 1140, depth) };
+            const hip = { x: lerp(480, 340, depth), y: lerp(770, 1160, depth) };
+            const shoulder = { x: lerp(500, 560, depth), y: lerp(460, 760, depth) };
+
+            // Floor Line
+            ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(160, 1465);
+            ctx.lineTo(920, 1465);
+            ctx.stroke();
+
+            // Knee Angle Protractor Arc
+            const kneeAngle = Math.round(lerp(174, 72, depth));
+            ctx.save();
+            ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+            ctx.beginPath();
+            ctx.moveTo(knee.x, knee.y);
+            ctx.arc(knee.x, knee.y, 130, Math.atan2(hip.y - knee.y, hip.x - knee.x), Math.atan2(ankle.y - knee.y, ankle.x - knee.x));
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // Hip Angle Protractor Arc
+            const hipAngle = Math.round(lerp(176, 64, depth));
+            ctx.save();
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+            ctx.beginPath();
+            ctx.moveTo(hip.x, hip.y);
+            ctx.arc(hip.x, hip.y, 130, Math.atan2(shoulder.y - hip.y, shoulder.x - hip.x), Math.atan2(knee.y - hip.y, knee.x - hip.x));
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // Skeletal Kinetic Lever Segments
+            ctx.strokeStyle = '#f8fafc';
+            ctx.lineWidth = 18;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            ctx.moveTo(ankle.x, ankle.y);
+            ctx.lineTo(knee.x, knee.y);
+            ctx.lineTo(hip.x, hip.y);
+            ctx.lineTo(shoulder.x, shoulder.y);
+            ctx.stroke();
+
+            // Joint Nodes
+            [ankle, knee, hip, shoulder].forEach((pt, idx) => {
+              ctx.fillStyle = idx === 1 ? '#10b981' : idx === 2 ? '#f59e0b' : '#38bdf8';
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y, 24, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = '#090d16';
+              ctx.lineWidth = 6;
+              ctx.stroke();
+            });
+
+            // Angle Labels
+            ctx.font = '800 44px "JetBrains Mono", monospace';
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#10b981';
+            ctx.fillText(`KNEE: ${kneeAngle}°`, knee.x + 60, knee.y + 10);
+            ctx.fillStyle = '#f59e0b';
+            ctx.fillText(`HIP: ${hipAngle}°`, hip.x - 230, hip.y - 40);
+
+            drawGlowText(ctx, depth > 0.82 ? 'PARALLEL ACHIEVED' : 'ECCENTRIC DESCENT', VW / 2, 290, '800 54px Oswald, sans-serif', depth > 0.82 ? '#10b981' : '#f8fafc', 'rgba(16,185,129,0.4)', 20);
+          }
+        },
+
+        // #04 Bench Press Pectoral Glow Breakdown
+        {
+          title: '#04 — Bench Press Pectoral Glow Breakdown',
+          render(ctx, t) {
+            ctx.fillStyle = '#0b060a';
+            ctx.fillRect(0, 0, VW, VH);
+            drawGrid(ctx, 80, 'rgba(244, 63, 94, 0.05)');
+
+            const press = (1 - Math.cos((t / 2.5) * Math.PI * 2)) / 2; // 0 stretched, 1 locked out
+            const glowAlpha = lerp(0.85, 0.35, press);
+
+            // Stylized Anatomical Torso Wireframe
+            ctx.save();
+            ctx.translate(VW / 2, 920);
+            ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(-260, -280);
+            ctx.lineTo(260, -280);
+            ctx.lineTo(190, 340);
+            ctx.lineTo(-190, 340);
+            ctx.closePath();
+            ctx.stroke();
+
+            // Glowing Pectoralis Major Fan Fibers (Left & Right)
+            [-1, 1].forEach((side) => {
+              ctx.save();
+              ctx.scale(side, 1);
+              const grad = ctx.createRadialGradient(40, -110, 10, 120, -110, 220);
+              grad.addColorStop(0, `rgba(244, 63, 94, ${glowAlpha})`);
+              grad.addColorStop(1, 'rgba(244, 63, 94, 0.05)');
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.moveTo(16, -220);
+              ctx.quadraticCurveTo(220, -220, 240, -120);
+              ctx.quadraticCurveTo(210, 20, 16, 10);
+              ctx.closePath();
+              ctx.fill();
+
+              // Striated Muscle Fiber Tension Lines
+              ctx.strokeStyle = `rgba(255, 130, 150, ${glowAlpha})`;
+              ctx.lineWidth = 4;
+              for (let f = 0; f < 6; f++) {
+                ctx.beginPath();
+                ctx.moveTo(22, -195 + f * 36);
+                ctx.quadraticCurveTo(130, -170 + f * 20, 225, -125 + f * 8);
+                ctx.stroke();
+              }
+              ctx.restore();
+            });
+
+            // Force Vector Arrows Converging Inward
+            const arrowOffset = lerp(240, 135, press);
+            ctx.fillStyle = '#fb7185';
+            ctx.font = '800 36px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(`PEAK TENSION: ${Math.round(lerp(94, 68, press))}%`, 0, 440);
+            ctx.restore();
+
+            drawGlowText(ctx, 'PECTORALIS MAJOR', VW / 2, 320, '800 68px Oswald, sans-serif', '#f43f5e', 'rgba(244,63,94,0.65)', 30);
+            ctx.fillStyle = 'rgba(255,255,255,0.65)';
+            ctx.font = '600 30px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('SECONDARY: ANTERIOR DELTOID • TRICEPS', VW / 2, 390);
+          }
+        },
+
+        // #05 Deadlift Posterior Chain Ignition
+        {
+          title: '#05 — Deadlift Posterior Chain Ignition',
+          render(ctx, t) {
+            ctx.fillStyle = '#0c0805';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const pull = (1 - Math.cos((t / 3.333) * Math.PI * 2)) / 2;
+            const zones = [
+              { name: 'HAMSTRINGS', y: 1320, active: clamp(1.2 - pull) },
+              { name: 'GLUTEUS MAXIMUS', y: 1050, active: clamp(1 - Math.abs(pull - 0.5) * 1.5) },
+              { name: 'ERECTOR SPINAE', y: 780, active: clamp(pull * 1.2) },
+              { name: 'TRAPEZIUS / LATS', y: 530, active: clamp((pull - 0.4) * 1.6) }
+            ];
+
+            // Central Spine Heat Column
+            const colGrad = ctx.createLinearGradient(0, 460, 0, 1450);
+            colGrad.addColorStop(0, '#f97316');
+            colGrad.addColorStop(0.5, '#ef4444');
+            colGrad.addColorStop(1, '#eab308');
+            ctx.fillStyle = colGrad;
+            roundRect(ctx, VW / 2 - 28, 480, 56, 940, 28);
+            ctx.fill();
+
+            zones.forEach((z) => {
+              const radius = 90 + z.active * 110;
+              const grad = ctx.createRadialGradient(VW / 2, z.y, 10, VW / 2, z.y, radius);
+              grad.addColorStop(0, `rgba(249, 115, 22, ${0.25 + z.active * 0.65})`);
+              grad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.arc(VW / 2, z.y, radius, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Callout Line & Label
+              ctx.strokeStyle = `rgba(255,255,255,${0.3 + z.active * 0.7})`;
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.moveTo(VW / 2 + 40, z.y);
+              ctx.lineTo(VW / 2 + 160, z.y);
+              ctx.stroke();
+
+              ctx.fillStyle = z.active > 0.55 ? '#fb923c' : 'rgba(255,255,255,0.5)';
+              ctx.font = '700 28px "JetBrains Mono", monospace';
+              ctx.textAlign = 'left';
+              ctx.fillText(z.name, VW / 2 + 175, z.y + 8);
+            });
+
+            drawGlowText(ctx, 'POSTERIOR CHAIN IGNITION', VW / 2, 310, '800 62px Oswald, sans-serif', '#fb923c', 'rgba(249,115,22,0.5)', 25);
+          }
+        },
+
+        // #06 Apple-Style Activity Rings Close
+        {
+          title: '#06 — Apple-Style Activity Rings Close',
+          render(ctx, t) {
+            ctx.fillStyle = '#050507';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const p = easeOutCubic(clamp(t / 7.5));
+            const rings = [
+              { r: 340, color: '#fa114f', bg: 'rgba(250,17,79,0.18)', progress: p * 1.18, label: 'MOVE', val: `${Math.round(p * 840)}/750 KCAL` },
+              { r: 265, color: '#92e82a', bg: 'rgba(146,232,42,0.18)', progress: p * 1.05, label: 'EXERCISE', val: `${Math.round(p * 62)}/60 MIN` },
+              { r: 190, color: '#00d9f6', bg: 'rgba(0,217,246,0.18)', progress: p * 1.0, label: 'STAND', val: `${Math.round(p * 12)}/12 HRS` }
+            ];
+
+            const cx = VW / 2;
+            const cy = VH * 0.44;
+            const lw = 56;
+
+            rings.forEach((ring) => {
+              // Track
+              ctx.strokeStyle = ring.bg;
+              ctx.lineWidth = lw;
+              ctx.beginPath();
+              ctx.arc(cx, cy, ring.r, 0, Math.PI * 2);
+              ctx.stroke();
+
+              // Active Arc
+              ctx.save();
+              ctx.strokeStyle = ring.color;
+              ctx.lineWidth = lw;
+              ctx.lineCap = 'round';
+              ctx.shadowColor = ring.color;
+              ctx.shadowBlur = 22;
+              ctx.beginPath();
+              ctx.arc(cx, cy, ring.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * ring.progress);
+              ctx.stroke();
+              ctx.restore();
+            });
+
+            // Clean Swiss-Style Telemetry Cards Below
+            rings.forEach((ring, i) => {
+              const cardY = 1260 + i * 135;
+              ctx.fillStyle = 'rgba(255,255,255,0.05)';
+              roundRect(ctx, 140, cardY, VW - 280, 108, 26);
+              ctx.fill();
+
+              ctx.fillStyle = ring.color;
+              ctx.font = '700 28px Inter, sans-serif';
+              ctx.textAlign = 'left';
+              ctx.fillText(ring.label, 185, cardY + 64);
+
+              ctx.fillStyle = '#ffffff';
+              ctx.font = '800 32px "JetBrains Mono", monospace';
+              ctx.textAlign = 'right';
+              ctx.fillText(ring.val, VW - 185, cardY + 64);
+            });
+          }
+        },
+
+        // #07 HIIT Tabata 20/10 Interval Radial
+        {
+          title: '#07 — HIIT Tabata 20/10 Interval Radial',
+          render(ctx, t) {
+            const isWork = t < 6.5; // 6.5s WORK, 3.5s REST demo in 10s
+            const phaseT = isWork ? t / 6.5 : (t - 6.5) / 3.5;
+            const accent = isWork ? '#ef4444' : '#10b981';
+
+            ctx.fillStyle = isWork ? '#100608' : '#05110c';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const beat = Math.sin(t * Math.PI * (isWork ? 4 : 2)) * 0.5 + 0.5;
+            const cx = VW / 2;
+            const cy = VH * 0.48;
+
+            // Pulsing Outer Halo
+            ctx.strokeStyle = isWork ? `rgba(239,68,68,${0.15 + beat * 0.25})` : `rgba(16,185,129,${0.15 + beat * 0.2})`;
+            ctx.lineWidth = 18;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 370 + beat * 24, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Countdown Radial Arc
+            ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+            ctx.lineWidth = 34;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 310, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = accent;
+            ctx.lineWidth = 34;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 310, -Math.PI / 2, -Math.PI / 2 + (1 - phaseT) * Math.PI * 2);
+            ctx.stroke();
+
+            const displaySec = isWork ? Math.ceil((1 - phaseT) * 20) : Math.ceil((1 - phaseT) * 10);
+            drawGlowText(ctx, `00:${String(displaySec).padStart(2, '0')}`, cx, cy - 10, '900 185px "JetBrains Mono", monospace', '#ffffff', accent, 32);
+            drawGlowText(ctx, isWork ? 'ALL-OUT SPRINT' : 'ACTIVE RECOVERY', cx, cy + 125, '800 44px Oswald, sans-serif', accent, accent, 16);
+
+            // Round Dots (8 Rounds)
+            for (let r = 0; r < 8; r++) {
+              ctx.fillStyle = r < 5 ? accent : 'rgba(255,255,255,0.18)';
+              ctx.beginPath();
+              ctx.arc(cx - 210 + r * 60, 1480, 16, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        },
+
+        // #08 Heart Rate Zone 5 BPM Spike
+        {
+          title: '#08 — Heart Rate Zone 5 BPM Spike',
+          render(ctx, t) {
+            ctx.fillStyle = '#0c0508';
+            ctx.fillRect(0, 0, VW, VH);
+            drawGrid(ctx, 60, 'rgba(244, 63, 94, 0.06)');
+
+            const bpm = Math.round(168 + Math.sin(t * 1.4) * 14);
+            const pulse = Math.pow(Math.max(0, Math.sin(t * Math.PI * 3)), 6);
+
+            // BPM Hero Number
+            ctx.save();
+            ctx.translate(VW / 2, 460);
+            const s = 1 + pulse * 0.08;
+            ctx.scale(s, s);
+            drawGlowText(ctx, `${bpm}`, 0, 0, '900 260px Oswald, sans-serif', '#ffffff', '#f43f5e', 40);
+            ctx.restore();
+
+            ctx.fillStyle = '#f43f5e';
+            ctx.font = '800 38px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('BPM  •  ZONE 5 ANAEROBIC (92%)', VW / 2, 630);
+
+            // Live Scrolling ECG Waveform
+            ctx.save();
+            ctx.strokeStyle = '#fb7185';
+            ctx.lineWidth = 8;
+            ctx.shadowColor = '#f43f5e';
+            ctx.shadowBlur = 20;
+            ctx.beginPath();
+            for (let x = 80; x <= VW - 80; x += 6) {
+              const phase = ((x / 240) - t * 1.8) % 1;
+              const p = phase < 0 ? phase + 1 : phase;
+              let yOffset = 0;
+              if (p > 0.42 && p < 0.46) yOffset = -35;
+              else if (p >= 0.46 && p < 0.50) yOffset = 50;
+              else if (p >= 0.50 && p < 0.55) yOffset = -230;
+              else if (p >= 0.55 && p < 0.60) yOffset = 95;
+              else if (p >= 0.65 && p < 0.75) yOffset = -45 * Math.sin(((p - 0.65) / 0.1) * Math.PI);
+              const y = 1040 + yOffset;
+              if (x === 80) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+            ctx.restore();
+
+            // Zone Threshold Segmented Bar
+            const zoneColors = ['#64748b', '#38bdf8', '#10b981', '#f59e0b', '#f43f5e'];
+            zoneColors.forEach((c, idx) => {
+              ctx.fillStyle = c;
+              roundRect(ctx, 120 + idx * 172, 1440, 156, 36, 12);
+              ctx.fill();
+            });
+          }
+        },
+
+        // #09 Manga Sakuga Impact Frame
+        {
+          title: '#09 — Manga Sakuga Impact Frame',
+          render(ctx, t) {
+            const impact = (t * 2) % 1;
+            const invert = impact < 0.14;
+            ctx.fillStyle = invert ? '#ffffff' : '#080808';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const cx = VW / 2;
+            const cy = VH * 0.48;
+            const lineColor = invert ? '#080808' : '#ffffff';
+
+            // Radial Manga Speed Lines
+            ctx.save();
+            ctx.strokeStyle = lineColor;
+            for (let i = 0; i < 90; i++) {
+              const angle = (i / 90) * Math.PI * 2 + Math.floor(t * 24) * 0.17;
+              const innerR = 230 + hash(i + Math.floor(t * 20)) * 180;
+              ctx.lineWidth = 2 + hash(i * 3) * 10;
+              ctx.beginPath();
+              ctx.moveTo(cx + Math.cos(angle) * innerR, cy + Math.sin(angle) * innerR);
+              ctx.lineTo(cx + Math.cos(angle) * 1200, cy + Math.sin(angle) * 1200);
+              ctx.stroke();
+            }
+            ctx.restore();
+
+            // Dramatic Fist / Kettlebell Silhouette Burst
+            ctx.fillStyle = lineColor;
+            ctx.beginPath();
+            for (let k = 0; k < 16; k++) {
+              const a = (k / 16) * Math.PI * 2;
+              const r = k % 2 === 0 ? 270 + Math.sin(t * 40) * 15 : 145;
+              const px = cx + Math.cos(a) * r;
+              const py = cy + Math.sin(a) * r;
+              if (k === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            // Bold Manga Impact Text
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(-0.08);
+            ctx.fillStyle = invert ? '#ffffff' : '#080808';
+            ctx.font = '900 105px Oswald, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('LIMIT', 0, -42);
+            ctx.fillText('BREAK!', 0, 58);
+            ctx.restore();
+
+            // Bottom Manga Speech Box
+            ctx.fillStyle = invert ? '#080808' : '#ffffff';
+            roundRect(ctx, 150, 1460, VW - 300, 130, 8);
+            ctx.fill();
+            ctx.fillStyle = invert ? '#ffffff' : '#080808';
+            ctx.font = '900 44px Oswald, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('ONE MORE REP — BEYOND FAILURE', VW / 2, 1538);
+          }
+        },
+
+        // #10 Retro 90s VHS Camcorder REC
+        {
+          title: '#10 — Retro 90s VHS Camcorder REC',
+          render(ctx, t) {
+            ctx.fillStyle = '#111018';
+            ctx.fillRect(0, 0, VW, VH);
+
+            // Chromatic Aberration Varsity Title
+            const jitterX = (hash(Math.floor(t * 30)) - 0.5) * 10;
+            ctx.font = '900 132px Oswald, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = 'rgba(255, 0, 80, 0.75)';
+            ctx.fillText('HEAVY DUTY', VW / 2 - 7 + jitterX, 820);
+            ctx.fillStyle = 'rgba(0, 240, 255, 0.75)';
+            ctx.fillText('HEAVY DUTY', VW / 2 + 7 + jitterX, 820);
+            ctx.fillStyle = '#facc15';
+            ctx.fillText('HEAVY DUTY', VW / 2 + jitterX, 820);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '800 68px Oswald, sans-serif';
+            ctx.fillText('IRON GYM  •  1994', VW / 2, 935);
+
+            // Blinking REC Dot & Camcorder OSD
+            if (Math.floor(t * 2) % 2 === 0) {
+              ctx.fillStyle = '#ef4444';
+              ctx.beginPath();
+              ctx.arc(150, 320, 22, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '700 42px "JetBrains Mono", monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('REC', 195, 334);
+            ctx.textAlign = 'right';
+            ctx.fillText('SP  0:0' + t.toFixed(2), VW - 130, 334);
+            ctx.textAlign = 'left';
+            ctx.fillText('OCT 14 1994', 130, 1620);
+
+            // VHS Tracking Noise Band & Scanlines
+            const bandY = ((t * 260) % (VH + 200)) - 100;
+            ctx.fillStyle = 'rgba(255,255,255,0.08)';
+            ctx.fillRect(0, bandY, VW, 42);
+
+            ctx.fillStyle = 'rgba(0,0,0,0.28)';
+            for (let y = 0; y < VH; y += 8) {
+              ctx.fillRect(0, y, VW, 3);
+            }
+          }
+        },
+
+        // #11 Kettlebell Swing Pendulum Arc
+        {
+          title: '#11 — Kettlebell Swing Pendulum Arc',
+          render(ctx, t) {
+            ctx.fillStyle = '#090c10';
+            ctx.fillRect(0, 0, VW, VH);
+            drawGrid(ctx, 90, 'rgba(234, 179, 8, 0.05)');
+
+            const pivot = { x: VW / 2, y: 660 };
+            const len = 560;
+            const swingAngle = Math.sin(t * Math.PI * 1.6) * 0.95; // radians from vertical
+
+            // Pendulum Dashed Arc
+            ctx.save();
+            ctx.setLineDash([14, 14]);
+            ctx.strokeStyle = 'rgba(234, 179, 8, 0.35)';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.arc(pivot.x, pivot.y, len, Math.PI / 2 - 0.95, Math.PI / 2 + 0.95);
+            ctx.stroke();
+            ctx.restore();
+
+            // Motion Trail
+            for (let i = 10; i >= 1; i--) {
+              const pastA = Math.sin((t - i * 0.03) * Math.PI * 1.6) * 0.95;
+              const bx = pivot.x + Math.sin(pastA) * len;
+              const by = pivot.y + Math.cos(pastA) * len;
+              ctx.fillStyle = `rgba(234, 179, 8, ${(1 - i / 11) * 0.25})`;
+              ctx.beginPath();
+              ctx.arc(bx, by, 54, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            const kbX = pivot.x + Math.sin(swingAngle) * len;
+            const kbY = pivot.y + Math.cos(swingAngle) * len;
+
+            // Arm Tether
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 14;
+            ctx.beginPath();
+            ctx.moveTo(pivot.x, pivot.y);
+            ctx.lineTo(kbX, kbY);
+            ctx.stroke();
+
+            // Kettlebell Icon
+            ctx.fillStyle = '#eab308';
+            ctx.beginPath();
+            ctx.arc(kbX, kbY, 58, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#fef08a';
+            ctx.lineWidth = 10;
+            ctx.beginPath();
+            ctx.arc(kbX, kbY - 48, 32, Math.PI, 0);
+            ctx.stroke();
+
+            const gForce = (1 + Math.cos(swingAngle) * 1.4).toFixed(2);
+            drawGlowText(ctx, `${gForce} G`, VW / 2, 360, '900 120px "JetBrains Mono", monospace', '#eab308', 'rgba(234,179,8,0.45)', 25);
+            ctx.fillStyle = 'rgba(255,255,255,0.6)';
+            ctx.font = '700 30px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('CENTRIFUGAL HIP SNAP VECTOR', VW / 2, 1520);
+          }
+        },
+
+        // #12 Macro Split Animated Donut & Bars
+        {
+          title: '#12 — Macro Split Animated Donut & Bars',
+          render(ctx, t) {
+            ctx.fillStyle = '#f8fafc';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const p = easeOutCubic(clamp(t / 2.2));
+            const cx = VW / 2;
+            const cy = 680;
+            const radius = 250;
+            const macros = [
+              { name: 'PROTEIN', grams: 210, kcal: 840, share: 0.35, color: '#2563eb' },
+              { name: 'CARBS', grams: 270, kcal: 1080, share: 0.45, color: '#10b981' },
+              { name: 'FATS', grams: 53, kcal: 480, share: 0.20, color: '#f59e0b' }
+            ];
+
+            let startAngle = -Math.PI / 2;
+            macros.forEach((m) => {
+              const sweep = m.share * Math.PI * 2 * p;
+              ctx.strokeStyle = m.color;
+              ctx.lineWidth = 68;
+              ctx.beginPath();
+              ctx.arc(cx, cy, radius, startAngle, startAngle + sweep);
+              ctx.stroke();
+              startAngle += sweep;
+            });
+
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '900 96px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${Math.round(2400 * p)}`, cx, cy + 10);
+            ctx.fillStyle = '#64748b';
+            ctx.font = '700 28px "JetBrains Mono", monospace';
+            ctx.fillText('DAILY KCAL TARGET', cx, cy + 68);
+
+            macros.forEach((m, idx) => {
+              const y = 1120 + idx * 170;
+              ctx.fillStyle = '#ffffff';
+              roundRect(ctx, 120, y, VW - 240, 130, 28);
+              ctx.fill();
+
+              ctx.fillStyle = '#0f172a';
+              ctx.font = '800 34px Inter, sans-serif';
+              ctx.textAlign = 'left';
+              ctx.fillText(m.name, 165, y + 54);
+
+              ctx.fillStyle = m.color;
+              ctx.font = '800 36px "JetBrains Mono", monospace';
+              ctx.textAlign = 'right';
+              ctx.fillText(`${Math.round(m.grams * p)}g`, VW - 165, y + 54);
+
+              // Progress Bar
+              ctx.fillStyle = '#e2e8f0';
+              roundRect(ctx, 165, y + 82, VW - 330, 18, 9);
+              ctx.fill();
+              ctx.fillStyle = m.color;
+              roundRect(ctx, 165, y + 82, (VW - 330) * m.share * 1.8 * p, 18, 9);
+              ctx.fill();
+            });
+          }
+        },
+
+        // #13 Cyberpunk Grid Sprint Tunnel
+        {
+          title: '#13 — Cyberpunk Grid Sprint Tunnel',
+          render(ctx, t) {
+            ctx.fillStyle = '#060312';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const horizonY = 820;
+            // Neon Sun
+            const sunGrad = ctx.createLinearGradient(0, 440, 0, horizonY);
+            sunGrad.addColorStop(0, '#f43f5e');
+            sunGrad.addColorStop(1, '#a855f7');
+            ctx.fillStyle = sunGrad;
+            ctx.beginPath();
+            ctx.arc(VW / 2, horizonY, 240, Math.PI, 0);
+            ctx.fill();
+
+            // Perspective Floor Grid
+            ctx.strokeStyle = '#06b6d4';
+            ctx.lineWidth = 4;
+            for (let i = -8; i <= 8; i++) {
+              ctx.beginPath();
+              ctx.moveTo(VW / 2 + i * 40, horizonY);
+              ctx.lineTo(VW / 2 + i * 260, VH);
+              ctx.stroke();
+            }
+
+            // Moving Horizontal Grid Lines
+            for (let row = 0; row < 14; row++) {
+              const z = ((row / 14) + (t * 0.85)) % 1;
+              const y = horizonY + Math.pow(z, 2.2) * (VH - horizonY);
+              ctx.strokeStyle = `rgba(217, 70, 239, ${z})`;
+              ctx.lineWidth = 2 + z * 5;
+              ctx.beginPath();
+              ctx.moveTo(0, y);
+              ctx.lineTo(VW, y);
+              ctx.stroke();
+            }
+
+            drawGlowText(ctx, '36.4 KM/H', VW / 2, 340, '900 124px Oswald, sans-serif', '#22d3ee', '#d946ef', 32);
+            ctx.fillStyle = '#f0abfc';
+            ctx.font = '700 32px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('MAX SPRINT VELOCITY // OVERDRIVE', VW / 2, 430);
+          }
+        },
+
+        // #14 Pull-Up Latissimus V-Taper Vector
+        {
+          title: '#14 — Pull-Up Latissimus V-Taper Vector',
+          render(ctx, t) {
+            ctx.fillStyle = '#070b12';
+            ctx.fillRect(0, 0, VW, VH);
+            drawGrid(ctx, 90, 'rgba(99, 102, 241, 0.06)');
+
+            const pull = (1 - Math.cos((t / 3.333) * Math.PI * 2)) / 2;
+            const wingSpan = lerp(240, 390, pull);
+
+            // Overhead Pull-Up Bar
+            ctx.fillStyle = '#334155';
+            roundRect(ctx, 120, 420, VW - 240, 26, 13);
+            ctx.fill();
+
+            // Expanding Geometric V-Taper Wings
+            const cx = VW / 2;
+            const topY = lerp(680, 520, pull);
+            const waistY = topY + 620;
+
+            ctx.save();
+            const grad = ctx.createLinearGradient(0, topY, 0, waistY);
+            grad.addColorStop(0, 'rgba(99, 102, 241, 0.8)');
+            grad.addColorStop(1, 'rgba(14, 165, 233, 0.2)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(cx - wingSpan, topY);
+            ctx.lineTo(cx + wingSpan, topY);
+            ctx.lineTo(cx + 125, waistY);
+            ctx.lineTo(cx - 125, waistY);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = '#818cf8';
+            ctx.lineWidth = 6;
+            ctx.stroke();
+            ctx.restore();
+
+            // Symmetry Angle Callout
+            const ratio = (wingSpan / 125).toFixed(2);
+            drawGlowText(ctx, `V-TAPER RATIO ${ratio}:1`, VW / 2, 1480, '800 58px Oswald, sans-serif', '#818cf8', 'rgba(99,102,241,0.5)', 24);
+          }
+        },
+
+        // #15 Boxing Heavy Bag Combo Radar
+        {
+          title: '#15 — Boxing Heavy Bag Combo Radar',
+          render(ctx, t) {
+            ctx.fillStyle = '#09070a';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const cx = VW / 2;
+            const cy = VH * 0.48;
+            // Radar Concentric Rings
+            [140, 260, 380].forEach((r) => {
+              ctx.strokeStyle = 'rgba(239, 68, 68, 0.22)';
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.arc(cx, cy, r, 0, Math.PI * 2);
+              ctx.stroke();
+            });
+
+            const strikes = [
+              { label: '1 • JAB', x: cx - 120, y: cy - 110, time: 0.5 },
+              { label: '2 • CROSS', x: cx + 130, y: cy - 90, time: 1.2 },
+              { label: '3 • LEAD HOOK', x: cx - 190, y: cy + 60, time: 2.0 },
+              { label: '2 • REAR CROSS', x: cx + 120, y: cy + 90, time: 2.8 }
+            ];
+
+            const loopT = t % 3.5;
+            let activeStrike = 'GUARD UP';
+            strikes.forEach((s) => {
+              const dt = loopT - s.time;
+              if (dt >= 0 && dt < 0.8) {
+                activeStrike = s.label;
+                const ripple = easeOutCubic(dt / 0.8);
+                ctx.strokeStyle = `rgba(239, 68, 68, ${1 - ripple})`;
+                ctx.lineWidth = 10;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, 25 + ripple * 160, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, 26, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            });
+
+            drawGlowText(ctx, activeStrike, cx, 320, '900 84px Oswald, sans-serif', '#ffffff', '#ef4444', 28);
+            ctx.fillStyle = 'rgba(255,255,255,0.6)';
+            ctx.font = '700 32px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('COMBO: 1 - 2 - 3 - 2  •  3 MIN ROUND', cx, 1520);
+          }
+        },
+
+        // #16 Progressive Overload Staircase Graph
+        {
+          title: '#16 — Progressive Overload Staircase Graph',
+          render(ctx, t) {
+            ctx.fillStyle = '#070b10';
+            ctx.fillRect(0, 0, VW, VH);
+            drawGrid(ctx, 90, 'rgba(16, 185, 129, 0.05)');
+
+            const p = easeOutCubic(clamp(t / 7));
+            const weeks = 6;
+            const weights = [100, 105, 110, 115, 122.5, 130];
+
+            for (let i = 0; i < weeks; i++) {
+              const stepP = clamp((p * weeks) - i);
+              const bw = 115;
+              const bh = (220 + i * 125) * stepP;
+              const bx = 135 + i * 140;
+              const by = 1440 - bh;
+
+              ctx.fillStyle = i === 5 ? '#10b981' : 'rgba(16, 185, 129, 0.45)';
+              roundRect(ctx, bx, by, bw, bh, 14);
+              ctx.fill();
+
+              if (stepP > 0.5) {
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '700 24px "JetBrains Mono", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(`${weights[i]}`, bx + bw / 2, by - 20);
+                ctx.fillStyle = 'rgba(255,255,255,0.55)';
+                ctx.fillText(`W${i + 1}`, bx + bw / 2, 1490);
+              }
+            }
+
+            drawGlowText(ctx, '+30.0 KG OVERLOAD', VW / 2, 330, '900 84px Oswald, sans-serif', '#10b981', 'rgba(16,185,129,0.45)', 25);
+          }
+        },
+
+        // #17 Planks Core Tension Isometric Grid
+        {
+          title: '#17 — Planks Core Tension Isometric Grid',
+          render(ctx, t) {
+            ctx.fillStyle = '#080a10';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const tremor = Math.sin(t * 48) * (2 + t * 0.9);
+            const cols = 8;
+            const rows = 12;
+            const startX = 220;
+            const startY = 560;
+            const cellW = 90;
+            const cellH = 65;
+
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 4;
+            for (let r = 0; r <= rows; r++) {
+              ctx.beginPath();
+              for (let c = 0; c <= cols; c++) {
+                const distCenter = Math.hypot(c - cols / 2, r - rows / 2);
+                const vib = Math.sin(t * 42 + r * 0.8 + c) * Math.max(0, 6 - distCenter) * (0.4 + t * 0.12);
+                const px = startX + c * cellW + vib;
+                const py = startY + r * cellH + tremor * 0.4;
+                if (c === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+              }
+              ctx.stroke();
+            }
+
+            const sec = Math.floor(t * 12);
+            drawGlowText(ctx, `01:${String(sec % 60).padStart(2, '0')}`, VW / 2, 350, '900 130px "JetBrains Mono", monospace', '#ffffff', '#38bdf8', 28);
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = '700 32px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('TRANSVERSE ABDOMINIS ISOMETRIC LOCK', VW / 2, 1520);
+          }
+        },
+
+        // #18 Battle Ropes Dual Sine Wave
+        {
+          title: '#18 — Battle Ropes Dual Sine Wave',
+          render(ctx, t) {
+            ctx.fillStyle = '#0a0806';
+            ctx.fillRect(0, 0, VW, VH);
+
+            // Anchor Point Top
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.arc(VW / 2, 380, 26, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Twin Alternating Harmonic Waves
+            [-1, 1].forEach((side, idx) => {
+              ctx.save();
+              ctx.strokeStyle = idx === 0 ? '#f59e0b' : '#fb7185';
+              ctx.lineWidth = 18;
+              ctx.lineCap = 'round';
+              ctx.shadowColor = idx === 0 ? '#f59e0b' : '#fb7185';
+              ctx.shadowBlur = 22;
+              ctx.beginPath();
+              for (let y = 380; y <= 1560; y += 12) {
+                const norm = (y - 380) / 1180;
+                const amp = Math.sin(norm * Math.PI) * 195;
+                const wave = Math.sin(norm * 14 - t * 18 + idx * Math.PI) * amp;
+                const x = VW / 2 + side * 90 + wave;
+                if (y === 380) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+              ctx.stroke();
+              ctx.restore();
+            });
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '800 40px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('ALTERNATING WAVES • 160 BPM', VW / 2, 1690);
+          }
+        },
+
+        // #19 Caloric Deficit Balance Scale
+        {
+          title: '#19 — Caloric Deficit Balance Scale',
+          render(ctx, t) {
+            ctx.fillStyle = '#090d14';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const tilt = Math.sin(t * 1.5) * 0.06 - 0.14; // Tilted toward expenditure (deficit)
+            const cx = VW / 2;
+            const cy = 960;
+
+            // Fulcrum Pillar
+            ctx.fillStyle = '#334155';
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx - 70, 1460);
+            ctx.lineTo(cx + 70, 1460);
+            ctx.closePath();
+            ctx.fill();
+
+            // Rotating Balance Beam
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(tilt);
+            ctx.fillStyle = '#e2e8f0';
+            roundRect(ctx, -360, -14, 720, 28, 14);
+            ctx.fill();
+
+            // Left Tray: Intake (2,100 kcal)
+            ctx.fillStyle = '#38bdf8';
+            roundRect(ctx, -340, -160, 200, 130, 20);
+            ctx.fill();
+            ctx.fillStyle = '#090d14';
+            ctx.font = '800 32px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('2,100', -240, -90);
+            ctx.fillText('IN', -240, -52);
+
+            // Right Tray: Burn (2,650 kcal)
+            ctx.fillStyle = '#10b981';
+            roundRect(ctx, 140, -210, 200, 180, 20);
+            ctx.fill();
+            ctx.fillStyle = '#090d14';
+            ctx.fillText('2,650', 240, -125);
+            ctx.fillText('OUT', 240, -85);
+            ctx.restore();
+
+            drawGlowText(ctx, '-550 KCAL DEFICIT', cx, 360, '900 78px Oswald, sans-serif', '#10b981', 'rgba(16,185,129,0.45)', 25);
+          }
+        },
+
+        // #20 Dumbbell Lateral Raise Deltoid Arc
+        {
+          title: '#20 — Dumbbell Lateral Raise Deltoid Arc',
+          render(ctx, t) {
+            ctx.fillStyle = '#080910';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const raise = (1 - Math.cos((t / 2.5) * Math.PI * 2)) / 2;
+            const angle = lerp(0.15, Math.PI / 2, raise); // 8 deg to 90 deg
+            const shoulderY = 820;
+
+            [-1, 1].forEach((side) => {
+              const sx = VW / 2 + side * 120;
+              const armLen = 340;
+              const hx = sx + side * Math.sin(angle) * armLen;
+              const hy = shoulderY + Math.cos(angle) * armLen;
+
+              // Abduction Sector Arc
+              ctx.fillStyle = 'rgba(168, 85, 247, 0.2)';
+              ctx.beginPath();
+              ctx.moveTo(sx, shoulderY);
+              ctx.arc(sx, shoulderY, 260, side === 1 ? Math.PI / 2 - angle : Math.PI / 2, side === 1 ? Math.PI / 2 : Math.PI / 2 + angle);
+              ctx.closePath();
+              ctx.fill();
+
+              // Arm Segment
+              ctx.strokeStyle = '#f8fafc';
+              ctx.lineWidth = 18;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(sx, shoulderY);
+              ctx.lineTo(hx, hy);
+              ctx.stroke();
+
+              // Dumbbell
+              ctx.fillStyle = '#a855f7';
+              ctx.beginPath();
+              ctx.arc(hx, hy, 34, 0, Math.PI * 2);
+              ctx.fill();
+            });
+
+            const deg = Math.round((angle * 180) / Math.PI);
+            drawGlowText(ctx, `${deg}° ABDUCTION`, VW / 2, 360, '900 84px Oswald, sans-serif', '#c084fc', 'rgba(168,85,247,0.5)', 24);
+            ctx.fillStyle = 'rgba(255,255,255,0.6)';
+            ctx.font = '700 30px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('LATERAL DELTOID ISOLATION ZONE', VW / 2, 1480);
+          }
+        },
+
+        // #21 Marathon Pace Split Metronome
+        {
+          title: '#21 — Marathon Pace Split Metronome',
+          render(ctx, t) {
+            ctx.fillStyle = '#070b14';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const cx = VW / 2;
+            const pivotY = 1240;
+            const swing = Math.sin(t * Math.PI * 3) * 0.55; // 180 SPM cadence
+
+            // Metronome Housing Triangle
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(cx, 540);
+            ctx.lineTo(cx - 240, 1280);
+            ctx.lineTo(cx + 240, 1280);
+            ctx.closePath();
+            ctx.stroke();
+
+            // Pendulum Rod
+            const tipX = cx + Math.sin(swing) * 620;
+            const tipY = pivotY - Math.cos(swing) * 620;
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 12;
+            ctx.beginPath();
+            ctx.moveTo(cx, pivotY);
+            ctx.lineTo(tipX, tipY);
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(tipX, tipY, 28, 0, Math.PI * 2);
+            ctx.fill();
+
+            drawGlowText(ctx, '03:58 /KM', cx, 350, '900 104px "JetBrains Mono", monospace', '#ffffff', '#38bdf8', 25);
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = '700 34px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('CADENCE: 180 SPM  •  SUB-2:48 PACE', cx, 1480);
+          }
+        },
+
+        // #22 Powerlifting 1RM Plate Calculator
+        {
+          title: '#22 — Powerlifting 1RM Plate Calculator',
+          render(ctx, t) {
+            ctx.fillStyle = '#0b0c10';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const plates = [
+              { kg: 25, color: '#ef4444', h: 420, w: 46 },
+              { kg: 25, color: '#ef4444', h: 420, w: 46 },
+              { kg: 20, color: '#3b82f6', h: 390, w: 42 },
+              { kg: 15, color: '#eab308', h: 340, w: 36 },
+              { kg: 2.5, color: '#10b981', h: 210, w: 26 }
+            ];
+
+            const cy = 960;
+            // Barbell Shaft
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(100, cy - 18, VW - 200, 36);
+
+            let loadedKg = 20;
+            plates.forEach((pl, i) => {
+              const appear = easeOutBack(clamp((t * 1.4) - i * 0.45));
+              if (appear > 0) {
+                loadedKg += pl.kg * 2;
+                const slide = (1 - appear) * 260;
+                const offset = 150 + i * 54 + slide;
+
+                // Left & Right Symmetrical Plates
+                [-1, 1].forEach((side) => {
+                  const px = side === 1 ? VW / 2 + offset : VW / 2 - offset - pl.w;
+                  ctx.fillStyle = pl.color;
+                  roundRect(ctx, px, cy - pl.h / 2, pl.w, pl.h, 8);
+                  ctx.fill();
+                });
+              }
+            });
+
+            drawGlowText(ctx, `${loadedKg.toFixed(0)} KG`, VW / 2, 360, '900 140px Oswald, sans-serif', '#ffffff', 'rgba(239,68,68,0.5)', 25);
+            ctx.fillStyle = 'rgba(255,255,255,0.65)';
+            ctx.font = '700 30px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('COMPETITION BAR + COLLARS LOADED', VW / 2, 1480);
+          }
+        },
+
+        // #23 Breathwork Box-Breathing 4-4-4-4
+        {
+          title: '#23 — Breathwork Box-Breathing 4-4-4-4',
+          render(ctx, t) {
+            ctx.fillStyle = '#061114';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const phase = Math.floor((t / 2.5)) % 4; // 0 Inhale, 1 Hold, 2 Exhale, 3 Hold
+            const sub = (t % 2.5) / 2.5;
+            const labels = ['INHALE', 'HOLD', 'EXHALE', 'HOLD'];
+            const scale = phase === 0 ? lerp(0.55, 1.0, easeInOutCubic(sub))
+              : phase === 1 ? 1.0
+              : phase === 2 ? lerp(1.0, 0.55, easeInOutCubic(sub))
+              : 0.55;
+
+            const size = 560 * scale;
+            const cx = VW / 2;
+            const cy = VH * 0.48;
+
+            // Outer Reference Box
+            ctx.strokeStyle = 'rgba(45, 212, 191, 0.25)';
+            ctx.lineWidth = 6;
+            roundRect(ctx, cx - 280, cy - 280, 560, 560, 48);
+            ctx.stroke();
+
+            // Breathing Expanding Box
+            ctx.fillStyle = 'rgba(45, 212, 191, 0.16)';
+            ctx.strokeStyle = '#2dd4bf';
+            ctx.lineWidth = 10;
+            roundRect(ctx, cx - size / 2, cy - size / 2, size, size, 42);
+            ctx.fill();
+            ctx.stroke();
+
+            drawGlowText(ctx, labels[phase], cx, cy - 12, '800 74px Inter, sans-serif', '#ffffff', '#2dd4bf', 25);
+            ctx.fillStyle = '#2dd4bf';
+            ctx.font = '700 40px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${Math.ceil((1 - sub) * 4)}s`, cx, cy + 68);
+          }
+        },
+
+        // #24 Rowing Ergometer Stroke Curve
+        {
+          title: '#24 — Rowing Ergometer Stroke Curve',
+          render(ctx, t) {
+            ctx.fillStyle = '#070b12';
+            ctx.fillRect(0, 0, VW, VH);
+            drawGrid(ctx, 80, 'rgba(56, 189, 248, 0.05)');
+
+            const strokeP = (t % 2.0) / 2.0;
+            const drawProgress = clamp(strokeP * 1.4);
+
+            // Force-Time Curve Axes
+            ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(140, 620);
+            ctx.lineTo(140, 1340);
+            ctx.lineTo(VW - 140, 1340);
+            ctx.stroke();
+
+            // Smooth Parabolic Force Curve
+            ctx.save();
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 14;
+            ctx.lineCap = 'round';
+            ctx.shadowColor = '#38bdf8';
+            ctx.shadowBlur = 24;
+            ctx.beginPath();
+            const steps = 60;
+            for (let i = 0; i <= steps * drawProgress; i++) {
+              const u = i / steps;
+              const x = 140 + u * (VW - 280);
+              const force = Math.sin(Math.pow(u, 0.72) * Math.PI);
+              const y = 1340 - force * 620;
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+            ctx.restore();
+
+            drawGlowText(ctx, '1:38.4 /500M', VW / 2, 340, '900 94px "JetBrains Mono", monospace', '#ffffff', '#38bdf8', 24);
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = '700 32px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('30 S/M  •  415 WATTS PEAK DRIVE', VW / 2, 1480);
+          }
+        },
+
+        // #25 Bulgarian Split Squat Balance Gyro
+        {
+          title: '#25 — Bulgarian Split Squat Balance Gyro',
+          render(ctx, t) {
+            ctx.fillStyle = '#090b10';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const cx = VW / 2;
+            const cy = VH * 0.48;
+            const swayX = Math.sin(t * 2.4) * 28 + Math.cos(t * 5.1) * 10;
+            const swayY = Math.cos(t * 2.1) * 24;
+
+            // Gyroscope Target Rings
+            [320, 210, 100].forEach((r, idx) => {
+              ctx.strokeStyle = idx === 2 ? '#10b981' : 'rgba(255,255,255,0.2)';
+              ctx.lineWidth = idx === 2 ? 6 : 3;
+              ctx.beginPath();
+              ctx.arc(cx, cy, r, 0, Math.PI * 2);
+              ctx.stroke();
+            });
+
+            // Crosshair
+            ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+            ctx.beginPath();
+            ctx.moveTo(cx - 350, cy); ctx.lineTo(cx + 350, cy);
+            ctx.moveTo(cx, cy - 350); ctx.lineTo(cx, cy + 350);
+            ctx.stroke();
+
+            // Center of Gravity Bubble
+            ctx.fillStyle = '#10b981';
+            ctx.beginPath();
+            ctx.arc(cx + swayX, cy + swayY, 32, 0, Math.PI * 2);
+            ctx.fill();
+
+            drawGlowText(ctx, '98.4% STABILITY', cx, 330, '900 76px Oswald, sans-serif', '#10b981', 'rgba(16,185,129,0.45)', 24);
+            ctx.fillStyle = 'rgba(255,255,255,0.6)';
+            ctx.font = '700 30px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('MID-FOOT CENTER OF PRESSURE LOCKED', cx, 1500);
+          }
+        },
+
+        // #26 Anime Aura Super-Set Charge
+        {
+          title: '#26 — Anime Aura Super-Set Charge',
+          render(ctx, t) {
+            ctx.fillStyle = '#07060d';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const cx = VW / 2;
+            const cy = VH * 0.56;
+
+            // Rising Golden-Cyan Energy Flames
+            for (let i = 0; i < 48; i++) {
+              const progress = ((t * 1.3 + hash(i) * 5) % 1);
+              const x = cx + (hash(i * 7) - 0.5) * 440 * (1 - progress * 0.4);
+              const y = cy + 320 - progress * 980;
+              const r = (1 - progress) * 42;
+
+              ctx.fillStyle = i % 3 === 0 ? `rgba(56, 189, 248, ${(1 - progress) * 0.7})` : `rgba(250, 204, 21, ${(1 - progress) * 0.8})`;
+              ctx.beginPath();
+              ctx.arc(x, y, r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Inner Core Pillar
+            const pillarGrad = ctx.createLinearGradient(0, 420, 0, 1480);
+            pillarGrad.addColorStop(0, 'rgba(250, 204, 21, 0)');
+            pillarGrad.addColorStop(0.5, 'rgba(250, 204, 21, 0.45)');
+            pillarGrad.addColorStop(1, 'rgba(56, 189, 248, 0.7)');
+            ctx.fillStyle = pillarGrad;
+            ctx.fillRect(cx - 110, 420, 220, 1060);
+
+            drawGlowText(ctx, 'SUPER-SET', cx, 780, '900 128px Oswald, sans-serif', '#ffffff', '#facc15', 38);
+            drawGlowText(ctx, 'OVERDRIVE', cx, 910, '900 128px Oswald, sans-serif', '#facc15', '#38bdf8', 38);
+          }
+        },
+
+        // #27 Swiss Typography Workout Split
+        {
+          title: '#27 — Swiss Typography Workout Split',
+          render(ctx, t) {
+            ctx.fillStyle = '#f4f4f0';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const blocks = [
+              { code: 'PUSH', sub: 'CHEST • SHOULDERS • TRICEPS', bg: '#111111', fg: '#f4f4f0' },
+              { code: 'PULL', sub: 'BACK • REAR DELTS • BICEPS', bg: '#e11d48', fg: '#ffffff' },
+              { code: 'LEGS', sub: 'QUADS • HAMSTRINGS • CALVES', bg: '#111111', fg: '#f4f4f0' }
+            ];
+
+            blocks.forEach((b, i) => {
+              const enter = easeOutCubic(clamp((t * 1.4) - i * 0.4));
+              const y = 320 + i * 440;
+              const offsetX = (1 - enter) * (i % 2 === 0 ? -VW : VW);
+
+              ctx.save();
+              ctx.translate(offsetX, 0);
+              ctx.fillStyle = b.bg;
+              roundRect(ctx, 90, y, VW - 180, 390, 24);
+              ctx.fill();
+
+              ctx.fillStyle = b.fg;
+              ctx.font = '900 175px Inter, sans-serif';
+              ctx.textAlign = 'left';
+              ctx.fillText(b.code, 140, y + 215);
+
+              ctx.font = '700 28px "JetBrains Mono", monospace';
+              ctx.fillText(b.sub, 145, y + 320);
+              ctx.restore();
+            });
+          }
+        },
+
+        // #28 Muscle Hypertrophy Fiber Micro-Tear & Rebuild
+        {
+          title: '#28 — Muscle Hypertrophy Fiber Micro-Tear & Rebuild',
+          render(ctx, t) {
+            ctx.fillStyle = '#110609';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const cycle = (t / 5) % 1; // 0-0.5 micro-stress, 0.5-1.0 thicker rebuild
+            const thickness = cycle < 0.5 ? 24 : lerp(24, 42, easeOutCubic((cycle - 0.5) * 2));
+            const phaseLabel = cycle < 0.5 ? 'MECHANICAL TENSION STIMULUS' : 'MYOFIBRILLAR PROTEIN SYNTHESIS';
+
+            for (let row = 0; row < 7; row++) {
+              const y = 460 + row * 155;
+              ctx.strokeStyle = cycle < 0.5 ? '#fb7185' : '#34d399';
+              ctx.lineWidth = thickness;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(140, y);
+              ctx.lineTo(VW - 140, y);
+              ctx.stroke();
+
+              // Sarcomere Striations
+              ctx.strokeStyle = '#110609';
+              ctx.lineWidth = 5;
+              for (let x = 180; x < VW - 180; x += 48) {
+                ctx.beginPath();
+                ctx.moveTo(x, y - thickness / 2);
+                ctx.lineTo(x, y + thickness / 2);
+                ctx.stroke();
+              }
+            }
+
+            drawGlowText(ctx, cycle < 0.5 ? 'HYPERTROPHY LOAD' : 'FIBER THICKENING +18%', VW / 2, 310, '900 66px Oswald, sans-serif', cycle < 0.5 ? '#fb7185' : '#34d399', 'rgba(251,113,133,0.4)', 22);
+            ctx.fillStyle = 'rgba(255,255,255,0.7)';
+            ctx.font = '700 28px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(phaseLabel, VW / 2, 1580);
+          }
+        },
+
+        // #29 Jump Rope Double-Under Orbit
+        {
+          title: '#29 — Jump Rope Double-Under Orbit',
+          render(ctx, t) {
+            ctx.fillStyle = '#070a12';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const cx = VW / 2;
+            const cy = VH * 0.48;
+            const jump = Math.abs(Math.sin(t * Math.PI * 2.5));
+            const ropeAngle = t * Math.PI * 5; // 2 rope passes per jump
+
+            // Rope Orbit Ellipse
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 10;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, 240, Math.abs(Math.sin(ropeAngle)) * 460 + 20, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Athlete Center Jump Core
+            const athleteY = cy - jump * 110;
+            ctx.fillStyle = '#f8fafc';
+            roundRect(ctx, cx - 32, athleteY - 120, 64, 240, 32);
+            ctx.fill();
+
+            const count = Math.floor(t * 5);
+            drawGlowText(ctx, `${count}`, cx, 320, '900 130px Oswald, sans-serif', '#38bdf8', 'rgba(56,189,248,0.5)', 25);
+            ctx.fillStyle = 'rgba(255,255,255,0.65)';
+            ctx.font = '700 32px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('DOUBLE-UNDERS UNBROKEN', cx, 1540);
+          }
+        },
+
+        // #30 VO2 Max Oxygen Uptake Waveform
+        {
+          title: '#30 — VO2 Max Oxygen Uptake Waveform',
+          render(ctx, t) {
+            ctx.fillStyle = '#050c14';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const waves = [
+              { color: '#38bdf8', freq: 0.008, speed: 4.5, amp: 140, label: 'O2 UPTAKE' },
+              { color: '#f43f5e', freq: 0.011, speed: -3.8, amp: 105, label: 'CO2 EXPIRE' }
+            ];
+
+            waves.forEach((w) => {
+              ctx.save();
+              ctx.strokeStyle = w.color;
+              ctx.lineWidth = 10;
+              ctx.shadowColor = w.color;
+              ctx.shadowBlur = 20;
+              ctx.beginPath();
+              for (let x = 80; x <= VW - 80; x += 8) {
+                const y = 980 + Math.sin(x * w.freq + t * w.speed) * w.amp;
+                if (x === 80) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+              ctx.stroke();
+              ctx.restore();
+            });
+
+            drawGlowText(ctx, '64.8', VW / 2, 460, '900 220px Oswald, sans-serif', '#ffffff', '#38bdf8', 35);
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = '700 34px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('VO2 MAX (mL/kg/min)  •  SUPERIOR', VW / 2, 620);
+          }
+        },
+
+        // #31 Sled Push Friction & Drive Vectors
+        {
+          title: '#31 — Sled Push Friction & Drive Vectors',
+          render(ctx, t) {
+            ctx.fillStyle = '#0b0907';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const drive = (t * 0.35) % 1;
+            const sledX = lerp(220, 620, drive);
+            const trackY = 1220;
+
+            // Turf Track
+            ctx.fillStyle = '#14532d';
+            ctx.fillRect(80, trackY, VW - 160, 26);
+
+            // Sled Chassis
+            ctx.fillStyle = '#f97316';
+            roundRect(ctx, sledX, trackY - 220, 240, 210, 16);
+            ctx.fill();
+
+            // Horizontal Force Vector Arrows
+            for (let a = 0; a < 3; a++) {
+              const ay = trackY - 180 + a * 65;
+              const pulse = ((t * 3 + a * 0.3) % 1);
+              ctx.strokeStyle = `rgba(251, 146, 60, ${1 - pulse * 0.5})`;
+              ctx.lineWidth = 10;
+              ctx.beginPath();
+              ctx.moveTo(sledX - 180 + pulse * 40, ay);
+              ctx.lineTo(sledX - 30 + pulse * 40, ay);
+              ctx.stroke();
+            }
+
+            drawGlowText(ctx, '180 KG SLED DRIVE', VW / 2, 360, '900 82px Oswald, sans-serif', '#fb923c', 'rgba(249,115,22,0.5)', 24);
+            ctx.fillStyle = 'rgba(255,255,255,0.65)';
+            ctx.font = '700 30px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('HORIZONTAL GROUND REACTION FORCE', VW / 2, 1460);
+          }
+        },
+
+        // #32 Hydration & Electrolyte Cellular Surge
+        {
+          title: '#32 — Hydration & Electrolyte Cellular Surge',
+          render(ctx, t) {
+            ctx.fillStyle = '#040d14';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const fillLevel = easeOutCubic(clamp(t / 7));
+            const waterTop = lerp(1480, 520, fillLevel);
+
+            // Rising Fluid Wave
+            ctx.fillStyle = 'rgba(14, 165, 233, 0.35)';
+            ctx.beginPath();
+            ctx.moveTo(0, VH);
+            for (let x = 0; x <= VW; x += 20) {
+              const y = waterTop + Math.sin(x * 0.012 + t * 5) * 22;
+              ctx.lineTo(x, y);
+            }
+            ctx.lineTo(VW, VH);
+            ctx.closePath();
+            ctx.fill();
+
+            // Rising Electrolyte Ion Bubbles
+            for (let i = 0; i < 24; i++) {
+              const bx = 120 + hash(i * 3) * (VW - 240);
+              const by = VH - ((t * 280 + hash(i) * 1400) % 1400);
+              if (by > waterTop) {
+                ctx.strokeStyle = '#7dd3fc';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(bx, by, 14 + (i % 3) * 8, 0, Math.PI * 2);
+                ctx.stroke();
+              }
+            }
+
+            drawGlowText(ctx, `${Math.round(fillLevel * 100)}% HYDRATED`, VW / 2, 360, '900 86px Oswald, sans-serif', '#38bdf8', 'rgba(56,189,248,0.5)', 25);
+            ctx.fillStyle = '#e0f2fe';
+            ctx.font = '700 30px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('NA+ 1000MG  •  K+ 200MG  •  MG 60MG', VW / 2, 1580);
+          }
+        },
+
+        // #33 Arnold Press Rotational Helix
+        {
+          title: '#33 — Arnold Press Rotational Helix',
+          render(ctx, t) {
+            ctx.fillStyle = '#090712';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const cx = VW / 2;
+            const press = (1 - Math.cos((t / 3.333) * Math.PI * 2)) / 2;
+
+            // 3D Projected Double Helix Wrist Rotation Path
+            ctx.strokeStyle = 'rgba(192, 132, 252, 0.35)';
+            ctx.lineWidth = 6;
+            for (let side of [-1, 1]) {
+              ctx.beginPath();
+              for (let i = 0; i <= 60; i++) {
+                const u = i / 60;
+                const y = lerp(1280, 520, u);
+                const x = cx + side * (160 + Math.sin(u * Math.PI) * 90);
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+              ctx.stroke();
+
+              // Active Wrist Node
+              const wy = lerp(1280, 520, press);
+              const wx = cx + side * (160 + Math.sin(press * Math.PI) * 90);
+              ctx.fillStyle = '#c084fc';
+              ctx.beginPath();
+              ctx.arc(wx, wy, 32, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            const rotDeg = Math.round(press * 180);
+            drawGlowText(ctx, `${rotDeg}° SUPINATION → PRONATION`, cx, 330, '800 54px Oswald, sans-serif', '#c084fc', 'rgba(192,132,252,0.5)', 20);
+          }
+        },
+
+        // #34 Sleep & Recovery HRV Wave
+        {
+          title: '#34 — Sleep & Recovery HRV Wave',
+          render(ctx, t) {
+            ctx.fillStyle = '#060814';
+            ctx.fillRect(0, 0, VW, VH);
+
+            for (let layer = 0; layer < 4; layer++) {
+              ctx.strokeStyle = `rgba(129, 140, 248, ${0.25 + layer * 0.18})`;
+              ctx.lineWidth = 6;
+              ctx.beginPath();
+              for (let x = 0; x <= VW; x += 14) {
+                const y = 1040 + Math.sin(x * 0.006 + t * (1.2 + layer * 0.3) + layer) * (90 - layer * 12);
+                if (x === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+              ctx.stroke();
+            }
+
+            drawGlowText(ctx, '94% RECOVERED', VW / 2, 420, '900 92px Inter, sans-serif', '#a5b4fc', 'rgba(129,140,248,0.5)', 28);
+            ctx.fillStyle = 'rgba(255,255,255,0.65)';
+            ctx.font = '700 32px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('HRV: 112 MS  •  RHR: 46 BPM  •  REM 2H 15M', VW / 2, 520);
+          }
+        },
+
+        // #35 CrossFit AMRAP Clock & Round Tally
+        {
+          title: '#35 — CrossFit AMRAP Clock & Round Tally',
+          render(ctx, t) {
+            ctx.fillStyle = '#121316';
+            ctx.fillRect(0, 0, VW, VH);
+
+            // Chalkboard Texture Border
+            drawCornerBrackets(ctx, 90, 260, VW - 180, VH - 420, 60, 'rgba(255,255,255,0.35)', 5);
+
+            const rounds = Math.min(12, Math.floor(t * 1.25) + 1);
+            drawGlowText(ctx, `11:${String(Math.floor((10 - t) * 5.9)).padStart(2, '0')}`, VW / 2, 460, '900 160px "JetBrains Mono", monospace', '#ef4444', 'rgba(239,68,68,0.45)', 24);
+
+            // Chalk Tally Marks
+            ctx.strokeStyle = '#f8fafc';
+            ctx.lineWidth = 12;
+            ctx.lineCap = 'round';
+            for (let r = 0; r < rounds; r++) {
+              const group = Math.floor(r / 5);
+              const idx = r % 5;
+              const gx = 200 + group * 260;
+              const gy = 840;
+              ctx.beginPath();
+              if (idx < 4) {
+                ctx.moveTo(gx + idx * 42, gy);
+                ctx.lineTo(gx + idx * 42, gy + 150);
+              } else {
+                ctx.moveTo(gx - 15, gy + 130);
+                ctx.lineTo(gx + 145, gy + 20);
+              }
+              ctx.stroke();
+            }
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '800 48px Oswald, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`ROUNDS COMPLETED: ${rounds}`, VW / 2, 1260);
+          }
+        },
+
+        // #36 Tricep Cable Pushdown Pulley Mechanics
+        {
+          title: '#36 — Tricep Cable Pushdown Pulley Mechanics',
+          render(ctx, t) {
+            ctx.fillStyle = '#080b10';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const ext = (1 - Math.cos((t / 2.5) * Math.PI * 2)) / 2;
+            const pulley = { x: VW / 2, y: 380 };
+            const elbow = { x: VW / 2 - 90, y: 880 };
+            const hand = {
+              x: elbow.x + Math.cos(lerp(-0.4, Math.PI / 2, ext)) * 280,
+              y: elbow.y + Math.sin(lerp(-0.4, Math.PI / 2, ext)) * 280
+            };
+
+            // Top Pulley Wheel
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 12;
+            ctx.beginPath();
+            ctx.arc(pulley.x, pulley.y, 44, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Steel Cable Line
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(pulley.x, pulley.y + 44);
+            ctx.lineTo(hand.x, hand.y);
+            ctx.stroke();
+
+            // Upper Arm & Forearm
+            ctx.strokeStyle = '#f8fafc';
+            ctx.lineWidth = 20;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(elbow.x, 580);
+            ctx.lineTo(elbow.x, elbow.y);
+            ctx.lineTo(hand.x, hand.y);
+            ctx.stroke();
+
+            // Elbow Pivot Lock Indicator
+            ctx.fillStyle = '#10b981';
+            ctx.beginPath();
+            ctx.arc(elbow.x, elbow.y, 26, 0, Math.PI * 2);
+            ctx.fill();
+
+            drawGlowText(ctx, ext > 0.85 ? 'FULL LOCKOUT' : 'CONSTANT TENSION', VW / 2, 1460, '900 72px Oswald, sans-serif', '#38bdf8', 'rgba(56,189,248,0.45)', 24);
+          }
+        },
+
+        // #37 Sprint Block Explode Reaction Timer
+        {
+          title: '#37 — Sprint Block Explode Reaction Timer',
+          render(ctx, t) {
+            const setPhase = t < 2.2;
+            ctx.fillStyle = setPhase ? '#140808' : '#06140c';
+            ctx.fillRect(0, 0, VW, VH);
+
+            if (setPhase) {
+              drawGlowText(ctx, 'SET...', VW / 2, VH / 2, '900 180px Oswald, sans-serif', '#ef4444', '#ef4444', 35);
+            } else {
+              const goT = t - 2.2;
+              const flash = easeOutCubic(clamp(goT * 4));
+              drawGlowText(ctx, '0.118s', VW / 2, 540, '900 190px "JetBrains Mono", monospace', '#10b981', '#10b981', 35);
+              ctx.fillStyle = '#ffffff';
+              ctx.font = '800 44px Oswald, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText('REACTION TIME  •  EXPLOSIVE DRIVE', VW / 2, 680);
+
+              // Acceleration Curve
+              ctx.strokeStyle = '#10b981';
+              ctx.lineWidth = 14;
+              ctx.beginPath();
+              for (let x = 140; x <= 140 + (VW - 280) * clamp(goT / 6); x += 12) {
+                const u = (x - 140) / (VW - 280);
+                const y = 1420 - Math.pow(u, 0.55) * 520;
+                if (x === 140) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+              ctx.stroke();
+            }
+          }
+        },
+
+        // #38 Turkish Get-Up 6-Step Kinetic Blueprint
+        {
+          title: '#38 — Turkish Get-Up 6-Step Kinetic Blueprint',
+          render(ctx, t) {
+            ctx.fillStyle = '#070c18';
+            ctx.fillRect(0, 0, VW, VH);
+            drawGrid(ctx, 64, 'rgba(96, 165, 250, 0.08)');
+
+            const steps = [
+              '01 ROLL TO ELBOW',
+              '02 TALL SIT POST',
+              '03 HIGH HIP BRIDGE',
+              '04 LEG SWEEP KNEEL',
+              '05 HALF-KNEELING LUNGE',
+              '06 STANDING LOCKOUT'
+            ];
+            const activeStep = Math.floor((t / 10) * 6);
+
+            steps.forEach((label, i) => {
+              const y = 420 + i * 195;
+              const active = i === activeStep;
+              ctx.strokeStyle = active ? '#60a5fa' : 'rgba(96, 165, 250, 0.25)';
+              ctx.fillStyle = active ? 'rgba(96, 165, 250, 0.16)' : 'transparent';
+              ctx.lineWidth = active ? 6 : 3;
+              roundRect(ctx, 130, y, VW - 260, 145, 20);
+              ctx.fill();
+              ctx.stroke();
+
+              ctx.fillStyle = active ? '#ffffff' : 'rgba(255,255,255,0.45)';
+              ctx.font = '800 38px "JetBrains Mono", monospace';
+              ctx.textAlign = 'left';
+              ctx.fillText(label, 180, y + 86);
+            });
+          }
+        },
+
+        // #39 Pre-Workout Caffeine & Nitric Oxide Vasodilation
+        {
+          title: '#39 — Pre-Workout Nitric Oxide Vasodilation',
+          render(ctx, t) {
+            ctx.fillStyle = '#110509';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const dilate = easeOutCubic(clamp(t / 5));
+            const vesselRadius = lerp(55, 135, dilate);
+
+            // Expanding Vessel Walls
+            ctx.fillStyle = 'rgba(244, 63, 94, 0.2)';
+            ctx.fillRect(VW / 2 - vesselRadius, 360, vesselRadius * 2, 1200);
+            ctx.strokeStyle = '#f43f5e';
+            ctx.lineWidth = 10;
+            ctx.beginPath();
+            ctx.moveTo(VW / 2 - vesselRadius, 360); ctx.lineTo(VW / 2 - vesselRadius, 1560);
+            ctx.moveTo(VW / 2 + vesselRadius, 360); ctx.lineTo(VW / 2 + vesselRadius, 1560);
+            ctx.stroke();
+
+            // Fast Nitric Oxide Flow Particles
+            for (let i = 0; i < 36; i++) {
+              const px = VW / 2 + (hash(i * 5) - 0.5) * (vesselRadius * 1.6);
+              const py = 1560 - ((t * 720 + hash(i) * 1200) % 1200);
+              ctx.fillStyle = i % 2 === 0 ? '#fb7185' : '#38bdf8';
+              ctx.beginPath();
+              ctx.arc(px, py, 12, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            drawGlowText(ctx, `+${Math.round(dilate * 145)}% BLOOD FLOW`, VW / 2, 310, '900 76px Oswald, sans-serif', '#fb7185', 'rgba(244,63,94,0.5)', 24);
+          }
+        },
+
+        // #40 Farmer's Walk Grip & Trap Load Gauge
+        {
+          title: "#40 — Farmer's Walk Grip & Trap Load Gauge",
+          render(ctx, t) {
+            ctx.fillStyle = '#0a0b0e';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const cx = VW / 2;
+            const cy = 960;
+            const load = easeOutCubic(clamp(t / 3)) * 0.92;
+
+            // Semicircular Pressure Gauge
+            ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+            ctx.lineWidth = 48;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 340, Math.PI, 0);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 340, Math.PI, Math.PI + Math.PI * load);
+            ctx.stroke();
+
+            const dist = (t * 4.2).toFixed(1);
+            drawGlowText(ctx, `${dist} M`, cx, cy - 30, '900 140px Oswald, sans-serif', '#ffffff', '#f59e0b', 28);
+            ctx.fillStyle = '#f59e0b';
+            ctx.font = '700 34px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('100 KG PER HAND  •  TRAP & FOREARM LOAD', cx, 1140);
+          }
+        },
+
+        // #41 Pilates / Mobility Spine Articulation
+        {
+          title: '#41 — Pilates / Mobility Spine Articulation',
+          render(ctx, t) {
+            ctx.fillStyle = '#090b10';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const vertebrae = 24;
+            for (let i = 0; i < vertebrae; i++) {
+              const u = i / (vertebrae - 1);
+              const y = 380 + u * 1140;
+              const wave = Math.sin(u * Math.PI * 2 - t * 3.2) * 85;
+              const x = VW / 2 + wave;
+
+              ctx.fillStyle = `hsl(${170 + u * 45}, 80%, 62%)`;
+              roundRect(ctx, x - 52, y - 14, 104, 28, 14);
+              ctx.fill();
+            }
+
+            drawGlowText(ctx, 'SEGMENTAL MOBILITY', VW / 2, 290, '800 66px Inter, sans-serif', '#5eead4', 'rgba(45,212,191,0.4)', 20);
+          }
+        },
+
+        // #42 Slam Ball Impact Shockwave
+        {
+          title: '#42 — Slam Ball Impact Shockwave',
+          render(ctx, t) {
+            ctx.fillStyle = '#090708';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const cycle = (t % 2.0) / 2.0;
+            const floorY = 1420;
+            const ballY = cycle < 0.35 ? lerp(460, floorY - 70, Math.pow(cycle / 0.35, 2)) : floorY - 70;
+
+            // Floor Crater Shockwaves
+            if (cycle >= 0.35) {
+              const imp = easeOutCubic((cycle - 0.35) / 0.65);
+              ctx.strokeStyle = `rgba(239, 68, 68, ${1 - imp})`;
+              ctx.lineWidth = 14 * (1 - imp);
+              ctx.beginPath();
+              ctx.ellipse(VW / 2, floorY, 80 + imp * 420, 24 + imp * 90, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            // Medicine Ball
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(VW / 2, ballY, 74, 0, Math.PI * 2);
+            ctx.fill();
+
+            drawGlowText(ctx, 'EXPLOSIVE SLAM', VW / 2, 320, '900 84px Oswald, sans-serif', '#ffffff', '#ef4444', 28);
+          }
+        },
+
+        // #43 Cycling Cadence RPM Flywheel
+        {
+          title: '#43 — Cycling Cadence RPM Flywheel',
+          render(ctx, t) {
+            ctx.fillStyle = '#070a10';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const cx = VW / 2;
+            const cy = 940;
+            const rot = t * Math.PI * 3.2; // 96 RPM
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(rot);
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 16;
+            ctx.beginPath();
+            ctx.arc(0, 0, 310, 0, Math.PI * 2);
+            ctx.stroke();
+
+            for (let s = 0; s < 12; s++) {
+              const a = (s / 12) * Math.PI * 2;
+              ctx.beginPath();
+              ctx.moveTo(0, 0);
+              ctx.lineTo(Math.cos(a) * 310, Math.sin(a) * 310);
+              ctx.stroke();
+            }
+            ctx.restore();
+
+            drawGlowText(ctx, '96 RPM', cx, 360, '900 120px Oswald, sans-serif', '#ffffff', '#38bdf8', 26);
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = '700 34px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('FTP OUTPUT: 340 WATTS (4.6 W/KG)', cx, 1460);
+          }
+        },
+
+        // #44 Leg Press 45-Degree Sled Force Vector
+        {
+          title: '#44 — Leg Press 45-Degree Sled Force Vector',
+          render(ctx, t) {
+            ctx.fillStyle = '#090b10';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const press = (1 - Math.cos((t / 3.333) * Math.PI * 2)) / 2;
+            const cx = VW / 2;
+            const cy = 980;
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(-Math.PI / 4);
+
+            // 45-Degree Guide Rails
+            ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+            ctx.lineWidth = 12;
+            ctx.beginPath();
+            ctx.moveTo(-420, -70); ctx.lineTo(420, -70);
+            ctx.moveTo(-420, 70); ctx.lineTo(420, 70);
+            ctx.stroke();
+
+            // Moving Weighted Sled
+            const sledPos = lerp(-180, 220, press);
+            ctx.fillStyle = '#f59e0b';
+            roundRect(ctx, sledPos - 70, -130, 140, 260, 20);
+            ctx.fill();
+            ctx.restore();
+
+            drawGlowText(ctx, '320 KG • 45° VECTOR', cx, 350, '900 78px Oswald, sans-serif', '#f59e0b', 'rgba(245,158,11,0.45)', 24);
+          }
+        },
+
+        // #45 Shadowboxing Footwork Diamond
+        {
+          title: '#45 — Shadowboxing Footwork Diamond',
+          render(ctx, t) {
+            ctx.fillStyle = '#08090d';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const cx = VW / 2;
+            const cy = 960;
+            const nodes = [
+              { x: cx, y: cy - 300, label: 'STEP IN' },
+              { x: cx + 280, y: cy, label: 'PIVOT RIGHT' },
+              { x: cx, y: cy + 300, label: 'SLIP BACK' },
+              { x: cx - 280, y: cy, label: 'ANGLE LEFT' }
+            ];
+
+            // Diamond Perimeter
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            nodes.forEach((n, i) => (i === 0 ? ctx.moveTo(n.x, n.y) : ctx.lineTo(n.x, n.y)));
+            ctx.closePath();
+            ctx.stroke();
+
+            const active = Math.floor(t * 1.6) % 4;
+            nodes.forEach((n, i) => {
+              ctx.fillStyle = i === active ? '#38bdf8' : '#1e293b';
+              ctx.beginPath();
+              ctx.arc(n.x, n.y, i === active ? 44 : 26, 0, Math.PI * 2);
+              ctx.fill();
+            });
+
+            drawGlowText(ctx, nodes[active].label, cx, 360, '900 84px Oswald, sans-serif', '#38bdf8', 'rgba(56,189,248,0.5)', 24);
+          }
+        },
+
+        // #46 Sauna & Cold Plunge Contrast Thermograph
+        {
+          title: '#46 — Sauna & Cold Plunge Contrast Thermograph',
+          render(ctx, t) {
+            const isHot = t < 5.0;
+            const bg = ctx.createLinearGradient(0, 0, 0, VH);
+            if (isHot) {
+              bg.addColorStop(0, '#450a0a');
+              bg.addColorStop(1, '#090505');
+            } else {
+              bg.addColorStop(0, '#082f49');
+              bg.addColorStop(1, '#040911');
+            }
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, VW, VH);
+
+            const temp = isHot ? '90°C' : '4°C';
+            const mode = isHot ? 'INFRARED SAUNA • 15 MIN' : 'COLD PLUNGE • 3 MIN';
+            const color = isHot ? '#f97316' : '#38bdf8';
+
+            drawGlowText(ctx, temp, VW / 2, 880, '900 240px Oswald, sans-serif', '#ffffff', color, 40);
+            drawGlowText(ctx, mode, VW / 2, 1080, '800 48px "JetBrains Mono", monospace', color, color, 18);
+          }
+        },
+
+        // #47 Clean & Jerk Triple Extension Snap
+        {
+          title: '#47 — Clean & Jerk Triple Extension Snap',
+          render(ctx, t) {
+            ctx.fillStyle = '#09080f';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const snap = (t % 2.5) / 2.5;
+            const ext = easeOutElastic(clamp(snap * 2));
+            const joints = [
+              { name: 'ANKLE PLANTARFLEXION', y: 1320 },
+              { name: 'KNEE EXTENSION', y: 980 },
+              { name: 'HIP EXPLOSIVE DRIVE', y: 640 }
+            ];
+
+            // Vertical Lightning Spine
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 14;
+            ctx.beginPath();
+            ctx.moveTo(VW / 2, 1320);
+            ctx.lineTo(VW / 2, lerp(1320, 640, ext));
+            ctx.stroke();
+
+            joints.forEach((j, i) => {
+              ctx.fillStyle = '#facc15';
+              ctx.beginPath();
+              ctx.arc(VW / 2, j.y, 28, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.fillStyle = '#ffffff';
+              ctx.font = '700 30px "JetBrains Mono", monospace';
+              ctx.textAlign = 'left';
+              ctx.fillText(j.name, VW / 2 + 54, j.y + 10);
+            });
+
+            drawGlowText(ctx, 'TRIPLE EXTENSION', VW / 2, 340, '900 84px Oswald, sans-serif', '#facc15', 'rgba(250,204,21,0.5)', 25);
+          }
+        },
+
+        // #48 Minimalist Weekly Streak Heatmap
+        {
+          title: '#48 — Minimalist Weekly Streak Heatmap',
+          render(ctx, t) {
+            ctx.fillStyle = '#09090b';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const days = ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'];
+            const litCount = Math.min(7, Math.floor(t * 0.9) + 1);
+
+            days.forEach((d, i) => {
+              const y = 420 + i * 165;
+              const active = i < litCount;
+              ctx.fillStyle = active ? '#10b981' : 'rgba(255,255,255,0.07)';
+              roundRect(ctx, 180, y, VW - 360, 128, 24);
+              ctx.fill();
+
+              ctx.fillStyle = active ? '#052e16' : 'rgba(255,255,255,0.4)';
+              ctx.font = '800 38px "JetBrains Mono", monospace';
+              ctx.textAlign = 'left';
+              ctx.fillText(d, 230, y + 76);
+
+              if (active) {
+                ctx.textAlign = 'right';
+                ctx.fillText('COMPLETE ✓', VW - 230, y + 76);
+              }
+            });
+
+            drawGlowText(ctx, `${litCount}/7 DAY STREAK`, VW / 2, 310, '900 72px Inter, sans-serif', '#10b981', 'rgba(16,185,129,0.4)', 22);
+          }
+        },
+
+        // #49 Grip Strength Dynamometer Crush Curve
+        {
+          title: '#49 — Grip Strength Dynamometer Crush Curve',
+          render(ctx, t) {
+            ctx.fillStyle = '#08090e';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const squeeze = easeOutCubic(clamp(t / 4.5));
+            const kg = (squeeze * 78.4).toFixed(1);
+
+            // Crush Bar
+            ctx.fillStyle = 'rgba(255,255,255,0.1)';
+            roundRect(ctx, 160, 1120, VW - 320, 74, 37);
+            ctx.fill();
+
+            ctx.fillStyle = '#f43f5e';
+            roundRect(ctx, 160, 1120, (VW - 320) * squeeze, 74, 37);
+            ctx.fill();
+
+            drawGlowText(ctx, `${kg} KG`, VW / 2, 760, '900 180px Oswald, sans-serif', '#ffffff', '#f43f5e', 32);
+            ctx.fillStyle = '#fb7185';
+            ctx.font = '700 34px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('ISOMETRIC CRUSH DYNAMOMETER PEAK', VW / 2, 920);
+          }
+        },
+
+        // #50 Championship Podium / PR Bell Ring
+        {
+          title: '#50 — Championship Podium / PR Bell Ring',
+          render(ctx, t) {
+            ctx.fillStyle = '#090705';
+            ctx.fillRect(0, 0, VW, VH);
+
+            const ringPulse = Math.sin(t * 14) * Math.exp(-t * 0.25) * 0.14;
+            const cx = VW / 2;
+            const cy = 780;
+
+            // Golden Shockwaves
+            for (let w = 0; w < 3; w++) {
+              const p = ((t * 0.9 + w * 0.33) % 1);
+              ctx.strokeStyle = `rgba(250, 204, 21, ${(1 - p) * 0.65})`;
+              ctx.lineWidth = 8;
+              ctx.beginPath();
+              ctx.arc(cx, cy, 140 + p * 440, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            // Golden PR Bell Icon
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(ringPulse);
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath();
+            ctx.arc(0, -40, 110, Math.PI, 0);
+            ctx.lineTo(145, 110);
+            ctx.lineTo(-145, 110);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(0, 125, 34, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Celebratory Gold Confetti
+            for (let c = 0; c < 40; c++) {
+              const x = (hash(c * 11) * VW + Math.sin(t * 2 + c) * 40) % VW;
+              const y = ((t * 320 + hash(c * 3) * VH) % VH);
+              ctx.fillStyle = c % 2 === 0 ? '#facc15' : '#ffffff';
+              ctx.fillRect(x, y, 16, 10);
+            }
+
+            drawGlowText(ctx, 'NEW ALL-TIME PR!', cx, 1180, '900 94px Oswald, sans-serif', '#facc15', 'rgba(250,204,21,0.6)', 30);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '700 34px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('SHOWCASE COMPLETE • 50/50 STYLES', cx, 1280);
+          }
+        }
+      ];
+
+      // =========================================================================
+      // HIGH-DPI RESIZE & STAGE RENDERING LOOP
+      // =========================================================================
+      function resizeCanvas() {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+      }
+
+      function selectScene(index) {
+        currentIndex = (index + SCENES.length) % SCENES.length;
+        elapsedInScene = 0;
+        sceneTitleEl.textContent = SCENES[currentIndex].title;
+        overallProgressEl.style.width = `${((currentIndex + 1) / SCENES.length) * 100}%`;
+      }
+
+      function togglePause() {
+        isPaused = !isPaused;
+        pauseBadgeEl.style.opacity = isPaused ? '1' : '0';
+        if (!isPaused) {
+          lastTimestamp = performance.now();
+        }
+      }
+
+      // Event Listeners
+      window.addEventListener('resize', resizeCanvas);
+      canvas.addEventListener('click', togglePause);
+      prevBtn.addEventListener('click', () => selectScene(currentIndex - 1));
+      nextBtn.addEventListener('click', () => selectScene(currentIndex + 1));
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'ArrowLeft') {
+          e.preventDefault();
+          selectScene(currentIndex - 1);
+        } else if (e.code === 'ArrowRight') {
+          e.preventDefault();
+          selectScene(currentIndex + 1);
+        } else if (e.code === 'Space') {
+          e.preventDefault();
+          togglePause();
+        }
+      });
+
+      function frame(timestamp) {
+        if (lastTimestamp === null) lastTimestamp = timestamp;
+        const dt = Math.min((timestamp - lastTimestamp) / 1000, 0.1);
+        lastTimestamp = timestamp;
+
+        if (!isPaused) {
+          elapsedInScene += dt;
+          if (elapsedInScene >= SCENE_DURATION) {
+            selectScene(currentIndex + 1);
+          }
+        }
+
+        // Update thin top progress bar and timer
+        const pct = clamp(elapsedInScene / SCENE_DURATION) * 100;
+        sceneProgressEl.style.width = `${pct}%`;
+        sceneTimerEl.textContent = `${elapsedInScene.toFixed(1)}s`;
+
+        // Render active scene scaled to virtual 1080x1920 stage
+        ctx.save();
+        ctx.scale(canvas.width / VW, canvas.height / VH);
+        try {
+          SCENES[currentIndex].render(ctx, elapsedInScene);
+        } catch (err) {
+          ctx.fillStyle = '#090a0f';
+          ctx.fillRect(0, 0, VW, VH);
+        }
+        ctx.restore();
+
+        requestAnimationFrame(frame);
+      }
+
+      window.onload = function () {
+        resizeCanvas();
+        selectScene(0);
+        requestAnimationFrame(frame);
+      };
+    })();
+  </script>
+</body>
+</html>

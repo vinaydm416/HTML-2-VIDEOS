@@ -1,0 +1,1272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cursor-Reactive Motion Graphics — 16:9 Widescreen Explainer</title>
+  <!-- Inter font for crisp legibility -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- GSAP 3.12.5 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <style>
+    /* Strict reset and lock viewport with zero scrollbars and zero buttons */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #03060c;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Strictly 16:9 widescreen container */
+    #aspect-container {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+      flex-shrink: 0;
+      overflow: hidden;
+      background: #050a14;
+      box-shadow: 0 28px 90px rgba(0, 0, 0, 0.9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Logical 1920x1080 stage scaled cleanly via ResizeObserver */
+    #logical-stage {
+      position: absolute;
+      width: 1920px;
+      height: 1080px;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%) scale(1);
+      transform-origin: center center;
+      background: radial-gradient(circle at 55% 48%, #0d1930 0%, #050a14 72%, #020409 100%);
+      overflow: hidden;
+      cursor: crosshair;
+    }
+
+    /* Full-width progress bar pinned to top: 0 */
+    #progress-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.12);
+      z-index: 50;
+    }
+
+    #progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8 0%, #34d399 50%, #f472b6 100%);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
+    }
+
+    .card-tick {
+      position: absolute;
+      top: 0;
+      width: 2px;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.42);
+      z-index: 52;
+    }
+
+    /* Top-aligned English subtitles pinned at top: 38px */
+    #subtitle-pill {
+      position: absolute;
+      top: 38px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 1580px;
+      padding: 11px 28px;
+      border-radius: 999px;
+      background: rgba(4, 8, 18, 0.86);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      backdrop-filter: blur(8px);
+      z-index: 45;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      white-space: nowrap;
+    }
+
+    #subtitle-tag {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      color: #38bdf8;
+      text-transform: uppercase;
+    }
+
+    #subtitle-text {
+      font-size: 23px;
+      font-weight: 500;
+      color: #f8fafc;
+      letter-spacing: -0.01em;
+    }
+
+    /* Full-stage 2D Canvas */
+    #motion-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1920px;
+      height: 1080px;
+      z-index: 10;
+    }
+
+    /* Minimal typography layer with individual magnetic letters for Card 01 */
+    #copy-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 25;
+      pointer-events: none;
+    }
+
+    #copy-box {
+      position: absolute;
+      left: 104px;
+      top: 215px;
+      width: 680px;
+    }
+
+    #card-kicker {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: #34d399;
+      margin-bottom: 12px;
+    }
+
+    #card-title {
+      font-size: 56px;
+      font-weight: 800;
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+      color: #ffffff;
+      margin-bottom: 26px;
+      display: flex;
+      flex-wrap: wrap;
+    }
+
+    .mag-char {
+      display: inline-block;
+      transition: none;
+      will-change: transform, color;
+    }
+
+    .point-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 26px;
+      font-weight: 500;
+      color: #cbd5e1;
+      margin-bottom: 16px;
+      opacity: 0;
+      transform: translateY(14px);
+    }
+
+    .point-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 999px;
+      background: #38bdf8;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.85);
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <!-- Strict 16:9 widescreen outer frame -->
+  <div id="aspect-container">
+    <!-- Logical 1920x1080 coordinate stage -->
+    <div id="logical-stage">
+      <!-- Single continuous top progress bar pinned to top: 0 -->
+      <div id="progress-bar">
+        <div id="progress-fill"></div>
+      </div>
+
+      <!-- Top-aligned English subtitles at top: 38px -->
+      <div id="subtitle-pill" role="status" aria-live="polite">
+        <span id="subtitle-tag">[NARRATOR · CARD 01]</span>
+        <span id="subtitle-text">Move your cursor to pull letters and shine a soft spotlight across the scene.</span>
+      </div>
+
+      <!-- 2D Canvas for 24fps cursor-reactive motion -->
+      <canvas id="motion-canvas" width="1920" height="1080"></canvas>
+
+      <!-- Minimal text overlay (1 title + up to 3 concise points) -->
+      <div id="copy-layer">
+        <div id="copy-box">
+          <div id="card-kicker">CARD 01 · MAGNETIC &amp; SPOTLIGHT</div>
+          <div id="card-title">Magnetic Letters</div>
+          <div id="points-list">
+            <div class="point-row" id="pt-0"><span class="point-dot"></span><span>Letters lean toward your pointer</span></div>
+            <div class="point-row" id="pt-1"><span class="point-dot"></span><span>Spotlight beam brightens nearby glyphs</span></div>
+            <div class="point-row" id="pt-2"><span class="point-dot"></span><span>Gentle spring drift when still</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const hasGSAP = typeof window.gsap !== 'undefined' && typeof window.gsap.to === 'function';
+
+      // Locked 24fps cadence: 10 cards * 30s = 300s total
+      const FPS = 24;
+      const FRAME_MS = 1000 / FPS;
+      const CARD_DURATION = 30;
+      const NUM_CARDS = 10;
+      const TOTAL_DURATION = CARD_DURATION * NUM_CARDS;
+
+      // 10 Cards curriculum covering every requested cursor-reactive motion pattern
+      const CARDS = [
+        {
+          index: 1,
+          kicker: 'CARD 01 · MAGNETIC & SPOTLIGHT',
+          title: 'Magnetic Letters',
+          points: [
+            'Letters lean toward your pointer',
+            'Spotlight beam brightens nearby glyphs',
+            'Gentle spring drift when still'
+          ],
+          subtitles: [
+            { at: 0, text: 'Move your cursor to pull letters and shine a soft spotlight across the scene.' },
+            { at: 10, text: 'Each character responds smoothly to distance and pointer velocity.' },
+            { at: 20, text: 'Even without cursor movement, ambient light keeps the stage alive.' }
+          ]
+        },
+        {
+          index: 2,
+          kicker: 'CARD 02 · SPRING & RIBBON',
+          title: 'Spring Ring & Ribbon',
+          points: [
+            'Lagging ring stretches with speed',
+            'Silk ribbon trails behind motion',
+            'Smooth damping on every turn'
+          ],
+          subtitles: [
+            { at: 0, text: 'A spring-driven ring trails your cursor and stretches with pointer speed.' },
+            { at: 10, text: 'A flowing silk ribbon traces your path across the 16:9 canvas.' },
+            { at: 20, text: 'Whip the cursor quickly or glide slowly to feel the spring response.' }
+          ]
+        },
+        {
+          index: 3,
+          kicker: 'CARD 03 · FLUID & JELLY',
+          title: 'Blobs & Jelly Dents',
+          points: [
+            'Organic blobs drift and merge',
+            'Pointer dents elastic surfaces',
+            'Soft rebound restores shape'
+          ],
+          subtitles: [
+            { at: 0, text: 'Soft organic blobs float through space and respond to cursor pressure.' },
+            { at: 10, text: 'Pushing against a blob dents its contour like elastic jelly.' },
+            { at: 20, text: 'Releasing or moving away lets the surface spring back smoothly.' }
+          ]
+        },
+        {
+          index: 4,
+          kicker: 'CARD 04 · CONSTELLATION',
+          title: 'Constellation Web',
+          points: [
+            'Floating nodes sense nearby cursor',
+            'Glowing links form within radius',
+            'Weaves dynamic light geometry'
+          ],
+          subtitles: [
+            { at: 0, text: 'Floating nodes drift gently across the canvas like stars in a field.' },
+            { at: 10, text: 'Bring your cursor close to connect nearby nodes with glowing threads.' },
+            { at: 20, text: 'Sweep across the field to watch constellations form and shift.' }
+          ]
+        },
+        {
+          index: 5,
+          kicker: 'CARD 05 · FIREFLY SWARM',
+          title: 'Fireflies & Repulsion',
+          points: [
+            'Fireflies orbit a calm pointer',
+            'Brisk sweeps scatter them gently',
+            'Warm glow pulses in rhythm'
+          ],
+          subtitles: [
+            { at: 0, text: 'Glowing fireflies gather in gentle orbits around your cursor position.' },
+            { at: 10, text: 'Move briskly to scatter the swarm outward before they regroup.' },
+            { at: 20, text: 'Pause your pointer to watch the swarm settle into soft spirals.' }
+          ]
+        },
+        {
+          index: 6,
+          kicker: 'CARD 06 · PARALLAX & SHADOW',
+          title: 'Parallax & Sundial',
+          points: [
+            'Depth layers shift with cursor X/Y',
+            'Cursor acts as a moving light',
+            'Long shadows stretch away'
+          ],
+          subtitles: [
+            { at: 0, text: 'Layered hills and peaks shift at distinct speeds as your cursor moves.' },
+            { at: 10, text: 'Your pointer acts like a sun, casting directional shadows behind pillars.' },
+            { at: 20, text: 'Move above or beside the forms to watch light and depth rotate.' }
+          ]
+        },
+        {
+          index: 7,
+          kicker: 'CARD 07 · HARP STRINGS',
+          title: 'Interactive Strings',
+          points: [
+            'Crossing a string plucks a wave',
+            'Harmonic ripples travel along line',
+            'Natural damping calms motion'
+          ],
+          subtitles: [
+            { at: 0, text: 'Taut horizontal and vertical strings stretch across the interactive zone.' },
+            { at: 10, text: 'Slice your cursor across any string to pluck a resonant wave.' },
+            { at: 20, text: 'Each wave vibrates and damps smoothly back to rest.' }
+          ]
+        },
+        {
+          index: 8,
+          kicker: 'CARD 08 · GRAVITY WELL',
+          title: 'Gravity Well',
+          points: [
+            'Particles curve toward cursor well',
+            'Tangential spin creates orbits',
+            'Dynamic capture & release flow'
+          ],
+          subtitles: [
+            { at: 0, text: 'Your cursor creates a gentle gravity well that curves nearby particles.' },
+            { at: 10, text: 'Orbital momentum keeps particles swirling rather than collapsing flat.' },
+            { at: 20, text: 'Drag the well across the field to bend the entire particle stream.' }
+          ]
+        },
+        {
+          index: 9,
+          kicker: 'CARD 09 · KALEIDOSCOPE',
+          title: 'Kaleidoscope Mirror',
+          points: [
+            'Cursor reflects across radial axes',
+            'Symmetrical light strokes bloom',
+            'Every motion multiplies cleanly'
+          ],
+          subtitles: [
+            { at: 0, text: 'Radial mirror axes reflect your cursor motion into symmetrical patterns.' },
+            { at: 10, text: 'Single strokes multiply into balanced geometric light trails.' },
+            { at: 20, text: 'Circle around the center to build continuous kaleidoscopic symmetry.' }
+          ]
+        },
+        {
+          index: 10,
+          kicker: 'CARD 10 · MOMENTUM GAUGE',
+          title: 'Speedometer Aura',
+          points: [
+            'Tracks real-time cursor velocity',
+            'Shifts from calm cyan to warm coral',
+            'Arc expands with motion energy'
+          ],
+          subtitles: [
+            { at: 0, text: 'A dynamic gauge and aura measure how fast your cursor moves.' },
+            { at: 10, text: 'Slow motion glows calm cyan while fast sweeps shift toward warm coral.' },
+            { at: 20, text: 'Thank you for exploring cursor-reactive motion in 16:9 widescreen.' }
+          ]
+        }
+      ];
+
+      // DOM elements
+      const aspectContainer = document.getElementById('aspect-container');
+      const logicalStage = document.getElementById('logical-stage');
+      const progressBar = document.getElementById('progress-bar');
+      const progressFill = document.getElementById('progress-fill');
+      const subtitleTag = document.getElementById('subtitle-tag');
+      const subtitleText = document.getElementById('subtitle-text');
+      const canvas = document.getElementById('motion-canvas');
+      const ctx = canvas.getContext('2d');
+      const copyBox = document.getElementById('copy-box');
+      const kickerEl = document.getElementById('card-kicker');
+      const titleEl = document.getElementById('card-title');
+      const pointEls = [
+        document.getElementById('pt-0'),
+        document.getElementById('pt-1'),
+        document.getElementById('pt-2')
+      ];
+      const pointLabelEls = pointEls.map((el) => el.querySelector('span:last-child'));
+
+      // Add 9 subtle divider ticks along top progress bar for 10 cards
+      for (let i = 1; i < NUM_CARDS; i++) {
+        const tick = document.createElement('div');
+        tick.className = 'card-tick';
+        tick.style.left = ((i / NUM_CARDS) * 100) + '%';
+        progressBar.appendChild(tick);
+      }
+
+      // Deterministic playback & quantized cursor state
+      let currentTime = 0; // seconds in [0, 300)
+      let isPlaying = true;
+      let lastFrameMs = performance.now();
+      let accumulatorMs = 0;
+      let lastRenderedCard = -1;
+      let lastShownPoints = -1;
+      let charSpans = [];
+
+      // Cursor coordinates in 1920x1080 logical space with baseline drift so scene is alive immediately
+      const pointer = {
+        x: 1340,
+        y: 560,
+        vx: 0,
+        vy: 0,
+        speed: 0,
+        hasUserMoved: false,
+        lastUserMoveTime: -999
+      };
+
+      // Ribbon trail history in 1920x1080 coordinates
+      const trailPoints = [];
+      for (let i = 0; i < 28; i++) {
+        trailPoints.push({ x: 1340, y: 560 });
+      }
+
+      // Spring follower ring state
+      const springRing = {
+        x: 1340,
+        y: 560,
+        vx: 0,
+        vy: 0
+      };
+
+      // Pre-seeded deterministic constellation nodes & fireflies & gravity particles
+      const nodes = [];
+      for (let i = 0; i < 28; i++) {
+        const angle = (i / 28) * Math.PI * 2;
+        const rad = 140 + ((i * 73) % 320);
+        nodes.push({
+          baseX: 1340 + Math.cos(angle) * rad,
+          baseY: 560 + Math.sin(angle) * rad,
+          phase: i * 0.75,
+          r: 5 + (i % 3) * 2
+        });
+      }
+
+      const fireflies = [];
+      for (let i = 0; i < 34; i++) {
+        fireflies.push({
+          angle: (i / 34) * Math.PI * 2,
+          orbitR: 60 + ((i * 47) % 240),
+          speed: 0.7 + (i % 5) * 0.18,
+          phase: i * 0.9
+        });
+      }
+
+      const harpStrings = [];
+      for (let i = 0; i < 9; i++) {
+        harpStrings.push({
+          y: 280 + i * 68,
+          amp: 0,
+          vel: 0,
+          phase: i * 0.5
+        });
+      }
+
+      const gravParticles = [];
+      for (let i = 0; i < 48; i++) {
+        const ang = (i / 48) * Math.PI * 2;
+        const dist = 120 + ((i * 61) % 380);
+        gravParticles.push({
+          baseX: 1340 + Math.cos(ang) * dist,
+          baseY: 560 + Math.sin(ang) * dist,
+          size: 4 + (i % 3) * 2,
+          color: i % 3 === 0 ? '#38bdf8' : i % 3 === 1 ? '#34d399' : '#a78bfa'
+        });
+      }
+
+      // Scale 1920x1080 logical stage cleanly inside 16:9 aspect container via ResizeObserver
+      function updateStageScale() {
+        try {
+          const rect = aspectContainer.getBoundingClientRect();
+          const sx = rect.width / 1920;
+          const sy = rect.height / 1080;
+          const scale = Math.min(sx, sy);
+          logicalStage.style.transform = `translate(-50%, -50%) scale(${scale})`;
+        } catch (err) {
+          logicalStage.style.transform = 'translate(-50%, -50%) scale(1)';
+        }
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(updateStageScale);
+        ro.observe(aspectContainer);
+      }
+      window.addEventListener('resize', updateStageScale);
+      updateStageScale();
+
+      // Convert client pointer position to 1920x1080 logical stage coordinates
+      function clientToLogical(clientX, clientY) {
+        const rect = logicalStage.getBoundingClientRect();
+        const scaleX = rect.width > 0 ? 1920 / rect.width : 1;
+        const scaleY = rect.height > 0 ? 1080 / rect.height : 1;
+        const lx = Math.max(0, Math.min(1920, (clientX - rect.left) * scaleX));
+        const ly = Math.max(0, Math.min(1080, (clientY - rect.top) * scaleY));
+        return { x: lx, y: ly };
+      }
+
+      // Track cursor motion inside the 16:9 stage
+      logicalStage.addEventListener('pointermove', function (e) {
+        const pt = clientToLogical(e.clientX, e.clientY);
+        const dx = pt.x - pointer.x;
+        const dy = pt.y - pointer.y;
+        pointer.vx = dx;
+        pointer.vy = dy;
+        pointer.speed = Math.min(120, Math.hypot(dx, dy));
+        pointer.x = pt.x;
+        pointer.y = pt.y;
+        pointer.hasUserMoved = true;
+        pointer.lastUserMoveTime = currentTime;
+      });
+
+      logicalStage.addEventListener('pointerdown', function (e) {
+        const pt = clientToLogical(e.clientX, e.clientY);
+        pointer.x = pt.x;
+        pointer.y = pt.y;
+        pointer.speed = Math.max(pointer.speed, 45);
+        pointer.hasUserMoved = true;
+        pointer.lastUserMoveTime = currentTime;
+        // Pluck nearby strings on click as well
+        harpStrings.forEach((s) => {
+          if (Math.abs(s.y - pt.y) < 120) {
+            s.vel += ((pt.x - 1340) / 300) * 18;
+          }
+        });
+      });
+
+      // Build individual magnetic spans for Card title
+      function buildMagneticTitle(text) {
+        titleEl.innerHTML = '';
+        charSpans = [];
+        for (let i = 0; i < text.length; i++) {
+          const ch = text[i];
+          const span = document.createElement('span');
+          span.className = 'mag-char';
+          span.textContent = ch === ' ' ? '\u00A0' : ch;
+          titleEl.appendChild(span);
+          charSpans.push(span);
+        }
+      }
+
+      // Update magnetic letters on Card 01 based on pointer & ambient motion
+      function updateMagneticLetters(t, cardIdx) {
+        if (cardIdx !== 0 || charSpans.length === 0) {
+          for (let i = 0; i < charSpans.length; i++) {
+            charSpans[i].style.transform = 'translate(0px, 0px)';
+            charSpans[i].style.color = '#ffffff';
+          }
+          return;
+        }
+
+        const effectiveX = pointer.hasUserMoved
+          ? pointer.x
+          : 420 + Math.cos(t * 1.1) * 260;
+        const effectiveY = pointer.hasUserMoved
+          ? pointer.y
+          : 250 + Math.sin(t * 1.4) * 90;
+
+        for (let i = 0; i < charSpans.length; i++) {
+          const sp = charSpans[i];
+          const rect = sp.getBoundingClientRect();
+          const stageRect = logicalStage.getBoundingClientRect();
+          const scale = stageRect.width > 0 ? 1920 / stageRect.width : 1;
+          const cx = (rect.left - stageRect.left + rect.width / 2) * scale;
+          const cy = (rect.top - stageRect.top + rect.height / 2) * scale;
+
+          const dx = effectiveX - cx;
+          const dy = effectiveY - cy;
+          const dist = Math.hypot(dx, dy);
+          const radius = 260;
+          const influence = Math.max(0, 1 - dist / radius);
+          const pull = influence * influence * 22;
+
+          const angle = Math.atan2(dy, dx);
+          const ox = Math.cos(angle) * pull + Math.sin(t * 2 + i * 0.4) * 2;
+          const oy = Math.sin(angle) * pull + Math.cos(t * 2 + i * 0.4) * 2;
+
+          sp.style.transform = `translate(${ox.toFixed(1)}px, ${oy.toFixed(1)}px)`;
+          sp.style.color = influence > 0.25 ? '#67e8f9' : '#ffffff';
+        }
+      }
+
+      // Sync card headline & up to 3 concise points
+      function syncCardText(cardIdx, localT) {
+        const card = CARDS[cardIdx];
+
+        if (lastRenderedCard !== cardIdx) {
+          lastRenderedCard = cardIdx;
+          kickerEl.textContent = card.kicker;
+          buildMagneticTitle(card.title);
+
+          for (let i = 0; i < 3; i++) {
+            pointLabelEls[i].textContent = card.points[i] || '';
+            if (hasGSAP) {
+              gsap.killTweensOf(pointEls[i]);
+              gsap.set(pointEls[i], { opacity: 0, y: 14 });
+            } else {
+              pointEls[i].style.opacity = '0';
+              pointEls[i].style.transform = 'translateY(14px)';
+            }
+          }
+          lastShownPoints = -1;
+        }
+
+        const entry = Math.min(1, localT / 0.8);
+        const eased = 1 - Math.pow(1 - entry, 3);
+        const exitFade = localT > 29.0 ? Math.max(0, 1 - (localT - 29.0)) : 1;
+        copyBox.style.opacity = String(eased * exitFade);
+        copyBox.style.transform = `translateY(${(1 - eased) * 16}px)`;
+
+        const thresholds = [1.4, 7.5, 14.5];
+        let count = 0;
+        for (let i = 0; i < 3; i++) {
+          if (localT >= thresholds[i]) count = i + 1;
+        }
+
+        if (count !== lastShownPoints) {
+          lastShownPoints = count;
+          for (let i = 0; i < 3; i++) {
+            const visible = i < count;
+            if (hasGSAP) {
+              gsap.to(pointEls[i], {
+                opacity: visible ? 1 : 0,
+                y: visible ? 0 : 14,
+                duration: 0.45,
+                ease: 'power2.out',
+                overwrite: true
+              });
+            } else {
+              pointEls[i].style.opacity = visible ? '1' : '0';
+              pointEls[i].style.transform = visible ? 'translateY(0px)' : 'translateY(14px)';
+            }
+          }
+        }
+      }
+
+      // Sync top-aligned English subtitles at top: 38px
+      function syncSubtitles(cardIdx, localT) {
+        const card = CARDS[cardIdx];
+        const num = String(card.index).padStart(2, '0');
+        subtitleTag.textContent = `[NARRATOR · CARD ${num}]`;
+
+        let line = card.subtitles[0].text;
+        for (let i = 0; i < card.subtitles.length; i++) {
+          if (localT >= card.subtitles[i].at) {
+            line = card.subtitles[i].text;
+          }
+        }
+        subtitleText.textContent = line;
+      }
+
+      // Sync top 4px progress bar
+      function syncProgress(t) {
+        const pct = Math.max(0, Math.min(100, (t / TOTAL_DURATION) * 100));
+        progressFill.style.width = pct.toFixed(4) + '%';
+      }
+
+      // Compute active cursor coordinates (uses live pointer if moved recently, otherwise smooth organic orbit)
+      function getActiveCursor(t) {
+        const idleTooLong = !pointer.hasUserMoved || (currentTime - pointer.lastUserMoveTime > 4.0);
+        if (!idleTooLong) {
+          return {
+            x: pointer.x,
+            y: pointer.y,
+            vx: pointer.vx,
+            vy: pointer.vy,
+            speed: pointer.speed,
+            isLive: true
+          };
+        }
+        const autoX = 1340 + Math.cos(t * 1.05) * 260 + Math.sin(t * 0.45) * 90;
+        const autoY = 560 + Math.sin(t * 1.35) * 180;
+        const autoVx = -Math.sin(t * 1.05) * 260 * (1 / FPS);
+        const autoVy = Math.cos(t * 1.35) * 180 * (1 / FPS);
+        return {
+          x: autoX,
+          y: autoY,
+          vx: autoVx,
+          vy: autoVy,
+          speed: Math.hypot(autoVx, autoVy) * 4,
+          isLive: false
+        };
+      }
+
+      // Ambient baseline grid & glow
+      function drawAmbient(t, cur) {
+        ctx.clearRect(0, 0, 1920, 1080);
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.045)';
+        ctx.lineWidth = 1;
+        const step = 80;
+        for (let x = 0; x <= 1920; x += step) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, 1080);
+          ctx.stroke();
+        }
+        for (let y = 0; y <= 1080; y += step) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(1920, y);
+          ctx.stroke();
+        }
+
+        const glow = ctx.createRadialGradient(cur.x, cur.y, 12, cur.x, cur.y, 340);
+        glow.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+        glow.addColorStop(0.5, 'rgba(52, 211, 153, 0.07)');
+        glow.addColorStop(1, 'rgba(5, 10, 20, 0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 1920, 1080);
+        ctx.restore();
+      }
+
+      // Draw subtle cursor reticle
+      function drawCursorIndicator(cur, color) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cur.x, cur.y, 8, 0, Math.PI * 2);
+        ctx.fillStyle = color || '#ffffff';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(cur.x, cur.y, 20, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Card 01: Spotlight beam & interactive field reacting to cursor
+      function drawCard01(t, cur) {
+        ctx.save();
+        const beam = ctx.createRadialGradient(cur.x, cur.y, 20, cur.x, cur.y, 360);
+        beam.addColorStop(0, 'rgba(103, 232, 249, 0.26)');
+        beam.addColorStop(0.55, 'rgba(56, 189, 248, 0.08)');
+        beam.addColorStop(1, 'rgba(5, 10, 20, 0)');
+        ctx.fillStyle = beam;
+        ctx.beginPath();
+        ctx.arc(cur.x, cur.y, 360, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Magnetic glyphs in right interactive zone
+        const cols = 6;
+        const rows = 4;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const bx = 1040 + c * 120;
+            const by = 340 + r * 145;
+            const dx = cur.x - bx;
+            const dy = cur.y - by;
+            const dist = Math.hypot(dx, dy);
+            const pull = Math.max(0, 1 - dist / 340) * 34;
+            const ang = Math.atan2(dy, dx);
+            const gx = bx + Math.cos(ang) * pull + Math.sin(t * 2 + r + c) * 4;
+            const gy = by + Math.sin(ang) * pull + Math.cos(t * 2 + r + c) * 4;
+
+            ctx.fillStyle = dist < 240 ? '#67e8f9' : 'rgba(148, 163, 184, 0.55)';
+            ctx.font = '700 28px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('✦', gx, gy);
+          }
+        }
+        drawCursorIndicator(cur, '#67e8f9');
+        ctx.restore();
+      }
+
+      // Card 02: Spring-Physics Follower Ring & Silk Ribbon Trail
+      function drawCard02(t, cur) {
+        // Update spring ring toward cursor
+        const k = 0.16;
+        const damping = 0.78;
+        springRing.vx = (springRing.vx + (cur.x - springRing.x) * k) * damping;
+        springRing.vy = (springRing.vy + (cur.y - springRing.y) * k) * damping;
+        springRing.x += springRing.vx;
+        springRing.y += springRing.vy;
+
+        // Update ribbon points
+        trailPoints[0] = { x: cur.x, y: cur.y };
+        for (let i = 1; i < trailPoints.length; i++) {
+          const prev = trailPoints[i - 1];
+          const curr = trailPoints[i];
+          curr.x += (prev.x - curr.x) * 0.45;
+          curr.y += (prev.y - curr.y) * 0.45;
+        }
+
+        ctx.save();
+        // Silk ribbon trail
+        for (let i = 0; i < trailPoints.length - 1; i++) {
+          const p0 = trailPoints[i];
+          const p1 = trailPoints[i + 1];
+          const frac = 1 - i / trailPoints.length;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.strokeStyle = `rgba(56, 189, 248, ${frac * 0.85})`;
+          ctx.lineWidth = Math.max(2, frac * 22);
+          ctx.lineCap = 'round';
+          ctx.stroke();
+        }
+
+        // Stretched spring follower ring
+        const speed = Math.hypot(springRing.vx, springRing.vy);
+        const angle = Math.atan2(springRing.vy, springRing.vx);
+        const stretchX = 46 + Math.min(42, speed * 1.4);
+        const stretchY = Math.max(28, 46 - Math.min(16, speed * 0.5));
+
+        ctx.translate(springRing.x, springRing.y);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, stretchX, stretchY, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Card 03: Interactive Lava Lamp Blobs & Jelly Dents
+      function drawCard03(t, cur) {
+        const blobs = [
+          { bx: 1230, by: 470, r: 125, color: '#38bdf8' },
+          { bx: 1470, by: 620, r: 145, color: '#34d399' },
+          { bx: 1270, by: 710, r: 105, color: '#a78bfa' }
+        ];
+
+        ctx.save();
+        blobs.forEach((b, idx) => {
+          const cx = b.bx + Math.sin(t * 1.2 + idx * 2) * 35;
+          const cy = b.by + Math.cos(t * 1.4 + idx * 1.7) * 30;
+          const dx = cur.x - cx;
+          const dy = cur.y - cy;
+          const dist = Math.max(1, Math.hypot(dx, dy));
+          const pushRadius = b.r + 120;
+          const dentStrength = dist < pushRadius ? (1 - dist / pushRadius) * 36 : 0;
+          const pushAngle = Math.atan2(dy, dx);
+
+          ctx.beginPath();
+          const steps = 48;
+          for (let s = 0; s <= steps; s++) {
+            const theta = (s / steps) * Math.PI * 2;
+            const wave = Math.sin(theta * 3 + t * 2.2 + idx) * 8;
+            // Align dent toward cursor angle
+            const align = Math.cos(theta - pushAngle);
+            const dent = align > 0 ? Math.pow(align, 2) * dentStrength : 0;
+            const rad = b.r + wave - dent;
+            const px = cx + Math.cos(theta) * rad;
+            const py = cy + Math.sin(theta) * rad;
+            if (s === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fillStyle = b.color + '44';
+          ctx.fill();
+          ctx.strokeStyle = b.color;
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+        });
+        drawCursorIndicator(cur, '#ffffff');
+        ctx.restore();
+      }
+
+      // Card 04: Spiderweb / Constellation Network linking nodes to cursor
+      function drawCard04(t, cur) {
+        const activeNodes = nodes.map((n) => {
+          const x = n.baseX + Math.sin(t * 1.1 + n.phase) * 28;
+          const y = n.baseY + Math.cos(t * 1.3 + n.phase) * 28;
+          const dCursor = Math.hypot(cur.x - x, cur.y - y);
+          return { x, y, r: n.r, dCursor };
+        });
+
+        ctx.save();
+        const linkRadius = 330;
+        for (let i = 0; i < activeNodes.length; i++) {
+          const a = activeNodes[i];
+          if (a.dCursor < linkRadius) {
+            const alpha = (1 - a.dCursor / linkRadius) * 0.85;
+            ctx.beginPath();
+            ctx.moveTo(cur.x, cur.y);
+            ctx.lineTo(a.x, a.y);
+            ctx.strokeStyle = `rgba(103, 232, 249, ${alpha})`;
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          }
+          for (let j = i + 1; j < activeNodes.length; j++) {
+            const b = activeNodes[j];
+            const dAB = Math.hypot(a.x - b.x, a.y - b.y);
+            if (dAB < 135) {
+              ctx.beginPath();
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+              ctx.strokeStyle = `rgba(148, 163, 184, ${(1 - dAB / 135) * 0.25})`;
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+            }
+          }
+        }
+
+        activeNodes.forEach((n) => {
+          const near = n.dCursor < linkRadius;
+          ctx.beginPath();
+          ctx.arc(n.x, n.y, near ? n.r + 3 : n.r, 0, Math.PI * 2);
+          ctx.fillStyle = near ? '#67e8f9' : '#94a3b8';
+          ctx.fill();
+        });
+        drawCursorIndicator(cur, '#34d399');
+        ctx.restore();
+      }
+
+      // Card 05: Firefly Swarm orbiting calm cursor & scattering on brisk motion
+      function drawCard05(t, cur) {
+        const scatter = Math.min(180, cur.speed * 3.2);
+        ctx.save();
+        fireflies.forEach((f, idx) => {
+          const ang = f.angle + t * f.speed;
+          const r = f.orbitR + scatter + Math.sin(t * 3 + f.phase) * 16;
+          const fx = cur.x + Math.cos(ang) * r;
+          const fy = cur.y + Math.sin(ang) * r * 0.78;
+          const blink = 0.45 + 0.55 * Math.sin(t * 5 + f.phase);
+
+          const glow = ctx.createRadialGradient(fx, fy, 1, fx, fy, 22);
+          glow.addColorStop(0, `rgba(253, 224, 71, ${blink})`);
+          glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 22, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(fx, fy, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = idx % 2 === 0 ? '#fef08a' : '#6ee7b7';
+          ctx.fill();
+        });
+        drawCursorIndicator(cur, '#fde047');
+        ctx.restore();
+      }
+
+      // Card 06: Multi-Layer Parallax & Sundial Shadows cast by cursor light
+      function drawCard06(t, cur) {
+        const normX = (cur.x - 1340) / 500;
+        const normY = (cur.y - 560) / 350;
+
+        ctx.save();
+        // Distant parallax ridge
+        ctx.beginPath();
+        ctx.moveTo(820, 860);
+        for (let x = 820; x <= 1860; x += 40) {
+          const shiftX = normX * 25;
+          const h = Math.sin((x + shiftX) * 0.008) * 90 + 610;
+          ctx.lineTo(x, h);
+        }
+        ctx.lineTo(1860, 860);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+        ctx.fill();
+
+        // Midground wave layer
+        ctx.beginPath();
+        ctx.moveTo(820, 860);
+        for (let x = 820; x <= 1860; x += 40) {
+          const shiftX = normX * 55;
+          const h = Math.cos((x + shiftX) * 0.011 + t * 0.8) * 65 + 690;
+          ctx.lineTo(x, h);
+        }
+        ctx.lineTo(1860, 860);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(52, 211, 153, 0.2)';
+        ctx.fill();
+
+        // Sundial pillars & dynamic shadows cast away from cursor light
+        const pillars = [
+          { x: 1180, y: 560, r: 36 },
+          { x: 1460, y: 520, r: 44 }
+        ];
+        pillars.forEach((p) => {
+          const dx = p.x - cur.x;
+          const dy = p.y - cur.y;
+          const ang = Math.atan2(dy, dx);
+          const shadowLen = 170;
+
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x + Math.cos(ang) * shadowLen, p.y + Math.sin(ang) * shadowLen);
+          ctx.strokeStyle = 'rgba(2, 6, 15, 0.72)';
+          ctx.lineWidth = p.r * 1.4;
+          ctx.lineCap = 'round';
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(p.x + normX * 15, p.y + normY * 10, p.r, 0, Math.PI * 2);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fill();
+        });
+
+        drawCursorIndicator(cur, '#fbbf24');
+        ctx.restore();
+      }
+
+      // Card 07: Interactive Guitar / Harp Strings plucking on cursor crossing
+      function drawCard07(t, cur) {
+        const leftX = 860;
+        const rightX = 1820;
+
+        ctx.save();
+        harpStrings.forEach((s, idx) => {
+          // Pluck if cursor is near string line
+          const distY = Math.abs(cur.y - s.y);
+          if (distY < 28 && cur.x > leftX && cur.x < rightX) {
+            s.amp = Math.max(s.amp, 26);
+          }
+          // Ambient gentle breath so strings always show subtle life
+          const ambientWave = Math.sin(t * 2.2 + idx * 0.8) * 2.5;
+          s.amp *= 0.94;
+
+          ctx.beginPath();
+          for (let x = leftX; x <= rightX; x += 16) {
+            const u = (x - leftX) / (rightX - leftX);
+            const env = Math.sin(u * Math.PI);
+            const y = s.y + env * (Math.sin(t * 18 + u * 8 + s.phase) * s.amp + ambientWave);
+            if (x === leftX) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = s.amp > 4 ? '#67e8f9' : 'rgba(148, 163, 184, 0.55)';
+          ctx.lineWidth = s.amp > 4 ? 3.5 : 2;
+          ctx.stroke();
+        });
+        drawCursorIndicator(cur, '#38bdf8');
+        ctx.restore();
+      }
+
+      // Card 08: Gravity Well / Black Hole orbiting particles around cursor
+      function drawCard08(t, cur) {
+        ctx.save();
+        // Well accretion ring
+        ctx.beginPath();
+        ctx.arc(cur.x, cur.y, 68 + Math.sin(t * 3) * 6, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(167, 139, 250, 0.65)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        gravParticles.forEach((gp, idx) => {
+          const dx = cur.x - gp.baseX;
+          const dy = cur.y - gp.baseY;
+          const dist = Math.max(55, Math.hypot(dx, dy));
+          const pull = Math.min(0.75, 220 / dist);
+          const swirlAngle = Math.atan2(dy, dx) + pull * 1.4 + t * 0.6;
+          const pullR = dist * (1 - pull * 0.45);
+          const px = cur.x - Math.cos(swirlAngle) * pullR;
+          const py = cur.y - Math.sin(swirlAngle) * pullR;
+
+          ctx.beginPath();
+          ctx.arc(px, py, gp.size, 0, Math.PI * 2);
+          ctx.fillStyle = gp.color;
+          ctx.fill();
+        });
+
+        drawCursorIndicator(cur, '#c084fc');
+        ctx.restore();
+      }
+
+      // Card 09: Kaleidoscope Mirror reflecting cursor across radial axes
+      function drawCard09(t, cur) {
+        const cx = 1340;
+        const cy = 560;
+        const axes = 8;
+        const relX = cur.x - cx;
+        const relY = cur.y - cy;
+
+        ctx.save();
+        // Subtle mirror guide lines
+        for (let a = 0; a < axes; a++) {
+          const ang = (a / axes) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.cos(ang) * 380, cy + Math.sin(ang) * 380);
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        // Mirrored glowing points & connecting ring
+        for (let a = 0; a < axes; a++) {
+          const ang = (a / axes) * Math.PI * 2;
+          const cos = Math.cos(ang);
+          const sin = Math.sin(ang);
+          const mx = cx + relX * cos - relY * sin;
+          const my = cy + relX * sin + relY * cos;
+
+          ctx.beginPath();
+          ctx.arc(mx, my, 12, 0, Math.PI * 2);
+          ctx.fillStyle = a % 2 === 0 ? '#38bdf8' : '#f472b6';
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(mx, my);
+          ctx.strokeStyle = a % 2 === 0 ? 'rgba(56, 189, 248, 0.35)' : 'rgba(244, 114, 182, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Card 10: Speedometer / Momentum Gauge shifting from calm cyan to warm coral
+      function drawCard10(t, cur) {
+        const cx = 1340;
+        const cy = 580;
+        const speedRatio = Math.min(1, cur.speed / 55);
+        const startAng = Math.PI * 0.75;
+        const endAng = Math.PI * 2.25;
+        const sweepAng = startAng + (endAng - startAng) * Math.max(0.18, speedRatio);
+
+        ctx.save();
+        // Background track arc
+        ctx.beginPath();
+        ctx.arc(cx, cy, 240, startAng, endAng);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+        ctx.lineWidth = 26;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        // Active momentum arc
+        const activeColor = speedRatio > 0.55 ? '#fb7185' : speedRatio > 0.25 ? '#fbbf24' : '#22d3ee';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 240, startAng, sweepAng);
+        ctx.strokeStyle = activeColor;
+        ctx.lineWidth = 26;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+
+        // Center readout
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 54px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(Math.round(speedRatio * 100) + '%', cx, cy + 10);
+
+        ctx.fillStyle = activeColor;
+        ctx.font = '700 18px Inter, sans-serif';
+        ctx.fillText(speedRatio > 0.55 ? 'HIGH MOMENTUM' : 'STEADY GLIDE', cx, cy + 54);
+
+        drawCursorIndicator(cur, activeColor);
+        ctx.restore();
+      }
+
+      // Master scene dispatcher
+      function drawScene(t, cardIdx) {
+        const cur = getActiveCursor(t);
+        drawAmbient(t, cur);
+        updateMagneticLetters(t, cardIdx);
+
+        switch (cardIdx) {
+          case 0: drawCard01(t, cur); break;
+          case 1: drawCard02(t, cur); break;
+          case 2: drawCard03(t, cur); break;
+          case 3: drawCard04(t, cur); break;
+          case 4: drawCard05(t, cur); break;
+          case 5: drawCard06(t, cur); break;
+          case 6: drawCard07(t, cur); break;
+          case 7: drawCard08(t, cur); break;
+          case 8: drawCard09(t, cur); break;
+          default: drawCard10(t, cur); break;
+        }
+      }
+
+      // Render deterministic frame at timestamp t
+      function renderFrame(t) {
+        const clampedT = ((t % TOTAL_DURATION) + TOTAL_DURATION) % TOTAL_DURATION;
+        currentTime = clampedT;
+
+        const cardIdx = Math.min(NUM_CARDS - 1, Math.floor(clampedT / CARD_DURATION));
+        const localT = clampedT - cardIdx * CARD_DURATION;
+
+        syncProgress(clampedT);
+        syncSubtitles(cardIdx, localT);
+        syncCardText(cardIdx, localT);
+        drawScene(clampedT, cardIdx);
+      }
+
+      // Expose studio seek helper
+      window.studio = {
+        seek: function (t) {
+          const target = Number(t);
+          if (Number.isFinite(target)) {
+            accumulatorMs = 0;
+            lastFrameMs = performance.now();
+            renderFrame(target);
+          }
+        }
+      };
+
+      // Keyboard shortcuts: Space (play/pause), ArrowLeft / ArrowRight (step cards)
+      window.addEventListener('keydown', function (e) {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          isPlaying = !isPlaying;
+          lastFrameMs = performance.now();
+        } else if (e.code === 'ArrowRight') {
+          e.preventDefault();
+          const nextCard = (Math.floor(currentTime / CARD_DURATION) + 1) % NUM_CARDS;
+          window.studio.seek(nextCard * CARD_DURATION);
+        } else if (e.code === 'ArrowLeft') {
+          e.preventDefault();
+          const prevCard = (Math.floor(currentTime / CARD_DURATION) - 1 + NUM_CARDS) % NUM_CARDS;
+          window.studio.seek(prevCard * CARD_DURATION);
+        }
+      });
+
+      // 24fps locked animation loop (1000 / 24 ms cadence)
+      function loop(nowMs) {
+        const dt = nowMs - lastFrameMs;
+        lastFrameMs = nowMs;
+
+        if (isPlaying) {
+          accumulatorMs += dt;
+          let updated = false;
+          while (accumulatorMs >= FRAME_MS) {
+            accumulatorMs -= FRAME_MS;
+            currentTime = (currentTime + 1 / FPS) % TOTAL_DURATION;
+            // Gently decay cursor speed each 24fps step
+            pointer.speed *= 0.88;
+            updated = true;
+          }
+          if (updated) {
+            renderFrame(currentTime);
+          }
+        }
+
+        requestAnimationFrame(loop);
+      }
+
+      // Initialize at t = 0 and start 24fps autoplay
+      renderFrame(0);
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

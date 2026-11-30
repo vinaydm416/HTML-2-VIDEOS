@@ -1,0 +1,2177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>50 Tech Motion Graphics Styles — 9:16 Storyboard Player</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+    :root {
+      --bg-outer: #07090f;
+      --stage-border: rgba(148, 163, 184, 0.22);
+      --text-primary: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100dvh;
+      background-color: var(--bg-outer);
+      color: var(--text-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Outer viewport frame holding the 9:16 reel stage and minimal navigation */
+    .viewport-shell {
+      min-height: 100dvh;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.9rem;
+      padding: 0.75rem;
+      background:
+        radial-gradient(circle at 50% 15%, rgba(56, 189, 248, 0.08), transparent 45%),
+        radial-gradient(circle at 50% 85%, rgba(168, 85, 247, 0.07), transparent 45%),
+        var(--bg-outer);
+    }
+
+    /* Strict 9:16 vertical stage sized cleanly inside viewport height & width */
+    .reel-stage {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      height: min(82dvh, calc((100vw - 1.5rem) * 16 / 9));
+      max-height: 82dvh;
+      max-width: calc(100vw - 1.5rem);
+      border-radius: 1.5rem;
+      overflow: hidden;
+      border: 1px solid var(--stage-border);
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.72),
+        0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+      background: #0b0f19;
+    }
+
+    /* Canvas fills the entire 9:16 stage dynamically */
+    #motion-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Subtle top style counter inside the 9:16 safe zone */
+    .style-header-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 1rem 1.05rem 0.75rem;
+      pointer-events: none;
+      background: linear-gradient(to bottom, rgba(7, 10, 18, 0.88) 0%, rgba(7, 10, 18, 0.45) 70%, transparent 100%);
+      z-index: 10;
+    }
+
+    .style-counter-label {
+      font-size: 0.72rem;
+      line-height: 1.25;
+      letter-spacing: 0.02em;
+      color: #e2e8f0;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Minimal two-button navigation row outside below the 9:16 stage */
+    .nav-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.75rem;
+      width: auto;
+      z-index: 20;
+    }
+
+    .reel-nav-btn {
+      padding: 0.65rem 1.45rem;
+      border-radius: 9999px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      font-size: 0.875rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+      min-width: 7.25rem;
+    }
+
+    .reel-nav-btn:hover {
+      background: rgba(30, 41, 59, 0.98);
+      border-color: rgba(125, 211, 252, 0.55);
+      transform: translateY(-1px);
+    }
+
+    .reel-nav-btn:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    @media (max-height: 640px) {
+      .reel-stage {
+        height: min(76dvh, calc((100vw - 1.5rem) * 16 / 9));
+        max-height: 76dvh;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="viewport-shell" aria-label="9:16 Technology Motion Graphics Storyboard Player">
+    <section class="reel-stage" aria-label="9:16 Motion Graphics Canvas Stage">
+      <div class="style-header-overlay">
+        <div id="style-counter" class="style-counter-label mono">01 / 50 • Terminal Typing &amp; Cursor Blink</div>
+      </div>
+      <canvas id="motion-canvas"></canvas>
+    </section>
+
+    <nav class="nav-controls" aria-label="Storyboard Style Navigation">
+      <button id="prev-btn" type="button" class="reel-nav-btn">Previous</button>
+      <button id="next-btn" type="button" class="reel-nav-btn">Next</button>
+    </nav>
+  </main>
+
+  <script>
+    /**
+     * 50 Technology Motion Graphics Styles Storyboard Engine
+     * - Locked 10.0-second deterministic timeline (t in [0.0, 10.0)) per style
+     * - Smoothly loops continuously and resets to t = 0.0 on Previous / Next click
+     * - Responsive 9:16 canvas with devicePixelRatio scaling and safe top header clearance
+     */
+    (function () {
+      const CYCLE_DURATION = 10.0; // seconds per style loop
+
+      const STYLES = [
+        "Terminal Typing & Cursor Blink",
+        "Packet Routing Grid",
+        "LLM Token Stream",
+        "Vector Embedding Space",
+        "Diff & Patch Highlight",
+        "API Request/Response Arc",
+        "Microservice Dependency Map",
+        "CPU Pipeline Stage Bars",
+        "Memory Address & Cache Hit",
+        "Git Commit Graph Branching",
+        "Container Layer Stack",
+        "Zero-Trust Auth Handshake",
+        "Neural Layer Activation",
+        "Attention Weight Matrix",
+        "RAG Retrieval Pipeline",
+        "Webhook Event Trigger",
+        "Load Balancer Round-Robin",
+        "Database Index B-Tree Walk",
+        "Rate Limit Token Bucket",
+        "Cron & Queue Worker Flow",
+        "Isometric Server Rack & Cooling",
+        "Blueprint Wireframe Schematics",
+        "Glassmorphic HUD Cards",
+        "Neo-Brutalist Tech Poster",
+        "Swiss Grid Editorial Tech",
+        "Dark Mode IDE Inspector",
+        "Latency & Throughput Sparklines",
+        "Comparison Split-Screen (A vs. B)",
+        "Step-by-Step Numbered Cards",
+        "Kinetic Keyword Callouts",
+        "Circuit Trace & Logic Gates",
+        "Encryption Key & Cipher Wheel",
+        "DNS Resolution Cascade",
+        "CDN Edge PoP Map",
+        "OAuth / Token Scopes Flow",
+        "CI/CD Build Stage Track",
+        "Observability Trace Waterfall",
+        "WebSocket Duplex Stream",
+        "Serialization Wire Format",
+        "Sandboxed Execution Frame",
+        "Shader / Pixel Grid Scan",
+        "Audio/Signal Waveform Bars",
+        "State Machine Transition Diagram",
+        "Config File Key-Value Tree",
+        "Rollback & Checkpoint Snap",
+        "Feature Flag Toggle Switch",
+        "Search & Filter Facet Chips",
+        "Schema Migration Stepper",
+        "Edge vs. Cloud Split Diagram",
+        "Summary Takeaway Card"
+      ];
+
+      const canvas = document.getElementById("motion-canvas");
+      const ctx = canvas.getContext("2d");
+      const counterEl = document.getElementById("style-counter");
+      const prevBtn = document.getElementById("prev-btn");
+      const nextBtn = document.getElementById("next-btn");
+      const stageEl = document.querySelector(".reel-stage");
+
+      let currentIndex = 0;
+      let cycleStartMs = performance.now();
+      let logicalWidth = 360;
+      let logicalHeight = 640;
+
+      // Utility easing & interpolation helpers
+      const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, u) => a + (b - a) * u;
+      const easeOutCubic = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+      const easeInOutCubic = (u) => {
+        const x = clamp(u, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      };
+      const seg = (t, start, end) => clamp((t - start) / Math.max(0.0001, end - start), 0, 1);
+
+      function formatCounter(idx) {
+        const num = String(idx + 1).padStart(2, "0");
+        return `${num} / 50 • ${STYLES[idx]}`;
+      }
+
+      function selectStyle(newIndex) {
+        currentIndex = ((newIndex % STYLES.length) + STYLES.length) % STYLES.length;
+        cycleStartMs = performance.now();
+        counterEl.textContent = formatCounter(currentIndex);
+      }
+
+      function resizeCanvas() {
+        try {
+          const rect = stageEl.getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+          logicalWidth = Math.max(240, rect.width);
+          logicalHeight = Math.max(426, rect.height);
+          canvas.width = Math.round(logicalWidth * dpr);
+          canvas.height = Math.round(logicalHeight * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        } catch (err) {
+          logicalWidth = 360;
+          logicalHeight = 640;
+          canvas.width = 360;
+          canvas.height = 640;
+        }
+      }
+
+      // Shared layout helpers inside 9:16 frame (safely below top style header)
+      function getSafeBounds() {
+        const top = Math.max(58, logicalHeight * 0.088);
+        const bottom = logicalHeight * 0.93;
+        const left = logicalWidth * 0.07;
+        const right = logicalWidth * 0.93;
+        return {
+          top,
+          bottom,
+          left,
+          right,
+          width: right - left,
+          height: bottom - top,
+          cx: logicalWidth * 0.5
+        };
+      }
+
+      function drawBackdrop(bgTop, bgBottom, gridColor = "rgba(148,163,184,0.06)") {
+        const grad = ctx.createLinearGradient(0, 0, 0, logicalHeight);
+        grad.addColorStop(0, bgTop);
+        grad.addColorStop(1, bgBottom);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+
+        const step = Math.max(22, logicalWidth * 0.075);
+        ctx.strokeStyle = gridColor;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 0; x <= logicalWidth; x += step) {
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, logicalHeight);
+        }
+        for (let y = 0; y <= logicalHeight; y += step) {
+          ctx.moveTo(0, y);
+          ctx.lineTo(logicalWidth, y);
+        }
+        ctx.stroke();
+      }
+
+      function drawTitleBlock(b, eyebrow, headline, subline, accent = "#38bdf8") {
+        ctx.save();
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+
+        ctx.fillStyle = accent;
+        ctx.font = `700 ${Math.max(10, logicalWidth * 0.029)}px "JetBrains Mono", monospace`;
+        ctx.fillText(eyebrow.toUpperCase(), b.left, b.top + 4);
+
+        ctx.fillStyle = "#f8fafc";
+        ctx.font = `800 ${Math.max(18, logicalWidth * 0.056)}px Inter, sans-serif`;
+        ctx.fillText(headline, b.left, b.top + 22);
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = `500 ${Math.max(11, logicalWidth * 0.032)}px Inter, sans-serif`;
+        ctx.fillText(subline, b.left, b.top + 22 + Math.max(22, logicalWidth * 0.064));
+        ctx.restore();
+      }
+
+      function drawRoundRect(x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      function drawProgressBar(b, t) {
+        const barY = b.bottom - 14;
+        const barW = b.width;
+        ctx.fillStyle = "rgba(148, 163, 184, 0.16)";
+        drawRoundRect(b.left, barY, barW, 4, 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#38bdf8";
+        drawRoundRect(b.left, barY, barW * clamp(t / CYCLE_DURATION, 0, 1), 4, 2);
+        ctx.fill();
+      }
+
+      // ---------------------------------------------------------------------------
+      // 50 Distinct Technology Motion Graphics Renderers (each takes t in [0, 10))
+      // ---------------------------------------------------------------------------
+      const RENDERERS = [
+        // 1. Terminal Typing & Cursor Blink
+        (t, b) => {
+          drawBackdrop("#070d16", "#0d1624");
+          drawTitleBlock(b, "CLI Execution", "Terminal Typing", "Command stream & live stdout", "#22c55e");
+          const winY = b.top + 86;
+          const winH = b.height * 0.62;
+          ctx.fillStyle = "#05080f";
+          drawRoundRect(b.left, winY, b.width, winH, 12);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(34, 197, 94, 0.35)";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.fillStyle = "#111827";
+          drawRoundRect(b.left, winY, b.width, 28, 12);
+          ctx.fill();
+          ["#ef4444", "#eab308", "#22c55e"].forEach((c, i) => {
+            ctx.fillStyle = c;
+            ctx.beginPath();
+            ctx.arc(b.left + 14 + i * 14, winY + 14, 4, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          const lines = [
+            "$ npx create-edge-worker api",
+            "  scaffolding runtime... ok",
+            "$ npm run deploy --prod",
+            "  bundle: 42.8 kB gzip",
+            "  edge status: 200 OK (11ms)"
+          ];
+          ctx.font = `500 ${Math.max(10.5, logicalWidth * 0.03)}px "JetBrains Mono", monospace`;
+          let activeRow = 0;
+          let activeCol = 0;
+
+          lines.forEach((line, idx) => {
+            const startT = 0.4 + idx * 1.65;
+            const p = seg(t, startT, startT + 1.15);
+            const chars = Math.floor(p * line.length);
+            if (p > 0) {
+              activeRow = idx;
+              activeCol = chars;
+              ctx.fillStyle = line.startsWith("$") ? "#86efac" : "#93c5fd";
+              ctx.fillText(line.slice(0, chars), b.left + 12, winY + 46 + idx * 34);
+            }
+          });
+
+          const blinkOn = Math.floor(t * 3.2) % 2 === 0;
+          if (blinkOn) {
+            const cx = b.left + 12 + activeCol * (logicalWidth * 0.0175);
+            const cy = winY + 35 + activeRow * 34;
+            ctx.fillStyle = "#4ade80";
+            ctx.fillRect(cx, cy, 8, 15);
+          }
+          drawProgressBar(b, t);
+        },
+
+        // 2. Packet Routing Grid
+        (t, b) => {
+          drawBackdrop("#070b14", "#0f172a");
+          drawTitleBlock(b, "Networking", "Packet Routing Grid", "Multi-hop mesh frame forwarding", "#38bdf8");
+          const cols = 3, rows = 4;
+          const areaTop = b.top + 96;
+          const areaH = b.height * 0.62;
+          const nodes = [];
+
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const x = b.left + (b.width / (cols - 1)) * c;
+              const y = areaTop + (areaH / (rows - 1)) * r;
+              nodes.push({ x, y, id: r * cols + c });
+            }
+          }
+
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.22)";
+          ctx.lineWidth = 1.5;
+          for (let i = 0; i < nodes.length; i++) {
+            for (let j = i + 1; j < nodes.length; j++) {
+              const dx = Math.abs((i % cols) - (j % cols));
+              const dy = Math.abs(Math.floor(i / cols) - Math.floor(j / cols));
+              if (dx + dy === 1) {
+                ctx.beginPath();
+                ctx.moveTo(nodes[i].x, nodes[i].y);
+                ctx.lineTo(nodes[j].x, nodes[j].y);
+                ctx.stroke();
+              }
+            }
+          }
+
+          const pathIdx = [0, 1, 4, 7, 8, 11];
+          const hopFloat = (t / CYCLE_DURATION) * (pathIdx.length - 1);
+          const h0 = Math.min(pathIdx.length - 2, Math.floor(hopFloat));
+          const frac = hopFloat - h0;
+          const nA = nodes[pathIdx[h0]];
+          const nB = nodes[pathIdx[h0 + 1]];
+          const px = lerp(nA.x, nB.x, easeInOutCubic(frac));
+          const py = lerp(nA.y, nB.y, easeInOutCubic(frac));
+
+          nodes.forEach((n, i) => {
+            const active = pathIdx.slice(0, h0 + 1).includes(i);
+            ctx.fillStyle = active ? "#0284c7" : "#1e293b";
+            ctx.beginPath();
+            ctx.arc(n.x, n.y, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = active ? "#7dd3fc" : "#475569";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          });
+
+          ctx.fillStyle = "#38bdf8";
+          ctx.beginPath();
+          ctx.arc(px, py, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          drawProgressBar(b, t);
+        },
+
+        // 3. LLM Token Stream
+        (t, b) => {
+          drawBackdrop("#090b16", "#13182b");
+          drawTitleBlock(b, "Generative AI", "LLM Token Stream", "Autoregressive token sampling", "#c084fc");
+          const tokens = [
+            { tok: "Vector", p: "0.94" },
+            { tok: " search", p: "0.89" },
+            { tok: " ranks", p: "0.82" },
+            { tok: " semantic", p: "0.91" },
+            { tok: " context", p: "0.87" },
+            { tok: " fast.", p: "0.96" }
+          ];
+          const startY = b.top + 104;
+          let xCursor = b.left;
+          let yCursor = startY;
+
+          tokens.forEach((item, idx) => {
+            const appear = easeOutCubic(seg(t, 0.5 + idx * 1.35, 1.0 + idx * 1.35));
+            if (appear <= 0) return;
+            ctx.font = `600 ${Math.max(12, logicalWidth * 0.036)}px "JetBrains Mono", monospace`;
+            const w = ctx.measureText(item.tok).width + 18;
+            if (xCursor + w > b.right) {
+              xCursor = b.left;
+              yCursor += 56;
+            }
+            ctx.save();
+            ctx.globalAlpha = appear;
+            ctx.fillStyle = "rgba(168, 85, 247, 0.2)";
+            drawRoundRect(xCursor, yCursor, w, 28, 7);
+            ctx.fill();
+            ctx.strokeStyle = "#a855f7";
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+
+            ctx.fillStyle = "#f3e8ff";
+            ctx.fillText(item.tok, xCursor + 9, yCursor + 18);
+
+            ctx.fillStyle = "#c084fc";
+            ctx.font = `500 9px "JetBrains Mono", monospace`;
+            ctx.fillText(`p=${item.p}`, xCursor + 4, yCursor + 40);
+            ctx.restore();
+
+            xCursor += w + 8;
+          });
+
+          drawProgressBar(b, t);
+        },
+
+        // 4. Vector Embedding Space
+        (t, b) => {
+          drawBackdrop("#070c18", "#0e172a");
+          drawTitleBlock(b, "Semantic Search", "Vector Embedding Space", "High-dimensional cluster grouping", "#2dd4bf");
+          const boxY = b.top + 92;
+          const boxH = b.height * 0.62;
+          ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+          drawRoundRect(b.left, boxY, b.width, boxH, 14);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(45, 212, 191, 0.25)";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
+          const clusterPull = easeInOutCubic(seg(t, 1.5, 6.5));
+          const centers = [
+            { x: b.left + b.width * 0.28, y: boxY + boxH * 0.32, col: "#2dd4bf", label: "Code" },
+            { x: b.left + b.width * 0.72, y: boxY + boxH * 0.36, col: "#38bdf8", label: "Docs" },
+            { x: b.left + b.width * 0.50, y: boxY + boxH * 0.72, col: "#f472b6", label: "Logs" }
+          ];
+
+          for (let i = 0; i < 24; i++) {
+            const c = centers[i % 3];
+            const angle = (i * 2.39996);
+            const spreadOut = 48 + (i % 5) * 14;
+            const spreadIn = 12 + (i % 4) * 7;
+            const rad = lerp(spreadOut, spreadIn, clusterPull);
+            const startX = b.left + b.width * 0.5 + Math.cos(angle) * 85;
+            const startY = boxY + boxH * 0.5 + Math.sin(angle) * 95;
+            const targetX = clamp(c.x + Math.cos(angle + t * 0.3) * rad, b.left + 14, b.right - 14);
+            const targetY = clamp(c.y + Math.sin(angle + t * 0.3) * rad, boxY + 14, boxY + boxH - 14);
+            const x = lerp(startX, targetX, clusterPull);
+            const y = lerp(startY, targetY, clusterPull);
+
+            ctx.fillStyle = c.col;
+            ctx.beginPath();
+            ctx.arc(x, y, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          if (clusterPull > 0.4) {
+            ctx.globalAlpha = (clusterPull - 0.4) / 0.6;
+            centers.forEach((c) => {
+              ctx.fillStyle = "#e2e8f0";
+              ctx.font = `600 10px "JetBrains Mono", monospace`;
+              ctx.textAlign = "center";
+              ctx.fillText(c.label, c.x, c.y - 26);
+            });
+            ctx.globalAlpha = 1;
+            ctx.textAlign = "left";
+          }
+          drawProgressBar(b, t);
+        },
+
+        // 5. Diff & Patch Highlight
+        (t, b) => {
+          drawBackdrop("#090d14", "#111827");
+          drawTitleBlock(b, "Version Control", "Diff & Patch Highlight", "Unified hunk additions & removals", "#4ade80");
+          const rows = [
+            { sign: " ", text: "const retries = 2;", type: "ctx" },
+            { sign: "-", text: "if (err) throw err;", type: "del" },
+            { sign: "+", text: "if (err && attempt < retries) {", type: "add" },
+            { sign: "+", text: "  return backoff(attempt + 1);", type: "add" },
+            { sign: "+", text: "}", type: "add" },
+            { sign: " ", text: "return payload;", type: "ctx" }
+          ];
+          const topY = b.top + 96;
+          rows.forEach((r, idx) => {
+            const p = easeOutCubic(seg(t, 0.5 + idx * 1.15, 1.1 + idx * 1.15));
+            if (p <= 0) return;
+            const y = topY + idx * 46;
+            const slideX = lerp(24, 0, p);
+            let bg = "rgba(30, 41, 59, 0.45)";
+            let fg = "#cbd5e1";
+            if (r.type === "add") {
+              bg = "rgba(34, 197, 94, 0.18)";
+              fg = "#86efac";
+            } else if (r.type === "del") {
+              bg = "rgba(239, 68, 68, 0.18)";
+              fg = "#fca5a5";
+            }
+            ctx.save();
+            ctx.globalAlpha = p;
+            ctx.fillStyle = bg;
+            drawRoundRect(b.left + slideX, y, b.width, 36, 6);
+            ctx.fill();
+            ctx.fillStyle = fg;
+            ctx.font = `600 ${Math.max(10, logicalWidth * 0.028)}px "JetBrains Mono", monospace`;
+            ctx.fillText(`${r.sign} ${r.text}`, b.left + slideX + 10, y + 22);
+            ctx.restore();
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 6. API Request/Response Arc
+        (t, b) => {
+          drawBackdrop("#070b14", "#0f172a");
+          drawTitleBlock(b, "REST / RPC", "API Request/Response Arc", "Client request & JSON payload return", "#60a5fa");
+          const clientY = b.top + 115;
+          const serverY = b.top + b.height * 0.62;
+          const boxW = b.width * 0.72;
+          const boxX = b.cx - boxW / 2;
+
+          ctx.fillStyle = "#1e293b";
+          drawRoundRect(boxX, clientY, boxW, 44, 10);
+          ctx.fill();
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = `700 12px Inter, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.fillText("CLIENT APP", b.cx, clientY + 26);
+
+          ctx.fillStyle = "#172554";
+          drawRoundRect(boxX, serverY, boxW, 44, 10);
+          ctx.fill();
+          ctx.strokeStyle = "#3b82f6";
+          ctx.stroke();
+          ctx.fillStyle = "#dbeafe";
+          ctx.fillText("EDGE API GATEWAY", b.cx, serverY + 26);
+
+          // Request arc (0 -> 4.5s)
+          const reqP = easeInOutCubic(seg(t, 0.6, 4.2));
+          ctx.strokeStyle = "rgba(96, 165, 250, 0.45)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(b.cx - 24, clientY + 46);
+          ctx.quadraticCurveTo(b.left + 8, (clientY + serverY) / 2 + 22, b.cx - 24, serverY - 2);
+          ctx.stroke();
+
+          if (reqP > 0 && reqP < 1) {
+            const u = reqP;
+            const x = (1 - u) * (1 - u) * (b.cx - 24) + 2 * (1 - u) * u * (b.left + 8) + u * u * (b.cx - 24);
+            const y = (1 - u) * (1 - u) * (clientY + 46) + 2 * (1 - u) * u * ((clientY + serverY) / 2 + 22) + u * u * (serverY - 2);
+            ctx.fillStyle = "#60a5fa";
+            ctx.beginPath();
+            ctx.arc(x, y, 7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Response arc (4.5 -> 8.8s)
+          const resP = easeInOutCubic(seg(t, 4.6, 8.4));
+          ctx.strokeStyle = "rgba(52, 211, 153, 0.45)";
+          ctx.beginPath();
+          ctx.moveTo(b.cx + 24, serverY - 2);
+          ctx.quadraticCurveTo(b.right - 8, (clientY + serverY) / 2 + 22, b.cx + 24, clientY + 46);
+          ctx.stroke();
+
+          if (resP > 0 && resP < 1) {
+            const u = resP;
+            const x = (1 - u) * (1 - u) * (b.cx + 24) + 2 * (1 - u) * u * (b.right - 8) + u * u * (b.cx + 24);
+            const y = (1 - u) * (1 - u) * (serverY - 2) + 2 * (1 - u) * u * ((clientY + serverY) / 2 + 22) + u * u * (clientY + 46);
+            ctx.fillStyle = "#34d399";
+            ctx.beginPath();
+            ctx.arc(x, y, 7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.fillStyle = "#94a3b8";
+          ctx.font = `600 10px "JetBrains Mono", monospace`;
+          ctx.fillText(t < 4.5 ? "POST /v1/infer" : "200 OK { latency: 14ms }", b.cx, (clientY + serverY) / 2 + 24);
+          ctx.textAlign = "left";
+          drawProgressBar(b, t);
+        },
+
+        // 7. Microservice Dependency Map
+        (t, b) => {
+          drawBackdrop("#080c15", "#111827");
+          drawTitleBlock(b, "Distributed Systems", "Microservice Map", "Synchronous call chain & health", "#f59e0b");
+          const nodes = [
+            { name: "Auth Service", x: b.cx, y: b.top + 115 },
+            { name: "Order Service", x: b.left + b.width * 0.28, y: b.top + 235 },
+            { name: "Billing Service", x: b.right - b.width * 0.28, y: b.top + 235 },
+            { name: "Ledger DB", x: b.cx, y: b.top + 350 }
+          ];
+          const edges = [[0, 1], [0, 2], [1, 3], [2, 3]];
+
+          edges.forEach(([a, c], idx) => {
+            const p = easeOutCubic(seg(t, 1.0 + idx * 1.7, 2.1 + idx * 1.7));
+            ctx.strokeStyle = p > 0 ? "#fbbf24" : "#334155";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(nodes[a].x, nodes[a].y + 18);
+            ctx.lineTo(nodes[c].x, nodes[c].y - 18);
+            ctx.stroke();
+          });
+
+          nodes.forEach((n, idx) => {
+            const lit = t >= 0.6 + idx * 1.6;
+            const w = Math.max(106, b.width * 0.42);
+            ctx.fillStyle = lit ? "#451a03" : "#1e293b";
+            drawRoundRect(n.x - w / 2, n.y - 18, w, 36, 8);
+            ctx.fill();
+            ctx.strokeStyle = lit ? "#f59e0b" : "#475569";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            ctx.fillStyle = lit ? "#fef3c7" : "#cbd5e1";
+            ctx.font = `600 10.5px "JetBrains Mono", monospace`;
+            ctx.textAlign = "center";
+            ctx.fillText(n.name, n.x, n.y + 4);
+          });
+          ctx.textAlign = "left";
+          drawProgressBar(b, t);
+        },
+
+        // 8. CPU Pipeline Stage Bars
+        (t, b) => {
+          drawBackdrop("#070c14", "#0f172a");
+          drawTitleBlock(b, "Computer Architecture", "CPU Pipeline Stages", "Fetch · Decode · Exec · Retire", "#38bdf8");
+          const stages = ["FETCH", "DECODE", "EXECUTE", "RETIRE"];
+          const colors = ["#38bdf8", "#818cf8", "#f472b6", "#34d399"];
+          const startY = b.top + 105;
+          const stepIdx = Math.floor((t / CYCLE_DURATION) * 8) % 8;
+
+          stages.forEach((st, r) => {
+            const y = startY + r * 68;
+            ctx.fillStyle = "#cbd5e1";
+            ctx.font = `700 10px "JetBrains Mono", monospace`;
+            ctx.fillText(st, b.left, y + 18);
+
+            const laneX = b.left + 72;
+            const laneW = b.width - 72;
+            const cellW = laneW / 4 - 6;
+
+            for (let c = 0; c < 4; c++) {
+              const x = laneX + c * (cellW + 6);
+              const active = ((stepIdx - r - c) % 4 + 4) % 4 === 0;
+              ctx.fillStyle = active ? colors[r] : "rgba(30, 41, 59, 0.7)";
+              drawRoundRect(x, y, cellW, 28, 5);
+              ctx.fill();
+              if (active) {
+                ctx.fillStyle = "#060a12";
+                ctx.font = `700 9px "JetBrains Mono", monospace`;
+                ctx.fillText(`I${c + 1}`, x + 7, y + 17);
+              }
+            }
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 9. Memory Address & Cache Hit
+        (t, b) => {
+          drawBackdrop("#080c14", "#101827");
+          drawTitleBlock(b, "Memory Hierarchy", "Cache Hit vs. Miss", "L1/L2 lookup & main RAM fallback", "#22d3ee");
+          const tiers = [
+            { name: "L1 CACHE (1ns)", hit: true },
+            { name: "L2 CACHE (4ns)", hit: false },
+            { name: "MAIN RAM (80ns)", hit: true }
+          ];
+          const activeTier = Math.floor((t / CYCLE_DURATION) * tiers.length) % tiers.length;
+          const startY = b.top + 108;
+
+          tiers.forEach((tier, idx) => {
+            const y = startY + idx * 92;
+            const isCur = idx === activeTier;
+            ctx.fillStyle = isCur ? "rgba(34, 211, 238, 0.14)" : "rgba(15, 23, 42, 0.85)";
+            drawRoundRect(b.left, y, b.width, 64, 10);
+            ctx.fill();
+            ctx.strokeStyle = isCur ? "#22d3ee" : "#334155";
+            ctx.lineWidth = isCur ? 2 : 1;
+            ctx.stroke();
+
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = `700 11px "JetBrains Mono", monospace`;
+            ctx.fillText(tier.name, b.left + 14, y + 26);
+
+            ctx.fillStyle = tier.hit ? "#4ade80" : "#fb7185";
+            ctx.font = `700 10px "JetBrains Mono", monospace`;
+            ctx.fillText(tier.hit ? "● HIT [0x7F3A]" : "✕ MISS -> NEXT TIER", b.left + 14, y + 48);
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 10. Git Commit Graph Branching
+        (t, b) => {
+          drawBackdrop("#080c14", "#0f172a");
+          drawTitleBlock(b, "Source Control", "Git Commit Graph", "Feature branch split & fast-forward merge", "#f97316");
+          const mainY = b.top + 150;
+          const featY = b.top + 250;
+          const prog = easeOutCubic(seg(t, 0.5, 8.5));
+
+          // Main line
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(b.left + 20, mainY);
+          ctx.lineTo(b.left + 20 + b.width * 0.86 * prog, mainY);
+          ctx.stroke();
+
+          // Feature branch loop
+          if (prog > 0.25) {
+            const fp = clamp((prog - 0.25) / 0.55, 0, 1);
+            const x0 = b.left + 20 + b.width * 0.22;
+            const x1 = b.left + 20 + b.width * 0.68;
+            ctx.strokeStyle = "#f97316";
+            ctx.beginPath();
+            ctx.moveTo(x0, mainY);
+            ctx.lineTo(x0 + 28, featY);
+            ctx.lineTo(lerp(x0 + 28, x1 - 28, fp), featY);
+            if (fp >= 0.99) ctx.lineTo(x1, mainY);
+            ctx.stroke();
+          }
+
+          [0.1, 0.22, 0.45, 0.68, 0.86].forEach((pos, idx) => {
+            if (prog >= pos) {
+              ctx.fillStyle = idx === 2 ? "#f97316" : "#38bdf8";
+              ctx.beginPath();
+              ctx.arc(b.left + 20 + b.width * 0.86 * pos, idx === 2 ? featY : mainY, 7, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 11. Container Layer Stack
+        (t, b) => {
+          drawBackdrop("#070d17", "#0f1c2e");
+          drawTitleBlock(b, "Runtime Packaging", "Container Layer Stack", "Immutable read-only image layers", "#0ea5e9");
+          const layers = [
+            { name: "APP BINARY + ENTRYPOINT", col: "#38bdf8" },
+            { name: "NODE / PYTHON RUNTIME", col: "#0284c7" },
+            { name: "CA CERTS & SYSTEM LIBS", col: "#0369a1" },
+            { name: "ALPINE BASE ROOTFS (5MB)", col: "#1e3a8a" }
+          ];
+          const baseY = b.top + 320;
+
+          layers.forEach((l, idx) => {
+            const p = easeOutCubic(seg(t, 0.6 + idx * 1.8, 1.4 + idx * 1.8));
+            if (p <= 0) return;
+            const targetY = baseY - idx * 54;
+            const y = lerp(b.top + 70, targetY, p);
+            ctx.save();
+            ctx.globalAlpha = p;
+            ctx.fillStyle = l.col;
+            drawRoundRect(b.left + 10, y, b.width - 20, 42, 8);
+            ctx.fill();
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = `700 10.5px "JetBrains Mono", monospace`;
+            ctx.fillText(l.name, b.left + 22, y + 25);
+            ctx.restore();
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 12. Zero-Trust Auth Handshake
+        (t, b) => {
+          drawBackdrop("#080b14", "#111827");
+          drawTitleBlock(b, "Security", "Zero-Trust Handshake", "Verify identity & short-lived session", "#a78bfa");
+          const steps = [
+            "1. mTLS Device Attestation",
+            "2. Policy Engine Evaluation",
+            "3. Short-Lived JWT Issued",
+            "4. Continuous Scope Check"
+          ];
+          const active = Math.min(3, Math.floor((t / CYCLE_DURATION) * 4));
+          const startY = b.top + 108;
+
+          steps.forEach((s, idx) => {
+            const y = startY + idx * 72;
+            const done = idx <= active;
+            ctx.fillStyle = done ? "rgba(167, 139, 250, 0.16)" : "rgba(15, 23, 42, 0.8)";
+            drawRoundRect(b.left, y, b.width, 52, 10);
+            ctx.fill();
+            ctx.strokeStyle = done ? "#a78bfa" : "#334155";
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+
+            ctx.fillStyle = done ? "#ede9fe" : "#64748b";
+            ctx.font = `600 11px "JetBrains Mono", monospace`;
+            ctx.fillText(s, b.left + 14, y + 30);
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 13. Neural Layer Activation
+        (t, b) => {
+          drawBackdrop("#090914", "#131326");
+          drawTitleBlock(b, "Deep Learning", "Neural Layer Activation", "Forward signal propagation across layers", "#e879f9");
+          const colX = [b.left + 28, b.cx, b.right - 28];
+          const counts = [3, 4, 2];
+          const topArea = b.top + 115;
+          const hArea = b.height * 0.56;
+          const pulse = (t / CYCLE_DURATION) * 2;
+
+          const coords = counts.map((cnt, cIdx) =>
+            Array.from({ length: cnt }, (_, rIdx) => ({
+              x: colX[cIdx],
+              y: topArea + ((rIdx + 0.5) / cnt) * hArea
+            }))
+          );
+
+          for (let c = 0; c < coords.length - 1; c++) {
+            coords[c].forEach((a) => {
+              coords[c + 1].forEach((n) => {
+                const lit = Math.abs(pulse - (c + 0.5)) < 0.65;
+                ctx.strokeStyle = lit ? "rgba(232, 121, 249, 0.75)" : "rgba(148, 163, 184, 0.18)";
+                ctx.lineWidth = lit ? 2 : 1;
+                ctx.beginPath();
+                ctx.moveTo(a.x, a.y);
+                ctx.lineTo(n.x, n.y);
+                ctx.stroke();
+              });
+            });
+          }
+
+          coords.forEach((layer, cIdx) => {
+            layer.forEach((pt) => {
+              const glow = Math.abs(pulse - cIdx) < 0.55;
+              ctx.fillStyle = glow ? "#e879f9" : "#1e293b";
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y, 11, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = "#f5d0fe";
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+            });
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 14. Attention Weight Matrix
+        (t, b) => {
+          drawBackdrop("#080c16", "#101729");
+          drawTitleBlock(b, "Transformers", "Attention Weight Matrix", "Query-key softmax alignment scores", "#f43f5e");
+          const labels = ["CLS", "query", "doc", "rank"];
+          const gridSize = Math.min(b.width - 56, b.height * 0.48);
+          const gx = b.cx - gridSize / 2 + 16;
+          const gy = b.top + 126;
+          const cell = gridSize / 4;
+          const focusRow = Math.floor((t / CYCLE_DURATION) * 4) % 4;
+
+          labels.forEach((lbl, i) => {
+            ctx.fillStyle = i === focusRow ? "#fda4af" : "#94a3b8";
+            ctx.font = `600 9.5px "JetBrains Mono", monospace`;
+            ctx.fillText(lbl, gx - 34, gy + i * cell + cell * 0.6);
+            ctx.fillText(lbl, gx + i * cell + 4, gy - 10);
+          });
+
+          for (let r = 0; r < 4; r++) {
+            for (let c = 0; c < 4; c++) {
+              const weight = r === focusRow ? (c === 2 ? 0.88 : 0.12 + 0.08 * ((c + r) % 3)) : 0.18;
+              ctx.fillStyle = `rgba(244, 63, 94, ${clamp(weight, 0.12, 0.95)})`;
+              drawRoundRect(gx + c * cell + 2, gy + r * cell + 2, cell - 4, cell - 4, 5);
+              ctx.fill();
+            }
+          }
+          drawProgressBar(b, t);
+        },
+
+        // 15. RAG Retrieval Pipeline
+        (t, b) => {
+          drawBackdrop("#070d16", "#0e1a2b");
+          drawTitleBlock(b, "Grounded AI", "RAG Retrieval Pipeline", "Query -> Top-K chunks -> Answer", "#34d399");
+          const stages = [
+            "USER QUERY EMBEDDING",
+            "VECTOR TOP-K CHUNKS (#1, #4)",
+            "CONTEXT PROMPT ASSEMBLY",
+            "GROUNDED RESPONSE STREAM"
+          ];
+          const active = Math.min(3, Math.floor((t / CYCLE_DURATION) * 4));
+          stages.forEach((st, idx) => {
+            const y = b.top + 108 + idx * 72;
+            const on = idx <= active;
+            ctx.fillStyle = on ? "rgba(52, 211, 153, 0.15)" : "rgba(15, 23, 42, 0.85)";
+            drawRoundRect(b.left, y, b.width, 50, 9);
+            ctx.fill();
+            ctx.strokeStyle = on ? "#34d399" : "#334155";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.fillStyle = on ? "#d1fae5" : "#64748b";
+            ctx.font = `600 10.5px "JetBrains Mono", monospace`;
+            ctx.fillText(st, b.left + 12, y + 29);
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 16. Webhook Event Trigger
+        (t, b) => {
+          drawBackdrop("#080c14", "#111827");
+          drawTitleBlock(b, "Event-Driven", "Webhook Event Trigger", "Signed event fan-out to subscribers", "#fb7185");
+          const srcY = b.top + 115;
+          ctx.fillStyle = "#881337";
+          drawRoundRect(b.cx - 84, srcY, 168, 42, 10);
+          ctx.fill();
+          ctx.strokeStyle = "#fb7185";
+          ctx.stroke();
+          ctx.fillStyle = "#ffe4e6";
+          ctx.font = `700 10.5px "JetBrains Mono", monospace`;
+          ctx.textAlign = "center";
+          ctx.fillText("payment.succeeded", b.cx, srcY + 25);
+
+          const targets = ["Billing Worker", "Analytics Sink", "Notify Service"];
+          const wave = (t / CYCLE_DURATION) * 3.5;
+          targets.forEach((tgt, i) => {
+            const ty = b.top + 235 + i * 64;
+            const p = clamp(wave - i * 0.7, 0, 1);
+            ctx.strokeStyle = p > 0 ? "#fb7185" : "#334155";
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(b.cx, srcY + 42);
+            ctx.lineTo(b.cx, ty);
+            ctx.stroke();
+
+            ctx.fillStyle = p >= 1 ? "#4c0519" : "#1e293b";
+            drawRoundRect(b.left + 16, ty, b.width - 32, 40, 8);
+            ctx.fill();
+            ctx.fillStyle = "#f8fafc";
+            ctx.fillText(tgt, b.cx, ty + 24);
+          });
+          ctx.textAlign = "left";
+          drawProgressBar(b, t);
+        },
+
+        // 17. Load Balancer Round-Robin
+        (t, b) => {
+          drawBackdrop("#070c15", "#0f172a");
+          drawTitleBlock(b, "Traffic Routing", "Load Balancer Round-Robin", "Sequential distribution across nodes", "#38bdf8");
+          const lbY = b.top + 110;
+          ctx.fillStyle = "#0369a1";
+          drawRoundRect(b.cx - 86, lbY, 172, 42, 10);
+          ctx.fill();
+          ctx.fillStyle = "#f0f9ff";
+          ctx.font = `700 11px "JetBrains Mono", monospace`;
+          ctx.textAlign = "center";
+          ctx.fillText("LOAD BALANCER", b.cx, lbY + 25);
+
+          const reqCount = Math.floor(t * 1.4);
+          const targetNode = reqCount % 3;
+          const nodes = ["NODE-A", "NODE-B", "NODE-C"];
+          const ny = b.top + 250;
+          const colW = (b.width - 24) / 3;
+
+          nodes.forEach((name, idx) => {
+            const nx = b.left + 12 + idx * colW;
+            const active = idx === targetNode;
+            ctx.strokeStyle = active ? "#38bdf8" : "#334155";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(b.cx, lbY + 42);
+            ctx.lineTo(nx + colW / 2 - 4, ny);
+            ctx.stroke();
+
+            ctx.fillStyle = active ? "#0c4a6e" : "#1e293b";
+            drawRoundRect(nx, ny, colW - 8, 56, 8);
+            ctx.fill();
+            ctx.strokeStyle = active ? "#7dd3fc" : "#475569";
+            ctx.stroke();
+
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = `700 10px "JetBrains Mono", monospace`;
+            ctx.fillText(name, nx + (colW - 8) / 2, ny + 32);
+          });
+          ctx.textAlign = "left";
+          drawProgressBar(b, t);
+        },
+
+        // 18. Database Index B-Tree Walk
+        (t, b) => {
+          drawBackdrop("#080c14", "#111827");
+          drawTitleBlock(b, "Storage Engine", "Database Index B-Tree Walk", "Logarithmic key lookup to leaf page", "#facc15");
+          const path = [
+            { x: b.cx, y: b.top + 115, label: "[ <500 | >=500 ]" },
+            { x: b.right - b.width * 0.28, y: b.top + 215, label: "[ 500..799 | >=800 ]" },
+            { x: b.cx + b.width * 0.14, y: b.top + 315, label: "KEY=642 -> ROW #91" }
+          ];
+          const step = Math.min(2, Math.floor((t / CYCLE_DURATION) * 3));
+
+          ctx.strokeStyle = "#475569";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(path[0].x, path[0].y + 18);
+          ctx.lineTo(path[1].x, path[1].y - 18);
+          ctx.moveTo(path[1].x, path[1].y + 18);
+          ctx.lineTo(path[2].x, path[2].y - 18);
+          ctx.stroke();
+
+          path.forEach((pNode, idx) => {
+            const on = idx <= step;
+            const w = Math.max(138, b.width * 0.56);
+            ctx.fillStyle = on ? "#422006" : "#1e293b";
+            drawRoundRect(pNode.x - w / 2, pNode.y - 18, w, 36, 8);
+            ctx.fill();
+            ctx.strokeStyle = on ? "#facc15" : "#475569";
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+            ctx.fillStyle = on ? "#fef08a" : "#94a3b8";
+            ctx.font = `600 9.5px "JetBrains Mono", monospace`;
+            ctx.textAlign = "center";
+            ctx.fillText(pNode.label, pNode.x, pNode.y + 4);
+          });
+          ctx.textAlign = "left";
+          drawProgressBar(b, t);
+        },
+
+        // 19. Rate Limit Token Bucket
+        (t, b) => {
+          drawBackdrop("#070d16", "#0e1729");
+          drawTitleBlock(b, "API Protection", "Rate Limit Token Bucket", "Burst capacity & steady refill rate", "#2dd4bf");
+          const bucketW = Math.min(180, b.width * 0.58);
+          const bucketH = 190;
+          const bx = b.cx - bucketW / 2;
+          const by = b.top + 112;
+
+          const wave = 0.5 + 0.42 * Math.sin(t * 1.1);
+          const fillH = bucketH * wave;
+
+          ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+          drawRoundRect(bx, by, bucketW, bucketH, 12);
+          ctx.fill();
+
+          ctx.fillStyle = wave > 0.22 ? "rgba(45, 212, 191, 0.35)" : "rgba(244, 63, 94, 0.38)";
+          drawRoundRect(bx + 4, by + bucketH - fillH - 4, bucketW - 8, Math.max(8, fillH), 9);
+          ctx.fill();
+
+          ctx.strokeStyle = "#2dd4bf";
+          ctx.lineWidth = 2;
+          drawRoundRect(bx, by, bucketW, bucketH, 12);
+          ctx.stroke();
+
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = `700 13px "JetBrains Mono", monospace`;
+          ctx.textAlign = "center";
+          ctx.fillText(`${Math.round(wave * 100)} TOKENS`, b.cx, by + bucketH / 2 + 4);
+          ctx.textAlign = "left";
+          drawProgressBar(b, t);
+        },
+
+        // 20. Cron & Queue Worker Flow
+        (t, b) => {
+          drawBackdrop("#080c14", "#111827");
+          drawTitleBlock(b, "Background Jobs", "Cron & Queue Workers", "Scheduled jobs dequeued by workers", "#a3e635");
+          const qY = b.top + 150;
+          const slotW = (b.width - 24) / 4;
+          const shift = (t / CYCLE_DURATION) * 4;
+
+          ctx.fillStyle = "#bef264";
+          ctx.font = `700 10px "JetBrains Mono", monospace`;
+          ctx.fillText("JOB QUEUE (FIFO)", b.left, qY - 14);
+
+          for (let i = 0; i < 4; i++) {
+            const x = b.left + 12 + i * slotW;
+            const active = Math.floor(shift) % 4 === i;
+            ctx.fillStyle = active ? "#365314" : "#1e293b";
+            drawRoundRect(x, qY, slotW - 6, 44, 7);
+            ctx.fill();
+            ctx.strokeStyle = active ? "#a3e635" : "#475569";
+            ctx.stroke();
+            ctx.fillStyle = "#ecfccb";
+            ctx.font = `600 9.5px "JetBrains Mono", monospace`;
+            ctx.fillText(`#${i + 101}`, x + 8, qY + 26);
+          }
+
+          const wy = b.top + 265;
+          ["WORKER-1", "WORKER-2"].forEach((wName, idx) => {
+            const x = b.left + idx * (b.width / 2 + 6);
+            const w = b.width / 2 - 6;
+            ctx.fillStyle = "#172554";
+            drawRoundRect(x, wy, w, 52, 8);
+            ctx.fill();
+            ctx.strokeStyle = "#60a5fa";
+            ctx.stroke();
+            ctx.fillStyle = "#dbeafe";
+            ctx.font = `700 10px "JetBrains Mono", monospace`;
+            ctx.fillText(wName, x + 12, wy + 30);
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 21. Isometric Server Rack & Cooling
+        (t, b) => {
+          drawBackdrop("#070b14", "#0d1526");
+          drawTitleBlock(b, "Infrastructure", "Server Rack & Airflow", "Cold-aisle intake & thermal telemetry", "#38bdf8");
+          const rackX = b.cx - 72;
+          const rackY = b.top + 105;
+          const rackW = 144;
+          const rackH = 220;
+
+          ctx.fillStyle = "#0f172a";
+          drawRoundRect(rackX, rackY, rackW, rackH, 10);
+          ctx.fill();
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+
+          for (let u = 0; u < 5; u++) {
+            const uy = rackY + 14 + u * 40;
+            ctx.fillStyle = "#1e293b";
+            drawRoundRect(rackX + 12, uy, rackW - 24, 28, 5);
+            ctx.fill();
+            const ledOn = Math.floor(t * 4 + u) % 2 === 0;
+            ctx.fillStyle = ledOn ? "#4ade80" : "#38bdf8";
+            ctx.beginPath();
+            ctx.arc(rackX + 24, uy + 14, 3.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          const airP = (t / CYCLE_DURATION) * 3;
+          for (let a = 0; a < 3; a++) {
+            const ay = rackY + 24 + ((airP + a) % 3) * 62;
+            ctx.strokeStyle = "#7dd3fc";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(rackX - 24, ay);
+            ctx.lineTo(rackX - 8, ay);
+            ctx.stroke();
+          }
+          drawProgressBar(b, t);
+        },
+
+        // 22. Blueprint Wireframe Schematics
+        (t, b) => {
+          drawBackdrop("#06172a", "#092440", "rgba(125, 211, 252, 0.12)");
+          drawTitleBlock(b, "System Design", "Blueprint Schematics", "Technical wireframe & dimension callouts", "#7dd3fc");
+          const drawP = easeOutCubic(seg(t, 0.5, 7.5));
+          const bx = b.left + 12;
+          const by = b.top + 115;
+          const bw = b.width - 24;
+          const bh = 210;
+
+          ctx.strokeStyle = "#bae6fd";
+          ctx.lineWidth = 1.8;
+          ctx.strokeRect(bx, by, bw * drawP, bh);
+          if (drawP > 0.4) {
+            ctx.beginPath();
+            ctx.moveTo(bx + bw * 0.5, by);
+            ctx.lineTo(bx + bw * 0.5, by + bh);
+            ctx.moveTo(bx, by + bh * 0.5);
+            ctx.lineTo(bx + bw, by + bh * 0.5);
+            ctx.stroke();
+          }
+          ctx.fillStyle = "#e0f2fe";
+          ctx.font = `600 10px "JetBrains Mono", monospace`;
+          ctx.fillText("SYS-SPEC // 99.99% SLA", bx + 10, by - 10);
+          drawProgressBar(b, t);
+        },
+
+        // 23. Glassmorphic HUD Cards
+        (t, b) => {
+          drawBackdrop("#0b0a1d", "#181236");
+          drawTitleBlock(b, "Telemetry UI", "Glassmorphic HUD Cards", "Layered translucent live system readouts", "#c084fc");
+          const cards = [
+            { title: "CPU UTILIZATION", val: `${Math.round(28 + 18 * Math.sin(t * 1.2))}%`, col: "#c084fc" },
+            { title: "P99 LATENCY", val: `${Math.round(14 + 5 * Math.cos(t * 1.4))}ms`, col: "#38bdf8" },
+            { title: "ACTIVE SOCKETS", val: `${Math.round(4120 + 240 * Math.sin(t))}`, col: "#34d399" }
+          ];
+          cards.forEach((c, idx) => {
+            const p = easeOutCubic(seg(t, 0.4 + idx * 1.4, 1.2 + idx * 1.4));
+            const y = lerp(b.top + 140, b.top + 104 + idx * 84, p);
+            ctx.save();
+            ctx.globalAlpha = p;
+            ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+            drawRoundRect(b.left, y, b.width, 66, 14);
+            ctx.fill();
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+
+            ctx.fillStyle = c.col;
+            ctx.font = `700 10px "JetBrains Mono", monospace`;
+            ctx.fillText(c.title, b.left + 16, y + 24);
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = `800 18px Inter, sans-serif`;
+            ctx.fillText(c.val, b.left + 16, y + 50);
+            ctx.restore();
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 24. Neo-Brutalist Tech Poster
+        (t, b) => {
+          drawBackdrop("#fef08a", "#fde047", "rgba(15, 23, 42, 0.08)");
+          drawTitleBlock(b, "Bold Tech", "Neo-Brutalist Poster", "High-contrast offset cards & sharp rules", "#0f172a");
+          ctx.fillStyle = "#0f172a";
+          ctx.font = `800 22px Inter, sans-serif`;
+          ctx.fillText("SHIP FAST.", b.left, b.top + 22);
+          ctx.fillStyle = "#334155";
+          ctx.font = `600 12px Inter, sans-serif`;
+          ctx.fillText("Zero bloat · Deterministic builds", b.left, b.top + 48);
+
+          const blocks = ["ZERO DOWNTIME", "EDGE NATIVE", "TYPE SAFE"];
+          blocks.forEach((txt, idx) => {
+            const p = easeOutCubic(seg(t, 0.5 + idx * 1.6, 1.1 + idx * 1.6));
+            if (p <= 0) return;
+            const y = b.top + 105 + idx * 78;
+            ctx.fillStyle = "#0f172a";
+            drawRoundRect(b.left + 5, y + 5, b.width - 5, 54, 4);
+            ctx.fill();
+
+            ctx.fillStyle = idx === 1 ? "#38bdf8" : "#ffffff";
+            drawRoundRect(b.left, y, b.width - 5, 54, 4);
+            ctx.fill();
+            ctx.strokeStyle = "#0f172a";
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            ctx.fillStyle = "#0f172a";
+            ctx.font = `800 13px "JetBrains Mono", monospace`;
+            ctx.fillText(txt, b.left + 14, y + 32);
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 25. Swiss Grid Editorial Tech
+        (t, b) => {
+          drawBackdrop("#0c0f14", "#121722", "rgba(248, 250, 252, 0.05)");
+          drawTitleBlock(b, "01 / ARCHITECTURE", "Swiss Grid Editorial", "Structured modular index & hierarchy", "#f97316");
+          const cols = 2;
+          const colW = (b.width - 12) / cols;
+          const items = [
+            ["01", "INGEST", "Stream events"],
+            ["02", "PARSE", "Validate schema"],
+            ["03", "INDEX", "Partition keys"],
+            ["04", "SERVE", "Sub-10ms read"]
+          ];
+          items.forEach(([num, head, sub], idx) => {
+            const c = idx % 2;
+            const r = Math.floor(idx / 2);
+            const x = b.left + c * (colW + 12);
+            const y = b.top + 112 + r * 124;
+            const p = easeOutCubic(seg(t, 0.5 + idx * 1.5, 1.2 + idx * 1.5));
+            ctx.save();
+            ctx.globalAlpha = clamp(0.25 + p * 0.75, 0, 1);
+            ctx.strokeStyle = "#475569";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x, y, colW, 104);
+            ctx.fillStyle = "#f97316";
+            ctx.font = `800 16px "JetBrains Mono", monospace`;
+            ctx.fillText(num, x + 10, y + 26);
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = `700 12px Inter, sans-serif`;
+            ctx.fillText(head, x + 10, y + 54);
+            ctx.fillStyle = "#94a3b8";
+            ctx.font = `500 10.5px Inter, sans-serif`;
+            ctx.fillText(sub, x + 10, y + 76);
+            ctx.restore();
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 26. Dark Mode IDE Inspector
+        (t, b) => {
+          drawBackdrop("#090d16", "#111827");
+          drawTitleBlock(b, "Developer Tooling", "Dark Mode IDE Inspector", "Live expression watch & type preview", "#60a5fa");
+          const code = [
+            "async function fetchUser(id) {",
+            "  const res = await db.get(id);",
+            "  return res ?? null;",
+            "}"
+          ];
+          ctx.fillStyle = "#0b1120";
+          drawRoundRect(b.left, b.top + 102, b.width, 132, 10);
+          ctx.fill();
+          ctx.strokeStyle = "#1e293b";
+          ctx.stroke();
+
+          code.forEach((line, i) => {
+            const p = seg(t, 0.4 + i * 1.2, 1.0 + i * 1.2);
+            const count = Math.floor(p * line.length);
+            ctx.fillStyle = i === 1 ? "#93c5fd" : "#e2e8f0";
+            ctx.font = `500 10px "JetBrains Mono", monospace`;
+            ctx.fillText(`${i + 1}  ${line.slice(0, count)}`, b.left + 10, b.top + 126 + i * 24);
+          });
+
+          const watchP = easeOutCubic(seg(t, 4.5, 6.0));
+          if (watchP > 0) {
+            ctx.fillStyle = "rgba(59, 130, 246, 0.16)";
+            drawRoundRect(b.left, b.top + 252, b.width, 64, 10);
+            ctx.fill();
+            ctx.strokeStyle = "#60a5fa";
+            ctx.stroke();
+            ctx.fillStyle = "#bfdbfe";
+            ctx.font = `600 10px "JetBrains Mono", monospace`;
+            ctx.fillText("WATCH res -> { id: 42, active: true }", b.left + 12, b.top + 288);
+          }
+          drawProgressBar(b, t);
+        },
+
+        // 27. Latency & Throughput Sparklines
+        (t, b) => {
+          drawBackdrop("#070c15", "#0f172a");
+          drawTitleBlock(b, "Performance", "Latency & Throughput", "Real-time p95 curve & RPS bars", "#22d3ee");
+          const chartX = b.left + 10;
+          const chartY = b.top + 114;
+          const chartW = b.width - 20;
+          const chartH = 140;
+
+          ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+          drawRoundRect(chartX, chartY, chartW, chartH, 10);
+          ctx.fill();
+
+          const pts = 18;
+          const drawCount = Math.max(2, Math.floor((t / CYCLE_DURATION) * pts));
+          ctx.strokeStyle = "#22d3ee";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          for (let i = 0; i < drawCount; i++) {
+            const x = chartX + 10 + (i / (pts - 1)) * (chartW - 20);
+            const y = chartY + chartH * 0.55 + Math.sin(i * 0.7 + t * 1.5) * 32;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+
+          // Bottom RPS bars
+          const barTop = chartY + chartH + 22;
+          for (let i = 0; i < 10; i++) {
+            const bh = 18 + ((Math.sin(i * 1.1 + t * 2) + 1) * 0.5) * 44;
+            const bw = (chartW - 36) / 10;
+            ctx.fillStyle = "#38bdf8";
+            drawRoundRect(chartX + i * (bw + 4), barTop + 66 - bh, bw, bh, 3);
+            ctx.fill();
+          }
+          drawProgressBar(b, t);
+        },
+
+        // 28. Comparison Split-Screen (A vs. B)
+        (t, b) => {
+          drawBackdrop("#080c14", "#0f172a");
+          drawTitleBlock(b, "Trade-Offs", "Comparison Split (A vs. B)", "Side-by-side architecture contrast", "#f472b6");
+          const midX = b.cx;
+          const topY = b.top + 106;
+          const h = b.height * 0.62;
+
+          ctx.fillStyle = "rgba(239, 68, 68, 0.12)";
+          ctx.fillRect(b.left, topY, midX - b.left - 4, h);
+          ctx.fillStyle = "rgba(16, 185, 129, 0.14)";
+          ctx.fillRect(midX + 4, topY, b.right - midX - 4, h);
+
+          ctx.fillStyle = "#fca5a5";
+          ctx.font = `700 11px "JetBrains Mono", monospace`;
+          ctx.fillText("A: POLLING", b.left + 10, topY + 24);
+          ctx.fillStyle = "#6ee7b7";
+          ctx.fillText("B: STREAM", midX + 14, topY + 24);
+
+          const pulseY = topY + 56 + ((t * 58) % (h - 72));
+          ctx.fillStyle = "#f87171";
+          ctx.beginPath();
+          ctx.arc(b.left + (midX - b.left) * 0.5, pulseY, 5, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#34d399";
+          ctx.beginPath();
+          ctx.arc(midX + (b.right - midX) * 0.5, topY + 56 + ((t * 115) % (h - 72)), 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          drawProgressBar(b, t);
+        },
+
+        // 29. Step-by-Step Numbered Cards
+        (t, b) => {
+          drawBackdrop("#080c14", "#111827");
+          drawTitleBlock(b, "Workflow", "Step-by-Step Cards", "Sequential four-stage execution", "#fbbf24");
+          const steps = [
+            ["01", "Parse Input AST"],
+            ["02", "Optimize Graph"],
+            ["03", "Compile Bytecode"],
+            ["04", "Verify & Run"]
+          ];
+          const active = Math.min(3, Math.floor((t / CYCLE_DURATION) * 4));
+          steps.forEach(([num, label], idx) => {
+            const y = b.top + 106 + idx * 72;
+            const on = idx === active;
+            ctx.fillStyle = on ? "rgba(251, 191, 36, 0.18)" : "rgba(15, 23, 42, 0.85)";
+            drawRoundRect(b.left, y, b.width, 54, 10);
+            ctx.fill();
+            ctx.strokeStyle = on ? "#fbbf24" : "#334155";
+            ctx.lineWidth = on ? 2 : 1;
+            ctx.stroke();
+
+            ctx.fillStyle = "#fbbf24";
+            ctx.font = `800 14px "JetBrains Mono", monospace`;
+            ctx.fillText(num, b.left + 14, y + 32);
+
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = `600 12px Inter, sans-serif`;
+            ctx.fillText(label, b.left + 52, y + 32);
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 30. Kinetic Keyword Callouts
+        (t, b) => {
+          drawBackdrop("#070912", "#121629");
+          drawTitleBlock(b, "Key Concepts", "Kinetic Keyword Callouts", "Punchy high-impact term emphasis", "#38bdf8");
+          const words = ["IDEMPOTENT", "STATELESS", "OBSERVABLE", "RESILIENT"];
+          const idx = Math.min(3, Math.floor((t / CYCLE_DURATION) * 4));
+          const localP = easeOutCubic(seg(t, idx * 2.5, idx * 2.5 + 0.8));
+
+          ctx.save();
+          ctx.translate(b.cx, b.top + b.height * 0.44);
+          const scale = lerp(0.75, 1.08, localP);
+          ctx.scale(scale, scale);
+          ctx.fillStyle = "#38bdf8";
+          ctx.font = `800 ${Math.max(20, logicalWidth * 0.068)}px Inter, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.fillText(words[idx], 0, 0);
+          ctx.restore();
+
+          drawProgressBar(b, t);
+        },
+
+        // 31. Circuit Trace & Logic Gates
+        (t, b) => {
+          drawBackdrop("#06110e", "#0b1f19");
+          drawTitleBlock(b, "Hardware Logic", "Circuit Trace & Gates", "Binary signal propagation across gates", "#4ade80");
+          const sigA = Math.floor(t * 0.9) % 2;
+          const sigB = Math.floor(t * 0.45) % 2;
+          const outAnd = sigA & sigB;
+
+          const xIn = b.left + 16;
+          const yA = b.top + 140;
+          const yB = b.top + 220;
+          const gateX = b.cx - 26;
+          const gateY = b.top + 150;
+
+          ctx.strokeStyle = sigA ? "#4ade80" : "#475569";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(xIn, yA);
+          ctx.lineTo(gateX, yA);
+          ctx.stroke();
+
+          ctx.strokeStyle = sigB ? "#4ade80" : "#475569";
+          ctx.beginPath();
+          ctx.moveTo(xIn, yB);
+          ctx.lineTo(gateX, yB);
+          ctx.stroke();
+
+          ctx.fillStyle = "#14532d";
+          drawRoundRect(gateX, gateY, 64, 84, 10);
+          ctx.fill();
+          ctx.strokeStyle = "#4ade80";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = "#dcfce7";
+          ctx.font = `700 11px "JetBrains Mono", monospace`;
+          ctx.fillText("AND", gateX + 18, gateY + 46);
+
+          ctx.strokeStyle = outAnd ? "#4ade80" : "#475569";
+          ctx.beginPath();
+          ctx.moveTo(gateX + 64, gateY + 42);
+          ctx.lineTo(b.right - 16, gateY + 42);
+          ctx.stroke();
+
+          ctx.fillStyle = "#86efac";
+          ctx.font = `700 11px "JetBrains Mono", monospace`;
+          ctx.fillText(`A=${sigA} B=${sigB} -> OUT=${outAnd}`, b.left, b.top + 305);
+          drawProgressBar(b, t);
+        },
+
+        // 32. Encryption Key & Cipher Wheel
+        (t, b) => {
+          drawBackdrop("#080b14", "#111827");
+          drawTitleBlock(b, "Cryptography", "Encryption & Cipher Wheel", "Rotating key transform on payload", "#a78bfa");
+          const cx = b.cx;
+          const cy = b.top + 205;
+          const r = Math.min(72, b.width * 0.24);
+          const angle = (t / CYCLE_DURATION) * Math.PI * 4;
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(angle);
+          ctx.strokeStyle = "#a78bfa";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+          for (let i = 0; i < 8; i++) {
+            const a = (i / 8) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * (r - 10), Math.sin(a) * (r - 10));
+            ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          ctx.fillStyle = "#ede9fe";
+          ctx.font = `700 10.5px "JetBrains Mono", monospace`;
+          ctx.textAlign = "center";
+          ctx.fillText("AES-256-GCM // ROTATING KEY", cx, cy + r + 32);
+          ctx.textAlign = "left";
+          drawProgressBar(b, t);
+        },
+
+        // 33. DNS Resolution Cascade
+        (t, b) => {
+          drawBackdrop("#070d16", "#0f172a");
+          drawTitleBlock(b, "Name Resolution", "DNS Resolution Cascade", "Stub -> Recursive -> Root -> Auth", "#38bdf8");
+          const hops = [
+            "1. Stub Resolver (api.dev)",
+            "2. Recursive Cache Lookup",
+            "3. Root / .dev TLD NS",
+            "4. Authoritative A/AAAA Record"
+          ];
+          const active = Math.min(3, Math.floor((t / CYCLE_DURATION) * 4));
+          hops.forEach((h, idx) => {
+            const y = b.top + 108 + idx * 72;
+            const on = idx <= active;
+            ctx.fillStyle = on ? "rgba(56, 189, 248, 0.16)" : "rgba(15, 23, 42, 0.85)";
+            drawRoundRect(b.left, y, b.width, 50, 8);
+            ctx.fill();
+            ctx.strokeStyle = on ? "#38bdf8" : "#334155";
+            ctx.stroke();
+            ctx.fillStyle = on ? "#e0f2fe" : "#64748b";
+            ctx.font = `600 10px "JetBrains Mono", monospace`;
+            ctx.fillText(h, b.left + 12, y + 29);
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 34. CDN Edge PoP Map
+        (t, b) => {
+          drawBackdrop("#070c15", "#0e172a");
+          drawTitleBlock(b, "Edge Delivery", "CDN Edge PoP Map", "Nearest point-of-presence cache hit", "#2dd4bf");
+          const mapY = b.top + 110;
+          const mapH = 220;
+          ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+          drawRoundRect(b.left, mapY, b.width, mapH, 12);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(45, 212, 191, 0.3)";
+          ctx.stroke();
+
+          const pops = [
+            { x: b.left + b.width * 0.22, y: mapY + 65, name: "SFO" },
+            { x: b.left + b.width * 0.52, y: mapY + 52, name: "FRA" },
+            { x: b.left + b.width * 0.78, y: mapY + 125, name: "SIN" },
+            { x: b.left + b.width * 0.38, y: mapY + 155, name: "GRU" }
+          ];
+          const litIdx = Math.floor((t / CYCLE_DURATION) * pops.length) % pops.length;
+
+          pops.forEach((p, idx) => {
+            const active = idx === litIdx;
+            ctx.fillStyle = active ? "#2dd4bf" : "#334155";
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, active ? 9 : 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = active ? "#ccfbf1" : "#94a3b8";
+            ctx.font = `700 9.5px "JetBrains Mono", monospace`;
+            ctx.fillText(p.name, p.x - 10, p.y - 12);
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 35. OAuth / Token Scopes Flow
+        (t, b) => {
+          drawBackdrop("#080c14", "#111827");
+          drawTitleBlock(b, "Access Control", "OAuth & Token Scopes", "Least-privilege capability claims", "#fbbf24");
+          const scopes = ["read:repo", "write:pr", "read:ci", "admin:org"];
+          const activeCount = Math.min(4, 1 + Math.floor((t / CYCLE_DURATION) * 4));
+
+          ctx.fillStyle = "#1e293b";
+          drawRoundRect(b.left, b.top + 108, b.width, 52, 10);
+          ctx.fill();
+          ctx.strokeStyle = "#fbbf24";
+          ctx.stroke();
+          ctx.fillStyle = "#fef08a";
+          ctx.font = `700 11px "JetBrains Mono", monospace`;
+          ctx.fillText("ACCESS_TOKEN // SCOPES ATTACHED", b.left + 14, b.top + 138);
+
+          scopes.forEach((sc, idx) => {
+            const y = b.top + 184 + idx * 46;
+            const granted = idx < activeCount;
+            ctx.fillStyle = granted ? "rgba(251, 191, 36, 0.16)" : "rgba(15, 23, 42, 0.6)";
+            drawRoundRect(b.left + 12, y, b.width - 24, 34, 7);
+            ctx.fill();
+            ctx.fillStyle = granted ? "#fde047" : "#64748b";
+            ctx.font = `600 10px "JetBrains Mono", monospace`;
+            ctx.fillText(`${granted ? "✓" : "○"} ${sc}`, b.left + 24, y + 21);
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 36. CI/CD Build Stage Track
+        (t, b) => {
+          drawBackdrop("#070d16", "#0e1729");
+          drawTitleBlock(b, "Delivery Pipeline", "CI/CD Build Stage Track", "Lint -> Test -> Build -> Deploy", "#34d399");
+          const stages = ["LINT", "UNIT TESTS", "BUILD IMAGE", "DEPLOY EDGE"];
+          const doneIdx = Math.min(3, Math.floor((t / CYCLE_DURATION) * 4));
+
+          stages.forEach((st, idx) => {
+            const y = b.top + 108 + idx * 72;
+            const passed = idx < doneIdx;
+            const running = idx === doneIdx;
+            ctx.fillStyle = passed ? "rgba(52, 211, 153, 0.18)" : running ? "rgba(56, 189, 248, 0.18)" : "rgba(15, 23, 42, 0.85)";
+            drawRoundRect(b.left, y, b.width, 52, 9);
+            ctx.fill();
+            ctx.strokeStyle = passed ? "#34d399" : running ? "#38bdf8" : "#334155";
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+
+            const badge = passed ? "PASS" : running ? "RUN..." : "QUEUED";
+            ctx.fillStyle = passed ? "#6ee7b7" : running ? "#7dd3fc" : "#94a3b8";
+            ctx.font = `700 10.5px "JetBrains Mono", monospace`;
+            ctx.fillText(`[${badge}] ${st}`, b.left + 14, y + 30);
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 37. Observability Trace Waterfall
+        (t, b) => {
+          drawBackdrop("#080c14", "#111827");
+          drawTitleBlock(b, "Tracing", "Observability Waterfall", "Distributed span timing & bottleneck", "#c084fc");
+          const spans = [
+            { name: "gateway.recv", start: 0.05, len: 0.85, col: "#38bdf8" },
+            { name: "auth.verify", start: 0.12, len: 0.22, col: "#34d399" },
+            { name: "db.query [slow]", start: 0.34, len: 0.44, col: "#f43f5e" },
+            { name: "json.serialize", start: 0.78, len: 0.12, col: "#c084fc" }
+          ];
+          const reveal = (t / CYCLE_DURATION) * 1.15;
+
+          spans.forEach((sp, idx) => {
+            const y = b.top + 114 + idx * 68;
+            ctx.fillStyle = "#cbd5e1";
+            ctx.font = `600 10px "JetBrains Mono", monospace`;
+            ctx.fillText(sp.name, b.left, y - 6);
+
+            const trackW = b.width;
+            ctx.fillStyle = "rgba(30, 41, 59, 0.7)";
+            drawRoundRect(b.left, y + 4, trackW, 24, 5);
+            ctx.fill();
+
+            const visLen = clamp(reveal - sp.start, 0, sp.len);
+            if (visLen > 0) {
+              ctx.fillStyle = sp.col;
+              drawRoundRect(b.left + trackW * sp.start, y + 4, trackW * visLen, 24, 5);
+              ctx.fill();
+            }
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 38. WebSocket Duplex Stream
+        (t, b) => {
+          drawBackdrop("#070c15", "#0f172a");
+          drawTitleBlock(b, "Realtime Transport", "WebSocket Duplex Stream", "Bidirectional persistent event frames", "#38bdf8");
+          const yTop = b.top + 115;
+          const yBot = b.top + 315;
+
+          ctx.fillStyle = "#1e293b";
+          drawRoundRect(b.left, yTop, b.width, 40, 8);
+          ctx.fill();
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = `700 11px "JetBrains Mono", monospace`;
+          ctx.fillText("BROWSER CLIENT", b.left + 14, yTop + 24);
+
+          drawRoundRect(b.left, yBot, b.width, 40, 8);
+          ctx.fill();
+          ctx.fillText("WS STREAM SERVER", b.left + 14, yBot + 24);
+
+          const upP = (t * 0.45) % 1;
+          const dnP = ((t * 0.45) + 0.5) % 1;
+
+          ctx.fillStyle = "#38bdf8";
+          ctx.beginPath();
+          ctx.arc(b.left + b.width * 0.32, lerp(yBot, yTop + 40, upP), 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#34d399";
+          ctx.beginPath();
+          ctx.arc(b.left + b.width * 0.68, lerp(yTop + 40, yBot, dnP), 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          drawProgressBar(b, t);
+        },
+
+        // 39. Serialization Wire Format
+        (t, b) => {
+          drawBackdrop("#080c14", "#111827");
+          drawTitleBlock(b, "Wire Encoding", "Serialization Format", "Structured object to compact bytes", "#f59e0b");
+          const morph = easeInOutCubic(Math.sin((t / CYCLE_DURATION) * Math.PI));
+          const y = b.top + 140;
+
+          if (morph < 0.5) {
+            ctx.fillStyle = "rgba(245, 158, 11, 0.14)";
+            drawRoundRect(b.left, y, b.width, 130, 10);
+            ctx.fill();
+            ctx.strokeStyle = "#f59e0b";
+            ctx.stroke();
+            ctx.fillStyle = "#fef3c7";
+            ctx.font = `600 10.5px "JetBrains Mono", monospace`;
+            ctx.fillText('{ "ok": true,', b.left + 16, y + 36);
+            ctx.fillText('  "seq": 8042,', b.left + 16, y + 62);
+            ctx.fillText('  "tag": "v2" }', b.left + 16, y + 88);
+          } else {
+            const bytes = ["0x7B", "0x01", "0x1F", "0x6A", "0x02", "0x7D"];
+            const bw = (b.width - 25) / 3;
+            bytes.forEach((hx, idx) => {
+              const bx = b.left + (idx % 3) * (bw + 12);
+              const by = y + Math.floor(idx / 3) * 64;
+              ctx.fillStyle = "#1e293b";
+              drawRoundRect(bx, by, bw, 48, 7);
+              ctx.fill();
+              ctx.strokeStyle = "#fbbf24";
+              ctx.stroke();
+              ctx.fillStyle = "#fde68a";
+              ctx.font = `700 11px "JetBrains Mono", monospace`;
+              ctx.fillText(hx, bx + 14, by + 28);
+            });
+          }
+          drawProgressBar(b, t);
+        },
+
+        // 40. Sandboxed Execution Frame
+        (t, b) => {
+          drawBackdrop("#070c14", "#0f172a");
+          drawTitleBlock(b, "Runtime Isolation", "Sandboxed Execution", "Contained untrusted code boundary", "#f43f5e");
+          const sx = b.left + 14;
+          const sy = b.top + 114;
+          const sw = b.width - 28;
+          const sh = 210;
+
+          ctx.strokeStyle = "#fb7185";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([7, 5]);
+          drawRoundRect(sx, sy, sw, sh, 12);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          const bx = sx + 22 + Math.sin(t * 2.2) * (sw * 0.22);
+          const by = sy + 64 + Math.cos(t * 1.7) * 32;
+          ctx.fillStyle = "rgba(244, 63, 94, 0.25)";
+          drawRoundRect(bx, by, 76, 42, 8);
+          ctx.fill();
+          ctx.strokeStyle = "#fda4af";
+          ctx.stroke();
+          ctx.fillStyle = "#ffe4e6";
+          ctx.font = `700 10px "JetBrains Mono", monospace`;
+          ctx.fillText("WASM / VM", bx + 11, by + 25);
+
+          ctx.fillStyle = "#fda4af";
+          ctx.font = `600 10px "JetBrains Mono", monospace`;
+          ctx.fillText("ISOLATED MEMORY & SYSCALL FILTER", sx + 10, sy - 10);
+          drawProgressBar(b, t);
+        },
+
+        // 41. Shader / Pixel Grid Scan
+        (t, b) => {
+          drawBackdrop("#080a12", "#101524");
+          drawTitleBlock(b, "Graphics Pipeline", "Shader & Pixel Scan", "Per-pixel fragment pass across grid", "#38bdf8");
+          const cols = 8, rows = 10;
+          const gw = b.width - 24;
+          const gh = 220;
+          const gx = b.left + 12;
+          const gy = b.top + 112;
+          const cw = gw / cols;
+          const ch = gh / rows;
+          const scanRow = (t / CYCLE_DURATION) * rows;
+
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+              const dist = Math.abs(r - scanRow);
+              const bright = clamp(1 - dist / 2.2, 0.12, 1);
+              ctx.fillStyle = `rgba(56, 189, 248, ${bright * 0.75})`;
+              ctx.fillRect(gx + c * cw + 1, gy + r * ch + 1, cw - 2, ch - 2);
+            }
+          }
+          drawProgressBar(b, t);
+        },
+
+        // 42. Audio/Signal Waveform Bars
+        (t, b) => {
+          drawBackdrop("#070d16", "#0e1a2b");
+          drawTitleBlock(b, "Signal Processing", "Waveform & Sampling", "Amplitude modulation across time bins", "#2dd4bf");
+          const bars = 22;
+          const midY = b.top + 225;
+          const barW = (b.width - (bars - 1) * 4) / bars;
+
+          for (let i = 0; i < bars; i++) {
+            const amp = 14 + Math.abs(Math.sin(i * 0.55 + t * 2.6)) * 78;
+            const x = b.left + i * (barW + 4);
+            ctx.fillStyle = i % 2 === 0 ? "#2dd4bf" : "#38bdf8";
+            drawRoundRect(x, midY - amp / 2, barW, amp, 3);
+            ctx.fill();
+          }
+          drawProgressBar(b, t);
+        },
+
+        // 43. State Machine Transition Diagram
+        (t, b) => {
+          drawBackdrop("#080c14", "#111827");
+          drawTitleBlock(b, "Control Flow", "State Machine Diagram", "Deterministic state transitions & guards", "#a78bfa");
+          const states = ["IDLE", "QUEUED", "RUNNING", "COMPLETED"];
+          const active = Math.min(3, Math.floor((t / CYCLE_DURATION) * 4));
+
+          states.forEach((st, idx) => {
+            const y = b.top + 108 + idx * 72;
+            const on = idx === active;
+            ctx.fillStyle = on ? "rgba(167, 139, 250, 0.22)" : "rgba(15, 23, 42, 0.85)";
+            drawRoundRect(b.left + 16, y, b.width - 32, 46, 23);
+            ctx.fill();
+            ctx.strokeStyle = on ? "#c4b5fd" : "#334155";
+            ctx.lineWidth = on ? 2 : 1.2;
+            ctx.stroke();
+
+            ctx.fillStyle = on ? "#f5f3ff" : "#94a3b8";
+            ctx.font = `700 11px "JetBrains Mono", monospace`;
+            ctx.textAlign = "center";
+            ctx.fillText(st, b.cx, y + 27);
+          });
+          ctx.textAlign = "left";
+          drawProgressBar(b, t);
+        },
+
+        // 44. Config File Key-Value Tree
+        (t, b) => {
+          drawBackdrop("#070c14", "#0f172a");
+          drawTitleBlock(b, "Configuration", "Config Key-Value Tree", "Hierarchical overrides & env bindings", "#34d399");
+          const lines = [
+            "service:",
+            "  name: edge-indexer",
+            "  region: ap-south-1",
+            "cache:",
+            "  ttl_seconds: 300",
+            "  max_entries: 50000"
+          ];
+          lines.forEach((ln, idx) => {
+            const p = easeOutCubic(seg(t, 0.4 + idx * 1.1, 1.0 + idx * 1.1));
+            if (p <= 0) return;
+            const y = b.top + 114 + idx * 42;
+            ctx.fillStyle = ln.endsWith(":") ? "#6ee7b7" : "#e2e8f0";
+            ctx.font = `600 11px "JetBrains Mono", monospace`;
+            ctx.fillText(ln, b.left + 10, y);
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 45. Rollback & Checkpoint Snap
+        (t, b) => {
+          drawBackdrop("#080c14", "#111827");
+          drawTitleBlock(b, "Recovery", "Rollback & Checkpoint Snap", "Advance forward then snap to safe state", "#fb7185");
+          const lineY = b.top + 200;
+          const snapPhase = t > 6.2;
+          const pos = snapPhase
+            ? lerp(0.85, 0.35, easeOutCubic(seg(t, 6.2, 7.4)))
+            : easeOutCubic(seg(t, 0.5, 6.2)) * 0.85;
+
+          ctx.strokeStyle = "#475569";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(b.left + 16, lineY);
+          ctx.lineTo(b.right - 16, lineY);
+          ctx.stroke();
+
+          const cpX = b.left + 16 + (b.width - 32) * 0.35;
+          ctx.fillStyle = "#34d399";
+          ctx.beginPath();
+          ctx.arc(cpX, lineY, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#a7f3d0";
+          ctx.font = `600 9.5px "JetBrains Mono", monospace`;
+          ctx.fillText("CHKPT", cpX - 18, lineY + 22);
+
+          const curX = b.left + 16 + (b.width - 32) * pos;
+          ctx.fillStyle = snapPhase ? "#fb7185" : "#38bdf8";
+          ctx.beginPath();
+          ctx.arc(curX, lineY, 9, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = `700 11px "JetBrains Mono", monospace`;
+          ctx.fillText(snapPhase ? "ROLLBACK -> SNAP TO CHECKPOINT" : "APPLYING RELEASE v2.4.1...", b.left, b.top + 124);
+          drawProgressBar(b, t);
+        },
+
+        // 46. Feature Flag Toggle Switch
+        (t, b) => {
+          drawBackdrop("#070d16", "#0e1729");
+          drawTitleBlock(b, "Progressive Rollout", "Feature Flag Toggle", "Instant flag flip & cohort ramp", "#38bdf8");
+          const isOn = Math.floor(t / 2.5) % 2 === 1;
+          const swW = 136;
+          const swH = 68;
+          const sx = b.cx - swW / 2;
+          const sy = b.top + 130;
+
+          ctx.fillStyle = isOn ? "#0284c7" : "#334155";
+          drawRoundRect(sx, sy, swW, swH, swH / 2);
+          ctx.fill();
+
+          const knobX = isOn ? sx + swW - swH / 2 : sx + swH / 2;
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(knobX, sy + swH / 2, swH / 2 - 7, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = `700 12px "JetBrains Mono", monospace`;
+          ctx.textAlign = "center";
+          ctx.fillText(`new_search_v2: ${isOn ? "ENABLED (25%)" : "OFF"}`, b.cx, sy + swH + 42);
+          ctx.textAlign = "left";
+          drawProgressBar(b, t);
+        },
+
+        // 47. Search & Filter Facet Chips
+        (t, b) => {
+          drawBackdrop("#080c14", "#111827");
+          drawTitleBlock(b, "Query Filtering", "Search & Filter Facets", "Active chips narrowing result set", "#2dd4bf");
+          const chips = ["type:api", "region:us", "status:200", "cached:true"];
+          const activeIdx = Math.floor((t / CYCLE_DURATION) * chips.length) % chips.length;
+
+          let x = b.left;
+          let y = b.top + 112;
+          chips.forEach((ch, idx) => {
+            ctx.font = `600 10.5px "JetBrains Mono", monospace`;
+            const w = ctx.measureText(ch).width + 20;
+            if (x + w > b.right) {
+              x = b.left;
+              y += 42;
+            }
+            const on = idx <= activeIdx;
+            ctx.fillStyle = on ? "rgba(45, 212, 191, 0.22)" : "#1e293b";
+            drawRoundRect(x, y, w, 30, 15);
+            ctx.fill();
+            ctx.strokeStyle = on ? "#2dd4bf" : "#475569";
+            ctx.stroke();
+            ctx.fillStyle = on ? "#ccfbf1" : "#94a3b8";
+            ctx.fillText(ch, x + 10, y + 19);
+            x += w + 8;
+          });
+
+          const matches = Math.max(12, 480 - activeIdx * 135);
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = `700 13px Inter, sans-serif`;
+          ctx.fillText(`${matches} matching records`, b.left, b.top + 245);
+          drawProgressBar(b, t);
+        },
+
+        // 48. Schema Migration Stepper
+        (t, b) => {
+          drawBackdrop("#070c15", "#0f172a");
+          drawTitleBlock(b, "Data Evolution", "Schema Migration Stepper", "Expand-and-contract v1 to v2 columns", "#fbbf24");
+          const steps = [
+            "1. Add nullable column `tier_v2`",
+            "2. Dual-write & backfill rows",
+            "3. Switch readers to `tier_v2`",
+            "4. Drop legacy `tier_v1` safely"
+          ];
+          const cur = Math.min(3, Math.floor((t / CYCLE_DURATION) * 4));
+          steps.forEach((s, idx) => {
+            const y = b.top + 108 + idx * 72;
+            const done = idx <= cur;
+            ctx.fillStyle = done ? "rgba(251, 191, 36, 0.14)" : "rgba(15, 23, 42, 0.85)";
+            drawRoundRect(b.left, y, b.width, 50, 8);
+            ctx.fill();
+            ctx.strokeStyle = done ? "#fbbf24" : "#334155";
+            ctx.stroke();
+            ctx.fillStyle = done ? "#fef3c7" : "#64748b";
+            ctx.font = `600 10px "JetBrains Mono", monospace`;
+            ctx.fillText(s, b.left + 12, y + 29);
+          });
+          drawProgressBar(b, t);
+        },
+
+        // 49. Edge vs. Cloud Split Diagram
+        (t, b) => {
+          drawBackdrop("#080c14", "#111827");
+          drawTitleBlock(b, "Hybrid Compute", "Edge vs. Cloud Split", "Low-latency local vs. heavy cloud sync", "#38bdf8");
+          const edgeY = b.top + 114;
+          const cloudY = b.top + 275;
+
+          ctx.fillStyle = "#134e4a";
+          drawRoundRect(b.left, edgeY, b.width, 64, 10);
+          ctx.fill();
+          ctx.strokeStyle = "#2dd4bf";
+          ctx.stroke();
+          ctx.fillStyle = "#ccfbf1";
+          ctx.font = `700 11px "JetBrains Mono", monospace`;
+          ctx.fillText("EDGE DEVICE (<5ms)", b.left + 14, edgeY + 26);
+          ctx.fillStyle = "#99f6e4";
+          ctx.font = `500 10px Inter, sans-serif`;
+          ctx.fillText("Local auth, cache & UI state", b.left + 14, edgeY + 46);
+
+          ctx.fillStyle = "#1e3a8a";
+          drawRoundRect(b.left, cloudY, b.width, 64, 10);
+          ctx.fill();
+          ctx.strokeStyle = "#60a5fa";
+          ctx.stroke();
+          ctx.fillStyle = "#dbeafe";
+          ctx.font = `700 11px "JetBrains Mono", monospace`;
+          ctx.fillText("CLOUD CLUSTER", b.left + 14, cloudY + 26);
+          ctx.fillStyle = "#bfdbfe";
+          ctx.font = `500 10px Inter, sans-serif`;
+          ctx.fillText("Durable storage, training & batch jobs", b.left + 14, cloudY + 46);
+
+          const syncP = (t * 0.5) % 1;
+          ctx.fillStyle = "#38bdf8";
+          ctx.beginPath();
+          ctx.arc(b.cx, lerp(edgeY + 64, cloudY, syncP), 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          drawProgressBar(b, t);
+        },
+
+        // 50. Summary Takeaway Card
+        (t, b) => {
+          drawBackdrop("#090d18", "#141d33");
+          drawTitleBlock(b, "50 / 50 Complete", "Summary Takeaway", "Clear mental model in 10 seconds", "#38bdf8");
+          const p = easeOutCubic(seg(t, 0.4, 2.0));
+          const cardY = b.top + 124;
+          const cardH = 210;
+
+          ctx.save();
+          ctx.globalAlpha = clamp(0.2 + p * 0.8, 0, 1);
+          ctx.fillStyle = "rgba(30, 41, 59, 0.9)";
+          drawRoundRect(b.left, cardY, b.width, cardH, 16);
+          ctx.fill();
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = "#7dd3fc";
+          ctx.font = `700 11px "JetBrains Mono", monospace`;
+          ctx.fillText("CORE ENGINEERING PRINCIPLE", b.left + 18, cardY + 34);
+
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = `800 17px Inter, sans-serif`;
+          ctx.fillText("Keep interfaces simple,", b.left + 18, cardY + 72);
+          ctx.fillText("make state explicit,", b.left + 18, cardY + 98);
+          ctx.fillText("and measure every hop.", b.left + 18, cardY + 124);
+
+          ctx.fillStyle = "#94a3b8";
+          ctx.font = `600 10px "JetBrains Mono", monospace`;
+          ctx.fillText("10.0s DETERMINISTIC LOOP", b.left + 18, cardY + 176);
+          ctx.restore();
+
+          drawProgressBar(b, t);
+        }
+      ];
+
+      function renderFrame(nowMs) {
+        try {
+          const elapsedSec = (nowMs - cycleStartMs) / 1000;
+          const t = ((elapsedSec % CYCLE_DURATION) + CYCLE_DURATION) % CYCLE_DURATION;
+          const bounds = getSafeBounds();
+          const renderer = RENDERERS[currentIndex] || RENDERERS[0];
+          renderer(t, bounds);
+        } catch (err) {
+          ctx.fillStyle = "#0b0f19";
+          ctx.fillRect(0, 0, logicalWidth, logicalHeight);
+          ctx.fillStyle = "#f87171";
+          ctx.font = `600 12px "JetBrains Mono", monospace`;
+          ctx.fillText("Render recovery active", 20, 80);
+        }
+        requestAnimationFrame(renderFrame);
+      }
+
+      prevBtn.addEventListener("click", () => selectStyle(currentIndex - 1));
+      nextBtn.addEventListener("click", () => selectStyle(currentIndex + 1));
+      window.addEventListener("resize", resizeCanvas);
+
+      counterEl.textContent = formatCounter(0);
+      resizeCanvas();
+      requestAnimationFrame(renderFrame);
+    })();
+  </script>
+</body>
+</html>

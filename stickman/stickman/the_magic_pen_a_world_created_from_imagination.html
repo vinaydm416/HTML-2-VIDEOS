@@ -1,0 +1,3428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>The Magic Pen – A World Created from Imagination</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Comic+Neue:ital,wght@0,700;1,700&family=Patrick+Hand&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #121214;
+      color: #f4f4f5;
+      font-family: 'Patrick Hand', 'Comic Neue', cursive, sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+
+    /* Main studio wrapper keeping the 9:16 stage centered with external Prev/Next controls */
+    .studio-shell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      padding: 10px 12px 12px 12px;
+      gap: 10px;
+    }
+
+    /* 9:16 Vertical Stage Frame */
+    .stage-frame {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      height: calc(100vh - 64px);
+      max-height: calc(100dvh - 64px);
+      max-width: 100%;
+      background: #fbfbf9;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.65),
+        0 0 0 1px rgba(255, 255, 255, 0.12);
+      cursor: pointer;
+    }
+
+    /* Fallback sizing on narrow portrait viewports */
+    @media (max-aspect-ratio: 9/17) {
+      .stage-frame {
+        width: 100%;
+        height: auto;
+        max-height: calc(100dvh - 64px);
+      }
+    }
+
+    canvas#stage {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Sleek Top Progress Bar directly across the top edge of the 9:16 stage */
+    .top-progress-hit {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 18px;
+      z-index: 20;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+    }
+
+    .top-progress-track {
+      width: 100%;
+      height: 5px;
+      background: rgba(17, 17, 17, 0.14);
+      position: relative;
+      transition: height 0.15s ease;
+    }
+
+    .top-progress-hit:hover .top-progress-track {
+      height: 8px;
+    }
+
+    .top-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #111111;
+      transition: width 0.05s linear;
+    }
+
+    /* Subtle scene tick marks along the top progress bar */
+    .top-progress-ticks {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .top-progress-tick {
+      position: absolute;
+      top: 0;
+      width: 1.5px;
+      height: 100%;
+      background: rgba(255, 255, 255, 0.75);
+    }
+
+    /* Compact Previous / Next Scene Controls strictly OUTSIDE the 9:16 frame */
+    .external-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      height: 36px;
+      flex-shrink: 0;
+    }
+
+    .nav-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.07);
+      color: #f4f4f5;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      padding: 7px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
+    }
+
+    .nav-btn:hover {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(255, 255, 255, 0.32);
+    }
+
+    .nav-btn:active {
+      transform: scale(0.96);
+    }
+
+    .scene-pill {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 12px;
+      font-weight: 500;
+      color: rgba(244, 244, 245, 0.65);
+      min-width: 96px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body>
+  <div class="studio-shell">
+    <!-- 9:16 Vertical Animation Stage -->
+    <div class="stage-frame" id="stageFrame" title="Click to Play / Pause">
+      <!-- Thin sleek top progress bar across the top edge -->
+      <div class="top-progress-hit" id="progressBar" title="Click or drag to scrub">
+        <div class="top-progress-track">
+          <div class="top-progress-fill" id="progressFill"></div>
+          <div class="top-progress-ticks" id="progressTicks"></div>
+        </div>
+      </div>
+      <canvas id="stage"></canvas>
+    </div>
+
+    <!-- Compact Previous / Next buttons cleanly outside the 9:16 frame -->
+    <div class="external-controls">
+      <button class="nav-btn" id="prevBtn" type="button" aria-label="Previous Scene">
+        <span>&#9664;</span> Previous
+      </button>
+      <span class="scene-pill" id="sceneIndicator">Scene 1 / 10</span>
+      <button class="nav-btn" id="nextBtn" type="button" aria-label="Next Scene">
+        Next <span>&#9654;</span>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * THE MAGIC PEN – A World Created from Imagination
+     * Deterministic 10-Scene 9:16 Vertical Hand-Drawn Stickman Short Film (98.0 seconds)
+     * Logical Stage Resolution: 1080 x 1920
+     */
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. SCENE TIMELINE CONFIGURATION (Exact 98.0 seconds across 10 scenes)
+      // =========================================================================
+      const TOTAL_DURATION = 98.0;
+      const SCENES = [
+        { id: 1,  start: 0.0,  end: 8.0,  title: 'The Birth of a Stickman' },
+        { id: 2,  start: 8.0,  end: 16.0, title: 'The Magical Wand' },
+        { id: 3,  start: 16.0, end: 26.0, title: 'Creating a Beautiful World' },
+        { id: 4,  start: 26.0, end: 36.0, title: 'Animals Everywhere' },
+        { id: 5,  start: 36.0, end: 44.0, title: 'The Hungry Creator' },
+        { id: 6,  start: 44.0, end: 54.0, title: 'Creating a Companion' },
+        { id: 7,  start: 54.0, end: 66.0, title: 'A Request for a Beautiful Home' },
+        { id: 8,  start: 66.0, end: 76.0, title: 'A Happy New Life' },
+        { id: 9,  start: 76.0, end: 87.0, title: 'The Magical Dinner' },
+        { id: 10, start: 87.0, end: 98.0, title: 'The World of Two' }
+      ];
+
+      // =========================================================================
+      // 2. DOM & HIGH-DPI CANVAS SETUP (1080x1920 Logical Space)
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+
+      const stageFrame = document.getElementById('stageFrame');
+      const canvas = document.getElementById('stage');
+      const ctx = canvas.getContext('2d');
+      const progressBar = document.getElementById('progressBar');
+      const progressFill = document.getElementById('progressFill');
+      const progressTicks = document.getElementById('progressTicks');
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const sceneIndicator = document.getElementById('sceneIndicator');
+
+      // Populate subtle scene boundary ticks on the top progress bar
+      SCENES.slice(1).forEach(sc => {
+        const tick = document.createElement('div');
+        tick.className = 'top-progress-tick';
+        tick.style.left = `${(sc.start / TOTAL_DURATION) * 100}%`;
+        progressTicks.appendChild(tick);
+      });
+
+      // Offscreen paper grain texture for tactile hand-drawn sketchbook feel
+      const paperPatternCanvas = document.createElement('canvas');
+      paperPatternCanvas.width = 256;
+      paperPatternCanvas.height = 256;
+      const pCtx = paperPatternCanvas.getContext('2d');
+      pCtx.fillStyle = '#fbfbf9';
+      pCtx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 4200; i++) {
+        const gx = (Math.sin(i * 12.9898) * 43758.5453) % 1;
+        const gy = (Math.sin(i * 78.233) * 43758.5453) % 1;
+        const x = Math.abs(gx) * 256;
+        const y = Math.abs(gy) * 256;
+        const shade = i % 2 === 0 ? 'rgba(20, 20, 18, 0.022)' : 'rgba(255, 255, 255, 0.45)';
+        pCtx.fillStyle = shade;
+        pCtx.fillRect(x, y, 1.5, 1.5);
+      }
+      // Subtle paper fibers
+      pCtx.strokeStyle = 'rgba(30, 30, 28, 0.024)';
+      pCtx.lineWidth = 0.8;
+      for (let i = 0; i < 45; i++) {
+        const fx = Math.abs(Math.sin(i * 91.7) * 256);
+        const fy = Math.abs(Math.cos(i * 37.3) * 256);
+        pCtx.beginPath();
+        pCtx.moveTo(fx, fy);
+        pCtx.quadraticCurveTo(fx + 6, fy + 3, fx + 12, fy - 2);
+        pCtx.stroke();
+      }
+      const paperPattern = ctx.createPattern(paperPatternCanvas, 'repeat');
+
+      function resizeCanvas() {
+        const rect = stageFrame.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.width = Math.max(1, Math.round(rect.width * dpr));
+        canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 3. DETERMINISTIC MATH & EASING HELPERS
+      // =========================================================================
+      const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const invLerp = (a, b, v) => clamp((v - a) / (b - a), 0, 1);
+      const smoothstep = (a, b, v) => {
+        const x = invLerp(a, b, v);
+        return x * x * (3 - 2 * x);
+      };
+      const easeOutBack = (x) => {
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+      };
+      const easeOutElastic = (x) => {
+        if (x <= 0) return 0;
+        if (x >= 1) return 1;
+        const c4 = (2 * Math.PI) / 3;
+        return Math.pow(2, -10 * x) * Math.sin((x * 10 - 0.75) * c4) + 1;
+      };
+      const easeOutCubic = (x) => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+      const easeInOutCubic = (x) => {
+        const t = clamp(x, 0, 1);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      };
+
+      // Deterministic pseudo-random based on seed
+      function hash1(n) {
+        const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+        return s - Math.floor(s);
+      }
+
+      // Subtle hand-drawn line boil jitter (updates ~8 fps so ink feels alive)
+      function boil(t, seed = 1, amp = 1.35) {
+        const step = Math.floor(t * 8);
+        return (hash1(step * 17.3 + seed * 41.9) - 0.5) * 2 * amp;
+      }
+
+      // =========================================================================
+      // 4. PROCEDURAL WEB AUDIO FOLEY & GENTLE SCORE (Unlocked on interaction)
+      // =========================================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.lastBucket = -1;
+          this.musicTimer = 0;
+        }
+
+        unlock() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+            }
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        playTone(freq, dur, type = 'sine', gainVal = 0.04, delay = 0, slideTo = null) {
+          if (!this.ctx || this.ctx.state !== 'running') return;
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+          }
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(gainVal, now + Math.min(0.02, dur * 0.2));
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        }
+
+        playScratch(dur = 0.14) {
+          if (!this.ctx || this.ctx.state !== 'running') return;
+          const now = this.ctx.currentTime;
+          const bufferSize = Math.floor(this.ctx.sampleRate * dur);
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.sin((i / bufferSize) * Math.PI);
+          }
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buffer;
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(2200 + Math.random() * 900, now);
+          filter.Q.value = 3.5;
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.025, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          noise.start(now);
+        }
+
+        playSparkle(baseFreq = 880) {
+          const notes = [baseFreq, baseFreq * 1.25, baseFreq * 1.5, baseFreq * 2];
+          notes.forEach((f, idx) => {
+            this.playTone(f, 0.26, 'sine', 0.028, idx * 0.055);
+          });
+        }
+
+        playBird() {
+          this.playTone(1950, 0.11, 'sine', 0.02, 0, 2550);
+          this.playTone(2450, 0.12, 'sine', 0.018, 0.13, 1850);
+        }
+
+        playMoo() {
+          this.playTone(135, 0.65, 'sawtooth', 0.022, 0, 108);
+        }
+
+        playCluck() {
+          this.playTone(540, 0.07, 'triangle', 0.025, 0, 380);
+          this.playTone(620, 0.08, 'triangle', 0.025, 0.09, 410);
+        }
+
+        playRumble() {
+          this.playTone(88, 0.45, 'sawtooth', 0.03, 0, 62);
+          this.playTone(72, 0.4, 'triangle', 0.035, 0.18, 54);
+        }
+
+        tick(t, isPlaying) {
+          if (!isPlaying || !this.ctx || this.ctx.state !== 'running') return;
+          const bucket = Math.floor(t * 4); // 250ms deterministic triggers
+          if (bucket === this.lastBucket) return;
+          this.lastBucket = bucket;
+
+          // Scene 1: Pen scratching while drawing stickman (0.8s - 4.8s)
+          if (t >= 0.8 && t <= 4.6 && bucket % 2 === 0) {
+            this.playScratch(0.14);
+          }
+          // Scene 1: Awakening chime at 5.25s
+          if (bucket === Math.floor(5.25 * 4)) {
+            this.playSparkle(660);
+          }
+          // Scene 2: Drawing wand & sparkle
+          if (t >= 10.5 && t <= 12.2 && bucket % 2 === 0) {
+            this.playScratch(0.12);
+          }
+          if (bucket === Math.floor(12.5 * 4) || bucket === Math.floor(14.0 * 4)) {
+            this.playSparkle(980);
+          }
+          // Scene 3: World creation whoosh/sparkles & birds
+          if (bucket === Math.floor(17.0 * 4) || bucket === Math.floor(19.5 * 4)) {
+            this.playSparkle(784);
+          }
+          if (bucket === Math.floor(21.5 * 4) || bucket === Math.floor(24.0 * 4)) {
+            this.playBird();
+          }
+          // Scene 4: Cow & chickens
+          if (bucket === Math.floor(27.0 * 4)) this.playSparkle(880);
+          if (bucket === Math.floor(29.0 * 4)) this.playMoo();
+          if (bucket === Math.floor(31.5 * 4) || bucket === Math.floor(34.0 * 4)) this.playCluck();
+          // Scene 5: Stomach rumble & lightbulb idea
+          if (bucket === Math.floor(37.2 * 4) || bucket === Math.floor(39.5 * 4)) this.playRumble();
+          if (bucket === Math.floor(42.5 * 4)) this.playTone(1046, 0.25, 'sine', 0.035);
+          // Scene 6: Companion creation
+          if (bucket === Math.floor(45.5 * 4) || bucket === Math.floor(48.0 * 4)) this.playSparkle(740);
+          // Scene 7: Dress, jewellery & house chimes
+          if (bucket === Math.floor(56.5 * 4) || bucket === Math.floor(58.5 * 4) || bucket === Math.floor(61.5 * 4)) {
+            this.playSparkle(932);
+          }
+          // Scene 8 & 9: Cheerful pizzicato notes
+          if (t >= 66.0 && t < 87.0 && bucket % 3 === 0) {
+            const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+            const note = scale[bucket % scale.length];
+            this.playTone(note, 0.18, 'triangle', 0.02);
+          }
+          // Scene 10: Dramatic pause at 90.5s, heart sparkle at 93.2s, warm ending chord at 95.0s
+          if (bucket === Math.floor(90.5 * 4)) {
+            this.playTone(196, 0.55, 'sine', 0.04, 0, 146.8);
+          }
+          if (bucket === Math.floor(93.2 * 4)) {
+            this.playSparkle(1046.5);
+          }
+          if (bucket === Math.floor(95.0 * 4)) {
+            this.playTone(261.63, 1.8, 'sine', 0.028, 0);
+            this.playTone(329.63, 1.8, 'sine', 0.024, 0.05);
+            this.playTone(392.00, 1.8, 'sine', 0.024, 0.1);
+            this.playTone(523.25, 2.0, 'sine', 0.028, 0.15);
+          }
+        }
+      }
+
+      const sound = new SoundEngine();
+
+      // =========================================================================
+      // 5. PLAYBACK STATE & CONTROLS
+      // =========================================================================
+      let currentTime = 0;
+      let isPlaying = true;
+      let lastFramePerf = performance.now();
+
+      function getCurrentSceneIndex(t) {
+        for (let i = SCENES.length - 1; i >= 0; i--) {
+          if (t >= SCENES[i].start - 0.001) return i;
+        }
+        return 0;
+      }
+
+      function jumpToScene(index) {
+        sound.unlock();
+        const clampedIdx = clamp(index, 0, SCENES.length - 1);
+        currentTime = SCENES[clampedIdx].start + 0.001;
+        if (clampedIdx === 0) currentTime = 0;
+        sound.lastBucket = -1;
+        updateChrome();
+      }
+
+      prevBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = getCurrentSceneIndex(currentTime);
+        const sceneElapsed = currentTime - SCENES[idx].start;
+        // If > 1.8s into current scene, restart current scene; otherwise go to previous scene
+        if (sceneElapsed > 1.8 && idx > 0) {
+          jumpToScene(idx);
+        } else {
+          jumpToScene(idx - 1);
+        }
+      });
+
+      nextBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = getCurrentSceneIndex(currentTime);
+        if (idx < SCENES.length - 1) {
+          jumpToScene(idx + 1);
+        } else {
+          jumpToScene(0);
+          isPlaying = true;
+        }
+      });
+
+      // Click on 9:16 stage toggles Play / Pause (or replays if at end)
+      stageFrame.addEventListener('click', () => {
+        sound.unlock();
+        if (currentTime >= TOTAL_DURATION - 0.05) {
+          currentTime = 0;
+          isPlaying = true;
+        } else {
+          isPlaying = !isPlaying;
+        }
+      });
+
+      // Top progress bar scrubbing
+      let isScrubbing = false;
+      function scrubFromEvent(e) {
+        sound.unlock();
+        const rect = progressBar.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
+        currentTime = ratio * TOTAL_DURATION;
+        sound.lastBucket = -1;
+        updateChrome();
+      }
+
+      progressBar.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        isScrubbing = true;
+        scrubFromEvent(e);
+      });
+      progressBar.addEventListener('touchstart', (e) => {
+        e.stopPropagation();
+        isScrubbing = true;
+        scrubFromEvent(e);
+      }, { passive: true });
+      window.addEventListener('mousemove', (e) => {
+        if (isScrubbing) scrubFromEvent(e);
+      });
+      window.addEventListener('touchmove', (e) => {
+        if (isScrubbing) scrubFromEvent(e);
+      }, { passive: true });
+      window.addEventListener('mouseup', () => {
+        isScrubbing = false;
+      });
+      window.addEventListener('touchend', () => {
+        isScrubbing = false;
+      });
+      progressBar.addEventListener('click', (e) => e.stopPropagation());
+
+      // Keyboard shortcuts: Left/Right arrows for Previous/Next, Space for Play/Pause
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft') {
+          prevBtn.click();
+        } else if (e.key === 'ArrowRight') {
+          nextBtn.click();
+        } else if (e.key === ' ') {
+          e.preventDefault();
+          stageFrame.click();
+        }
+      });
+
+      function updateChrome() {
+        const pct = clamp((currentTime / TOTAL_DURATION) * 100, 0, 100);
+        progressFill.style.width = `${pct}%`;
+        const idx = getCurrentSceneIndex(currentTime);
+        sceneIndicator.textContent = `Scene ${idx + 1} / ${SCENES.length}`;
+      }
+
+      // =========================================================================
+      // 6. HAND-DRAWN INK PRIMITIVES & PARTICLE / RIPPLE FX
+      // =========================================================================
+      function inkStyle(width = 4.5, alpha = 1) {
+        ctx.strokeStyle = `rgba(17, 17, 17, ${alpha})`;
+        ctx.fillStyle = `rgba(17, 17, 17, ${alpha})`;
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+      }
+
+      // Draw a partial line segment from p=0..1
+      function drawPartialLine(x1, y1, x2, y2, p = 1, width = 4.5, t = 0, seed = 1) {
+        if (p <= 0) return { x: x1, y: y1 };
+        const prog = clamp(p, 0, 1);
+        const bx1 = x1 + boil(t, seed, 0.7);
+        const by1 = y1 + boil(t, seed + 1, 0.7);
+        const bx2 = x2 + boil(t, seed + 2, 0.7);
+        const by2 = y2 + boil(t, seed + 3, 0.7);
+        const cx = lerp(bx1, bx2, prog);
+        const cy = lerp(by1, by2, prog);
+        inkStyle(width);
+        ctx.beginPath();
+        ctx.moveTo(bx1, by1);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+        return { x: cx, y: cy };
+      }
+
+      // Draw a partial circle/arc from p=0..1
+      function drawPartialCircle(cx, cy, r, p = 1, width = 4.5, startAngle = -Math.PI / 2, fill = null) {
+        if (p <= 0) return { x: cx + Math.cos(startAngle) * r, y: cy + Math.sin(startAngle) * r };
+        const prog = clamp(p, 0, 1);
+        const endAngle = startAngle + Math.PI * 2 * prog;
+        ctx.save();
+        inkStyle(width);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, startAngle, endAngle);
+        if (fill && prog >= 0.99) {
+          ctx.fillStyle = fill;
+          ctx.fill();
+        }
+        ctx.stroke();
+        ctx.restore();
+        return {
+          x: cx + Math.cos(endAngle) * r,
+          y: cy + Math.sin(endAngle) * r
+        };
+      }
+
+      // Magical ink sparkles & concentric ripples around creation points
+      function drawMagicBurst(x, y, progress, scale = 1) {
+        if (progress <= 0 || progress >= 1) return;
+        const alpha = Math.sin(progress * Math.PI);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        // Concentric ink ripple rings
+        for (let ring = 0; ring < 2; ring++) {
+          const rp = clamp((progress - ring * 0.15) / 0.85, 0, 1);
+          if (rp > 0) {
+            const rad = 16 + rp * 95;
+            ctx.strokeStyle = `rgba(17, 17, 17, ${(1 - rp) * 0.55})`;
+            ctx.lineWidth = 2.5 * (1 - rp) + 0.8;
+            ctx.setLineDash([10, 8]);
+            ctx.beginPath();
+            ctx.arc(0, 0, rad, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        }
+
+        // 4-point star sparkles & ink droplets
+        const count = 12;
+        for (let i = 0; i < count; i++) {
+          const angle = (i / count) * Math.PI * 2 + progress * 1.4;
+          const dist = (18 + hash1(i * 13.7) * 85) * easeOutCubic(progress);
+          const sx = Math.cos(angle) * dist;
+          const sy = Math.sin(angle) * dist;
+          const sz = (5 + hash1(i * 29.1) * 7) * alpha;
+
+          ctx.fillStyle = i % 3 === 0 ? '#ffffff' : '#111111';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 2;
+
+          if (i % 2 === 0) {
+            // 4-point sparkle star
+            ctx.beginPath();
+            ctx.moveTo(sx, sy - sz * 1.4);
+            ctx.quadraticCurveTo(sx, sy, sx + sz * 1.4, sy);
+            ctx.quadraticCurveTo(sx, sy, sx, sy + sz * 1.4);
+            ctx.quadraticCurveTo(sx, sy, sx - sz * 1.4, sy);
+            ctx.quadraticCurveTo(sx, sy, sx, sy - sz * 1.4);
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            // Ink droplet dot
+            ctx.beginPath();
+            ctx.arc(sx, sy, sz * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Ambient wand tip sparkles
+      function drawWandSparkles(x, y, t, intensity = 1) {
+        if (intensity <= 0) return;
+        ctx.save();
+        for (let i = 0; i < 6; i++) {
+          const cycle = ((t * 1.6 + i * 0.17) % 1);
+          const angle = i * 1.15 + cycle * 2.2;
+          const dist = 10 + cycle * 44 * intensity;
+          const px = x + Math.cos(angle) * dist;
+          const py = y + Math.sin(angle) * dist - cycle * 16;
+          const r = (1 - cycle) * 4.5 * intensity;
+          ctx.fillStyle = i % 2 === 0 ? '#111111' : '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(0.5, r), 0, Math.PI * 2);
+          ctx.fill();
+          if (i % 2 !== 0) ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. IN-WORLD COMIC SPEECH BUBBLES (Above characters, non-overlapping)
+      // =========================================================================
+      function drawSpeechBubble(opts) {
+        const {
+          text,
+          x,
+          y,
+          tailX,
+          tailY,
+          progress = 1, // 0..1 pop-in/out scale
+          maxWidth = 430,
+          isThought = false
+        } = opts;
+
+        if (progress <= 0.02 || !text) return;
+        const scale = easeOutBack(clamp(progress, 0, 1));
+
+        ctx.save();
+        ctx.font = '700 33px "Patrick Hand", "Comic Neue", cursive, sans-serif';
+
+        // Word-wrap text cleanly
+        const words = text.split(' ');
+        const lines = [];
+        let currentLine = '';
+        for (const word of words) {
+          const test = currentLine ? `${currentLine} ${word}` : word;
+          if (ctx.measureText(test).width > maxWidth - 48 && currentLine) {
+            lines.push(currentLine);
+            currentLine = word;
+          } else {
+            currentLine = test;
+          }
+        }
+        if (currentLine) lines.push(currentLine);
+
+        const lineHeight = 40;
+        let textW = 0;
+        for (const l of lines) {
+          textW = Math.max(textW, ctx.measureText(l).width);
+        }
+
+        const boxW = Math.max(170, textW + 52);
+        const boxH = lines.length * lineHeight + 34;
+
+        // Clamp bubble inside safe 9:16 margins
+        const safeX = clamp(x, boxW / 2 + 28, LOGICAL_W - boxW / 2 - 28);
+        const safeY = clamp(y, boxH / 2 + 44, LOGICAL_H - boxH / 2 - 44);
+
+        ctx.translate(safeX, safeY);
+        ctx.scale(scale, scale);
+
+        const left = -boxW / 2;
+        const top = -boxH / 2;
+        const radius = 22;
+
+        // Subtle ink drop shadow
+        ctx.fillStyle = 'rgba(17, 17, 17, 0.12)';
+        ctx.beginPath();
+        ctx.roundRect(left + 5, top + 6, boxW, boxH, radius);
+        ctx.fill();
+
+        // White comic speech box with crisp black ink border
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 4.2;
+        ctx.lineJoin = 'round';
+
+        ctx.beginPath();
+        ctx.roundRect(left, top, boxW, boxH, radius);
+        ctx.fill();
+        ctx.stroke();
+
+        // Pointer triangle toward character
+        const localTailX = clamp(tailX - safeX, left + 34, left + boxW - 34);
+        const localTailY = clamp(tailY - safeY, boxH / 2 + 18, boxH / 2 + 65);
+
+        if (!isThought) {
+          ctx.beginPath();
+          ctx.moveTo(localTailX - 15, boxH / 2 - 2);
+          ctx.lineTo(localTailX, localTailY);
+          ctx.lineTo(localTailX + 15, boxH / 2 - 2);
+          ctx.closePath();
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.stroke();
+
+          // Erase inner border seam so pointer merges seamlessly with box
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 5.5;
+          ctx.beginPath();
+          ctx.moveTo(localTailX - 12, boxH / 2);
+          ctx.lineTo(localTailX + 12, boxH / 2);
+          ctx.stroke();
+        }
+
+        // Bold readable black ink text
+        ctx.fillStyle = '#111111';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const startTextY = -((lines.length - 1) * lineHeight) / 2 + 1;
+        lines.forEach((line, idx) => {
+          ctx.fillText(line, 0, startTextY + idx * lineHeight);
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. REAL HUMAN HAND & FOUNTAIN/BALLPOINT PEN CHARACTER
+      // =========================================================================
+      function drawRealHumanHand(opts) {
+        const {
+          tipX,
+          tipY,
+          angle = -0.58,
+          scale = 1,
+          holdingPen = true,
+          openGrip = false, // For gripping paper in Scene 10 twist
+          alpha = 1
+        } = opts;
+
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(tipX, tipY);
+        ctx.rotate(angle);
+        ctx.scale(scale, scale);
+
+        // Soft realistic shadow cast onto the paper sheet
+        ctx.save();
+        ctx.translate(16, 26);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.14)';
+        ctx.beginPath();
+        ctx.ellipse(210, -25, 190, 75, -0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        if (holdingPen) {
+          // Classic black & silver ink pen angled right down to (0, 0) nib tip
+          ctx.save();
+          ctx.rotate(-0.18);
+          // Nib cone
+          ctx.fillStyle = '#d4d4d8';
+          ctx.strokeStyle = '#18181b';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(44, -13);
+          ctx.lineTo(44, 13);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Ink tip dot
+          ctx.fillStyle = '#09090b';
+          ctx.beginPath();
+          ctx.arc(2, 0, 3, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Pen barrel
+          const barrelGrad = ctx.createLinearGradient(44, -14, 44, 14);
+          barrelGrad.addColorStop(0, '#27272a');
+          barrelGrad.addColorStop(0.35, '#52525b');
+          barrelGrad.addColorStop(0.7, '#18181b');
+          barrelGrad.addColorStop(1, '#09090b');
+          ctx.fillStyle = barrelGrad;
+          ctx.beginPath();
+          ctx.roundRect(44, -13.5, 310, 27, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          // Metallic trim ring & clip
+          ctx.fillStyle = '#e4e4e7';
+          ctx.fillRect(185, -13.5, 10, 27);
+          ctx.fillRect(215, -18, 95, 5);
+          ctx.restore();
+        }
+
+        // Realistic illustrated skin-tone artist hand & cuff entering from upper-right
+        const skinGrad = ctx.createLinearGradient(50, -90, 340, 95);
+        skinGrad.addColorStop(0, '#f3c6a5');
+        skinGrad.addColorStop(0.55, '#e5ae86');
+        skinGrad.addColorStop(1, '#cf9268');
+
+        ctx.strokeStyle = '#3b2416';
+        ctx.lineWidth = 3.2;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        if (!openGrip) {
+          // Ring & pinky fingers curled underneath
+          ctx.fillStyle = '#d69b72';
+          ctx.beginPath();
+          ctx.roundRect(92, 16, 68, 26, 13);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.roundRect(114, 34, 62, 24, 12);
+          ctx.fill();
+          ctx.stroke();
+
+          // Main palm & wrist
+          ctx.fillStyle = skinGrad;
+          ctx.beginPath();
+          ctx.moveTo(78, -28);
+          ctx.quadraticCurveTo(155, -78, 275, -72);
+          ctx.lineTo(440, -68);
+          ctx.lineTo(440, 62);
+          ctx.lineTo(255, 58);
+          ctx.quadraticCurveTo(160, 62, 115, 36);
+          ctx.quadraticCurveTo(75, 10, 78, -28);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Index finger resting along top of pen
+          ctx.fillStyle = skinGrad;
+          ctx.beginPath();
+          ctx.moveTo(148, -36);
+          ctx.quadraticCurveTo(92, -40, 48, -22);
+          ctx.quadraticCurveTo(36, -15, 44, -4);
+          ctx.quadraticCurveTo(56, 4, 108, -8);
+          ctx.quadraticCurveTo(145, -14, 168, -14);
+          ctx.fill();
+          ctx.stroke();
+
+          // Thumb opposing on the side of pen
+          ctx.fillStyle = '#ebb690';
+          ctx.beginPath();
+          ctx.moveTo(155, 16);
+          ctx.quadraticCurveTo(105, 22, 62, 8);
+          ctx.quadraticCurveTo(48, 2, 55, -10);
+          ctx.quadraticCurveTo(66, -17, 115, -2);
+          ctx.quadraticCurveTo(148, 5, 165, 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Subtle knuckle creases
+          ctx.strokeStyle = 'rgba(85, 48, 26, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(96, -24);
+          ctx.quadraticCurveTo(100, -17, 97, -11);
+          ctx.moveTo(102, 4);
+          ctx.quadraticCurveTo(105, 10, 101, 15);
+          ctx.stroke();
+
+          // Shirt sleeve cuff at wrist
+          ctx.fillStyle = '#27272a';
+          ctx.strokeStyle = '#09090b';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.roundRect(355, -78, 160, 152, 12);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          // Scene 10 Twist: Hand gripping the edge of the paper sheet!
+          ctx.fillStyle = skinGrad;
+          ctx.beginPath();
+          ctx.moveTo(15, -45);
+          ctx.quadraticCurveTo(115, -85, 265, -75);
+          ctx.lineTo(460, -70);
+          ctx.lineTo(460, 75);
+          ctx.lineTo(255, 72);
+          ctx.quadraticCurveTo(120, 76, 30, 44);
+          ctx.quadraticCurveTo(0, 25, 15, -45);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Thumb pressing firmly onto the front of the white paper
+          ctx.fillStyle = '#f1c19e';
+          ctx.beginPath();
+          ctx.moveTo(120, -10);
+          ctx.quadraticCurveTo(45, -24, -18, -8);
+          ctx.quadraticCurveTo(-36, 4, -18, 22);
+          ctx.quadraticCurveTo(36, 34, 125, 24);
+          ctx.fill();
+          ctx.stroke();
+
+          // Thumbnail detail
+          ctx.fillStyle = 'rgba(255, 240, 232, 0.65)';
+          ctx.beginPath();
+          ctx.ellipse(-10, 6, 13, 9, 0.1, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Dark sleeve cuff
+          ctx.fillStyle = '#27272a';
+          ctx.strokeStyle = '#09090b';
+          ctx.beginPath();
+          ctx.roundRect(350, -82, 180, 164, 12);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. EXPRESSIVE STICKMAN & COMPANION RENDERERS
+      // =========================================================================
+      function drawMagicWand(x, y, angle = -0.6, scale = 1, drawProgress = 1, sparkleIntensity = 1, t = 0) {
+        if (drawProgress <= 0) return;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.scale(scale, scale);
+
+        // Wand shaft
+        const shaftP = clamp(drawProgress / 0.6, 0, 1);
+        inkStyle(5);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -68 * shaftP);
+        ctx.stroke();
+
+        // White tip band
+        if (shaftP > 0.8) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(0, -54);
+          ctx.lineTo(0, -63);
+          ctx.stroke();
+        }
+
+        // 5-pointed magic star at tip (-68)
+        const starP = clamp((drawProgress - 0.5) / 0.5, 0, 1);
+        if (starP > 0) {
+          ctx.save();
+          ctx.translate(0, -76);
+          ctx.scale(easeOutBack(starP), easeOutBack(starP));
+          ctx.rotate(Math.sin(t * 3) * 0.12);
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          for (let i = 0; i < 10; i++) {
+            const r = i % 2 === 0 ? 18 : 7.5;
+            const a = (i * Math.PI) / 5 - Math.PI / 2;
+            const sx = Math.cos(a) * r;
+            const sy = Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.restore();
+
+        // World-space sparkles around the star tip
+        if (starP >= 0.9 && sparkleIntensity > 0) {
+          const tipWorldX = x + Math.sin(angle) * 76 * scale;
+          const tipWorldY = y - Math.cos(angle) * 76 * scale;
+          drawWandSparkles(tipWorldX, tipWorldY, t, sparkleIntensity);
+        }
+      }
+
+      /**
+       * Draws the Hero Stickman with full stroke-by-stroke progressive reveal,
+       * expressive eyes/brows/mouth, dynamic limb poses, and wand/pen accessories.
+       */
+      function drawHeroStickman(opts) {
+        const {
+          x,
+          y,
+          scale = 1,
+          facing = 1,          // 1 = right, -1 = left
+          drawProgress = 1,    // 0..1 stroke-by-stroke birth reveal
+          expression = 'happy',// 'blank','surprised','curious','happy','excited','hungry','sad','idea','exhausted','terrified'
+          blink = false,
+          headTilt = 0,
+          lookX = 0,
+          lookY = 0,
+          walkPhase = 0,
+          jumpY = 0,
+          armPose = 'idle',    // 'idle','waveWand','pointBelly','scratchHead','holdWand','holdHands','sweat','dance'
+          hasWand = false,
+          wandWave = 0,
+          hasPen = false,
+          t = 0
+        } = opts;
+
+        if (drawProgress <= 0) return { nibPos: { x, y } };
+
+        // Progressive stroke allocation across birth (0..1)
+        const pHead = clamp(drawProgress / 0.32, 0, 1);
+        const pTorso = clamp((drawProgress - 0.30) / 0.22, 0, 1);
+        const pLeftArm = clamp((drawProgress - 0.50) / 0.13, 0, 1);
+        const pRightArm = clamp((drawProgress - 0.62) / 0.13, 0, 1);
+        const pLeftLeg = clamp((drawProgress - 0.74) / 0.13, 0, 1);
+        const pRightLeg = clamp((drawProgress - 0.86) / 0.14, 0, 1);
+
+        let nibLocal = { x: 0, y: -185 };
+
+        ctx.save();
+        ctx.translate(x, y - jumpY);
+        ctx.scale(scale, scale);
+
+        // Ground contact shadow once legs appear
+        if (pLeftLeg > 0.3) {
+          ctx.fillStyle = 'rgba(17, 17, 17, 0.11)';
+          ctx.beginPath();
+          ctx.ellipse(0, jumpY, 36 * Math.max(0.55, 1 - jumpY / 220), 8, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const bounce = Math.abs(Math.sin(walkPhase)) * 5;
+        const hipY = -88 - bounce;
+        const shoulderY = -168 - bounce;
+        const headCenterY = -212 - bounce;
+        const headRadius = 38;
+
+        // 1. LEGS
+        const legSwing = Math.sin(walkPhase) * 24;
+        const kneeBend = Math.abs(Math.cos(walkPhase)) * 10;
+        const leftFootX = -20 + legSwing;
+        const rightFootX = 20 - legSwing;
+
+        if (pLeftLeg > 0) {
+          const midX = (-6 + leftFootX) * 0.5 - 4;
+          const midY = (hipY + 0) * 0.5 - kneeBend;
+          if (pLeftLeg < 0.5) {
+            nibLocal = drawPartialLine(-4, hipY, midX, midY, pLeftLeg * 2, 5.5, t, 11);
+          } else {
+            drawPartialLine(-4, hipY, midX, midY, 1, 5.5, t, 11);
+            nibLocal = drawPartialLine(midX, midY, leftFootX, 0, (pLeftLeg - 0.5) * 2, 5.5, t, 12);
+          }
+        }
+        if (pRightLeg > 0) {
+          const midX = (6 + rightFootX) * 0.5 + 4;
+          const midY = (hipY + 0) * 0.5 - kneeBend;
+          if (pRightLeg < 0.5) {
+            nibLocal = drawPartialLine(4, hipY, midX, midY, pRightLeg * 2, 5.5, t, 13);
+          } else {
+            drawPartialLine(4, hipY, midX, midY, 1, 5.5, t, 13);
+            nibLocal = drawPartialLine(midX, midY, rightFootX, 0, (pRightLeg - 0.5) * 2, 5.5, t, 14);
+          }
+        }
+
+        // 2. TORSO
+        if (pTorso > 0) {
+          nibLocal = drawPartialLine(0, shoulderY, 0, hipY, pTorso, 6, t, 15);
+        }
+
+        // 3. ARMS & HANDS
+        let backHand = { x: -34 * facing, y: -115 - bounce };
+        let frontHand = { x: 38 * facing, y: -120 - bounce };
+
+        if (armPose === 'waveWand') {
+          frontHand = {
+            x: (48 + Math.cos(wandWave) * 16) * facing,
+            y: -178 + Math.sin(wandWave) * 24 - bounce
+          };
+          backHand = { x: -32 * facing, y: -122 - bounce };
+        } else if (armPose === 'holdWand') {
+          frontHand = { x: 42 * facing, y: -138 - bounce };
+          backHand = { x: -28 * facing, y: -116 - bounce };
+        } else if (armPose === 'scratchHead') {
+          frontHand = { x: 34 * facing, y: -232 + Math.sin(t * 14) * 4 - bounce };
+          backHand = { x: -28 * facing, y: -114 - bounce };
+        } else if (armPose === 'pointBelly') {
+          frontHand = { x: 16 * facing, y: -112 - bounce };
+          backHand = { x: -16 * facing, y: -110 - bounce };
+        } else if (armPose === 'sweat') {
+          frontHand = { x: 32 * facing, y: -214 - bounce };
+          backHand = { x: -34 * facing, y: -108 - bounce };
+        } else if (armPose === 'holdHands') {
+          frontHand = { x: 54 * facing, y: -118 - bounce };
+          backHand = { x: -30 * facing, y: -125 - bounce };
+        } else if (armPose === 'dance') {
+          frontHand = { x: 46 * facing, y: -182 + Math.sin(t * 9) * 18 - bounce };
+          backHand = { x: -46 * facing, y: -182 - Math.sin(t * 9) * 18 - bounce };
+        } else {
+          const armSwing = Math.sin(walkPhase) * 16;
+          frontHand = { x: (32 - armSwing) * facing, y: -114 - bounce };
+          backHand = { x: (-32 + armSwing) * facing, y: -114 - bounce };
+        }
+
+        if (pLeftArm > 0) {
+          const elbowX = backHand.x * 0.55 - 6 * facing;
+          const elbowY = (shoulderY + backHand.y) * 0.5 + 8;
+          drawPartialLine(0, shoulderY + 4, elbowX, elbowY, clamp(pLeftArm * 2, 0, 1), 5, t, 16);
+          if (pLeftArm > 0.5) {
+            nibLocal = drawPartialLine(elbowX, elbowY, backHand.x, backHand.y, (pLeftArm - 0.5) * 2, 5, t, 17);
+          }
+        }
+
+        if (pRightArm > 0) {
+          const elbowX = frontHand.x * 0.55 + 8 * facing;
+          const elbowY = (shoulderY + frontHand.y) * 0.5 + 8;
+          drawPartialLine(0, shoulderY + 4, elbowX, elbowY, clamp(pRightArm * 2, 0, 1), 5, t, 18);
+          if (pRightArm > 0.5) {
+            nibLocal = drawPartialLine(elbowX, elbowY, frontHand.x, frontHand.y, (pRightArm - 0.5) * 2, 5, t, 19);
+          }
+        }
+
+        // Held Pen (Scene 2)
+        if (hasPen && pRightArm >= 1) {
+          ctx.save();
+          ctx.translate(frontHand.x, frontHand.y);
+          ctx.rotate(facing * 0.55);
+          inkStyle(6);
+          ctx.beginPath();
+          ctx.moveTo(-14, 14);
+          ctx.lineTo(36, -36);
+          ctx.stroke();
+          ctx.fillStyle = '#111111';
+          ctx.beginPath();
+          ctx.moveTo(36, -36);
+          ctx.lineTo(44, -44);
+          ctx.lineTo(31, -39);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Held Magic Wand
+        if (hasWand && pRightArm >= 1) {
+          drawMagicWand(
+            frontHand.x,
+            frontHand.y,
+            facing * (0.45 + Math.sin(wandWave) * 0.35),
+            0.95,
+            1,
+            1,
+            t
+          );
+        }
+
+        // 4. HEAD & EXPRESSIVE FACE
+        if (pHead > 0) {
+          const headPt = drawPartialCircle(0, headCenterY, headRadius, pHead, 5.5, -Math.PI / 2, '#ffffff');
+          if (pHead < 1) {
+            nibLocal = headPt;
+          }
+
+          if (pHead >= 0.95 && expression !== 'blank') {
+            ctx.save();
+            ctx.translate(0, headCenterY);
+            ctx.rotate(headTilt);
+
+            const eyeBaseX = facing * 9 + lookX * 5;
+            const eyeBaseY = -4 + lookY * 4;
+            const eyeSpacing = 12;
+
+            // Eyes
+            inkStyle(3.5);
+            if (blink) {
+              // Closed blink arcs
+              ctx.beginPath();
+              ctx.arc(eyeBaseX - eyeSpacing, eyeBaseY, 5, 0.1, Math.PI - 0.1);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(eyeBaseX + eyeSpacing, eyeBaseY, 5, 0.1, Math.PI - 0.1);
+              ctx.stroke();
+            } else if (expression === 'surprised' || expression === 'terrified' || expression === 'idea') {
+              // Big surprised / terrified eyes with tiny pupils
+              const r = expression === 'terrified' ? 8.5 : 7.5;
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.arc(eyeBaseX - eyeSpacing, eyeBaseY - 1, r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(eyeBaseX + eyeSpacing, eyeBaseY - 1, r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+
+              ctx.fillStyle = '#111111';
+              const pr = expression === 'terrified' ? 2.2 : 3;
+              ctx.beginPath();
+              ctx.arc(eyeBaseX - eyeSpacing + lookX * 2, eyeBaseY - 1 + lookY * 2, pr, 0, Math.PI * 2);
+              ctx.arc(eyeBaseX + eyeSpacing + lookX * 2, eyeBaseY - 1 + lookY * 2, pr, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              // Expressive dark pupils
+              ctx.fillStyle = '#111111';
+              ctx.beginPath();
+              ctx.arc(eyeBaseX - eyeSpacing, eyeBaseY, 4.3, 0, Math.PI * 2);
+              ctx.arc(eyeBaseX + eyeSpacing, eyeBaseY, 4.3, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Raised / expressive eyebrows
+            inkStyle(3);
+            if (expression === 'surprised' || expression === 'idea' || expression === 'terrified') {
+              ctx.beginPath();
+              ctx.arc(eyeBaseX - eyeSpacing, eyeBaseY - 12, 7, Math.PI * 1.15, Math.PI * 1.85);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(eyeBaseX + eyeSpacing, eyeBaseY - 12, 7, Math.PI * 1.15, Math.PI * 1.85);
+              ctx.stroke();
+            } else if (expression === 'sad' || expression === 'hungry' || expression === 'exhausted') {
+              ctx.beginPath();
+              ctx.moveTo(eyeBaseX - eyeSpacing - 6, eyeBaseY - 7);
+              ctx.lineTo(eyeBaseX - eyeSpacing + 5, eyeBaseY - 11);
+              ctx.moveTo(eyeBaseX + eyeSpacing - 5, eyeBaseY - 11);
+              ctx.lineTo(eyeBaseX + eyeSpacing + 6, eyeBaseY - 7);
+              ctx.stroke();
+            } else if (expression === 'curious') {
+              ctx.beginPath();
+              ctx.moveTo(eyeBaseX - eyeSpacing - 5, eyeBaseY - 9);
+              ctx.lineTo(eyeBaseX - eyeSpacing + 5, eyeBaseY - 9);
+              ctx.arc(eyeBaseX + eyeSpacing, eyeBaseY - 11, 6, Math.PI * 1.1, Math.PI * 1.9);
+              ctx.stroke();
+            }
+
+            // Mouth
+            inkStyle(3.5);
+            const mouthX = eyeBaseX;
+            const mouthY = 14;
+            if (expression === 'happy' || expression === 'excited') {
+              ctx.beginPath();
+              ctx.arc(mouthX, mouthY - 3, 12, 0.15 * Math.PI, 0.85 * Math.PI);
+              if (expression === 'excited') {
+                ctx.closePath();
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+              }
+              ctx.stroke();
+            } else if (expression === 'surprised' || expression === 'idea') {
+              ctx.beginPath();
+              ctx.ellipse(mouthX, mouthY + 2, 6, 8, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            } else if (expression === 'terrified') {
+              // Wavy horrified mouth
+              ctx.beginPath();
+              ctx.ellipse(mouthX, mouthY + 3, 9, 11, 0, 0, Math.PI * 2);
+              ctx.fillStyle = '#ffffff';
+              ctx.fill();
+              ctx.stroke();
+            } else if (expression === 'sad' || expression === 'hungry') {
+              ctx.beginPath();
+              ctx.arc(mouthX, mouthY + 9, 10, 1.15 * Math.PI, 1.85 * Math.PI);
+              ctx.stroke();
+            } else if (expression === 'exhausted') {
+              // Wavy tired mouth + sweat drop
+              ctx.beginPath();
+              ctx.moveTo(mouthX - 10, mouthY + 3);
+              ctx.quadraticCurveTo(mouthX - 3, mouthY - 2, mouthX + 3, mouthY + 3);
+              ctx.quadraticCurveTo(mouthX + 8, mouthY + 7, mouthX + 12, mouthY + 2);
+              ctx.stroke();
+
+              // Comic sweat drop beside head
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.moveTo(-34 * facing, -18);
+              ctx.quadraticCurveTo(-43 * facing, -4, -34 * facing, -2);
+              ctx.quadraticCurveTo(-25 * facing, -4, -34 * facing, -18);
+              ctx.fill();
+              ctx.stroke();
+            } else {
+              // Gentle curious smile
+              ctx.beginPath();
+              ctx.arc(mouthX, mouthY - 2, 8, 0.2 * Math.PI, 0.8 * Math.PI);
+              ctx.stroke();
+            }
+
+            ctx.restore();
+          }
+        }
+
+        ctx.restore();
+
+        return {
+          nibPos: {
+            x: x + nibLocal.x * scale,
+            y: y - jumpY + nibLocal.y * scale
+          }
+        };
+      }
+
+      /**
+       * Draws the Woman Companion Stick-Figure with flowing hair, eyelashes,
+       * progressive dress, necklace, earrings, and stacked bangles.
+       */
+      function drawWomanStickman(opts) {
+        const {
+          x,
+          y,
+          scale = 1,
+          facing = -1,
+          drawProgress = 1,
+          expression = 'happy',
+          blink = false,
+          hasDress = false,
+          dressProgress = 0,
+          hasNecklace = false,
+          hasEarrings = false,
+          bangleCount = 0,
+          armPose = 'idle', // 'idle','request','dance','holdHands','sit'
+          walkPhase = 0,
+          t = 0
+        } = opts;
+
+        if (drawProgress <= 0) return;
+
+        const pHead = clamp(drawProgress / 0.35, 0, 1);
+        const pHair = clamp((drawProgress - 0.25) / 0.25, 0, 1);
+        const pBody = clamp((drawProgress - 0.45) / 0.3, 0, 1);
+        const pLimbs = clamp((drawProgress - 0.65) / 0.35, 0, 1);
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        const danceBounce = armPose === 'dance' ? Math.abs(Math.sin(t * 8)) * 10 : Math.abs(Math.sin(walkPhase)) * 4;
+        const hipY = -84 - danceBounce;
+        const shoulderY = -162 - danceBounce;
+        const headY = -205 - danceBounce;
+        const headR = 36;
+
+        // Ground shadow
+        if (pLimbs > 0.3) {
+          ctx.fillStyle = 'rgba(17, 17, 17, 0.11)';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 34, 8, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Legs
+        if (pLimbs > 0) {
+          const swing = armPose === 'dance' ? Math.sin(t * 8) * 14 : Math.sin(walkPhase) * 18;
+          drawPartialLine(-8, hipY, -16 + swing, 0, pLimbs, 5, t, 41);
+          drawPartialLine(8, hipY, 16 - swing, 0, pLimbs, 5, t, 42);
+        }
+
+        // Torso or Beautiful Hand-Drawn Dress
+        if (hasDress && dressProgress > 0.1) {
+          const dp = easeOutBack(clamp(dressProgress, 0, 1));
+          ctx.save();
+          ctx.translate(0, shoulderY + 4);
+          ctx.scale(dp, dp);
+
+          // Elegant A-line flared dress with waist sash & scalloped hem
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 4.8;
+          ctx.beginPath();
+          ctx.moveTo(-16, 0);
+          ctx.lineTo(16, 0);
+          ctx.lineTo(13, 34);
+          ctx.quadraticCurveTo(44, 78, 52, 114);
+          // Scalloped hem
+          ctx.quadraticCurveTo(26, 122, 0, 114);
+          ctx.quadraticCurveTo(-26, 122, -52, 114);
+          ctx.quadraticCurveTo(-44, 78, -13, 34);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Waist ribbon bow
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(-14, 34);
+          ctx.lineTo(14, 34);
+          ctx.stroke();
+
+          // Delicate pleated dress lines & polka dot pattern
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(-6, 40);
+          ctx.lineTo(-22, 108);
+          ctx.moveTo(6, 40);
+          ctx.lineTo(22, 108);
+          ctx.stroke();
+
+          ctx.fillStyle = '#111111';
+          [[-18, 72], [0, 62], [18, 72], [-28, 96], [0, 92], [28, 96]].forEach(([dx, dy]) => {
+            ctx.beginPath();
+            ctx.arc(dx, dy, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          ctx.restore();
+        } else if (pBody > 0) {
+          drawPartialLine(0, shoulderY, 0, hipY, pBody, 5.5, t, 43);
+        }
+
+        // Necklace
+        if (hasNecklace) {
+          inkStyle(2.8);
+          ctx.beginPath();
+          ctx.arc(0, shoulderY + 6, 13, 0.15 * Math.PI, 0.85 * Math.PI);
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(0, shoulderY + 20, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Arms & Bangles
+        if (pLimbs > 0) {
+          let lHand = { x: -34, y: -116 - danceBounce };
+          let rHand = { x: 34, y: -116 - danceBounce };
+
+          if (armPose === 'request') {
+            lHand = { x: 44 * facing, y: -148 - danceBounce };
+            rHand = { x: -24 * facing, y: -124 - danceBounce };
+          } else if (armPose === 'dance') {
+            lHand = { x: -46, y: -178 + Math.sin(t * 8) * 20 };
+            rHand = { x: 46, y: -178 - Math.sin(t * 8) * 20 };
+          } else if (armPose === 'holdHands') {
+            lHand = { x: 54 * facing, y: -118 - danceBounce };
+            rHand = { x: -28 * facing, y: -124 - danceBounce };
+          }
+
+          drawPartialLine(0, shoulderY + 5, lHand.x, lHand.y, pLimbs, 4.8, t, 44);
+          drawPartialLine(0, shoulderY + 5, rHand.x, rHand.y, pLimbs, 4.8, t, 45);
+
+          // Stacked bangles on both wrists
+          if (bangleCount > 0) {
+            inkStyle(3);
+            for (let b = 0; b < bangleCount; b++) {
+              const frac = 0.72 + b * 0.055;
+              const bx1 = lHand.x * frac;
+              const by1 = shoulderY + 5 + (lHand.y - (shoulderY + 5)) * frac;
+              ctx.beginPath();
+              ctx.arc(bx1, by1, 6.5, 0, Math.PI * 2);
+              ctx.stroke();
+
+              const bx2 = rHand.x * frac;
+              const by2 = shoulderY + 5 + (rHand.y - (shoulderY + 5)) * frac;
+              ctx.beginPath();
+              ctx.arc(bx2, by2, 6.5, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // Flowing long hand-drawn hair (behind head)
+        if (pHair > 0) {
+          ctx.save();
+          ctx.translate(0, headY);
+          inkStyle(4.5);
+          const sway = Math.sin(t * 3.5) * 4;
+          // Left hair lock
+          ctx.beginPath();
+          ctx.moveTo(-26, -16);
+          ctx.quadraticCurveTo(-48, 12, -38 + sway, 52 * pHair);
+          ctx.stroke();
+          // Right hair lock
+          ctx.beginPath();
+          ctx.moveTo(26, -16);
+          ctx.quadraticCurveTo(48, 12, 38 + sway, 52 * pHair);
+          ctx.stroke();
+          // Hair ribbon bow on top
+          if (pHair > 0.7) {
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(0, -38);
+            ctx.lineTo(-14, -50);
+            ctx.lineTo(-10, -34);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(0, -38);
+            ctx.lineTo(14, -50);
+            ctx.lineTo(10, -34);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Head & Pretty Expressive Face with Eyelashes
+        if (pHead > 0) {
+          drawPartialCircle(0, headY, headR, pHead, 5, -Math.PI / 2, '#ffffff');
+          if (pHead >= 0.95) {
+            ctx.save();
+            ctx.translate(0, headY);
+            const ex = facing * 8;
+            const ey = -3;
+            const sp = 11;
+
+            inkStyle(3.2);
+            if (blink) {
+              ctx.beginPath();
+              ctx.arc(ex - sp, ey, 5, 0.1, Math.PI - 0.1);
+              ctx.arc(ex + sp, ey, 5, 0.1, Math.PI - 0.1);
+              ctx.stroke();
+            } else if (expression === 'terrified') {
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.arc(ex - sp, ey, 8, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(ex + sp, ey, 8, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#111111';
+              ctx.beginPath();
+              ctx.arc(ex - sp, ey, 2.2, 0, Math.PI * 2);
+              ctx.arc(ex + sp, ey, 2.2, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              ctx.fillStyle = '#111111';
+              ctx.beginPath();
+              ctx.arc(ex - sp, ey, 4.2, 0, Math.PI * 2);
+              ctx.arc(ex + sp, ey, 4.2, 0, Math.PI * 2);
+              ctx.fill();
+              // Delicate eyelashes
+              ctx.lineWidth = 2.4;
+              ctx.beginPath();
+              ctx.moveTo(ex - sp - 4, ey - 3);
+              ctx.lineTo(ex - sp - 9, ey - 7);
+              ctx.moveTo(ex + sp + 4, ey - 3);
+              ctx.lineTo(ex + sp + 9, ey - 7);
+              ctx.stroke();
+            }
+
+            // Earrings
+            if (hasEarrings) {
+              inkStyle(2.6);
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.arc(-36, 12, 4.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(36, 12, 4.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+
+            // Smile or terrified gasp
+            inkStyle(3.2);
+            if (expression === 'terrified') {
+              ctx.beginPath();
+              ctx.ellipse(ex, 15, 7, 9, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            } else {
+              ctx.beginPath();
+              ctx.arc(ex, 10, 11, 0.15 * Math.PI, 0.85 * Math.PI);
+              ctx.stroke();
+            }
+
+            ctx.restore();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. WORLD ENVIRONMENT & PROPS (Trees, Sun, Clouds, Animals, Cottage, Dinner)
+      // =========================================================================
+      function drawGroundAndSky(opts) {
+        const {
+          groundProgress = 0,
+          sunProgress = 0,
+          cloudProgress = 0,
+          t = 0
+        } = opts;
+
+        const groundY = 1460;
+
+        // Ground horizon line & tufts of grass
+        if (groundProgress > 0) {
+          const gp = easeOutCubic(clamp(groundProgress, 0, 1));
+          const span = 520 * gp;
+          inkStyle(4.5);
+          ctx.beginPath();
+          ctx.moveTo(540 - span, groundY);
+          ctx.quadraticCurveTo(540, groundY - 12, 540 + span, groundY);
+          ctx.stroke();
+
+          // Hand-drawn grass tufts sprouting across the ground
+          const tufts = 22;
+          for (let i = 0; i < tufts; i++) {
+            const frac = i / (tufts - 1);
+            const gx = lerp(70, 1010, frac);
+            const reveal = clamp((gp - Math.abs(frac - 0.5) * 1.4) * 3, 0, 1);
+            if (reveal > 0) {
+              const sway = Math.sin(t * 2.5 + i) * 3;
+              const h = (14 + (i % 3) * 6) * reveal;
+              inkStyle(2.8);
+              ctx.beginPath();
+              ctx.moveTo(gx, groundY - 2);
+              ctx.lineTo(gx - 7 + sway, groundY - h);
+              ctx.moveTo(gx, groundY - 2);
+              ctx.lineTo(gx + sway, groundY - h * 1.25);
+              ctx.moveTo(gx, groundY - 2);
+              ctx.lineTo(gx + 7 + sway, groundY - h * 0.9);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // Smiling / Radiant Hand-Drawn Sun (Top Right Sky)
+        if (sunProgress > 0) {
+          const sp = easeOutBack(clamp(sunProgress, 0, 1));
+          ctx.save();
+          ctx.translate(880, 290);
+          ctx.scale(sp, sp);
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 4.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, 56, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Rotating sun rays
+          const rays = 12;
+          for (let i = 0; i < rays; i++) {
+            const a = (i / rays) * Math.PI * 2 + t * 0.35;
+            const r1 = 68;
+            const r2 = i % 2 === 0 ? 96 : 84;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+            ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Drifting Hand-Drawn Fluffy Clouds
+        if (cloudProgress > 0) {
+          const cp = easeOutCubic(clamp(cloudProgress, 0, 1));
+          const clouds = [
+            { bx: 240, by: 260, s: 1.0, spd: 9 },
+            { bx: 590, by: 360, s: 0.82, spd: -6 },
+            { bx: 290, by: 450, s: 0.68, spd: 7 }
+          ];
+          clouds.forEach((c, idx) => {
+            const cx = ((c.bx + t * c.spd + 1200) % 1160) - 40;
+            ctx.save();
+            ctx.translate(cx, c.by);
+            ctx.scale(c.s * cp, c.s * cp);
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(-75, 22);
+            ctx.arc(-45, 4, 30, Math.PI * 0.7, Math.PI * 1.85);
+            ctx.arc(0, -14, 38, Math.PI * 1.1, Math.PI * 1.92);
+            ctx.arc(46, 4, 28, Math.PI * 1.25, Math.PI * 0.3);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          });
+        }
+      }
+
+      // Tree growing from seed -> sapling -> full hand-drawn tree (supports comedic tall stretch!)
+      function drawTree(x, y, progress, scale = 1, tallStretch = 1, t = 0) {
+        if (progress <= 0) return;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        if (progress < 0.2) {
+          // Tiny seed & sprout
+          const sp = progress / 0.2;
+          ctx.fillStyle = '#111111';
+          ctx.beginPath();
+          ctx.ellipse(0, -6, 8, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          inkStyle(3.5);
+          ctx.beginPath();
+          ctx.moveTo(0, -8);
+          ctx.quadraticCurveTo(-8, -22 * sp, -16 * sp, -28 * sp);
+          ctx.moveTo(0, -8);
+          ctx.quadraticCurveTo(8, -22 * sp, 16 * sp, -28 * sp);
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        const grow = easeOutCubic(clamp((progress - 0.15) / 0.85, 0, 1));
+        const trunkH = 210 * grow * tallStretch;
+
+        // Trunk & branches
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 4.8;
+        ctx.beginPath();
+        ctx.moveTo(-22 * grow, 0);
+        ctx.quadraticCurveTo(-12 * grow, -trunkH * 0.5, -14 * grow, -trunkH);
+        ctx.lineTo(14 * grow, -trunkH);
+        ctx.quadraticCurveTo(12 * grow, -trunkH * 0.5, 22 * grow, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Bark texture lines
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(-5, -25 * grow);
+        ctx.lineTo(-4, -trunkH * 0.65);
+        ctx.moveTo(6, -45 * grow);
+        ctx.lineTo(5, -trunkH * 0.8);
+        ctx.stroke();
+
+        // Leafy canopy puffs
+        const canopyP = easeOutBack(clamp((progress - 0.45) / 0.55, 0, 1));
+        if (canopyP > 0) {
+          const sway = Math.sin(t * 2 + x * 0.01) * 3;
+          ctx.save();
+          ctx.translate(sway, -trunkH);
+          ctx.scale(canopyP, canopyP);
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 4.5;
+
+          const puffs = [
+            [-58, 12, 48],
+            [58, 12, 48],
+            [-36, -36, 54],
+            [36, -36, 54],
+            [0, -64, 58],
+            [0, 6, 52]
+          ];
+          puffs.forEach(([px, py, pr]) => {
+            ctx.beginPath();
+            ctx.arc(px, py, pr, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          });
+
+          // Clear interior seams with white circles so canopy reads as a single fluffy cloud of leaves
+          puffs.forEach(([px, py, pr]) => {
+            ctx.beginPath();
+            ctx.arc(px, py, pr - 3, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          // Subtle leaf cluster arcs inside canopy
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(-28, -22, 18, 0.2, 2.4);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(24, -10, 20, 0.4, 2.6);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, -48, 18, 0.1, 2.2);
+          ctx.stroke();
+
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // Flying & perched birds
+      function drawBird(x, y, flapPhase, scale = 1, perched = false) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+        inkStyle(3.8);
+        if (perched) {
+          // Cute perched songbird
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.ellipse(0, -10, 14, 10, -0.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(11, -17, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Beak & eye
+          ctx.beginPath();
+          ctx.moveTo(18, -17);
+          ctx.lineTo(24, -15);
+          ctx.lineTo(18, -13);
+          ctx.stroke();
+          ctx.fillStyle = '#111111';
+          ctx.beginPath();
+          ctx.arc(13, -18, 2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Classic hand-drawn M-wing flying bird
+          const wingY = Math.sin(flapPhase) * 14;
+          ctx.beginPath();
+          ctx.moveTo(-24, wingY);
+          ctx.quadraticCurveTo(-12, -14, 0, 0);
+          ctx.quadraticCurveTo(12, -14, 24, wingY);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Spotted hand-drawn cow chewing grass
+      function drawCow(x, y, progress = 1, t = 0) {
+        if (progress <= 0) return;
+        const sc = easeOutBack(clamp(progress, 0, 1));
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(sc, sc);
+
+        // Shadow
+        ctx.fillStyle = 'rgba(17,17,17,0.1)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 68, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Legs
+        inkStyle(4.5);
+        [[-42, -45, -44, 0], [-22, -45, -20, 0], [26, -45, 24, 0], [46, -45, 48, 0]].forEach(([x1, y1, x2, y2]) => {
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        });
+
+        // Swishing tail
+        const tailWag = Math.sin(t * 5) * 12;
+        ctx.beginPath();
+        ctx.moveTo(-58, -86);
+        ctx.quadraticCurveTo(-76, -65, -72 + tailWag, -44);
+        ctx.stroke();
+
+        // Body
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.roundRect(-62, -104, 124, 66, 28);
+        ctx.fill();
+        ctx.stroke();
+
+        // Black cow spots
+        ctx.fillStyle = '#111111';
+        ctx.beginPath();
+        ctx.ellipse(-22, -82, 16, 11, 0.3, 0, Math.PI * 2);
+        ctx.ellipse(18, -72, 14, 10, -0.2, 0, Math.PI * 2);
+        ctx.ellipse(-6, -56, 12, 8, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Head bobbing down to graze
+        const graze = Math.sin(t * 3.2) * 10;
+        ctx.save();
+        ctx.translate(64, -86 + graze);
+        ctx.rotate(0.25 + graze * 0.015);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(-16, -24, 44, 48, 18);
+        ctx.fill();
+        ctx.stroke();
+
+        // Ears & little horns
+        ctx.beginPath();
+        ctx.moveTo(-10, -22);
+        ctx.lineTo(-16, -34);
+        ctx.moveTo(14, -22);
+        ctx.lineTo(20, -34);
+        ctx.stroke();
+
+        // Muzzle & eyes
+        ctx.beginPath();
+        ctx.moveTo(-14, 6);
+        ctx.lineTo(26, 6);
+        ctx.stroke();
+        ctx.fillStyle = '#111111';
+        ctx.beginPath();
+        ctx.arc(0, -8, 3.2, 0, Math.PI * 2);
+        ctx.arc(14, -8, 3.2, 0, Math.PI * 2);
+        ctx.arc(-2, 14, 2.2, 0, Math.PI * 2);
+        ctx.arc(14, 14, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // Hen, Baby Chicks & Nest Eggs
+      function drawChicken(x, y, progress = 1, facing = 1, isChick = false, t = 0) {
+        if (progress <= 0) return;
+        const sc = easeOutBack(clamp(progress, 0, 1)) * (isChick ? 0.56 : 1);
+        const hop = Math.abs(Math.sin(t * (isChick ? 11 : 8) + x)) * 5;
+        ctx.save();
+        ctx.translate(x, y - hop);
+        ctx.scale(sc * facing, sc);
+
+        inkStyle(4);
+        // Legs
+        ctx.beginPath();
+        ctx.moveTo(-5, -14);
+        ctx.lineTo(-7, 0);
+        ctx.moveTo(5, -14);
+        ctx.lineTo(7, 0);
+        ctx.stroke();
+
+        // Round body
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(0, -28, 22, 18, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Wing arc
+        ctx.beginPath();
+        ctx.arc(-2, -26, 10, 0.2, 2.5);
+        ctx.stroke();
+
+        // Comb (for adult hen)
+        if (!isChick) {
+          ctx.beginPath();
+          ctx.arc(10, -49, 4, 0, Math.PI * 2);
+          ctx.arc(16, -48, 4, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Beak & eye
+        ctx.beginPath();
+        ctx.moveTo(20, -34);
+        ctx.lineTo(30, -30);
+        ctx.lineTo(20, -26);
+        ctx.stroke();
+
+        ctx.fillStyle = '#111111';
+        ctx.beginPath();
+        ctx.arc(13, -34, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawEggNest(x, y, progress = 1) {
+        if (progress <= 0) return;
+        const sc = easeOutBack(clamp(progress, 0, 1));
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(sc, sc);
+        // 3 Eggs
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 3.5;
+        [[-12, -12, -0.2], [0, -15, 0], [12, -12, 0.2]].forEach(([ex, ey, rot]) => {
+          ctx.save();
+          ctx.translate(ex, ey);
+          ctx.rotate(rot);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 8, 11, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        });
+        // Straw nest bowl
+        ctx.beginPath();
+        ctx.arc(0, -10, 26, 0.1 * Math.PI, 0.9 * Math.PI);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Fluttering Butterfly
+      function drawButterfly(x, y, t, seed = 1, scale = 1) {
+        const bx = x + Math.sin(t * 2.1 + seed) * 28;
+        const by = y + Math.cos(t * 2.8 + seed * 2) * 18;
+        const wingFlap = 0.35 + Math.abs(Math.sin(t * 14 + seed)) * 0.65;
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.scale(scale, scale);
+        inkStyle(2.8);
+        ctx.fillStyle = '#ffffff';
+        // Left & right wings
+        ctx.beginPath();
+        ctx.ellipse(-9 * wingFlap, -4, 10 * wingFlap, 7, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(9 * wingFlap, -4, 10 * wingFlap, 7, 0.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Body & antennae
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.lineTo(0, 8);
+        ctx.moveTo(0, -8);
+        ctx.lineTo(-5, -14);
+        ctx.moveTo(0, -8);
+        ctx.lineTo(5, -14);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Charming Hand-Drawn Cottage with Windows, Door, Chimney Smoke & Flower Garden
+      function drawCottage(x, y, progress = 1, flowersProgress = 0, t = 0) {
+        if (progress <= 0) return;
+        const pWalls = clamp(progress / 0.45, 0, 1);
+        const pRoof = clamp((progress - 0.3) / 0.35, 0, 1);
+        const pDetails = clamp((progress - 0.55) / 0.45, 0, 1);
+
+        ctx.save();
+        ctx.translate(x, y);
+
+        // Cottage main walls
+        if (pWalls > 0) {
+          const h = 190 * easeOutCubic(pWalls);
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.rect(-135, -h, 270, h);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Chimney & curling smoke
+        if (pRoof > 0.3) {
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 4.5;
+          ctx.beginPath();
+          ctx.rect(58, -325, 34, 75);
+          ctx.fill();
+          ctx.stroke();
+
+          // Puffs of chimney smoke rising gently
+          for (let i = 0; i < 4; i++) {
+            const cycle = (t * 0.45 + i * 0.25) % 1;
+            const sy = -340 - cycle * 110;
+            const sx = 75 + Math.sin(cycle * 5 + i) * 18;
+            const sr = 8 + cycle * 16;
+            ctx.strokeStyle = `rgba(17, 17, 17, ${(1 - cycle) * 0.55})`;
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        // Pitched Roof
+        if (pRoof > 0) {
+          const rp = easeOutBack(pRoof);
+          ctx.save();
+          ctx.translate(0, -190);
+          ctx.scale(rp, rp);
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(-162, 0);
+          ctx.lineTo(0, -125);
+          ctx.lineTo(162, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Roof shingle lines
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(-105, -42);
+          ctx.lineTo(105, -42);
+          ctx.moveTo(-55, -82);
+          ctx.lineTo(55, -82);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Door, Windows & Heart Emblem
+        if (pDetails > 0) {
+          const dp = easeOutBack(pDetails);
+          ctx.save();
+          ctx.scale(dp, dp);
+
+          // Front wooden door
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 4.2;
+          ctx.beginPath();
+          ctx.roundRect(-34, -108, 68, 108, [34, 34, 0, 0]);
+          ctx.fill();
+          ctx.stroke();
+
+          // Doorknob
+          ctx.fillStyle = '#111111';
+          ctx.beginPath();
+          ctx.arc(20, -52, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Left & Right Windows with panes
+          [[-92, -122], [54, -122]].forEach(([wx, wy]) => {
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = 3.8;
+            ctx.beginPath();
+            ctx.rect(wx, wy, 42, 42);
+            ctx.fill();
+            ctx.stroke();
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(wx + 21, wy);
+            ctx.lineTo(wx + 21, wy + 42);
+            ctx.moveTo(wx, wy + 21);
+            ctx.lineTo(wx + 42, wy + 21);
+            ctx.stroke();
+          });
+
+          ctx.restore();
+        }
+
+        // Flower garden beside & in front of the cottage
+        if (flowersProgress > 0) {
+          const fp = easeOutBack(clamp(flowersProgress, 0, 1));
+          const flowers = [-185, -162, -142, 148, 170, 192];
+          flowers.forEach((fx, idx) => {
+            const h = (26 + (idx % 2) * 10) * fp;
+            inkStyle(3);
+            ctx.beginPath();
+            ctx.moveTo(fx, 0);
+            ctx.lineTo(fx, -h);
+            ctx.stroke();
+
+            // Petals
+            ctx.fillStyle = '#ffffff';
+            for (let p = 0; p < 5; p++) {
+              const a = (p / 5) * Math.PI * 2 + t * 0.8;
+              ctx.beginPath();
+              ctx.arc(fx + Math.cos(a) * 6 * fp, -h + Math.sin(a) * 6 * fp, 4.5 * fp, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+            ctx.fillStyle = '#111111';
+            ctx.beginPath();
+            ctx.arc(fx, -h, 3 * fp, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+
+        ctx.restore();
+      }
+
+      // Standing Oval Mirror (Scene 8)
+      function drawStandingMirror(x, y, progress = 1) {
+        if (progress <= 0) return;
+        const sc = easeOutBack(clamp(progress, 0, 1));
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(sc, sc);
+        inkStyle(4.2);
+        // Stand legs
+        ctx.beginPath();
+        ctx.moveTo(-28, -95);
+        ctx.lineTo(-34, 0);
+        ctx.moveTo(28, -95);
+        ctx.lineTo(34, 0);
+        ctx.moveTo(-31, -24);
+        ctx.lineTo(31, -24);
+        ctx.stroke();
+        // Oval mirror glass
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(0, -105, 24, 52, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Shine reflection lines
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-8, -128);
+        ctx.lineTo(6, -110);
+        ctx.moveTo(-10, -114);
+        ctx.lineTo(2, -100);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Dining Table, Two Chairs & Plates / Food (Scenes 8, 9, 10)
+      function drawDiningSetup(x, y, progress = 1, plateScale = 1, hasFood = false, t = 0) {
+        if (progress <= 0) return;
+        const sc = easeOutBack(clamp(progress, 0, 1));
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(sc, sc);
+
+        inkStyle(4.5);
+        // Left Chair
+        ctx.beginPath();
+        ctx.moveTo(-112, -96);
+        ctx.lineTo(-112, 0);
+        ctx.moveTo(-112, -46);
+        ctx.lineTo(-72, -46);
+        ctx.lineTo(-72, 0);
+        ctx.stroke();
+
+        // Right Chair
+        ctx.beginPath();
+        ctx.moveTo(112, -96);
+        ctx.lineTo(112, 0);
+        ctx.moveTo(112, -46);
+        ctx.lineTo(72, -46);
+        ctx.lineTo(72, 0);
+        ctx.stroke();
+
+        // Dining Table
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(-68, -76, 136, 12, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(-48, -64);
+        ctx.lineTo(-48, 0);
+        ctx.moveTo(48, -64);
+        ctx.lineTo(48, 0);
+        ctx.stroke();
+
+        // Plates (supports comedic giant plate gag in Scene 8!)
+        if (plateScale > 0) {
+          [-32, 32].forEach((px, idx) => {
+            ctx.save();
+            ctx.translate(px, -78);
+            ctx.scale(plateScale, plateScale);
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 22, 6, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            if (hasFood) {
+              // Steaming delicious food mound
+              ctx.beginPath();
+              ctx.arc(0, -3, 13, Math.PI, 0);
+              ctx.fill();
+              ctx.stroke();
+
+              // Rising steam wisps
+              for (let s = 0; s < 2; s++) {
+                const sy = -14 - ((t * 18 + s * 10 + idx * 5) % 22);
+                const sx = -4 + s * 8 + Math.sin(t * 4 + s) * 3;
+                ctx.strokeStyle = 'rgba(17,17,17,0.55)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(sx, sy);
+                ctx.lineTo(sx, sy - 7);
+                ctx.stroke();
+              }
+            }
+            ctx.restore();
+          });
+        }
+
+        ctx.restore();
+      }
+
+      // Large Hand-Drawn Heart (Scene 10 Climax & Ending)
+      function drawHandDrawnHeart(x, y, progress = 1, scale = 1, t = 0) {
+        if (progress <= 0) return;
+        const pulse = 1 + Math.sin(t * 4.5) * 0.045;
+        const sc = easeOutBack(clamp(progress, 0, 1)) * scale * pulse;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(sc, sc);
+
+        // Glow aura
+        ctx.fillStyle = 'rgba(17, 17, 17, 0.06)';
+        ctx.beginPath();
+        ctx.arc(0, -10, 88, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp double-stroked hand-drawn heart
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 6;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 44);
+        ctx.bezierCurveTo(-78, -6, -78, -64, -34, -64);
+        ctx.bezierCurveTo(-12, -64, 0, -46, 0, -36);
+        ctx.bezierCurveTo(0, -46, 12, -64, 34, -64);
+        ctx.bezierCurveTo(78, -64, 78, -6, 0, 44);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner sketch line
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-36, -46);
+        ctx.quadraticCurveTo(-48, -32, -36, -12);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 11. MAIN SCENE CHOREOGRAPHY RENDERER (t = 0.0 to 98.0s)
+      // =========================================================================
+      function renderFrame(t) {
+        // Clear & paint clean textured white paper background
+        ctx.save();
+        ctx.fillStyle = paperPattern || '#fbfbf9';
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Subtle warm paper edge vignette
+        const vig = ctx.createRadialGradient(
+          LOGICAL_W / 2, LOGICAL_H / 2, LOGICAL_W * 0.35,
+          LOGICAL_W / 2, LOGICAL_H / 2, LOGICAL_H * 0.68
+        );
+        vig.addColorStop(0, 'rgba(255,255,255,0)');
+        vig.addColorStop(1, 'rgba(18,18,16,0.065)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        const groundY = 1460;
+
+        // -----------------------------------------------------------------------
+        // SCENE 1: The Birth of a Stickman (0.0 – 8.0s)
+        // -----------------------------------------------------------------------
+        if (t < 8.0) {
+          const st = t; // 0..8s
+
+          // Opening Title Header (fades in 0.2s, gently fades out by 3.6s)
+          const titleAlpha = smoothstep(0.1, 0.7, st) * (1 - smoothstep(2.6, 3.6, st));
+          if (titleAlpha > 0.01) {
+            ctx.save();
+            ctx.globalAlpha = titleAlpha;
+            ctx.fillStyle = '#111111';
+            ctx.textAlign = 'center';
+            ctx.font = '700 68px "Patrick Hand", "Comic Neue", cursive, sans-serif';
+            ctx.fillText('THE MAGIC PEN', LOGICAL_W / 2, 260);
+            ctx.font = '700 36px "Patrick Hand", "Comic Neue", cursive, sans-serif';
+            ctx.fillStyle = 'rgba(17, 17, 17, 0.72)';
+            ctx.fillText('A World Created from Imagination', LOGICAL_W / 2, 318);
+            // Hand-drawn underline
+            inkStyle(3.5, titleAlpha);
+            ctx.beginPath();
+            ctx.moveTo(310, 276);
+            ctx.lineTo(770, 276);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Stickman birth draw progress from 0.8s to 4.4s
+          const birthP = invLerp(0.8, 4.4, st);
+          const blink = (st > 5.05 && st < 5.22) || (st > 6.75 && st < 6.9);
+          let expr = 'blank';
+          let lookX = 0;
+          let headTilt = 0;
+          if (st >= 4.5 && st < 5.5) {
+            expr = 'surprised';
+            lookX = st < 5.0 ? -0.7 : 0.7;
+          } else if (st >= 5.5) {
+            expr = 'excited';
+            lookX = 0.85; // Looks toward the upper-right direction where the hand disappeared
+            headTilt = -0.14;
+          }
+
+          const stickRes = drawHeroStickman({
+            x: 500,
+            y: groundY,
+            scale: 1.32,
+            facing: 1,
+            drawProgress: birthP,
+            expression: expr,
+            blink,
+            headTilt,
+            lookX,
+            jumpY: st > 6.0 && st < 6.5 ? Math.sin(invLerp(6.0, 6.5, st) * Math.PI) * 28 : 0,
+            t
+          });
+
+          // Dropped pen resting on the paper beside the stickman once hand releases it (at 4.7s)
+          const penDropP = invLerp(4.65, 5.1, st);
+          if (penDropP > 0) {
+            const dropY = lerp(groundY - 40, groundY - 4, easeOutBack(penDropP));
+            ctx.save();
+            ctx.translate(650, dropY);
+            ctx.rotate(0.12);
+            // Pen barrel & nib
+            ctx.fillStyle = '#18181b';
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.roundRect(-70, -7, 130, 14, 4);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#e4e4e7';
+            ctx.beginPath();
+            ctx.moveTo(60, -7);
+            ctx.lineTo(84, 0);
+            ctx.lineTo(60, 7);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Real Human Hand enters (0.0–0.8s), draws stickman (0.8–4.4s), drops pen & exits (4.6–5.7s)
+          let handX = 1280;
+          let handY = 620;
+          let holdingPen = true;
+          if (st < 0.8) {
+            const ep = easeOutCubic(st / 0.8);
+            handX = lerp(1280, 500, ep);
+            handY = lerp(620, groundY - 295, ep);
+          } else if (st <= 4.4) {
+            handX = stickRes.nibPos.x;
+            handY = stickRes.nibPos.y;
+          } else if (st < 4.7) {
+            const mp = (st - 4.4) / 0.3;
+            handX = lerp(stickRes.nibPos.x, 660, mp);
+            handY = lerp(stickRes.nibPos.y, groundY - 22, mp);
+          } else {
+            holdingPen = false;
+            const exitP = easeInOutCubic(invLerp(4.7, 5.8, st));
+            handX = lerp(660, 1360, exitP);
+            handY = lerp(groundY - 22, 540, exitP);
+          }
+
+          if (st < 5.85) {
+            drawRealHumanHand({
+              tipX: handX,
+              tipY: handY,
+              angle: -0.56,
+              scale: 1.05,
+              holdingPen
+            });
+          }
+
+          // Speech bubble: "I can see... I am alive!" (5.5s – 7.8s)
+          const bPop = smoothstep(5.5, 5.85, st) * (1 - smoothstep(7.45, 7.85, st));
+          drawSpeechBubble({
+            text: 'I can see... I am alive!',
+            x: 500,
+            y: groundY - 430,
+            tailX: 500,
+            tailY: groundY - 340,
+            progress: bPop
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 2: The Magical Wand (8.0 – 16.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 16.0) {
+          const st = t - 8.0; // 0..8s
+
+          // Stickman walks toward dropped pen (0..1.4s), picks it up (1.4s), gets idea (2.2s), draws wand (2.8..4.6s)
+          const walkP = easeInOutCubic(invLerp(0, 1.3, st));
+          const sx = lerp(500, 595, walkP);
+          const pickedUp = st >= 1.35;
+
+          // Dropped pen on floor before pickup
+          if (!pickedUp) {
+            ctx.save();
+            ctx.translate(650, groundY - 4);
+            ctx.rotate(0.12);
+            ctx.fillStyle = '#18181b';
+            ctx.beginPath();
+            ctx.roundRect(-70, -7, 130, 14, 4);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(60, -7);
+            ctx.lineTo(84, 0);
+            ctx.lineTo(60, 7);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+
+          let expr = 'curious';
+          let armPose = 'idle';
+          if (st >= 1.9 && st < 2.8) {
+            expr = 'idea';
+            armPose = 'scratchHead';
+          } else if (st >= 2.8 && st < 4.7) {
+            expr = 'excited';
+            armPose = 'waveWand';
+          } else if (st >= 4.7) {
+            expr = 'excited';
+            armPose = 'waveWand';
+          }
+
+          drawHeroStickman({
+            x: sx,
+            y: groundY,
+            scale: 1.32,
+            facing: 1,
+            expression: expr,
+            walkPhase: st < 1.3 ? st * 12 : 0,
+            armPose,
+            hasPen: pickedUp && st < 4.7,
+            hasWand: st >= 4.7,
+            wandWave: st >= 4.7 ? (st - 4.7) * 6.5 : 0,
+            jumpY: st >= 5.2 && st <= 5.8 ? Math.sin(invLerp(5.2, 5.8, st) * Math.PI) * 34 : 0,
+            t
+          });
+
+          // Idea Lightbulb icon above head at 2.0–2.8s
+          if (st >= 2.0 && st < 2.85) {
+            const bulbP = smoothstep(2.0, 2.2, st) * (1 - smoothstep(2.65, 2.85, st));
+            ctx.save();
+            ctx.translate(sx + 65, groundY - 355);
+            ctx.scale(easeOutBack(bulbP), easeOutBack(bulbP));
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.arc(0, -8, 18, Math.PI * 0.75, Math.PI * 2.25);
+            ctx.lineTo(8, 14);
+            ctx.lineTo(-8, 14);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            // Rays
+            for (let r = 0; r < 5; r++) {
+              const a = -Math.PI * 0.85 + (r / 4) * Math.PI * 0.7;
+              ctx.beginPath();
+              ctx.moveTo(Math.cos(a) * 24, -8 + Math.sin(a) * 24);
+              ctx.lineTo(Math.cos(a) * 34, -8 + Math.sin(a) * 34);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          // Wand being drawn in mid-air (2.8..4.6s) before stickman grabs it
+          if (st >= 2.8 && st < 4.7) {
+            const wandDrawP = invLerp(2.8, 4.5, st);
+            drawMagicWand(sx + 92, groundY - 195, 0.35, 1.25, wandDrawP, wandDrawP, t);
+          }
+
+          // Magic burst when wand awakens (4.6..5.8s)
+          if (st >= 4.6 && st < 6.0) {
+            drawMagicBurst(sx + 100, groundY - 260, invLerp(4.6, 6.0, st), 1.2);
+          }
+
+          // Speech bubble: "Wait! Can I create anything with this?" (4.8s – 7.8s)
+          const bPop = smoothstep(4.8, 5.15, st) * (1 - smoothstep(7.45, 7.85, st));
+          drawSpeechBubble({
+            text: 'Wait! Can I create anything with this?',
+            x: 520,
+            y: groundY - 435,
+            tailX: sx,
+            tailY: groundY - 340,
+            progress: bPop
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 3: Creating a Beautiful World (16.0 – 26.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 26.0) {
+          const st = t - 16.0; // 0..10s
+
+          // Progressive world elements
+          const groundP = invLerp(0.6, 2.2, st);
+          const tree1P = invLerp(1.2, 4.0, st);
+          const tree2P = invLerp(1.8, 4.6, st); // Comedic tall stretch tree!
+          const tree3P = invLerp(2.4, 5.2, st);
+          const skyP = invLerp(3.6, 5.6, st);
+
+          // Comedic beat: middle tree shoots up super tall (3.2..4.4s) then bounces back to normal
+          let tallStretch = 1;
+          if (st >= 3.0 && st < 4.8) {
+            tallStretch = 1 + Math.sin(invLerp(3.0, 4.8, st) * Math.PI) * 1.15;
+          }
+
+          drawGroundAndSky({
+            groundProgress: groundP,
+            sunProgress: skyP,
+            cloudProgress: invLerp(4.0, 6.2, st),
+            t
+          });
+
+          drawTree(195, groundY, tree1P, 0.95, 1, t);
+          drawTree(355, groundY, tree2P, 1.05, tallStretch, t);
+          drawTree(885, groundY, tree3P, 0.92, 1, t);
+
+          // Birds flying out of the wand swirl (5.0..10.0s)
+          if (st >= 4.8) {
+            const bp = invLerp(4.8, 10.0, st);
+            for (let b = 0; b < 4; b++) {
+              const bx = lerp(580, 140 + b * 220, bp) + Math.sin(t * 3 + b) * 20;
+              const by = lerp(groundY - 250, 430 + (b % 2) * 85, easeOutCubic(bp));
+              drawBird(bx, by, t * 12 + b, 0.95);
+            }
+          }
+
+          // Wand magic bursts at 1.0s and 4.8s
+          drawMagicBurst(620, groundY - 250, invLerp(0.8, 2.2, st), 1.3);
+          drawMagicBurst(620, groundY - 260, invLerp(4.6, 6.0, st), 1.3);
+
+          // Stickman waving wand & looking amazed
+          drawHeroStickman({
+            x: 540,
+            y: groundY,
+            scale: 1.18,
+            facing: st > 6.5 ? -1 : 1,
+            expression: st >= 3.2 && st < 4.6 ? 'surprised' : 'excited',
+            armPose: st < 5.5 ? 'waveWand' : 'holdWand',
+            hasWand: true,
+            wandWave: st < 5.5 ? st * 8 : 0,
+            jumpY: st >= 6.8 && st <= 7.4 ? Math.sin(invLerp(6.8, 7.4, st) * Math.PI) * 32 : 0,
+            t
+          });
+
+          // Speech bubble: "Wow! I created my own world!" (6.0s – 9.6s)
+          const bPop = smoothstep(6.0, 6.35, st) * (1 - smoothstep(9.2, 9.6, st));
+          drawSpeechBubble({
+            text: 'Wow! I created my own world!',
+            x: 540,
+            y: groundY - 395,
+            tailX: 540,
+            tailY: groundY - 305,
+            progress: bPop
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 4: Animals Everywhere (26.0 – 36.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 36.0) {
+          const st = t - 26.0; // 0..10s
+
+          drawGroundAndSky({ groundProgress: 1, sunProgress: 1, cloudProgress: 1, t });
+          drawTree(195, groundY, 1, 0.95, 1, t);
+          drawTree(355, groundY, 1, 1.05, 1, t);
+          drawTree(885, groundY, 1, 0.92, 1, t);
+
+          // Perched birds on tree branches
+          drawBird(315, groundY - 235, 0, 0.85, true);
+          drawBird(855, groundY - 210, 0, 0.85, true);
+
+          // Wand wave conjures animals (0.8..2.6s)
+          drawMagicBurst(520, groundY - 230, invLerp(0.7, 2.0, st), 1.35);
+
+          const cowP = invLerp(1.0, 2.0, st);
+          const henP = invLerp(1.5, 2.4, st);
+          const chickP = invLerp(2.0, 2.8, st);
+
+          // Spotted cow grazing on the left
+          drawCow(225, groundY, cowP, t);
+
+          // Egg nest near the right tree
+          drawEggNest(945, groundY, invLerp(3.2, 4.0, st));
+
+          // Comedic beat (4.2..7.2s): Feisty chicken chases stickman!
+          let stickX = 520;
+          let stickFacing = 1;
+          let stickWalk = 0;
+          let stickExpr = 'excited';
+          let henX = 720;
+          let henFacing = -1;
+
+          if (st >= 4.2 && st < 7.2) {
+            const chaseP = invLerp(4.2, 7.2, st);
+            // Run left then back right
+            const wave = Math.sin(chaseP * Math.PI * 2);
+            stickX = 540 - wave * 135;
+            stickFacing = Math.cos(chaseP * Math.PI * 2) > 0 ? -1 : 1;
+            stickWalk = st * 18;
+            stickExpr = 'surprised';
+            henX = stickX - stickFacing * 115;
+            henFacing = stickFacing;
+          } else if (st >= 7.2) {
+            stickX = 540;
+            stickFacing = 1;
+            stickExpr = 'happy';
+            henX = 715 + Math.sin(t * 2) * 14;
+            henFacing = -1;
+          }
+
+          drawChicken(henX, groundY, henP, henFacing, false, t);
+          drawChicken(henX - henFacing * 56, groundY, chickP, henFacing, true, t + 0.4);
+          drawChicken(henX - henFacing * 94, groundY, chickP, henFacing, true, t + 0.9);
+
+          // Butterflies fluttering
+          if (st >= 2.2) {
+            drawButterfly(450, groundY - 240, t, 1.2, 0.95);
+            drawButterfly(760, groundY - 270, t, 3.4, 0.85);
+          }
+
+          drawHeroStickman({
+            x: stickX,
+            y: groundY,
+            scale: 1.16,
+            facing: stickFacing,
+            expression: stickExpr,
+            walkPhase: stickWalk,
+            armPose: st < 1.5 ? 'waveWand' : 'holdWand',
+            hasWand: true,
+            wandWave: st < 1.5 ? st * 9 : 0,
+            t
+          });
+
+          // Speech bubble: "This world is getting wonderful!" (6.6s – 9.6s)
+          const bPop = smoothstep(6.6, 6.95, st) * (1 - smoothstep(9.2, 9.6, st));
+          drawSpeechBubble({
+            text: 'This world is getting wonderful!',
+            x: 540,
+            y: groundY - 395,
+            tailX: stickX,
+            tailY: groundY - 300,
+            progress: bPop
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 5: The Hungry Creator (36.0 – 44.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 44.0) {
+          const st = t - 36.0; // 0..8s
+
+          drawGroundAndSky({ groundProgress: 1, sunProgress: 1, cloudProgress: 1, t });
+          drawTree(195, groundY, 1, 0.95, 1, t);
+          drawTree(355, groundY, 1, 1.05, 1, t);
+          drawTree(885, groundY, 1, 0.92, 1, t);
+          drawCow(225, groundY, 1, t);
+          drawChicken(740, groundY, 1, -1, false, t);
+          drawChicken(795, groundY, 1, -1, true, t + 0.5);
+
+          let sx = 540;
+          let expr = 'hungry';
+          let armPose = 'pointBelly';
+          let jumpY = 0;
+
+          if (st >= 1.8 && st < 3.6) {
+            // Searches left and right behind trees
+            sx = 540 + Math.sin(invLerp(1.8, 3.6, st) * Math.PI * 2) * 110;
+            expr = 'sad';
+            armPose = 'idle';
+          } else if (st >= 3.6 && st < 6.0) {
+            // Slumps sadly beneath the tree
+            sx = 415;
+            expr = 'sad';
+            armPose = 'pointBelly';
+          } else if (st >= 6.0) {
+            // Sudden lightbulb idea!
+            sx = 435;
+            expr = 'idea';
+            armPose = 'holdWand';
+            jumpY = st < 6.5 ? Math.sin(invLerp(6.0, 6.5, st) * Math.PI) * 26 : 0;
+          }
+
+          drawHeroStickman({
+            x: sx,
+            y: groundY,
+            scale: 1.16,
+            facing: sx < 480 ? 1 : -1,
+            expression: expr,
+            walkPhase: st >= 1.8 && st < 3.6 ? st * 11 : 0,
+            armPose,
+            hasWand: true,
+            jumpY,
+            t
+          });
+
+          // Wavy stomach growl lines & rumble vibration (0.4..5.5s)
+          if (st >= 0.4 && st < 5.6) {
+            const shake = Math.sin(t * 36) * 4;
+            inkStyle(3.2);
+            [-1, 1].forEach(side => {
+              ctx.beginPath();
+              ctx.moveTo(sx + side * 34 + shake, groundY - 125);
+              ctx.quadraticCurveTo(sx + side * 48 + shake, groundY - 115, sx + side * 36 + shake, groundY - 105);
+              ctx.stroke();
+            });
+          }
+
+          // Idea spark above head at 6.1s
+          if (st >= 6.1) {
+            const ip = easeOutBack(invLerp(6.1, 6.45, st));
+            ctx.save();
+            ctx.translate(sx + 52, groundY - 315);
+            ctx.scale(ip, ip);
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.arc(0, -6, 16, Math.PI * 0.75, Math.PI * 2.25);
+            ctx.lineTo(7, 13);
+            ctx.lineTo(-7, 13);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Speech bubble: "Oh no! I created everything, but I have no food!" (2.2s – 5.8s)
+          const bPop = smoothstep(2.2, 2.55, st) * (1 - smoothstep(5.4, 5.8, st));
+          drawSpeechBubble({
+            text: 'Oh no! I created everything, but I have no food!',
+            x: 540,
+            y: groundY - 405,
+            tailX: sx,
+            tailY: groundY - 300,
+            progress: bPop
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 6: Creating a Companion (44.0 – 54.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 54.0) {
+          const st = t - 44.0; // 0..10s
+
+          drawGroundAndSky({ groundProgress: 1, sunProgress: 1, cloudProgress: 1, t });
+          drawTree(195, groundY, 1, 0.95, 1, t);
+          drawTree(885, groundY, 1, 0.92, 1, t);
+          drawCow(185, groundY, 1, t);
+          drawChicken(850, groundY, 1, -1, false, t);
+
+          // Stickman draws woman companion stroke-by-stroke (1.0..4.0s)
+          const womanDrawP = invLerp(1.0, 4.0, st);
+          drawMagicBurst(650, groundY - 160, invLerp(3.8, 5.0, st), 1.3);
+
+          drawWomanStickman({
+            x: 650,
+            y: groundY,
+            scale: 1.14,
+            facing: -1,
+            drawProgress: womanDrawP,
+            expression: 'happy',
+            blink: st > 4.4 && st < 4.58,
+            t
+          });
+
+          // Butterflies flutter gently around the woman once she comes alive
+          if (st >= 4.2) {
+            drawButterfly(710, groundY - 235, t, 2.1, 0.85);
+            drawButterfly(590, groundY - 265, t, 5.2, 0.78);
+          }
+
+          // Stickman waves wand (0.5..3.8s), then points dramatically at his hungry belly (6.0..9.5s)
+          drawHeroStickman({
+            x: 430,
+            y: groundY,
+            scale: 1.16,
+            facing: 1,
+            expression: st >= 6.0 ? 'hungry' : 'happy',
+            armPose: st < 3.8 ? 'waveWand' : (st >= 6.0 ? 'pointBelly' : 'holdWand'),
+            hasWand: true,
+            wandWave: st < 3.8 ? st * 8.5 : 0,
+            t
+          });
+
+          // Stickman bubble (2.2s – 5.6s)
+          const b1 = smoothstep(2.2, 2.55, st) * (1 - smoothstep(5.2, 5.6, st));
+          drawSpeechBubble({
+            text: 'Maybe I need someone to share my world!',
+            x: 340,
+            y: groundY - 415,
+            tailX: 430,
+            tailY: groundY - 300,
+            maxWidth: 380,
+            progress: b1
+          });
+
+          // Woman bubble (5.8s – 9.6s)
+          const b2 = smoothstep(5.8, 6.15, st) * (1 - smoothstep(9.2, 9.6, st));
+          drawSpeechBubble({
+            text: 'Hello! Why do you look so hungry?',
+            x: 720,
+            y: groundY - 415,
+            tailX: 650,
+            tailY: groundY - 295,
+            maxWidth: 380,
+            progress: b2
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 7: A Request for a Beautiful Home (54.0 – 66.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 66.0) {
+          const st = t - 54.0; // 0..12s
+
+          drawGroundAndSky({ groundProgress: 1, sunProgress: 1, cloudProgress: 1, t });
+          drawTree(155, groundY, 1, 0.88, 1, t);
+
+          // Cottage appears on the right (7.5..10.2s)
+          const houseP = invLerp(7.5, 10.0, st);
+          const gardenP = invLerp(9.5, 11.2, st);
+          drawCottage(850, groundY, houseP, gardenP, t);
+          drawMagicBurst(850, groundY - 140, invLerp(7.4, 8.8, st), 1.6);
+
+          // Dress, necklace, earrings & comedic stacking bangles (4.2..7.5s)
+          const dressP = invLerp(4.2, 5.2, st);
+          const hasJewels = st >= 5.2;
+          let bangles = 0;
+          if (st >= 5.3) bangles = 1;
+          if (st >= 5.8) bangles = 2;
+          if (st >= 6.3) bangles = 3;
+          if (st >= 6.8) bangles = 4; // Comedic: she keeps asking for more bangles!
+
+          drawMagicBurst(555, groundY - 140, invLerp(4.1, 5.2, st), 1.25);
+          drawMagicBurst(555, groundY - 150, invLerp(5.4, 6.4, st), 1.1);
+
+          drawWomanStickman({
+            x: 555,
+            y: groundY,
+            scale: 1.14,
+            facing: st >= 6.8 ? 1 : -1,
+            expression: 'happy',
+            hasDress: dressP > 0,
+            dressProgress: dressP,
+            hasNecklace: hasJewels,
+            hasEarrings: hasJewels,
+            bangleCount: bangles,
+            armPose: (st < 3.6 || (st >= 5.5 && st < 7.3)) ? 'request' : 'idle',
+            t
+          });
+
+          // Stickman waves wand rapidly, then wipes sweat looking exhausted at 10.2s!
+          const isWaving = (st >= 3.8 && st < 7.2) || (st >= 7.3 && st < 9.5);
+          const isExhausted = st >= 10.0;
+
+          drawHeroStickman({
+            x: 335,
+            y: groundY,
+            scale: 1.16,
+            facing: 1,
+            expression: isExhausted ? 'exhausted' : 'happy',
+            armPose: isWaving ? 'waveWand' : (isExhausted ? 'sweat' : 'holdWand'),
+            hasWand: true,
+            wandWave: isWaving ? st * 12 : 0,
+            t
+          });
+
+          // Woman bubble (0.5s – 4.3s)
+          const b1 = smoothstep(0.5, 0.85, st) * (1 - smoothstep(3.9, 4.3, st));
+          drawSpeechBubble({
+            text: 'Can you make me a beautiful dress, jewellery and a home?',
+            x: 680,
+            y: groundY - 430,
+            tailX: 555,
+            tailY: groundY - 295,
+            maxWidth: 420,
+            progress: b1
+          });
+
+          // Stickman bubble (4.4s – 8.2s)
+          const b2 = smoothstep(4.4, 4.75, st) * (1 - smoothstep(7.8, 8.2, st));
+          drawSpeechBubble({
+            text: 'Your wish is my command!',
+            x: 320,
+            y: groundY - 415,
+            tailX: 335,
+            tailY: groundY - 300,
+            maxWidth: 360,
+            progress: b2
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 8: A Happy New Life (66.0 – 76.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 76.0) {
+          const st = t - 66.0; // 0..10s
+
+          drawGroundAndSky({ groundProgress: 1, sunProgress: 1, cloudProgress: 1, t });
+          drawTree(135, groundY, 1, 0.85, 1, t);
+          drawCottage(850, groundY, 1, 1, t);
+
+          // Standing mirror on the left while woman admires & dances (0..5.5s)
+          const mirrorP = 1 - smoothstep(5.4, 6.0, st);
+          drawStandingMirror(255, groundY, mirrorP);
+
+          // Dining table & two chairs conjured at 5.2s, with comedic giant plate gag (6.2..7.5s)!
+          const tableP = invLerp(5.2, 6.3, st);
+          let plateScale = 0;
+          if (st >= 6.1) {
+            const gp = invLerp(6.1, 7.6, st);
+            // Spikes to 2.4x giant plate then shrinks to normal 1.0x
+            plateScale = gp < 0.5 ? lerp(0.2, 2.35, gp * 2) : lerp(2.35, 1.0, (gp - 0.5) * 2);
+          }
+          drawDiningSetup(555, groundY, tableP, plateScale, false, t);
+          drawMagicBurst(555, groundY - 90, invLerp(5.1, 6.2, st), 1.3);
+
+          // Woman admiring in mirror, dancing happily, then decorating cottage flowers
+          const womanX = st < 5.5 ? 365 : lerp(365, 725, easeInOutCubic(invLerp(5.5, 7.2, st)));
+          drawWomanStickman({
+            x: womanX,
+            y: groundY,
+            scale: 1.14,
+            facing: st < 5.5 ? -1 : 1,
+            expression: 'happy',
+            hasDress: true,
+            dressProgress: 1,
+            hasNecklace: true,
+            hasEarrings: true,
+            bangleCount: 3,
+            armPose: st < 5.5 ? 'dance' : 'idle',
+            walkPhase: st >= 5.5 && st < 7.2 ? st * 10 : 0,
+            t
+          });
+
+          // Floating musical notes while she dances
+          if (st < 5.5) {
+            for (let n = 0; n < 3; n++) {
+              const ny = groundY - 260 - ((t * 35 + n * 24) % 70);
+              const nx = womanX - 45 + n * 45 + Math.sin(t * 4 + n) * 10;
+              inkStyle(3);
+              ctx.beginPath();
+              ctx.arc(nx, ny, 5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.beginPath();
+              ctx.moveTo(nx + 4, ny);
+              ctx.lineTo(nx + 4, ny - 20);
+              ctx.lineTo(nx + 14, ny - 16);
+              ctx.stroke();
+            }
+          }
+
+          // Stickman beaming with wide smile & conjuring dining set
+          drawHeroStickman({
+            x: 425,
+            y: groundY,
+            scale: 1.16,
+            facing: 1,
+            expression: st >= 6.2 && st < 7.3 ? 'surprised' : 'excited',
+            armPose: st >= 5.0 && st < 6.4 ? 'waveWand' : 'holdWand',
+            hasWand: true,
+            wandWave: st >= 5.0 && st < 6.4 ? st * 9 : 0,
+            t
+          });
+
+          // Woman bubble (1.0s – 4.8s)
+          const b1 = smoothstep(1.0, 1.35, st) * (1 - smoothstep(4.4, 4.8, st));
+          drawSpeechBubble({
+            text: 'I love our beautiful home!',
+            x: 340,
+            y: groundY - 415,
+            tailX: womanX,
+            tailY: groundY - 295,
+            maxWidth: 380,
+            progress: b1
+          });
+
+          // Stickman bubble (5.4s – 9.5s)
+          const b2 = smoothstep(5.4, 5.75, st) * (1 - smoothstep(9.1, 9.5, st));
+          drawSpeechBubble({
+            text: 'Now our little world feels complete!',
+            x: 540,
+            y: groundY - 415,
+            tailX: 425,
+            tailY: groundY - 300,
+            maxWidth: 420,
+            progress: b2
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 9: The Magical Dinner (76.0 – 87.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 87.0) {
+          const st = t - 76.0; // 0..11s
+
+          drawGroundAndSky({ groundProgress: 1, sunProgress: 1, cloudProgress: 1, t });
+          drawTree(125, groundY, 1, 0.82, 1, t);
+          drawCottage(865, groundY, 1, 1, t);
+
+          // Animals visible outside their little home
+          drawCow(185, groundY, 1, t);
+          drawChicken(275, groundY, 1, 1, false, t);
+          drawChicken(235, groundY, 1, 1, true, t + 0.5);
+
+          // Woman brings steaming dishes from cottage (0..3.2s) then joins dinner at table (3.2..11s)
+          const serveP = easeInOutCubic(invLerp(0.4, 3.0, st));
+          const womanX = lerp(740, 645, serveP);
+          const hasFood = st >= 2.8;
+
+          if (st >= 2.7 && st < 3.9) {
+            drawMagicBurst(555, groundY - 95, invLerp(2.7, 3.9, st), 1.1);
+          }
+
+          drawDiningSetup(555, groundY, 1, 1, hasFood, t);
+
+          drawHeroStickman({
+            x: 458,
+            y: groundY,
+            scale: 1.15,
+            facing: 1,
+            expression: 'excited',
+            armPose: st >= 4.0 ? 'dance' : 'holdWand',
+            hasWand: st < 4.0,
+            t
+          });
+
+          drawWomanStickman({
+            x: womanX,
+            y: groundY,
+            scale: 1.13,
+            facing: -1,
+            expression: 'happy',
+            hasDress: true,
+            dressProgress: 1,
+            hasNecklace: true,
+            hasEarrings: true,
+            bangleCount: 3,
+            walkPhase: st < 3.0 ? st * 10 : 0,
+            armPose: st >= 4.2 ? 'dance' : 'idle',
+            t
+          });
+
+          // Stickman bubble (3.4s – 6.8s)
+          const b1 = smoothstep(3.4, 3.75, st) * (1 - smoothstep(6.4, 6.8, st));
+          drawSpeechBubble({
+            text: 'Finally! A delicious dinner!',
+            x: 370,
+            y: groundY - 415,
+            tailX: 458,
+            tailY: groundY - 295,
+            maxWidth: 380,
+            progress: b1
+          });
+
+          // Woman bubble (6.6s – 10.4s)
+          const b2 = smoothstep(6.6, 6.95, st) * (1 - smoothstep(10.0, 10.4, st));
+          drawSpeechBubble({
+            text: 'Everything tastes better when we share!',
+            x: 710,
+            y: groundY - 415,
+            tailX: womanX,
+            tailY: groundY - 295,
+            maxWidth: 400,
+            progress: b2
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 10: The World of Two & The Hand Twist Ending (87.0 – 98.0s)
+        // -----------------------------------------------------------------------
+        else {
+          const st = t - 87.0; // 0..11s (87s to 98s)
+
+          // Camera slowly zooms out to reveal the whole hand-drawn paper world
+          const zoomOut = easeInOutCubic(invLerp(0.0, 3.2, st));
+          const worldScale = lerp(1.0, 0.78, zoomOut);
+
+          // Twist timing: at st=3.4s (90.4s), the real human hand returns and grips/lifts the paper!
+          const handGrabP = easeOutCubic(invLerp(3.3, 4.3, st));
+          const paperTilt = handGrabP * -0.022;
+          const paperLiftY = handGrabP * -18;
+
+          ctx.save();
+          ctx.translate(LOGICAL_W / 2, LOGICAL_H * 0.62 + paperLiftY);
+          ctx.rotate(paperTilt);
+          ctx.scale(worldScale, worldScale);
+          ctx.translate(-LOGICAL_W / 2, -LOGICAL_H * 0.62);
+
+          drawGroundAndSky({ groundProgress: 1, sunProgress: 1, cloudProgress: 1, t });
+          drawTree(125, groundY, 1, 0.9, 1, t);
+          drawTree(265, groundY, 1, 1.0, 1, t);
+          drawCottage(860, groundY, 1, 1, t);
+          drawDiningSetup(690, groundY, 1, 1, true, t);
+
+          // Animals & flying birds across their shared world
+          drawCow(195, groundY, 1, t);
+          drawChicken(345, groundY, 1, 1, false, t);
+          drawChicken(305, groundY, 1, 1, true, t + 0.4);
+          drawBird(220, 480, t * 10, 0.9);
+          drawBird(340, 430, t * 10 + 1.5, 0.8);
+          drawButterfly(530, groundY - 260, t, 1.7, 0.95);
+
+          // Both characters holding hands outside!
+          const isTerrified = st >= 3.5 && st < 6.0;
+          const waveHeart = st >= 5.6 && st < 6.8;
+
+          drawHeroStickman({
+            x: 470,
+            y: groundY,
+            scale: 1.15,
+            facing: 1,
+            expression: isTerrified ? 'terrified' : 'happy',
+            armPose: waveHeart ? 'waveWand' : 'holdHands',
+            hasWand: true,
+            wandWave: waveHeart ? (st - 5.6) * 10 : 0,
+            t
+          });
+
+          drawWomanStickman({
+            x: 578,
+            y: groundY,
+            scale: 1.13,
+            facing: -1,
+            expression: isTerrified ? 'terrified' : 'happy',
+            hasDress: true,
+            dressProgress: 1,
+            hasNecklace: true,
+            hasEarrings: true,
+            bangleCount: 3,
+            armPose: 'holdHands',
+            t
+          });
+
+          // Glowing Hand-Drawn Heart appearing above them when stickman waves wand (6.0s onward)
+          const heartP = invLerp(6.0, 6.8, st);
+          drawHandDrawnHeart(525, groundY - 430, heartP, 1.1, t);
+          if (st >= 6.0 && st < 7.4) {
+            drawMagicBurst(525, groundY - 430, invLerp(6.0, 7.4, st), 1.45);
+          }
+
+          // First bubble: "I created a world... but happiness came when I shared it!" (0.4s – 3.3s)
+          const b1 = smoothstep(0.4, 0.75, st) * (1 - smoothstep(3.0, 3.35, st));
+          drawSpeechBubble({
+            text: 'I created a world... but happiness came when I shared it!',
+            x: 525,
+            y: groundY - 415,
+            tailX: 470,
+            tailY: groundY - 300,
+            maxWidth: 490,
+            progress: b1
+          });
+
+          ctx.restore();
+
+          // Real Human Hand returns at 3.3s, grips the right edge of the paper, then pauses gently at 6.3s!
+          if (st >= 3.3) {
+            const handEnter = easeOutCubic(invLerp(3.3, 4.3, st));
+            // Subtle breathing pause after seeing the heart
+            const gentleSettle = st >= 6.3 ? Math.sin((st - 6.3) * 1.5) * 3 : 0;
+            const hx = lerp(1340, 965, handEnter) + gentleSettle;
+            const hy = 980 + gentleSettle;
+
+            drawRealHumanHand({
+              tipX: hx,
+              tipY: hy,
+              angle: -0.15,
+              scale: 1.08,
+              holdingPen: false,
+              openGrip: true
+            });
+          }
+
+          // Final Screen Text Card Overlay (7.4s – 11.0s -> 94.4s – 98.0s)
+          const endCardAlpha = smoothstep(7.4, 8.3, st);
+          if (endCardAlpha > 0.01) {
+            ctx.save();
+            ctx.fillStyle = `rgba(251, 251, 249, ${endCardAlpha * 0.88})`;
+            ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+            ctx.globalAlpha = endCardAlpha;
+
+            // Ornamental hand-drawn heart emblem at top of end card
+            drawHandDrawnHeart(LOGICAL_W / 2, 540, 1, 0.95, t);
+
+            // Primary quote
+            ctx.fillStyle = '#111111';
+            ctx.textAlign = 'center';
+            ctx.font = '700 46px "Patrick Hand", "Comic Neue", cursive, sans-serif';
+            ctx.fillText('“Sometimes, the greatest magic', LOGICAL_W / 2, 730);
+            ctx.fillText("isn't creating a world.", LOGICAL_W / 2, 792);
+            ctx.fillText("It's finding someone to share it with.”", LOGICAL_W / 2, 854);
+
+            // Divider flourish
+            inkStyle(3.5, endCardAlpha * 0.65);
+            ctx.beginPath();
+            ctx.moveTo(360, 930);
+            ctx.lineTo(720, 930);
+            ctx.stroke();
+
+            // Twist closing line
+            const twistLineAlpha = smoothstep(8.2, 9.0, st);
+            ctx.globalAlpha = twistLineAlpha;
+            ctx.font = '700 40px "Patrick Hand", "Comic Neue", cursive, sans-serif';
+            ctx.fillStyle = 'rgba(17, 17, 17, 0.85)';
+            ctx.fillText('Even a little drawing can create', LOGICAL_W / 2, 1025);
+            ctx.fillText('a beautiful world.', LOGICAL_W / 2, 1080);
+
+            ctx.restore();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 12. DETERMINISTIC ANIMATION LOOP
+      // =========================================================================
+      function animate(now) {
+        const dt = Math.min((now - lastFramePerf) / 1000, 0.1);
+        lastFramePerf = now;
+
+        if (isPlaying && !isScrubbing) {
+          currentTime += dt;
+          if (currentTime >= TOTAL_DURATION) {
+            currentTime = TOTAL_DURATION;
+            isPlaying = false;
+          }
+        }
+
+        sound.tick(currentTime, isPlaying && !isScrubbing);
+        updateChrome();
+
+        // Scale logical 1080x1920 stage cleanly into physical high-DPI canvas
+        ctx.save();
+        const scaleX = canvas.width / LOGICAL_W;
+        const scaleY = canvas.height / LOGICAL_H;
+        ctx.scale(scaleX, scaleY);
+        renderFrame(currentTime);
+        ctx.restore();
+
+        requestAnimationFrame(animate);
+      }
+
+      window.onload = () => {
+        lastFramePerf = performance.now();
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>

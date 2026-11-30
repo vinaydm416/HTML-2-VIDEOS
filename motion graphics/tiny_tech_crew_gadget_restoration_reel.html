@@ -1,0 +1,1539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tiny Tech Crew — Gadget Restoration Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&family=Space+Grotesk:wght@700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-outer: #090a0f;
+      --reel-bg: #11131a;
+      --accent-cyan: #00f5d4;
+      --accent-amber: #ff9f1c;
+      --accent-pink: #ff2a85;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(circle at 50% 20%, #191d2b 0%, #090a0f 85%);
+      font-family: 'Inter', sans-serif;
+      color: #ffffff;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow-x: hidden;
+    }
+
+    /* 9:16 Vertical Reel Stage Container */
+    .reel-wrapper {
+      position: relative;
+      height: min(86vh, 840px);
+      aspect-ratio: 9 / 16;
+      background: #101218;
+      border-radius: 28px;
+      box-shadow:
+        0 25px 70px -10px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(255, 255, 255, 0.12),
+        0 0 40px rgba(0, 245, 212, 0.08);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Fullscreen / Clean Record Mode hides chrome */
+    body.record-mode {
+      background: #000;
+    }
+    body.record-mode .outside-controls {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(12px);
+    }
+    body.record-mode .reel-wrapper {
+      height: 100vh;
+      border-radius: 0;
+      box-shadow: none;
+    }
+
+    canvas#reelCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Top Instagram Stories / Reel Segmented Progress Bars */
+    .story-bars {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .story-segment {
+      height: 3.5px;
+      background: rgba(255, 255, 255, 0.24);
+      border-radius: 999px;
+      overflow: hidden;
+      backdrop-filter: blur(4px);
+    }
+
+    .story-fill {
+      height: 100%;
+      width: 0%;
+      background: #ffffff;
+      border-radius: 999px;
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.7);
+      transition: width 0.05s linear;
+    }
+
+    /* Subtle Reel Header Overlay */
+    .reel-header {
+      position: absolute;
+      top: 26px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .badge-pill {
+      background: rgba(15, 18, 26, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(8px);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.9);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #00f5d4;
+      box-shadow: 0 0 8px #00f5d4;
+      animation: pulseDot 1.4s infinite ease-in-out;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.4); opacity: 0.5; }
+    }
+
+    /* Kinetic Typography Overlay Layer */
+    .kinetic-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 15;
+      overflow: hidden;
+    }
+
+    .kinetic-banner {
+      position: absolute;
+      left: 50%;
+      top: 13.5%;
+      transform: translateX(-50%) scale(0.8);
+      text-align: center;
+      width: 90%;
+      opacity: 0;
+      transition: transform 0.35s cubic-bezier(0.22, 1.35, 0.36, 1), opacity 0.25s ease;
+    }
+
+    .kinetic-banner.active {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+
+    .kinetic-kicker {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+      background: rgba(0, 245, 212, 0.16);
+      color: #00f5d4;
+      border: 1px solid rgba(0, 245, 212, 0.35);
+    }
+
+    .kinetic-title {
+      font-family: 'Space Grotesk', 'Inter', sans-serif;
+      font-weight: 900;
+      font-size: clamp(28px, 5.2vh, 44px);
+      line-height: 0.95;
+      letter-spacing: -0.03em;
+      text-transform: uppercase;
+      color: #ffffff;
+      text-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+    }
+
+    .kinetic-sub {
+      margin-top: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: rgba(255, 255, 255, 0.78);
+      letter-spacing: 0.04em;
+    }
+
+    /* Bottom Cleanliness Meter */
+    .meter-card {
+      position: absolute;
+      bottom: 22px;
+      left: 18px;
+      right: 18px;
+      background: rgba(14, 17, 25, 0.74);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(12px);
+      border-radius: 18px;
+      padding: 12px 16px;
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    /* Control Deck Outside the 9:16 Frame for Clean Screen Recording */
+    .outside-controls {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      background: rgba(20, 24, 36, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(12px);
+      padding: 8px 14px;
+      border-radius: 999px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      transition: all 0.25s ease;
+      max-width: 96vw;
+    }
+
+    .ctrl-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+    }
+
+    .ctrl-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+      transform: translateY(-1px);
+    }
+
+    .ctrl-btn.active-scene {
+      background: #00f5d4;
+      color: #071013;
+      border-color: #00f5d4;
+      font-weight: 800;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 9:16 Vertical Reel Container -->
+  <div class="reel-wrapper" id="reelWrapper">
+    <!-- Segmented Reel Progress Bars -->
+    <div class="story-bars">
+      <div class="story-segment"><div class="story-fill" id="prog-0"></div></div>
+      <div class="story-segment"><div class="story-fill" id="prog-1"></div></div>
+      <div class="story-segment"><div class="story-fill" id="prog-2"></div></div>
+      <div class="story-segment"><div class="story-fill" id="prog-3"></div></div>
+    </div>
+
+    <!-- Top Brand / ASMR Tag -->
+    <div class="reel-header">
+      <div class="badge-pill">
+        <span class="live-dot"></span>
+        <span>TINY TECH CREW</span>
+      </div>
+      <div class="badge-pill" id="sceneTag">01 / 04 • RETRO BOY</div>
+    </div>
+
+    <!-- Kinetic Typography Layer -->
+    <div class="kinetic-layer">
+      <div class="kinetic-banner active" id="kineticBanner">
+        <div class="kinetic-kicker" id="kineticKicker">STAGE 01 • OXIDATION</div>
+        <div class="kinetic-title" id="kineticTitle">RUST REMOVAL</div>
+        <div class="kinetic-sub" id="kineticSub">Scraping 30 years of corrosion</div>
+      </div>
+    </div>
+
+    <!-- Main 60FPS Motion Graphics Canvas -->
+    <canvas id="reelCanvas"></canvas>
+
+    <!-- Bottom Satisfaction / Restoration Meter -->
+    <div class="meter-card">
+      <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+        <span class="text-slate-300 tracking-wider uppercase" id="gadgetLabel">1989 DMG-01 HANDHELD</span>
+        <span class="text-teal-300 font-extrabold tabular-nums" id="cleanPercent">0% RESTORED</span>
+      </div>
+      <div class="w-full h-2 bg-white/10 rounded-full overflow-hidden">
+        <div id="cleanBar" class="h-full rounded-full transition-all duration-75" style="width: 0%; background: linear-gradient(90deg, #ff9f1c, #00f5d4);"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- External Playback & Scene Controls (Hidden in Record Mode) -->
+  <div class="outside-controls" id="controlsBar">
+    <button class="ctrl-btn" id="playPauseBtn" title="Play or Pause">
+      <span id="playIcon">⏸</span> <span id="playLabel">Pause</span>
+    </button>
+    <button class="ctrl-btn" id="restartBtn" title="Restart Reel">
+      ↺ Restart
+    </button>
+    <div class="h-4 w-px bg-white/15 mx-0.5"></div>
+    <button class="ctrl-btn scene-btn active-scene" data-scene="0">1. Game Boy</button>
+    <button class="ctrl-btn scene-btn" data-scene="1">2. Keyboard</button>
+    <button class="ctrl-btn scene-btn" data-scene="2">3. USB-C Port</button>
+    <button class="ctrl-btn scene-btn" data-scene="3">4. Like New!</button>
+    <div class="h-4 w-px bg-white/15 mx-0.5"></div>
+    <button class="ctrl-btn" id="soundBtn" title="Toggle ASMR Synth Foley">
+      🔇 ASMR Off
+    </button>
+    <button class="ctrl-btn" id="recordModeBtn" title="Hide UI for clean screen recording (Press Esc to exit)">
+      🎥 Clean View
+    </button>
+  </div>
+
+  <script>
+    /**
+     * TINY TECH CREW — 9:16 VERTICAL MOTION GRAPHICS ENGINE
+     * Self-contained 60fps Canvas + Kinetic Typography + Procedural ASMR Audio
+     */
+    (function () {
+      const canvas = document.getElementById('reelCanvas');
+      const ctx = canvas.getContext('2d');
+      const wrapper = document.getElementById('reelWrapper');
+
+      // Logical 9:16 coordinate space (1080 x 1920)
+      const W = 1080;
+      const H = 1920;
+
+      // High-DPI responsive canvas sizing
+      function resizeCanvas() {
+        const rect = wrapper.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Scene Definitions (Total duration = 20 seconds, 5s per scene)
+      const SCENES = [
+        {
+          id: 0,
+          duration: 5.0,
+          tag: '01 / 04 • RETRO BOY',
+          kicker: 'DEEP SCRUB • OXIDATION',
+          title: 'RUST REMOVAL',
+          sub: 'Wire-brushing corroded battery terminals & shell',
+          gadgetName: '1989 DMG-01 HANDHELD',
+          bgTop: '#1b1615',
+          bgBot: '#0f1219',
+          accent: '#ff9f1c'
+        },
+        {
+          id: 1,
+          duration: 5.0,
+          tag: '02 / 04 • MECH KEYS',
+          kicker: 'HIGH-PRESSURE AIR & BRUSH',
+          title: 'DEEP CLEAN',
+          sub: 'Blasting trapped dust between tactile switches',
+          gadgetName: 'CUSTOM 65% MECH KEYBOARD',
+          bgTop: '#131b26',
+          bgBot: '#0c1017',
+          accent: '#00f5d4'
+        },
+        {
+          id: 2,
+          duration: 5.0,
+          tag: '03 / 04 • CHARGING PORT',
+          kicker: 'SURGICAL EXTRACTION',
+          title: 'MICRO-PRECISION',
+          sub: 'Extracting compacted pocket lint from USB-C pins',
+          gadgetName: 'TITANIUM PRO USB-C PORT',
+          bgTop: '#1c1526',
+          bgBot: '#0d0f17',
+          accent: '#ff2a85'
+        },
+        {
+          id: 3,
+          duration: 5.0,
+          tag: '04 / 04 • FINAL POLISH',
+          kicker: 'MIRROR FINISH RESTORED',
+          title: 'LIKE NEW!',
+          sub: 'Buffing & ceramic shine inspection complete',
+          gadgetName: 'ALL GADGETS • 100% MINT',
+          bgTop: '#0e2422',
+          bgBot: '#090f14',
+          accent: '#00f5d4'
+        }
+      ];
+
+      // Playback State
+      let isPlaying = true;
+      let currentSceneIdx = 0;
+      let sceneTime = 0;
+      let globalTime = 0;
+      let lastFrameTime = performance.now();
+      let cameraShake = 0;
+
+      // Particle & Floating Callout Pools
+      let particles = [];
+      let sparkles = [];
+      let popups = [];
+
+      // Procedural Web Audio ASMR Foley Engine (optional user toggle)
+      let audioCtx = null;
+      let soundEnabled = false;
+      let foleyCooldown = 0;
+
+      function triggerFoley(type) {
+        if (!soundEnabled || !audioCtx || foleyCooldown > 0) return;
+        foleyCooldown = 0.09;
+        try {
+          const now = audioCtx.currentTime;
+          if (type === 'sparkle') {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1400 + Math.random() * 900, now);
+            osc.frequency.exponentialRampToValueAtTime(2600, now + 0.14);
+            gain.gain.setValueAtTime(0.03, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
+            osc.connect(gain).connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.15);
+          } else {
+            // Soft brush / air puff noise burst
+            const bufferSize = audioCtx.sampleRate * 0.06;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+              data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.4));
+            }
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.value = type === 'air' ? 2200 : 1100;
+            const gain = audioCtx.createGain();
+            gain.gain.value = 0.045;
+            noise.connect(filter).connect(gain).connect(audioCtx.destination);
+            noise.start(now);
+          }
+        } catch (e) {
+          // Ignore audio context restrictions if blocked
+        }
+      }
+
+      // Easing Helpers
+      const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+      const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+      const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+      // Particle Spawners
+      function spawnDust(x, y, color = '#d6cfc2', count = 4, speed = 180) {
+        for (let i = 0; i < count; i++) {
+          const angle = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7;
+          const vel = (0.4 + Math.random() * 0.8) * speed;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * vel + (Math.random() - 0.5) * 90,
+            vy: Math.sin(angle) * vel - 40,
+            size: 5 + Math.random() * 14,
+            alpha: 0.85,
+            life: 0,
+            maxLife: 0.45 + Math.random() * 0.45,
+            color,
+            type: 'dust'
+          });
+        }
+      }
+
+      function spawnRustFlakes(x, y, count = 5) {
+        const rustPalette = ['#b84a14', '#8c3108', '#d96b27', '#5c2005'];
+        for (let i = 0; i < count; i++) {
+          const angle = -Math.PI * 0.2 - Math.random() * Math.PI * 0.6;
+          const vel = 140 + Math.random() * 240;
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(angle) * vel,
+            vy: Math.sin(angle) * vel,
+            rot: Math.random() * Math.PI * 2,
+            vRot: (Math.random() - 0.5) * 14,
+            size: 6 + Math.random() * 8,
+            alpha: 1,
+            life: 0,
+            maxLife: 0.55 + Math.random() * 0.35,
+            color: rustPalette[i % rustPalette.length],
+            type: 'flake'
+          });
+        }
+      }
+
+      function spawnSparkle(x, y, scale = 1) {
+        sparkles.push({
+          x,
+          y,
+          scale,
+          life: 0,
+          maxLife: 0.55 + Math.random() * 0.35,
+          rot: Math.random() * 0.4
+        });
+        triggerFoley('sparkle');
+      }
+
+      function spawnPopup(x, y, text, color = '#00f5d4') {
+        popups.push({
+          x,
+          y,
+          text,
+          color,
+          life: 0,
+          maxLife: 0.85
+        });
+      }
+
+      // Draw a four-point gleaming star sparkle
+      function drawSparkleStar(x, y, radius, alpha, rot = 0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.globalAlpha = clamp(alpha, 0, 1);
+
+        // Soft glow
+        const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, radius * 1.6);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+        grad.addColorStop(0.4, 'rgba(0, 245, 212, 0.45)');
+        grad.addColorStop(1, 'rgba(0, 245, 212, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 1.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 4-point diamond star
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        const inner = radius * 0.22;
+        ctx.moveTo(0, -radius);
+        ctx.quadraticCurveTo(0, 0, radius, 0);
+        ctx.quadraticCurveTo(0, 0, 0, radius);
+        ctx.quadraticCurveTo(0, 0, -radius, 0);
+        ctx.quadraticCurveTo(0, 0, 0, -radius);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      /**
+       * TINY STICK-MAN TECHNICIAN RENDERER
+       * Articulated head, safety visor/cap, torso, legs, and dynamic tool-wielding arms
+       */
+      function drawStickTech(opts) {
+        const {
+          x,
+          y,
+          scale = 1,
+          facing = 1,
+          action = 'scrub', // 'scrub' | 'blow' | 'pick' | 'polish' | 'celebrate'
+          phase = 0,
+          hatColor = '#00f5d4',
+          toolColor = '#ff9f1c'
+        } = opts;
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale * facing, scale);
+
+        const bounce = action === 'celebrate'
+          ? Math.abs(Math.sin(phase * 8)) * -22
+          : Math.sin(phase * 14) * 3.5;
+
+        // Ground contact shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 26, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.translate(0, bounce);
+
+        // Stroke styles for crisp vector look
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 7.5;
+
+        // Legs (athletic stance)
+        const hipY = -36;
+        const kneeShift = Math.sin(phase * 10) * 3;
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.lineTo(-10 + kneeShift, -18);
+        ctx.lineTo(0, hipY);
+        ctx.lineTo(12 + kneeShift, -18);
+        ctx.lineTo(16, 0);
+        ctx.stroke();
+
+        // Torso (lean forward slightly while working)
+        const lean = action === 'celebrate' ? 0 : 10;
+        const shoulderX = lean;
+        const shoulderY = -74;
+        ctx.beginPath();
+        ctx.moveTo(0, hipY);
+        ctx.lineTo(shoulderX, shoulderY);
+        ctx.stroke();
+
+        // Head
+        const headX = shoulderX + 4;
+        const headY = shoulderY - 22;
+        ctx.fillStyle = '#11141d';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 6.5;
+        ctx.beginPath();
+        ctx.arc(headX, headY, 17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Technician Cap / Visor
+        ctx.fillStyle = hatColor;
+        ctx.beginPath();
+        ctx.arc(headX, headY - 4, 17.5, Math.PI, Math.PI * 2);
+        ctx.fill();
+        // Visor brim
+        ctx.fillRect(headX + 2, headY - 7, 22, 5);
+
+        // Glowing Expressive Eyes
+        ctx.fillStyle = '#00f5d4';
+        ctx.beginPath();
+        ctx.arc(headX + 8, headY + 1, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Arms & Miniature Tools
+        const strokeOsc = Math.sin(phase * 22);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 7;
+
+        if (action === 'scrub') {
+          // Holding giant miniature toothbrush
+          const handX = shoulderX + 26 + strokeOsc * 14;
+          const handY = shoulderY + 14 + Math.cos(phase * 22) * 4;
+          ctx.beginPath();
+          ctx.moveTo(shoulderX, shoulderY + 4);
+          ctx.lineTo(shoulderX + 12, shoulderY + 18);
+          ctx.lineTo(handX, handY);
+          ctx.stroke();
+
+          // Toothbrush handle
+          ctx.strokeStyle = toolColor;
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(handX - 18, handY - 6);
+          ctx.lineTo(handX + 36, handY + 12);
+          ctx.stroke();
+
+          // Bristles
+          ctx.fillStyle = '#ffffff';
+          ctx.save();
+          ctx.translate(handX + 28, handY + 10);
+          ctx.rotate(0.32);
+          ctx.fillRect(-10, 2, 20, 9);
+          ctx.restore();
+        } else if (action === 'blow') {
+          // Holding compressed air duster gun
+          const handX = shoulderX + 24;
+          const handY = shoulderY + 10 + strokeOsc * 2;
+          ctx.beginPath();
+          ctx.moveTo(shoulderX, shoulderY + 4);
+          ctx.lineTo(handX, handY);
+          ctx.stroke();
+
+          // Air Canister & Nozzle
+          ctx.fillStyle = '#00f5d4';
+          ctx.beginPath();
+          ctx.roundRect(handX - 6, handY - 12, 16, 28, 4);
+          ctx.fill();
+
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(handX + 8, handY - 8);
+          ctx.lineTo(handX + 42, handY - 12 + strokeOsc * 3);
+          ctx.stroke();
+
+          // Air jet cone visual
+          ctx.strokeStyle = 'rgba(0, 245, 212, 0.55)';
+          ctx.lineWidth = 3;
+          for (let j = 0; j < 3; j++) {
+            const offset = ((phase * 120 + j * 25) % 65);
+            ctx.beginPath();
+            ctx.moveTo(handX + 46 + offset, handY - 12 - j * 3);
+            ctx.lineTo(handX + 66 + offset, handY - 14 - j * 5);
+            ctx.stroke();
+          }
+        } else if (action === 'pick') {
+          // Precision micro-tweezers / scraper
+          const handX = shoulderX + 24 + strokeOsc * 8;
+          const handY = shoulderY + 10;
+          ctx.beginPath();
+          ctx.moveTo(shoulderX, shoulderY + 4);
+          ctx.lineTo(handX, handY);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#ff2a85';
+          ctx.lineWidth = 4.5;
+          ctx.beginPath();
+          ctx.moveTo(handX - 8, handY - 4);
+          ctx.lineTo(handX + 38, handY + 6);
+          ctx.stroke();
+        } else if (action === 'polish') {
+          // Rotary microfiber buffer pad
+          const handX = shoulderX + 26 + strokeOsc * 10;
+          const handY = shoulderY + 12 + Math.cos(phase * 18) * 6;
+          ctx.beginPath();
+          ctx.moveTo(shoulderX, shoulderY + 4);
+          ctx.lineTo(handX, handY);
+          ctx.stroke();
+
+          ctx.fillStyle = '#00f5d4';
+          ctx.beginPath();
+          ctx.ellipse(handX + 12, handY + 8, 22, 9, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (action === 'celebrate') {
+          // Arms raised in victory!
+          const wave = Math.sin(phase * 14) * 10;
+          ctx.beginPath();
+          ctx.moveTo(shoulderX, shoulderY + 4);
+          ctx.lineTo(shoulderX - 22, shoulderY - 26 + wave);
+          ctx.moveTo(shoulderX, shoulderY + 4);
+          ctx.lineTo(shoulderX + 24, shoulderY - 26 - wave);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      /**
+       * SCENE 1: RETRO 1989 HANDHELD CONSOLE (RUST & GRIME SCRUB)
+       */
+      function renderSceneGameBoy(progress) {
+        const cleanRatio = clamp((progress - 0.12) / 0.76, 0, 1);
+        const gx = W * 0.5;
+        const gy = H * 0.55;
+        const gw = 540;
+        const gh = 860;
+
+        ctx.save();
+        ctx.translate(gx, gy);
+
+        // Drop shadow under console
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.beginPath();
+        ctx.roundRect(-gw / 2 + 18, -gh / 2 + 28, gw, gh, [36, 36, 110, 36]);
+        ctx.fill();
+
+        // Console Shell (interpolates from yellowed/grimy beige to crisp mint-cream)
+        const shellGrad = ctx.createLinearGradient(-gw / 2, -gh / 2, gw / 2, gh / 2);
+        if (cleanRatio < 0.5) {
+          shellGrad.addColorStop(0, '#c2b99b');
+          shellGrad.addColorStop(1, '#9c9274');
+        } else {
+          shellGrad.addColorStop(0, '#eef1f5');
+          shellGrad.addColorStop(1, '#cfd6e0');
+        }
+        ctx.fillStyle = shellGrad;
+        ctx.beginPath();
+        ctx.roundRect(-gw / 2, -gh / 2, gw, gh, [36, 36, 110, 36]);
+        ctx.fill();
+
+        // Subtle bevel highlight
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Screen Bezel
+        ctx.fillStyle = '#3c414d';
+        ctx.beginPath();
+        ctx.roundRect(-gw / 2 + 48, -gh / 2 + 56, gw - 96, 340, [20, 20, 56, 20]);
+        ctx.fill();
+
+        // LCD Display
+        const lcdGrad = ctx.createLinearGradient(0, -gh / 2 + 95, 0, -gh / 2 + 355);
+        lcdGrad.addColorStop(0, cleanRatio > 0.75 ? '#8bac0f' : '#5b6b28');
+        lcdGrad.addColorStop(1, cleanRatio > 0.75 ? '#9bbc0f' : '#4a5720');
+        ctx.fillStyle = lcdGrad;
+        ctx.fillRect(-gw / 2 + 105, -gh / 2 + 95, gw - 210, 260);
+
+        // Pixelated "READY!" icon on screen once clean
+        if (cleanRatio > 0.65) {
+          ctx.globalAlpha = clamp((cleanRatio - 0.65) / 0.35, 0, 1);
+          ctx.fillStyle = '#0f380f';
+          ctx.font = '900 34px "Space Grotesk", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('SYSTEM OK!', 0, -gh / 2 + 235);
+          ctx.globalAlpha = 1;
+        }
+
+        // D-Pad
+        ctx.fillStyle = '#1e222b';
+        ctx.fillRect(-165, 95, 42, 126);
+        ctx.fillRect(-207, 137, 126, 42);
+
+        // A & B Magenta Buttons
+        ctx.fillStyle = cleanRatio > 0.5 ? '#c9184a' : '#7a253b';
+        ctx.beginPath();
+        ctx.arc(165, 135, 32, 0, Math.PI * 2);
+        ctx.arc(95, 175, 32, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Speaker vents
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        for (let s = 0; s < 5; s++) {
+          ctx.save();
+          ctx.translate(105 + s * 28, 310);
+          ctx.rotate(-0.5);
+          ctx.beginPath();
+          ctx.roundRect(0, 0, 10, 58, 5);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Rust & Oxidation Patches (fade & shrink as technicians scrub)
+        const rustSpots = [
+          { x: -130, y: -240, r: 78 },
+          { x: 110, y: -160, r: 85 },
+          { x: -90, y: 120, r: 95 },
+          { x: 120, y: 240, r: 80 },
+          { x: -20, y: -340, r: 65 }
+        ];
+
+        rustSpots.forEach((spot, idx) => {
+          const spotProgress = clamp((cleanRatio * 1.35) - idx * 0.12, 0, 1);
+          const rem = 1 - spotProgress;
+          if (rem > 0.02) {
+            ctx.save();
+            ctx.globalAlpha = rem * 0.92;
+            const rGrad = ctx.createRadialGradient(spot.x, spot.y, 4, spot.x, spot.y, spot.r * rem);
+            rGrad.addColorStop(0, '#5e2107');
+            rGrad.addColorStop(0.55, '#9c3d11');
+            rGrad.addColorStop(1, 'rgba(156, 61, 17, 0)');
+            ctx.fillStyle = rGrad;
+            ctx.beginPath();
+            ctx.arc(spot.x, spot.y, spot.r * rem, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        });
+
+        // Diagonal glossy wipe sheen
+        if (cleanRatio > 0.4) {
+          const wipeX = -gw / 2 + ((progress * 1.4) % 1.4) * (gw + 200) - 100;
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(-gw / 2, -gh / 2, gw, gh, [36, 36, 110, 36]);
+          ctx.clip();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+          ctx.beginPath();
+          ctx.moveTo(wipeX, -gh / 2);
+          ctx.lineTo(wipeX + 70, -gh / 2);
+          ctx.lineTo(wipeX - 130, gh / 2);
+          ctx.lineTo(wipeX - 200, gh / 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.restore();
+
+        // Active Stick-Man Technicians Scrubbing the Game Boy
+        const sweepY = gy - 260 + cleanRatio * 520;
+        const tech1X = gx - 120 + Math.sin(globalTime * 7) * 45;
+        const tech2X = gx + 125 + Math.cos(globalTime * 6.5) * 45;
+
+        drawStickTech({
+          x: tech1X,
+          y: sweepY,
+          scale: 1.25,
+          facing: 1,
+          action: cleanRatio > 0.92 ? 'celebrate' : 'scrub',
+          phase: globalTime,
+          hatColor: '#ff9f1c',
+          toolColor: '#00f5d4'
+        });
+
+        drawStickTech({
+          x: tech2X,
+          y: sweepY + 45,
+          scale: 1.2,
+          facing: -1,
+          action: cleanRatio > 0.92 ? 'celebrate' : 'scrub',
+          phase: globalTime + 1.3,
+          hatColor: '#00f5d4',
+          toolColor: '#ff2a85'
+        });
+
+        // Emit rust flakes & dust while scrubbing
+        if (isPlaying && cleanRatio > 0.05 && cleanRatio < 0.92 && Math.random() < 0.45) {
+          spawnRustFlakes(tech1X + 35, sweepY - 55, 2);
+          spawnDust(tech2X - 35, sweepY - 10, '#c9b79c', 2, 130);
+          triggerFoley('brush');
+        }
+        if (isPlaying && cleanRatio > 0.85 && Math.random() < 0.22) {
+          spawnSparkle(gx + (Math.random() - 0.5) * 380, gy + (Math.random() - 0.5) * 620, 1.1);
+        }
+
+        return cleanRatio;
+      }
+
+      /**
+       * SCENE 2: MECHANICAL KEYBOARD (AIR BLASTER + BRUSH DEEP CLEAN)
+       */
+      function renderSceneKeyboard(progress) {
+        const cleanRatio = clamp((progress - 0.1) / 0.78, 0, 1);
+        const kx = W * 0.5;
+        const ky = H * 0.56;
+        const kw = 860;
+        const kh = 470;
+
+        ctx.save();
+        ctx.translate(kx, ky);
+
+        // Aluminum Keyboard Chassis
+        ctx.fillStyle = '#090b10';
+        ctx.beginPath();
+        ctx.roundRect(-kw / 2 + 12, -kh / 2 + 22, kw, kh, 32);
+        ctx.fill();
+
+        const caseGrad = ctx.createLinearGradient(-kw / 2, -kh / 2, kw / 2, kh / 2);
+        caseGrad.addColorStop(0, '#2a303d');
+        caseGrad.addColorStop(1, '#1a1e26');
+        ctx.fillStyle = caseGrad;
+        ctx.beginPath();
+        ctx.roundRect(-kw / 2, -kh / 2, kw, kh, 32);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Recessed Switch Plate
+        ctx.fillStyle = '#10131a';
+        ctx.beginPath();
+        ctx.roundRect(-kw / 2 + 26, -kh / 2 + 26, kw - 52, kh - 52, 20);
+        ctx.fill();
+
+        // 4 Rows x 10 Columns of Tactile Keycaps
+        const rows = 4;
+        const cols = 10;
+        const pad = 12;
+        const keyW = (kw - 76 - (cols - 1) * pad) / cols;
+        const keyH = (kh - 76 - (rows - 1) * pad) / rows;
+        const startX = -kw / 2 + 38;
+        const startY = -kh / 2 + 38;
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const index = r * cols + c;
+            const normIdx = index / (rows * cols);
+            const isClean = cleanRatio >= normIdx;
+            const x = startX + c * (keyW + pad);
+            const y = startY + r * (keyH + pad);
+
+            // RGB underglow once cleaned
+            if (isClean) {
+              ctx.fillStyle = c % 2 === 0 ? 'rgba(0, 245, 212, 0.35)' : 'rgba(255, 42, 133, 0.3)';
+              ctx.beginPath();
+              ctx.roundRect(x - 3, y - 3, keyW + 6, keyH + 6, 12);
+              ctx.fill();
+            }
+
+            // Keycap body
+            const isAccentKey = (r === 0 && c === 0) || (r === 3 && c === 9);
+            ctx.fillStyle = isClean
+              ? (isAccentKey ? '#00f5d4' : '#2f3646')
+              : '#3b3731';
+            ctx.beginPath();
+            ctx.roundRect(x, y, keyW, keyH, 10);
+            ctx.fill();
+
+            // Keycap top face
+            ctx.fillStyle = isClean
+              ? (isAccentKey ? '#48ffea' : '#40495e')
+              : '#524c43';
+            ctx.beginPath();
+            ctx.roundRect(x + 6, y + 4, keyW - 12, keyH - 14, 7);
+            ctx.fill();
+
+            // Trapped dust bunnies & crumbs before cleaning
+            if (!isClean) {
+              ctx.fillStyle = 'rgba(218, 205, 182, 0.72)';
+              ctx.beginPath();
+              ctx.arc(x + keyW * 0.3, y + keyH * 0.85, 6, 0, Math.PI * 2);
+              ctx.arc(x + keyW * 0.72, y + keyH * 0.2, 4.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        ctx.restore();
+
+        // Technicians Sweeping Across Rows
+        const sweepX = kx - 330 + cleanRatio * 660;
+        const sweepY = ky - 110 + Math.sin(cleanRatio * Math.PI * 3) * 140;
+
+        drawStickTech({
+          x: sweepX - 55,
+          y: sweepY,
+          scale: 1.25,
+          facing: 1,
+          action: cleanRatio > 0.92 ? 'celebrate' : 'blow',
+          phase: globalTime,
+          hatColor: '#00f5d4'
+        });
+
+        drawStickTech({
+          x: sweepX + 75,
+          y: sweepY + 85,
+          scale: 1.2,
+          facing: -1,
+          action: cleanRatio > 0.92 ? 'celebrate' : 'scrub',
+          phase: globalTime + 0.8,
+          hatColor: '#ff9f1c',
+          toolColor: '#00f5d4'
+        });
+
+        if (isPlaying && cleanRatio > 0.05 && cleanRatio < 0.92 && Math.random() < 0.5) {
+          spawnDust(sweepX + 20, sweepY - 35, '#e8dfd1', 4, 250);
+          triggerFoley('air');
+        }
+        if (isPlaying && cleanRatio > 0.82 && Math.random() < 0.25) {
+          spawnSparkle(kx + (Math.random() - 0.5) * 760, ky + (Math.random() - 0.5) * 380, 1.0);
+        }
+
+        return cleanRatio;
+      }
+
+      /**
+       * SCENE 3: SMARTPHONE USB-C CHARGING PORT (MICRO-PRECISION EXTRACTION)
+       */
+      function renderSceneUsbPort(progress) {
+        const cleanRatio = clamp((progress - 0.1) / 0.78, 0, 1);
+        const px = W * 0.5;
+        const py = H * 0.57;
+
+        ctx.save();
+        ctx.translate(px, py);
+
+        // Macro Zoomed Smartphone Bottom Titanium Bezel
+        const phoneW = 880;
+        const phoneH = 380;
+
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.beginPath();
+        ctx.roundRect(-phoneW / 2 + 16, -phoneH / 2 + 24, phoneW, phoneH, 160);
+        ctx.fill();
+
+        const tiGrad = ctx.createLinearGradient(-phoneW / 2, -phoneH / 2, phoneW / 2, phoneH / 2);
+        tiGrad.addColorStop(0, '#5c6270');
+        tiGrad.addColorStop(0.5, '#8c93a3');
+        tiGrad.addColorStop(1, '#444954');
+        ctx.fillStyle = tiGrad;
+        ctx.beginPath();
+        ctx.roundRect(-phoneW / 2, -phoneH / 2, phoneW, phoneH, 160);
+        ctx.fill();
+
+        // Speaker Grille Holes (Left & Right)
+        ctx.fillStyle = '#151821';
+        for (let side of [-1, 1]) {
+          for (let i = 0; i < 4; i++) {
+            ctx.beginPath();
+            ctx.arc(side * (250 + i * 36), 0, 11, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Giant Macro USB-C Receptacle Cavity
+        const portW = 340;
+        const portH = 128;
+        ctx.fillStyle = '#0b0d12';
+        ctx.beginPath();
+        ctx.roundRect(-portW / 2, -portH / 2, portW, portH, 64);
+        ctx.fill();
+        ctx.strokeStyle = '#aeb6c4';
+        ctx.lineWidth = 6;
+        ctx.stroke();
+
+        // Central USB-C Tongue & Gold Contact Pins
+        ctx.fillStyle = '#252a36';
+        ctx.beginPath();
+        ctx.roundRect(-portW / 2 + 34, -18, portW - 68, 36, 14);
+        ctx.fill();
+
+        // 12 Gold Pins gleaming as lint is removed
+        const pinAlpha = 0.25 + cleanRatio * 0.75;
+        ctx.fillStyle = `rgba(255, 200, 65, ${pinAlpha})`;
+        for (let p = 0; p < 10; p++) {
+          const pinX = -115 + p * 24;
+          ctx.fillRect(pinX, -14, 12, 8);
+          ctx.fillRect(pinX, 6, 12, 8);
+        }
+
+        // Compacted Pocket Lint & Dust Clumps inside the port
+        const lintRem = 1 - cleanRatio;
+        if (lintRem > 0.02) {
+          ctx.save();
+          ctx.globalAlpha = clamp(lintRem * 1.2, 0, 0.95);
+          ctx.fillStyle = '#9e978e';
+          for (let l = 0; l < 14; l++) {
+            const lx = -125 + (l * 19);
+            const ly = (l % 2 === 0 ? -34 : 34) * (0.6 + 0.4 * lintRem);
+            const lr = (16 + (l % 3) * 6) * lintRem;
+            ctx.beginPath();
+            ctx.arc(lx, ly, lr, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        ctx.restore();
+
+        // Technicians Extracting Lint with Micro-Picks
+        const techLeftX = px - 130 + Math.sin(globalTime * 8) * 35;
+        const techRightX = px + 130 + Math.cos(globalTime * 8) * 35;
+
+        drawStickTech({
+          x: techLeftX,
+          y: py + 115,
+          scale: 1.35,
+          facing: 1,
+          action: cleanRatio > 0.92 ? 'celebrate' : 'pick',
+          phase: globalTime,
+          hatColor: '#ff2a85'
+        });
+
+        drawStickTech({
+          x: techRightX,
+          y: py + 115,
+          scale: 1.35,
+          facing: -1,
+          action: cleanRatio > 0.92 ? 'celebrate' : 'blow',
+          phase: globalTime + 1.1,
+          hatColor: '#00f5d4'
+        });
+
+        if (isPlaying && cleanRatio > 0.05 && cleanRatio < 0.92 && Math.random() < 0.45) {
+          spawnDust(px + (Math.random() - 0.5) * 200, py, '#b8b0a4', 3, 210);
+          triggerFoley('brush');
+        }
+        if (isPlaying && cleanRatio > 0.8 && Math.random() < 0.3) {
+          spawnSparkle(px + (Math.random() - 0.5) * 260, py + (Math.random() - 0.5) * 80, 1.25);
+        }
+
+        return cleanRatio;
+      }
+
+      /**
+       * SCENE 4: "LIKE NEW!" FINAL POLISH & HERO SHOWCASE
+       */
+      function renderSceneShowcase(progress) {
+        const cleanRatio = clamp(0.75 + progress * 0.25, 0, 1);
+        const cx = W * 0.5;
+        const cy = H * 0.56;
+
+        // Radiant Halo Behind Restored Trio
+        const halo = ctx.createRadialGradient(cx, cy, 40, cx, cy, 460);
+        halo.addColorStop(0, 'rgba(0, 245, 212, 0.28)');
+        halo.addColorStop(0.6, 'rgba(0, 245, 212, 0.06)');
+        halo.addColorStop(1, 'rgba(0, 245, 212, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 460, 0, Math.PI * 2);
+        ctx.fill();
+
+        const floatY = Math.sin(globalTime * 3.5) * 14;
+
+        // Left Card: Mint Game Boy Badge
+        ctx.save();
+        ctx.translate(cx - 245, cy - 40 + floatY);
+        ctx.rotate(-0.08);
+        ctx.fillStyle = '#eef1f5';
+        ctx.beginPath();
+        ctx.roundRect(-110, -170, 220, 340, [18, 18, 48, 18]);
+        ctx.fill();
+        ctx.fillStyle = '#8bac0f';
+        ctx.fillRect(-75, -130, 150, 110);
+        ctx.fillStyle = '#c9184a';
+        ctx.beginPath();
+        ctx.arc(52, 55, 14, 0, Math.PI * 2);
+        ctx.arc(22, 72, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Right Card: RGB Mech Keyboard Badge
+        ctx.save();
+        ctx.translate(cx + 245, cy - 30 - floatY);
+        ctx.rotate(0.08);
+        ctx.fillStyle = '#252b38';
+        ctx.beginPath();
+        ctx.roundRect(-140, -110, 280, 220, 22);
+        ctx.fill();
+        ctx.strokeStyle = '#00f5d4';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 5; c++) {
+            ctx.fillStyle = (r + c) % 2 === 0 ? '#00f5d4' : '#40495e';
+            ctx.beginPath();
+            ctx.roundRect(-112 + c * 46, -78 + r * 54, 38, 42, 7);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+
+        // Center Hero: Gleaming Smartphone + Rotary Buffer Polish
+        ctx.save();
+        ctx.translate(cx, cy + 20 - floatY * 0.6);
+        ctx.fillStyle = '#1b202c';
+        ctx.beginPath();
+        ctx.roundRect(-145, -240, 290, 480, 42);
+        ctx.fill();
+        ctx.strokeStyle = '#00f5d4';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+
+        // Checkmark Emblem
+        ctx.strokeStyle = '#00f5d4';
+        ctx.lineWidth = 18;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-55, 0);
+        ctx.lineTo(-15, 42);
+        ctx.lineTo(65, -48);
+        ctx.stroke();
+        ctx.restore();
+
+        // Crew of 3 Stick-Man Technicians Celebrating & Final Buffing
+        drawStickTech({
+          x: cx - 220,
+          y: cy + 290,
+          scale: 1.25,
+          facing: 1,
+          action: 'celebrate',
+          phase: globalTime,
+          hatColor: '#ff9f1c'
+        });
+
+        drawStickTech({
+          x: cx,
+          y: cy + 310,
+          scale: 1.35,
+          facing: 1,
+          action: progress < 0.55 ? 'polish' : 'celebrate',
+          phase: globalTime + 0.5,
+          hatColor: '#00f5d4'
+        });
+
+        drawStickTech({
+          x: cx + 220,
+          y: cy + 290,
+          scale: 1.25,
+          facing: -1,
+          action: 'celebrate',
+          phase: globalTime + 1.0,
+          hatColor: '#ff2a85'
+        });
+
+        if (isPlaying && Math.random() < 0.35) {
+          spawnSparkle(cx + (Math.random() - 0.5) * 680, cy + (Math.random() - 0.5) * 480, 1.3);
+        }
+
+        return cleanRatio;
+      }
+
+      // Update UI DOM Elements (Story bars, Kinetic Banner, Cleanliness Meter)
+      let lastAppliedScene = -1;
+      function syncOverlayUI(sceneIdx, sceneProgress, cleanRatio) {
+        // Update top segmented story progress bars
+        for (let i = 0; i < SCENES.length; i++) {
+          const bar = document.getElementById(`prog-${i}`);
+          if (!bar) continue;
+          if (i < sceneIdx) bar.style.width = '100%';
+          else if (i > sceneIdx) bar.style.width = '0%';
+          else bar.style.width = `${(sceneProgress * 100).toFixed(1)}%`;
+        }
+
+        // Trigger kinetic typography entrance animation when scene changes
+        if (lastAppliedScene !== sceneIdx) {
+          lastAppliedScene = sceneIdx;
+          const scene = SCENES[sceneIdx];
+          const banner = document.getElementById('kineticBanner');
+          banner.classList.remove('active');
+
+          document.getElementById('sceneTag').textContent = scene.tag;
+          document.getElementById('kineticKicker').textContent = scene.kicker;
+          document.getElementById('kineticTitle').textContent = scene.title;
+          document.getElementById('kineticSub').textContent = scene.sub;
+          document.getElementById('gadgetLabel').textContent = scene.gadgetName;
+
+          // Update active button state
+          document.querySelectorAll('.scene-btn').forEach((btn, idx) => {
+            btn.classList.toggle('active-scene', idx === sceneIdx);
+          });
+
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => banner.classList.add('active'));
+          });
+
+          // Celebratory popups on scene entry
+          spawnPopup(W * 0.5, H * 0.31, scene.title, scene.accent);
+        }
+
+        const pct = Math.round(cleanRatio * 100);
+        document.getElementById('cleanPercent').textContent = `${pct}% RESTORED`;
+        document.getElementById('cleanBar').style.width = `${pct}%`;
+      }
+
+      // Main 60fps Render & Simulation Loop
+      function loop(now) {
+        const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
+        lastFrameTime = now;
+
+        if (foleyCooldown > 0) foleyCooldown -= dt;
+
+        if (isPlaying) {
+          globalTime += dt;
+          sceneTime += dt;
+
+          const currentScene = SCENES[currentSceneIdx];
+          if (sceneTime >= currentScene.duration) {
+            sceneTime = 0;
+            currentSceneIdx = (currentSceneIdx + 1) % SCENES.length;
+          }
+        }
+
+        const scene = SCENES[currentSceneIdx];
+        const progress = clamp(sceneTime / scene.duration, 0, 1);
+
+        // Clear & Draw Dynamic Studio Backdrop
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+        bgGrad.addColorStop(0, scene.bgTop);
+        bgGrad.addColorStop(1, scene.bgBot);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Subtle animated technical grid lines for motion depth
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
+        ctx.lineWidth = 2;
+        const gridStep = 90;
+        const gridOffset = (globalTime * 24) % gridStep;
+        for (let gx = 0; gx < W; gx += gridStep) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 0);
+          ctx.lineTo(gx, H);
+          ctx.stroke();
+        }
+        for (let gy = gridOffset; gy < H; gy += gridStep) {
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(W, gy);
+          ctx.stroke();
+        }
+
+        // Render Current Scene & Retrieve Cleanliness Percentage
+        let cleanRatio = 0;
+        if (currentSceneIdx === 0) cleanRatio = renderSceneGameBoy(progress);
+        else if (currentSceneIdx === 1) cleanRatio = renderSceneKeyboard(progress);
+        else if (currentSceneIdx === 2) cleanRatio = renderSceneUsbPort(progress);
+        else cleanRatio = renderSceneShowcase(progress);
+
+        // Update & Render Dust / Rust Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          if (isPlaying) {
+            p.life += dt;
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            if (p.type === 'flake') {
+              p.vy += 520 * dt; // Gravity for rust flakes
+              p.rot += p.vRot * dt;
+            } else {
+              p.size += 18 * dt; // Dust puffs expand softly
+            }
+          }
+
+          const t = p.life / p.maxLife;
+          if (t >= 1) {
+            particles.splice(i, 1);
+            continue;
+          }
+
+          ctx.save();
+          ctx.globalAlpha = (1 - t) * p.alpha;
+          ctx.fillStyle = p.color;
+          if (p.type === 'flake') {
+            ctx.translate(p.x, p.y);
+            ctx.rotate(p.rot);
+            ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.7);
+          } else {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // Update & Render Sparkle Stars
+        for (let i = sparkles.length - 1; i >= 0; i--) {
+          const s = sparkles[i];
+          if (isPlaying) s.life += dt;
+          const t = s.life / s.maxLife;
+          if (t >= 1) {
+            sparkles.splice(i, 1);
+            continue;
+          }
+          const pulse = Math.sin(t * Math.PI);
+          drawSparkleStar(s.x, s.y, 34 * s.scale * pulse, pulse, s.rot + t * 0.8);
+        }
+
+        // Update & Render Floating Kinetic Callouts
+        for (let i = popups.length - 1; i >= 0; i--) {
+          const pop = popups[i];
+          if (isPlaying) {
+            pop.life += dt;
+            pop.y -= 32 * dt;
+          }
+          const t = pop.life / pop.maxLife;
+          if (t >= 1) {
+            popups.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = Math.sin(t * Math.PI);
+          ctx.font = '900 32px "Space Grotesk", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = pop.color;
+          ctx.shadowColor = 'rgba(0,0,0,0.7)';
+          ctx.shadowBlur = 12;
+          ctx.fillText(`✦ ${pop.text} ✦`, pop.x, pop.y);
+          ctx.restore();
+        }
+
+        // Sync HTML Overlay UI
+        syncOverlayUI(currentSceneIdx, progress, cleanRatio);
+
+        requestAnimationFrame(loop);
+      }
+
+      // Interactive Controls Wiring
+      const playPauseBtn = document.getElementById('playPauseBtn');
+      const playIcon = document.getElementById('playIcon');
+      const playLabel = document.getElementById('playLabel');
+
+      function togglePlay() {
+        isPlaying = !isPlaying;
+        playIcon.textContent = isPlaying ? '⏸' : '▶';
+        playLabel.textContent = isPlaying ? 'Pause' : 'Play';
+      }
+
+      playPauseBtn.addEventListener('click', togglePlay);
+      wrapper.addEventListener('click', togglePlay);
+
+      document.getElementById('restartBtn').addEventListener('click', () => {
+        currentSceneIdx = 0;
+        sceneTime = 0;
+        particles = [];
+        sparkles = [];
+        lastAppliedScene = -1;
+        if (!isPlaying) togglePlay();
+      });
+
+      document.querySelectorAll('.scene-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          currentSceneIdx = Number(btn.dataset.scene);
+          sceneTime = 0;
+          particles = [];
+          sparkles = [];
+          lastAppliedScene = -1;
+          if (!isPlaying) togglePlay();
+        });
+      });
+
+      // Optional ASMR Audio Toggle
+      const soundBtn = document.getElementById('soundBtn');
+      soundBtn.addEventListener('click', () => {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        soundEnabled = !soundEnabled;
+        soundBtn.textContent = soundEnabled ? '🔊 ASMR On' : '🔇 ASMR Off';
+      });
+
+      // Clean Screen-Record Mode Toggle
+      const recordModeBtn = document.getElementById('recordModeBtn');
+      recordModeBtn.addEventListener('click', () => {
+        document.body.classList.toggle('record-mode');
+        setTimeout(resizeCanvas, 50);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && document.body.classList.contains('record-mode')) {
+          document.body.classList.remove('record-mode');
+          setTimeout(resizeCanvas, 50);
+        } else if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlay();
+        }
+      });
+
+      // Kick off 60fps animation loop
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

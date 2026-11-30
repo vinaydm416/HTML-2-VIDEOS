@@ -1,0 +1,3995 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>50 Tech Motion Graphics Styles · 9:16 Reels Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #09090b;
+      color: #f4f4f5;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .studio-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      padding: 14px 12px;
+      gap: 14px;
+    }
+
+    /* Strictly 9:16 vertical stage scaled cleanly to fit viewport height */
+    .reel-frame {
+      position: relative;
+      height: min(calc(100vh - 84px), 800px);
+      width: auto;
+      aspect-ratio: 9 / 16;
+      max-width: calc(100vw - 24px);
+      border-radius: 22px;
+      overflow: hidden;
+      background: #111114;
+      box-shadow:
+        0 25px 65px -12px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(255, 255, 255, 0.12);
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Minimal HUD overlay inside top of 9:16 reel */
+    .reel-hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 12px 14px 18px;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0) 100%);
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 3px;
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 9px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #ffffff;
+      border-radius: 999px;
+      will-change: width;
+    }
+
+    .hud-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      color: rgba(255, 255, 255, 0.92);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+    }
+
+    .hud-style-name {
+      max-width: 78%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-transform: uppercase;
+    }
+
+    .hud-timer {
+      opacity: 0.85;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Strictly ONLY two clean navigation buttons below the 9:16 stage */
+    .nav-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      width: 100%;
+      max-width: 450px;
+    }
+
+    .nav-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #18181b;
+      color: #f4f4f5;
+      font-family: 'Inter', sans-serif;
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      padding: 11px 24px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+      min-width: 132px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .nav-btn:hover {
+      background: #27272a;
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .nav-btn:active {
+      transform: scale(0.97);
+    }
+  </style>
+</head>
+<body>
+  <div class="studio-wrapper">
+    <div class="reel-frame" id="reelFrame" title="Click to pause/resume · Left/Right arrows to navigate">
+      <div class="reel-hud">
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="hud-meta">
+          <span class="hud-style-name" id="hudLabel">51 / 100 · ZERO-TRUST IDENTITY MESH</span>
+          <span class="hud-timer" id="hudTimer">0.0s</span>
+        </div>
+      </div>
+      <canvas id="stage"></canvas>
+    </div>
+
+    <div class="nav-bar">
+      <button class="nav-btn" id="prevBtn" type="button">← Previous</button>
+      <button class="nav-btn" id="nextBtn" type="button">Next →</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('stage');
+      const ctx = canvas.getContext('2d');
+      const reelFrame = document.getElementById('reelFrame');
+      const progressFill = document.getElementById('progressFill');
+      const hudLabel = document.getElementById('hudLabel');
+      const hudTimer = document.getElementById('hudTimer');
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+
+      // Logical 9:16 coordinate space (450 x 800) scaled seamlessly to retina DPR
+      const W = 450;
+      const H = 800;
+      const DURATION = 10.0;
+
+      let currentIndex = 0;
+      let elapsed = 0;
+      let lastTimestamp = performance.now();
+
+      function resizeCanvas() {
+        const rect = reelFrame.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+        ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Easing & math utilities
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const invLerp = (a, b, v) => clamp((v - a) / (b - a));
+      const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t), 3);
+      const easeInOutCubic = (t) => {
+        t = clamp(t);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      };
+      const easeOutBack = (t) => {
+        t = clamp(t);
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+      };
+
+      function roundRect(ctx, x, y, w, h, r) {
+        r = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      function drawWrapText(ctx, text, x, y, maxWidth, lineHeight, align = 'left') {
+        ctx.textAlign = align;
+        const words = text.split(' ');
+        let line = '';
+        let cy = y;
+        for (let i = 0; i < words.length; i++) {
+          const test = line + words[i] + ' ';
+          if (ctx.measureText(test).width > maxWidth && i > 0) {
+            ctx.fillText(line.trim(), x, cy);
+            line = words[i] + ' ';
+            cy += lineHeight;
+          } else {
+            line = test;
+          }
+        }
+        ctx.fillText(line.trim(), x, cy);
+        return cy + lineHeight;
+      }
+
+      function drawBadge(ctx, text, x, y, bg, fg, border = null) {
+        ctx.save();
+        ctx.font = '700 11px "JetBrains Mono", monospace';
+        const padX = 12;
+        const w = ctx.measureText(text).width + padX * 2;
+        const h = 26;
+        roundRect(ctx, x, y, w, h, 999);
+        ctx.fillStyle = bg;
+        ctx.fill();
+        if (border) {
+          ctx.strokeStyle = border;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+        ctx.fillStyle = fg;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, x + padX, y + h / 2 + 0.5);
+        ctx.restore();
+        return w;
+      }
+
+      function drawHexagon(ctx, cx, cy, r) {
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 - Math.PI / 6;
+          const px = cx + Math.cos(a) * r;
+          const py = cy + Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      }
+
+      function hash(n) {
+        const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+        return s - Math.floor(s);
+      }
+
+      // =========================================================================
+      // 50 NEW MOTION GRAPHICS STYLES (#51 TO #100 · TECH FIELD · 10.0S LOOPS)
+      // =========================================================================
+      const STYLES = [
+        // 51. Zero-Trust Identity Mesh
+        {
+          name: 'Zero-Trust Identity Mesh',
+          render(ctx, t) {
+            ctx.fillStyle = '#070B14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('SPIFFE / SPIRE · NEVER TRUST, ALWAYS VERIFY', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Zero-Trust mTLS Mesh', W / 2, 130);
+
+            const cx = W / 2;
+            const cy = 385;
+            const peers = [
+              { x: cx, y: cy - 135, label: 'AUTH-SVC' },
+              { x: cx + 125, y: cy - 42, label: 'BILLING' },
+              { x: cx + 78, y: cy + 112, label: 'LEDGER-DB' },
+              { x: cx - 78, y: cy + 112, label: 'AUDIT-LOG' },
+              { x: cx - 125, y: cy - 42, label: 'GATEWAY' }
+            ];
+
+            // Dynamic rotating mTLS verification ring
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(t * 0.8);
+            ctx.setLineDash([14, 10]);
+            ctx.strokeStyle = 'rgba(52, 211, 153, 0.45)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, 175, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+
+            // Policy gate pulse
+            const verified = t > 2.5;
+            peers.forEach((p, i) => {
+              ctx.strokeStyle = verified ? 'rgba(52, 211, 153, 0.45)' : 'rgba(248, 113, 113, 0.35)';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(cx, cy);
+              ctx.lineTo(p.x, p.y);
+              ctx.stroke();
+
+              // Cert handshake token moving along link
+              const prog = ((t * 0.9 + i * 0.2) % 1);
+              ctx.fillStyle = verified ? '#34D399' : '#FACC15';
+              ctx.beginPath();
+              ctx.arc(lerp(cx, p.x, prog), lerp(cy, p.y, prog), 4, 0, Math.PI * 2);
+              ctx.fill();
+
+              drawHexagon(ctx, p.x, p.y, 32);
+              ctx.fillStyle = '#0F172A';
+              ctx.fill();
+              ctx.strokeStyle = verified ? '#34D399' : '#38BDF8';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+
+              ctx.fillStyle = '#E2E8F0';
+              ctx.font = '700 9.5px "JetBrains Mono", monospace';
+              ctx.fillText(p.label, p.x, p.y + 3);
+            });
+
+            // Center Policy Engine Hexagon
+            drawHexagon(ctx, cx, cy, 46);
+            ctx.fillStyle = verified ? '#064E3B' : '#1E293B';
+            ctx.fill();
+            ctx.strokeStyle = verified ? '#34D399' : '#FACC15';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.fillText(verified ? 'mTLS OK' : 'VERIFY', cx, cy + 4);
+
+            roundRect(ctx, 34, 600, W - 68, 130, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+            ctx.stroke();
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 12.5px "JetBrains Mono", monospace';
+            ctx.fillText('SHORT-LIVED SVID CERTS · IDENTITY PER CALL', W / 2, 636);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Network perimeter trust is replaced by cryptographic workload identity & per-request policy checks.',
+              W / 2,
+              665,
+              W - 100,
+              19,
+              'center'
+            );
+          }
+        },
+
+        // 52. Quantum Superposition Bloch Sphere
+        {
+          name: 'Quantum Superposition Bloch Sphere',
+          render(ctx, t) {
+            ctx.fillStyle = '#070612';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#A78BFA';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('QUANTUM STATE VECTOR · |ψ⟩ = cos(θ/2)|0⟩ + eⁱᵠsin(θ/2)|1⟩', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Bloch Sphere Qubit', W / 2, 130);
+
+            const cx = W / 2;
+            const cy = 380;
+            const R = 145;
+
+            // Sphere outline & equator ellipse
+            ctx.strokeStyle = 'rgba(167, 139, 250, 0.45)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(cx, cy, R, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, R, R * 0.34, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Z-axis poles |0> and |1>
+            ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - R - 26);
+            ctx.lineTo(cx, cy + R + 26);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 14px "JetBrains Mono", monospace';
+            ctx.fillText('|0⟩ North', cx, cy - R - 34);
+            ctx.fillStyle = '#F472B6';
+            ctx.fillText('|1⟩ South', cx, cy + R + 44);
+
+            // Measurement collapse at t=7.2s
+            const collapsed = t >= 7.2;
+            const theta = collapsed ? 0 : 0.72 + Math.sin(t * 1.4) * 0.25;
+            const phi = t * 2.2;
+            const vx = cx + Math.sin(theta) * Math.cos(phi) * R;
+            const vy = cy - Math.cos(theta) * R;
+
+            // State arrow
+            ctx.strokeStyle = collapsed ? '#34D399' : '#FACC15';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(vx, vy);
+            ctx.stroke();
+
+            ctx.fillStyle = collapsed ? '#34D399' : '#FACC15';
+            ctx.beginPath();
+            ctx.arc(vx, vy, 8, 0, Math.PI * 2);
+            ctx.fill();
+
+            roundRect(ctx, 34, 600, W - 68, 130, 16);
+            ctx.fillStyle = '#131126';
+            ctx.fill();
+            ctx.strokeStyle = collapsed ? '#34D399' : '#A78BFA';
+            ctx.stroke();
+            ctx.fillStyle = collapsed ? '#34D399' : '#E9D5FF';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText(collapsed ? 'MEASURED → COLLAPSED TO EIGENSTATE |0⟩' : 'COHERENT PRECESSION · PROBABILITY AMPLITUDE', W / 2, 636);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Qubits precess continuously in superposition until observation collapses the state into a classical bit.',
+              W / 2,
+              665,
+              W - 100,
+              19,
+              'center'
+            );
+          }
+        },
+
+        // 53. Edge Worker Cold-Start Race
+        {
+          name: 'Edge Worker Cold-Start Race',
+          render(ctx, t) {
+            ctx.fillStyle = '#090D16';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('RUNTIME LATENCY · CONTAINER VS. V8 ISOLATE', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Cold-Start Race', W / 2, 130);
+
+            // Split comparison lanes
+            const p = easeOutCubic(invLerp(0.5, 7.5, t));
+
+            // Lane 1: Traditional Cloud Container (slower boot)
+            roundRect(ctx, 32, 180, W - 64, 175, 16);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+            ctx.strokeStyle = '#334155';
+            ctx.stroke();
+
+            ctx.fillStyle = '#F87171';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('CLOUD CONTAINER COLD START', 50, 214);
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = '400 12.5px "Inter", sans-serif';
+            ctx.fillText('Pull image + boot OS + runtime (~1,450 ms)', 50, 238);
+
+            const slowProg = clamp(p * 0.65);
+            roundRect(ctx, 50, 265, W - 100, 32, 8);
+            ctx.fillStyle = '#1E293B';
+            ctx.fill();
+            roundRect(ctx, 50, 265, (W - 100) * slowProg, 32, 8);
+            ctx.fillStyle = '#EF4444';
+            ctx.fill();
+
+            ctx.fillStyle = '#FCA5A5';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.fillText(slowProg >= 0.65 ? '1,450 ms · READY' : `BOOTING... ${Math.floor(slowProg * 2200)} ms`, 50, 325);
+
+            // Lane 2: Edge V8 Isolate (instant snapshot start)
+            roundRect(ctx, 32, 390, W - 64, 175, 16);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+            ctx.strokeStyle = '#38BDF8';
+            ctx.stroke();
+
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText('EDGE V8 ISOLATE SNAPSHOT', 50, 424);
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = '400 12.5px "Inter", sans-serif';
+            ctx.fillText('Shared runtime + memory snapshot (~3.8 ms)', 50, 448);
+
+            const fastProg = easeOutCubic(invLerp(0.5, 1.2, t));
+            roundRect(ctx, 50, 475, W - 100, 32, 8);
+            ctx.fillStyle = '#1E293B';
+            ctx.fill();
+            roundRect(ctx, 50, 475, (W - 100) * fastProg, 32, 8);
+            ctx.fillStyle = '#10B981';
+            ctx.fill();
+
+            ctx.fillStyle = '#6EE7B7';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.fillText('3.8 ms · INSTANT ISOLATE EXEC', 50, 535);
+
+            roundRect(ctx, 34, 605, W - 68, 120, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#E2E8F0';
+            ctx.font = '400 13.5px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Isolates share one OS process and spin up sandboxed contexts in milliseconds at the nearest edge POP.',
+              W / 2,
+              645,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 54. Vector Database HNSW Graph
+        {
+          name: 'Vector Database HNSW Graph',
+          render(ctx, t) {
+            ctx.fillStyle = '#070B12';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#22D3EE';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('APPROXIMATE NEAREST NEIGHBOR · MULTI-LAYER GRAPH', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('HNSW Vector Search', W / 2, 130);
+
+            // 3 Hierarchical layers (Top sparse highway -> Bottom dense mesh)
+            const layers = [
+              { y: 225, nodes: [{ x: 135, y: 225 }, { x: 315, y: 225 }], c: '#A78BFA' },
+              { y: 375, nodes: [{ x: 95, y: 375 }, { x: 225, y: 355 }, { x: 355, y: 385 }], c: '#38BDF8' },
+              { y: 525, nodes: [{ x: 75, y: 515 }, { x: 165, y: 545 }, { x: 255, y: 510 }, { x: 365, y: 535 }], c: '#34D399' }
+            ];
+
+            layers.forEach((l, li) => {
+              ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(32, l.y + 55);
+              ctx.lineTo(W - 32, l.y + 55);
+              ctx.stroke();
+
+              // Intra-layer edges
+              for (let i = 0; i < l.nodes.length - 1; i++) {
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(l.nodes[i].x, l.nodes[i].y);
+                ctx.lineTo(l.nodes[i + 1].x, l.nodes[i + 1].y);
+                ctx.stroke();
+              }
+
+              l.nodes.forEach((n) => {
+                ctx.fillStyle = l.c;
+                ctx.beginPath();
+                ctx.arc(n.x, n.y, 8, 0, Math.PI * 2);
+                ctx.fill();
+              });
+            });
+
+            // Hop traversal path across layers
+            const hopPath = [
+              layers[0].nodes[0],
+              layers[0].nodes[1],
+              layers[1].nodes[2],
+              layers[1].nodes[1],
+              layers[2].nodes[2]
+            ];
+            const hopIdx = Math.min(hopPath.length - 1, Math.floor(invLerp(0.8, 7.8, t) * hopPath.length));
+            const cur = hopPath[hopIdx];
+
+            ctx.strokeStyle = '#FACC15';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            for (let i = 0; i <= hopIdx; i++) {
+              if (i === 0) ctx.moveTo(hopPath[i].x, hopPath[i].y);
+              else ctx.lineTo(hopPath[i].x, hopPath[i].y);
+            }
+            ctx.stroke();
+
+            ctx.fillStyle = '#FACC15';
+            ctx.beginPath();
+            ctx.arc(cur.x, cur.y, 12, 0, Math.PI * 2);
+            ctx.fill();
+
+            roundRect(ctx, 34, 610, W - 68, 120, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#E2E8F0';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Skips long distances on coarse upper layers, then zooms into exact nearest neighbors on layer 0.',
+              W / 2,
+              648,
+              W - 100,
+              19,
+              'center'
+            );
+          }
+        },
+
+        // 55. Solid-State Battery Dendrite Shield
+        {
+          name: 'Solid-State Battery Dendrite Shield',
+          render(ctx, t) {
+            ctx.fillStyle = '#080D14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('NEXT-GEN ENERGY STORAGE · CERAMIC ELECTROLYTE', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Solid-State Li-Ion', W / 2, 130);
+
+            // Anode (left), Ceramic Solid Electrolyte (center), Cathode (right)
+            ctx.fillStyle = '#1E293B';
+            ctx.fillRect(42, 195, 95, 360);
+            ctx.fillStyle = '#065F46';
+            ctx.fillRect(175, 195, 100, 360);
+            ctx.fillStyle = '#312E81';
+            ctx.fillRect(313, 195, 95, 360);
+
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.fillText('Li ANODE', 89, 182);
+            ctx.fillStyle = '#34D399';
+            ctx.fillText('CERAMIC', 225, 182);
+            ctx.fillStyle = '#A5B4FC';
+            ctx.fillText('CATHODE', 360, 182);
+
+            // Dendrite spike blocked at ceramic barrier
+            const spikeGrow = easeOutCubic(invLerp(0.5, 4.0, t)) * 38;
+            ctx.strokeStyle = '#F43F5E';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(137, 375);
+            ctx.lineTo(137 + spikeGrow, 355);
+            ctx.lineTo(137 + spikeGrow * 0.85, 395);
+            ctx.stroke();
+
+            // Lithium ions shuttling smoothly across
+            for (let i = 0; i < 8; i++) {
+              const prog = ((t * 0.55 + i * 0.125) % 1);
+              const ix = lerp(115, 335, prog);
+              const iy = 230 + i * 40;
+              ctx.fillStyle = '#38BDF8';
+              ctx.beginPath();
+              ctx.arc(ix, iy, 6, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            roundRect(ctx, 34, 595, W - 68, 135, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.strokeStyle = '#34D399';
+            ctx.stroke();
+            ctx.fillStyle = '#6EE7B7';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText('HIGH ENERGY DENSITY · NON-FLAMMABLE', W / 2, 632);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Dense solid ceramic replaces flammable liquid electrolyte and suppresses lithium dendrite short-circuits.',
+              W / 2,
+              662,
+              W - 100,
+              19,
+              'center'
+            );
+          }
+        },
+
+        // 56. WebAssembly Linear Memory Page
+        {
+          name: 'WebAssembly Linear Memory Page',
+          render(ctx, t) {
+            ctx.fillStyle = '#0A0B14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#818CF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('WASM SANDBOX · 64KB LINEAR BYTE ARRAY', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Linear Memory Grid', W / 2, 130);
+
+            const cols = 8;
+            const rows = 8;
+            const cell = 42;
+            const ox = (W - cols * cell) / 2;
+            const oy = 185;
+            const activeIdx = Math.floor((t * 14) % (cols * rows));
+
+            for (let r = 0; r < rows; r++) {
+              for (let c = 0; c < cols; c++) {
+                const idx = r * cols + c;
+                const isActive = idx === activeIdx;
+                const isAllocated = idx < 38;
+                roundRect(ctx, ox + c * cell + 2, oy + r * cell + 2, cell - 4, cell - 4, 6);
+                ctx.fillStyle = isActive ? '#FACC15' : isAllocated ? '#312E81' : '#161926';
+                ctx.fill();
+                ctx.strokeStyle = isActive ? '#FFFFFF' : '#4338CA';
+                ctx.lineWidth = 1;
+                ctx.stroke();
+
+                ctx.fillStyle = isActive ? '#09090B' : '#C7D2FE';
+                ctx.font = '600 10px "JetBrains Mono", monospace';
+                ctx.fillText(idx.toString(16).toUpperCase().padStart(2, '0'), ox + c * cell + cell / 2, oy + r * cell + cell / 2 + 3.5);
+              }
+            }
+
+            // Sandbox boundary indicator
+            ctx.strokeStyle = '#F43F5E';
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([6, 4]);
+            ctx.strokeRect(ox - 8, oy - 8, cols * cell + 16, rows * cell + 16);
+            ctx.setLineDash([]);
+
+            roundRect(ctx, 34, 565, W - 68, 165, 16);
+            ctx.fillStyle = '#111322';
+            ctx.fill();
+            ctx.fillStyle = '#A5B4FC';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText('NO DIRECT HOST POINTER ARITHMETIC', W / 2, 602);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Rust & C++ compile to near-native bytecode inside a strict bounds-checked linear memory sandbox.',
+              W / 2,
+              632,
+              W - 100,
+              19,
+              'center'
+            );
+            ctx.fillStyle = '#F87171';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.fillText('OUT-OF-BOUNDS ACCESS → INSTANT TRAP', W / 2, 698);
+          }
+        },
+
+        // 57. Ray-Traced BVH Bounding Volume
+        {
+          name: 'Ray-Traced BVH Bounding Volume',
+          render(ctx, t) {
+            ctx.fillStyle = '#060911';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('SPATIAL ACCELERATION · BOUNDING VOLUME HIERARCHY', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('BVH Ray Culling', W / 2, 130);
+
+            // Root AABB
+            ctx.strokeStyle = '#64748B';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(50, 210, W - 100, 310);
+
+            // Left child AABB (contains target sphere)
+            ctx.strokeStyle = '#34D399';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(68, 235, 155, 260);
+
+            // Right child AABB (missed by ray)
+            ctx.strokeStyle = 'rgba(248, 113, 113, 0.45)';
+            ctx.setLineDash([5, 5]);
+            ctx.strokeRect(242, 235, 140, 260);
+            ctx.setLineDash([]);
+
+            // Target geometry inside left box
+            const hitX = 148;
+            const hitY = 365;
+            ctx.fillStyle = '#38BDF8';
+            ctx.beginPath();
+            ctx.arc(hitX, hitY, 34, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Animated photon ray from camera (bottom-left)
+            const rayProg = easeOutCubic(invLerp(0.4, 3.2, t));
+            const camX = 75;
+            const camY = 560;
+            const curX = lerp(camX, hitX, rayProg);
+            const curY = lerp(camY, hitY, rayProg);
+
+            ctx.strokeStyle = '#FACC15';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(camX, camY);
+            ctx.lineTo(curX, curY);
+            ctx.stroke();
+
+            // Reflected shadow ray after hit
+            if (rayProg >= 1) {
+              const refProg = easeOutCubic(invLerp(3.2, 5.5, t));
+              ctx.strokeStyle = '#34D399';
+              ctx.beginPath();
+              ctx.moveTo(hitX, hitY);
+              ctx.lineTo(lerp(hitX, 340, refProg), lerp(hitY, 255, refProg));
+              ctx.stroke();
+            }
+
+            roundRect(ctx, 34, 595, W - 68, 135, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#FACC15';
+            ctx.font = '700 12.5px "JetBrains Mono", monospace';
+            ctx.fillText('RIGHT SUBTREE SKIPPED IN O(log N) BOX TESTS', W / 2, 632);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Hierarchical bounding boxes eliminate millions of triangle ray tests before shading.',
+              W / 2,
+              662,
+              W - 100,
+              19,
+              'center'
+            );
+          }
+        },
+
+        // 58. eBPF Kernel Hook Probe
+        {
+          name: 'eBPF Kernel Hook Probe',
+          render(ctx, t) {
+            ctx.fillStyle = '#080C12';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#F59E0B';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('LINUX KERNEL OBSERVABILITY · VERIFIED BYTECODE', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('eBPF Ring Buffer', W / 2, 130);
+
+            // Top: Userspace
+            roundRect(ctx, 36, 175, W - 72, 115, 14);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+            ctx.strokeStyle = '#38BDF8';
+            ctx.stroke();
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('USERSPACE AGENT (PROMETHEUS / CLI)', 52, 206);
+            ctx.fillStyle = '#E2E8F0';
+            ctx.font = '400 13px "Inter", sans-serif';
+            ctx.fillText('Reads structured telemetry without blocking syscalls', 52, 234);
+
+            // Middle: Linux Kernel + eBPF Hook
+            roundRect(ctx, 36, 330, W - 72, 215, 14);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.strokeStyle = '#F59E0B';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = '#F59E0B';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.fillText('LINUX KERNEL SPACE · KPROBE / XDP', 52, 362);
+
+            // Animated event packets flowing from kernel hook to ring buffer -> userspace
+            for (let i = 0; i < 5; i++) {
+              const p = ((t * 0.8 + i * 0.2) % 1);
+              const py = lerp(495, 255, p);
+              const px = 110 + i * 55;
+              ctx.fillStyle = '#34D399';
+              ctx.beginPath();
+              ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            roundRect(ctx, 54, 455, W - 108, 64, 10);
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
+            ctx.fill();
+            ctx.fillStyle = '#FDE68A';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('BPF_MAP_TYPE_RINGBUF · ZERO-COPY STREAM', W / 2, 492);
+
+            roundRect(ctx, 34, 585, W - 68, 145, 16);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Sandboxed kernel programs attach dynamically to tracepoints & sockets with <1% CPU overhead.',
+              W / 2,
+              628,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 59. Federated Learning Gradient Sync
+        {
+          name: 'Federated Learning Gradient Sync',
+          render(ctx, t) {
+            ctx.fillStyle = '#070B14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('PRIVACY-PRESERVING ML · FEDAVG AGGREGATION', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Federated Weights', W / 2, 130);
+
+            const cx = W / 2;
+            const cy = 365;
+            const devices = [
+              { x: 95, y: 245, label: 'Device A' },
+              { x: 355, y: 245, label: 'Device B' },
+              { x: 95, y: 485, label: 'Device C' },
+              { x: 355, y: 485, label: 'Device D' }
+            ];
+
+            const syncP = ((t * 0.45) % 1);
+            devices.forEach((d) => {
+              ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(d.x, d.y);
+              ctx.lineTo(cx, cy);
+              ctx.stroke();
+
+              // Only gradient Δw travels inward (raw data stays on device)
+              const gx = lerp(d.x, cx, syncP);
+              const gy = lerp(d.y, cy, syncP);
+              ctx.fillStyle = '#FACC15';
+              ctx.beginPath();
+              ctx.arc(gx, gy, 5.5, 0, Math.PI * 2);
+              ctx.fill();
+
+              roundRect(ctx, d.x - 46, d.y - 22, 92, 44, 10);
+              ctx.fillStyle = '#1E293B';
+              ctx.fill();
+              ctx.strokeStyle = '#38BDF8';
+              ctx.stroke();
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 11px "JetBrains Mono", monospace';
+              ctx.fillText(d.label, d.x, d.y + 4);
+            });
+
+            // Global Model Hub
+            ctx.fillStyle = '#312E81';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 48, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#34D399';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.fillText('GLOBAL', cx, cy - 3);
+            ctx.fillText('MODEL', cx, cy + 12);
+
+            roundRect(ctx, 34, 575, W - 68, 155, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.strokeStyle = '#34D399';
+            ctx.stroke();
+            ctx.fillStyle = '#6EE7B7';
+            ctx.font = '700 12.5px "JetBrains Mono", monospace';
+            ctx.fillText('RAW USER DATA NEVER LEAVES THE DEVICE', W / 2, 612);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Edge devices train locally and send encrypted weight deltas (Δw) to average into a smarter global model.',
+              W / 2,
+              644,
+              W - 100,
+              19,
+              'center'
+            );
+          }
+        },
+
+        // 60. Optical Fiber Wavelength Mux
+        {
+          name: 'Optical Fiber Wavelength Mux',
+          render(ctx, t) {
+            ctx.fillStyle = '#05070E';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('COHERENT OPTICS · C-BAND WAVELENGTHS', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('WDM Fiber Core', W / 2, 130);
+
+            const waves = [
+              { c: '#EF4444', freq: 14, phase: 0 },
+              { c: '#F59E0B', freq: 19, phase: 1.2 },
+              { c: '#10B981', freq: 24, phase: 2.4 },
+              { c: '#38BDF8', freq: 29, phase: 3.6 },
+              { c: '#C084FC', freq: 34, phase: 4.8 }
+            ];
+
+            // Left MUX fan-in -> Center glass fiber waveguide -> Right DEMUX fan-out
+            waves.forEach((w, idx) => {
+              const startY = 215 + idx * 42;
+              const endY = 215 + idx * 42;
+              const midY = 385 + (idx - 2) * 5;
+
+              ctx.strokeStyle = w.c;
+              ctx.lineWidth = 2.4;
+              ctx.beginPath();
+              for (let x = 36; x <= W - 36; x += 4) {
+                const nx = (x - 36) / (W - 72);
+                const spine = nx < 0.35
+                  ? lerp(startY, midY, nx / 0.35)
+                  : nx < 0.65
+                    ? midY
+                    : lerp(midY, endY, (nx - 0.65) / 0.35);
+                const ripple = Math.sin(nx * w.freq - t * 8 + w.phase) * 7;
+                const y = spine + ripple;
+                if (x === 36) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+              ctx.stroke();
+            });
+
+            // Cladding & core frame in center
+            ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(162, 345, 126, 80);
+
+            roundRect(ctx, 34, 545, W - 68, 175, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText('MULTI-LAMBDA LIGHT IN ONE GLASS STRAND', W / 2, 585);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Distinct infrared laser wavelengths carry independent data streams concurrently and demultiplex cleanly at the receiver.',
+              W / 2,
+              618,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 61. Event-Sourced CQRS Ledger
+        {
+          name: 'Event-Sourced CQRS Ledger',
+          render(ctx, t) {
+            ctx.fillStyle = '#090C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#A78BFA';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('IMMUTABLE APPEND LOG · COMMAND / QUERY SPLIT', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Event Sourcing CQRS', W / 2, 130);
+
+            const events = [
+              'OrderCreated #881',
+              'InventoryReserved',
+              'PaymentCaptured',
+              'ShipmentDispatched',
+              'InvoiceIssued'
+            ];
+
+            // Append-only log stack on left
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('APPEND-ONLY LOG', 36, 185);
+
+            const visibleCount = Math.min(events.length, Math.floor(1 + invLerp(0.4, 6.5, t) * events.length));
+            for (let i = 0; i < visibleCount; i++) {
+              const ey = 205 + i * 54;
+              roundRect(ctx, 36, ey, 186, 42, 8);
+              ctx.fillStyle = '#1E1B4B';
+              ctx.fill();
+              ctx.strokeStyle = '#A78BFA';
+              ctx.stroke();
+              ctx.fillStyle = '#F5F3FF';
+              ctx.font = '600 11.5px "JetBrains Mono", monospace';
+              ctx.fillText(`+${i + 1} ${events[i]}`, 46, ey + 25);
+            }
+
+            // Projected Read Models on right
+            ctx.fillStyle = '#94A3B8';
+            ctx.fillText('READ PROJECTIONS', 252, 185);
+
+            const views = [
+              { title: 'Analytics View', y: 215, c: '#38BDF8' },
+              { title: 'Search Index', y: 315, c: '#34D399' },
+              { title: 'Customer UI State', y: 415, c: '#F59E0B' }
+            ];
+
+            views.forEach((v, idx) => {
+              ctx.strokeStyle = v.c;
+              ctx.lineWidth = 1.8;
+              ctx.beginPath();
+              ctx.moveTo(222, 226 + idx * 54);
+              ctx.lineTo(252, v.y + 25);
+              ctx.stroke();
+
+              roundRect(ctx, 252, v.y, 162, 54, 10);
+              ctx.fillStyle = '#111827';
+              ctx.fill();
+              ctx.strokeStyle = v.c;
+              ctx.stroke();
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 12px "JetBrains Mono", monospace';
+              ctx.fillText(v.title, 266, v.y + 24);
+              ctx.fillStyle = v.c;
+              ctx.font = '500 11px "JetBrains Mono", monospace';
+              ctx.fillText(`v${visibleCount} projected`, 266, v.y + 42);
+            });
+
+            roundRect(ctx, 34, 595, W - 68, 135, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'State is never overwritten in place—every mutation is an immutable fact that builds specialized read views.',
+              W / 2,
+              635,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 62. Neuromorphic Spiking Synapse
+        {
+          name: 'Neuromorphic Spiking Synapse',
+          render(ctx, t) {
+            ctx.fillStyle = '#080A12';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('SNN · LEAKY INTEGRATE-AND-FIRE (LIF)', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Spiking Neurons', W / 2, 130);
+
+            // Membrane potential waveform crossing threshold V_th
+            const boxX = 36;
+            const boxY = 185;
+            const boxW = W - 72;
+            const boxH = 225;
+
+            roundRect(ctx, boxX, boxY, boxW, boxH, 14);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+
+            // Threshold dashed line
+            const threshY = boxY + 55;
+            ctx.strokeStyle = '#F43F5E';
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath();
+            ctx.moveTo(boxX + 12, threshY);
+            ctx.lineTo(boxX + boxW - 12, threshY);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#FDA4AF';
+            ctx.font = '700 10px "JetBrains Mono", monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText('V_THRESHOLD', boxX + boxW - 16, threshY - 6);
+
+            // Sawtooth LIF integration & reset curve
+            ctx.strokeStyle = '#38BDF8';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            for (let i = 0; i <= 120; i++) {
+              const p = i / 120;
+              const x = boxX + 14 + p * (boxW - 28);
+              const cycle = ((p * 3.2 - t * 0.9) % 1 + 1) % 1;
+              const fired = cycle > 0.88;
+              const v = fired ? 0.95 : Math.pow(cycle / 0.88, 1.3) * 0.72;
+              const y = boxY + boxH - 24 - v * (boxH - 55);
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // Spike raster train below
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('OUTPUT SPIKE RASTER', 36, 448);
+
+            roundRect(ctx, 36, 460, W - 72, 85, 12);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+
+            for (let s = 0; s < 16; s++) {
+              const sx = 54 + ((s * 26 + t * 90) % (W - 108));
+              const active = (s + Math.floor(t * 4)) % 3 === 0;
+              ctx.strokeStyle = active ? '#34D399' : 'rgba(148,163,184,0.35)';
+              ctx.lineWidth = active ? 3 : 1.5;
+              ctx.beginPath();
+              ctx.moveTo(sx, 476);
+              ctx.lineTo(sx, 530);
+              ctx.stroke();
+            }
+
+            roundRect(ctx, 34, 580, W - 68, 150, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Sparse binary impulses fire only when membrane voltage crosses threshold—slashing idle power draw.',
+              W / 2,
+              622,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 63. Container Namespace Isolation
+        {
+          name: 'Container Namespace Isolation',
+          render(ctx, t) {
+            ctx.fillStyle = '#080D16';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('LINUX NAMESPACES & CGROUPS · OCI RUNTIME', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Container Sandboxes', W / 2, 130);
+
+            const nsTags = ['PID', 'NET', 'MNT', 'UTS', 'IPC', 'USER'];
+            const containers = [
+              { title: 'CONTAINER A · API', x: 36, c: '#38BDF8' },
+              { title: 'CONTAINER B · WORKER', x: 235, c: '#A78BFA' }
+            ];
+
+            containers.forEach((ct, ci) => {
+              const w = 179;
+              roundRect(ctx, ct.x, 180, w, 340, 16);
+              ctx.fillStyle = '#111827';
+              ctx.fill();
+              ctx.strokeStyle = ct.c;
+              ctx.lineWidth = 2;
+              ctx.stroke();
+
+              ctx.fillStyle = ct.c;
+              ctx.font = '700 11px "JetBrains Mono", monospace';
+              ctx.fillText(ct.title, ct.x + w / 2, 208);
+
+              nsTags.forEach((tag, ti) => {
+                const ty = 228 + ti * 43;
+                const lit = ((Math.floor(t * 2) + ci + ti) % 6) === 0;
+                roundRect(ctx, ct.x + 14, ty, w - 28, 34, 8);
+                ctx.fillStyle = lit ? 'rgba(56, 189, 248, 0.2)' : '#1E293B';
+                ctx.fill();
+                ctx.fillStyle = lit ? '#FFFFFF' : '#CBD5E1';
+                ctx.font = '700 11px "JetBrains Mono", monospace';
+                ctx.fillText(`${tag} NAMESPACE`, ct.x + w / 2, ty + 21);
+              });
+            });
+
+            // Shared Host Kernel bar underneath
+            roundRect(ctx, 36, 542, W - 72, 54, 12);
+            ctx.fillStyle = '#1E293B';
+            ctx.fill();
+            ctx.strokeStyle = '#34D399';
+            ctx.stroke();
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 12.5px "JetBrains Mono", monospace';
+            ctx.fillText('SHARED HOST LINUX KERNEL + CGROUPS v2', W / 2, 574);
+
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Namespaces isolate process trees, network stacks & mounts while cgroups cap CPU and RAM quotas.',
+              W / 2,
+              635,
+              W - 76,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 64. Diffie-Hellman Ephemeral Key Exchange
+        {
+          name: 'Diffie-Hellman Key Exchange',
+          render(ctx, t) {
+            ctx.fillStyle = '#090B14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#F472B6';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('ASYMMETRIC HANDSHAKE · FORWARD SECRECY', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Shared Secret (gᵃᵇ)', W / 2, 130);
+
+            const mix = easeInOutCubic(invLerp(1.5, 6.5, t));
+
+            // Alice (left) & Bob (right) color/key derivation orbs
+            const aliceX = lerp(115, 185, mix);
+            const bobX = lerp(335, 265, mix);
+            const orbY = 345;
+
+            ctx.fillStyle = 'rgba(244, 114, 182, 0.78)';
+            ctx.beginPath();
+            ctx.arc(aliceX, orbY, 64, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.78)';
+            ctx.beginPath();
+            ctx.arc(bobX, orbY, 64, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.fillText('ALICE (a)', aliceX, orbY - 6);
+            ctx.fillText('BOB (b)', bobX, orbY - 6);
+            ctx.font = '500 10.5px "JetBrains Mono", monospace';
+            ctx.fillText('secret a', aliceX, orbY + 14);
+            ctx.fillText('secret b', bobX, orbY + 14);
+
+            // Public exchange arrow in middle
+            ctx.strokeStyle = '#FACC15';
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(115, 225);
+            ctx.lineTo(335, 225);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#FACC15';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.fillText('PUBLIC: gᵃ mod p  ↔  gᵇ mod p', W / 2, 210);
+
+            roundRect(ctx, 34, 465, W - 68, 255, 16);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+            ctx.strokeStyle = mix > 0.85 ? '#34D399' : '#334155';
+            ctx.stroke();
+
+            ctx.fillStyle = mix > 0.85 ? '#34D399' : '#FACC15';
+            ctx.font = '700 14px "JetBrains Mono", monospace';
+            ctx.fillText(mix > 0.85 ? 'IDENTICAL SESSION KEY: (gᵇ)ᵃ = (gᵃ)ᵇ ✓' : 'DERIVING EPHEMERAL SHARED KEY...', W / 2, 515);
+
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13.5px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Eavesdroppers see only public values—neither private exponent (a or b) ever crosses the network.',
+              W / 2,
+              560,
+              W - 100,
+              21,
+              'center'
+            );
+          }
+        },
+
+        // 65. LiDAR Point-Cloud SLAM Map
+        {
+          name: 'LiDAR Point-Cloud SLAM Map',
+          render(ctx, t) {
+            ctx.fillStyle = '#050B09';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#4ADE80';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('ROBOTICS PERCEPTION · SIMULTANEOUS LOCALIZATION', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('SLAM Point Cloud', W / 2, 130);
+
+            // Odometry path across room
+            const pathPts = [];
+            for (let i = 0; i <= 40; i++) {
+              const p = i / 40;
+              pathPts.push({
+                x: 80 + p * 290,
+                y: 375 + Math.sin(p * Math.PI * 2.5) * 75
+              });
+            }
+
+            const curIdx = Math.floor(((t * 0.4) % 1) * pathPts.length);
+            const bot = pathPts[curIdx];
+
+            // Trajectory trail
+            ctx.strokeStyle = '#38BDF8';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            for (let i = 0; i <= curIdx; i++) {
+              if (i === 0) ctx.moveTo(pathPts[i].x, pathPts[i].y);
+              else ctx.lineTo(pathPts[i].x, pathPts[i].y);
+            }
+            ctx.stroke();
+
+            // Mapped obstacle room walls & pillars painted progressively
+            for (let k = 0; k < 140; k++) {
+              const ang = (k / 140) * Math.PI * 2;
+              const rad = 85 + (k % 6) * 18 + Math.sin(k * 7) * 14;
+              const px = 225 + Math.cos(ang) * rad * 1.45;
+              const py = 375 + Math.sin(ang) * rad * 1.15;
+              const seen = Math.hypot(px - bot.x, py - bot.y) < 175;
+              if (seen || k < curIdx * 3.5) {
+                ctx.fillStyle = seen ? '#FACC15' : 'rgba(74, 222, 128, 0.65)';
+                ctx.beginPath();
+                ctx.arc(px, py, 2.8, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+
+            // Robot pose marker
+            ctx.fillStyle = '#38BDF8';
+            ctx.beginPath();
+            ctx.arc(bot.x, bot.y, 8, 0, Math.PI * 2);
+            ctx.fill();
+
+            roundRect(ctx, 34, 585, W - 68, 145, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Fuses wheel odometry, IMU & laser scan matching to build a consistent spatial map in real time.',
+              W / 2,
+              630,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 66. Backpressure Reactive Stream
+        {
+          name: 'Backpressure Reactive Stream',
+          render(ctx, t) {
+            ctx.fillStyle = '#090D16';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('REACTIVE STREAMS · DEMAND-DRIVEN FLOW CONTROL', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Stream Backpressure', W / 2, 130);
+
+            // Fast Producer (top) -> Bounded Buffer Queue (middle) -> Slow Consumer (bottom)
+            roundRect(ctx, 60, 175, W - 120, 72, 12);
+            ctx.fillStyle = '#1E293B';
+            ctx.fill();
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText('FAST PRODUCER · 10,000 MSG/S', W / 2, 216);
+
+            // Queue buffer level oscillating
+            const qFill = 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(t * 1.8));
+            roundRect(ctx, 60, 305, W - 120, 110, 14);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+            ctx.strokeStyle = qFill > 0.8 ? '#F43F5E' : '#38BDF8';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            roundRect(ctx, 68, 407 - 94 * qFill, W - 136, 94 * qFill, 8);
+            ctx.fillStyle = qFill > 0.8 ? 'rgba(244, 63, 94, 0.55)' : 'rgba(56, 189, 248, 0.45)';
+            ctx.fill();
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText(`BOUNDED BUFFER: ${Math.round(qFill * 100)}%`, W / 2, 365);
+
+            // Slow Consumer
+            roundRect(ctx, 60, 475, W - 120, 72, 12);
+            ctx.fillStyle = '#1E293B';
+            ctx.fill();
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText('SLOW CONSUMER · REQUEST(N=5)', W / 2, 516);
+
+            // Upward demand signal arrow
+            ctx.strokeStyle = '#FACC15';
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(110, 475);
+            ctx.lineTo(110, 247);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#FACC15';
+            ctx.font = '700 10px "JetBrains Mono", monospace';
+            ctx.fillText('DEMAND SIGNAL', 168, 285);
+
+            roundRect(ctx, 34, 585, W - 68, 145, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Consumers pull only what they can process—preventing out-of-memory crashes under burst traffic.',
+              W / 2,
+              630,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 67. Photolithography EUV Mask Projection
+        {
+          name: 'Photolithography EUV Mask Projection',
+          render(ctx, t) {
+            ctx.fillStyle = '#070811';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#C084FC';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('13.5NM EXTREME ULTRAVIOLET · MULTILAYER MIRRORS', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('EUV Lithography', W / 2, 130);
+
+            // EUV Light Source -> Reticle Mask -> Projection Optics -> Silicon Wafer
+            const scanX = lerp(95, W - 95, (Math.sin(t * 1.6) * 0.5 + 0.5));
+
+            // Mask at top
+            roundRect(ctx, 60, 185, W - 120, 36, 8);
+            ctx.fillStyle = '#1E293B';
+            ctx.fill();
+            ctx.strokeStyle = '#C084FC';
+            ctx.stroke();
+            ctx.fillStyle = '#E9D5FF';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.fillText('REFLECTIVE CIRCUIT MASK', W / 2, 207);
+
+            // Focusing EUV beam cone
+            const beam = ctx.createLinearGradient(0, 221, 0, 485);
+            beam.addColorStop(0, 'rgba(192, 132, 252, 0.45)');
+            beam.addColorStop(1, 'rgba(56, 189, 248, 0.45)');
+            ctx.fillStyle = beam;
+            ctx.beginPath();
+            ctx.moveTo(scanX - 45, 221);
+            ctx.lineTo(scanX + 45, 221);
+            ctx.lineTo(scanX + 18, 485);
+            ctx.lineTo(scanX - 18, 485);
+            ctx.closePath();
+            ctx.fill();
+
+            // Silicon Wafer below
+            ctx.fillStyle = '#1E293B';
+            ctx.beginPath();
+            ctx.ellipse(W / 2, 505, 165, 36, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#38BDF8';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            // Exposed die grid on wafer
+            ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
+            ctx.lineWidth = 1.2;
+            for (let gx = 105; gx <= 345; gx += 30) {
+              ctx.beginPath();
+              ctx.moveTo(gx, 485);
+              ctx.lineTo(gx, 525);
+              ctx.stroke();
+            }
+
+            roundRect(ctx, 34, 575, W - 68, 155, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Short 13.5nm wavelength light prints ultra-dense transistor gates in a single pass without complex multi-patterning.',
+              W / 2,
+              620,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 68. Raft Consensus Leader Election
+        {
+          name: 'Raft Consensus Leader Election',
+          render(ctx, t) {
+            ctx.fillStyle = '#080D16';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('DISTRIBUTED CONSENSUS · TERM & QUORUM', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Raft Leader Election', W / 2, 130);
+
+            const elected = t >= 3.2;
+            const term = elected ? 4 : 3;
+            const cx = W / 2;
+            const cy = 375;
+
+            const nodes = [
+              { x: cx, y: cy - 135, name: 'NODE-1' },
+              { x: cx + 135, y: cy - 35, name: 'NODE-2' },
+              { x: cx + 85, y: cy + 125, name: 'NODE-3' },
+              { x: cx - 85, y: cy + 125, name: 'NODE-4' },
+              { x: cx - 135, y: cy - 35, name: 'NODE-5' }
+            ];
+
+            // Heartbeat pulses from leader (NODE-1) after election
+            if (elected) {
+              const pulseR = ((t * 110) % 150);
+              ctx.strokeStyle = `rgba(52, 211, 153, ${1 - pulseR / 150})`;
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              ctx.arc(nodes[0].x, nodes[0].y, pulseR, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            nodes.forEach((n, idx) => {
+              const isLeader = idx === 0 && elected;
+              ctx.strokeStyle = isLeader ? 'rgba(52, 211, 153, 0.5)' : 'rgba(148, 163, 184, 0.2)';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.moveTo(n.x, n.y);
+              ctx.lineTo(cx, cy);
+              ctx.stroke();
+
+              ctx.fillStyle = isLeader ? '#065F46' : '#1E293B';
+              ctx.beginPath();
+              ctx.arc(n.x, n.y, 34, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = isLeader ? '#34D399' : '#38BDF8';
+              ctx.lineWidth = isLeader ? 3 : 1.5;
+              ctx.stroke();
+
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 10.5px "JetBrains Mono", monospace';
+              ctx.fillText(n.name, n.x, n.y - 2);
+              ctx.fillStyle = isLeader ? '#6EE7B7' : '#94A3B8';
+              ctx.font = '700 9.5px "JetBrains Mono", monospace';
+              ctx.fillText(isLeader ? 'LEADER' : 'FOLLOWER', n.x, n.y + 12);
+            });
+
+            roundRect(ctx, 34, 595, W - 68, 135, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#FACC15';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText(`TERM ${term} · QUORUM: 3/5 VOTES GRANTED`, W / 2, 632);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Majority quorum prevents split-brain leaders and replicates committed log entries safely.',
+              W / 2,
+              662,
+              W - 100,
+              19,
+              'center'
+            );
+          }
+        },
+
+        // 69. GPU Tensor Core Matrix Multiply
+        {
+          name: 'GPU Tensor Core Matrix Multiply',
+          render(ctx, t) {
+            ctx.fillStyle = '#070B12';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('MIXED-PRECISION MMA · D = A × B + C', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Tensor Core Systolic', W / 2, 130);
+
+            const wave = Math.floor((t * 4.5) % 4);
+
+            function drawMat(ox, oy, label, col, highlightRow, highlightCol) {
+              ctx.fillStyle = col;
+              ctx.font = '700 11px "JetBrains Mono", monospace';
+              ctx.fillText(label, ox + 56, oy - 10);
+              for (let r = 0; r < 4; r++) {
+                for (let c = 0; c < 4; c++) {
+                  const active = (highlightRow !== null && r === highlightRow) || (highlightCol !== null && c === highlightCol);
+                  roundRect(ctx, ox + c * 28, oy + r * 28, 25, 25, 4);
+                  ctx.fillStyle = active ? col : '#1E293B';
+                  ctx.fill();
+                }
+              }
+            }
+
+            drawMat(42, 225, 'MATRIX A', '#38BDF8', wave, null);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 22px "JetBrains Mono", monospace';
+            ctx.fillText('×', 173, 285);
+            drawMat(190, 225, 'MATRIX B', '#A78BFA', null, wave);
+            ctx.fillText('=', 321, 285);
+            drawMat(336, 225, 'ACCUM C', '#34D399', wave, wave);
+
+            // Systolic dataflow pipeline diagram
+            roundRect(ctx, 36, 385, W - 72, 175, 16);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+            ctx.strokeStyle = '#334155';
+            ctx.stroke();
+
+            for (let r = 0; r < 3; r++) {
+              for (let c = 0; c < 3; c++) {
+                const px = 135 + c * 90;
+                const py = 425 + r * 44;
+                const lit = (r + c) === (wave % 3);
+                roundRect(ctx, px - 22, py - 14, 44, 28, 6);
+                ctx.fillStyle = lit ? '#34D399' : '#1E293B';
+                ctx.fill();
+                ctx.fillStyle = lit ? '#09090B' : '#94A3B8';
+                ctx.font = '700 10px "JetBrains Mono", monospace';
+                ctx.fillText(`MAC`, px, py + 4);
+              }
+            }
+
+            roundRect(ctx, 34, 590, W - 68, 140, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Hardware matrix engines compute entire FP16/FP8 multiply-accumulate tiles in a single clock cycle.',
+              W / 2,
+              635,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 70. DNS Anycast Routing Hop
+        {
+          name: 'DNS Anycast Routing Hop',
+          render(ctx, t) {
+            ctx.fillStyle = '#070B14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('GLOBAL ANYCAST · SAME IP, NEAREST POP', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Anycast DNS', W / 2, 130);
+
+            const userX = 110;
+            const userY = 385;
+            const pops = [
+              { x: 255, y: 245, ms: '9 ms', hit: true },
+              { x: 345, y: 385, ms: '48 ms', hit: false },
+              { x: 275, y: 520, ms: '74 ms', hit: false }
+            ];
+
+            pops.forEach((p, i) => {
+              ctx.strokeStyle = p.hit ? '#34D399' : 'rgba(148, 163, 184, 0.25)';
+              ctx.lineWidth = p.hit ? 3 : 1.5;
+              if (!p.hit) ctx.setLineDash([4, 4]);
+              ctx.beginPath();
+              ctx.moveTo(userX, userY);
+              ctx.lineTo(p.x, p.y);
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              ctx.fillStyle = p.hit ? '#065F46' : '#1E293B';
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, 28, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = p.hit ? '#34D399' : '#64748B';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 10px "JetBrains Mono", monospace';
+              ctx.fillText(`POP-${i + 1}`, p.x, p.y - 3);
+              ctx.fillStyle = p.hit ? '#6EE7B7' : '#94A3B8';
+              ctx.fillText(p.ms, p.x, p.y + 11);
+            });
+
+            // Query packet traveling to nearest POP-1
+            const pkt = ((t * 0.85) % 1);
+            ctx.fillStyle = '#FACC15';
+            ctx.beginPath();
+            ctx.arc(lerp(userX, pops[0].x, pkt), lerp(userY, pops[0].y, pkt), 6, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.beginPath();
+            ctx.arc(userX, userY, 26, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#090D16';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.fillText('USER', userX, userY + 4);
+
+            roundRect(ctx, 34, 595, W - 68, 135, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Multiple edge nodes advertise identical IP prefixes; BGP routes queries to the closest topological edge.',
+              W / 2,
+              635,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 71. Cron / Temporal Durable Workflow
+        {
+          name: 'Temporal Durable Workflow',
+          render(ctx, t) {
+            ctx.fillStyle = '#080C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#A78BFA';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('DURABLE EXECUTION · CHECKPOINTS & RETRIES', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Durable Workflows', W / 2, 130);
+
+            const steps = [
+              { title: '1. Reserve Inventory', status: 'COMMITTED', c: '#34D399', y: 195 },
+              { title: '2. Charge Payment API', status: 'RETRY BACKOFF', c: '#FACC15', y: 295 },
+              { title: '3. Confirm Order Event', status: 'CHECKPOINTED', c: '#38BDF8', y: 395 },
+              { title: '4. Dispatch Fulfillment', status: 'COMPLETED', c: '#34D399', y: 495 }
+            ];
+
+            const activeIdx = Math.min(steps.length - 1, Math.floor(invLerp(0.4, 7.5, t) * steps.length));
+
+            steps.forEach((s, idx) => {
+              const done = idx <= activeIdx;
+              roundRect(ctx, 42, s.y, W - 84, 68, 12);
+              ctx.fillStyle = done ? '#111827' : '#0D121D';
+              ctx.fill();
+              ctx.strokeStyle = done ? s.c : '#1E293B';
+              ctx.lineWidth = done ? 2 : 1;
+              ctx.stroke();
+
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 14px "Inter", sans-serif';
+              ctx.textAlign = 'left';
+              ctx.fillText(s.title, 62, s.y + 30);
+
+              ctx.fillStyle = done ? s.c : '#64748B';
+              ctx.font = '700 11px "JetBrains Mono", monospace';
+              ctx.fillText(done ? s.status : 'PENDING', 62, s.y + 52);
+            });
+
+            roundRect(ctx, 34, 595, W - 68, 135, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Event history persists every step—if a worker crashes mid-run, replay resumes seamlessly from the last checkpoint.',
+              W / 2,
+              635,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 72. Piezoelectric Energy Harvest
+        {
+          name: 'Piezoelectric Energy Harvest',
+          render(ctx, t) {
+            ctx.fillStyle = '#080D14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('MECHANICAL-TO-ELECTRICAL · CRYSTAL LATTICE', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Piezoelectric Harvest', W / 2, 130);
+
+            const flex = Math.sin(t * 5.0) * 28;
+
+            // Flexing piezoelectric beam
+            ctx.strokeStyle = '#38BDF8';
+            ctx.lineWidth = 14;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(75, 295);
+            ctx.quadraticCurveTo(W / 2, 295 + flex, W - 75, 295);
+            ctx.stroke();
+
+            // Voltage pulse wave generated below
+            ctx.strokeStyle = '#FACC15';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            for (let x = 42; x <= W - 42; x += 3) {
+              const nx = (x - 42) / (W - 84);
+              const y = 445 + Math.sin(nx * 22 - t * 10) * (18 + Math.abs(flex) * 0.9);
+              if (x === 42) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            roundRect(ctx, 34, 555, W - 68, 175, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#FACC15';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText('BATTERY-FREE IOT · VIBRATION & FOOTSTEP POWER', W / 2, 595);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Asymmetric crystal dipoles shift under mechanical stress, generating electric charge for low-power sensors.',
+              W / 2,
+              628,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 73. Bloom Filter Probabilistic Check
+        {
+          name: 'Bloom Filter Probabilistic Check',
+          render(ctx, t) {
+            ctx.fillStyle = '#090C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('SUCCINCT DATA STRUCTURE · ZERO FALSE NEGATIVES', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Bloom Filter Bits', W / 2, 130);
+
+            const m = 12;
+            const setBits = [1, 3, 4, 7, 9, 11];
+            const testNotPresent = t >= 5.0;
+            const probeIndices = testNotPresent ? [1, 5, 9] : [1, 4, 9];
+            const bw = 30;
+            const ox = (W - m * (bw + 4)) / 2;
+
+            for (let i = 0; i < m; i++) {
+              const isSet = setBits.includes(i);
+              const isProbed = probeIndices.includes(i);
+              roundRect(ctx, ox + i * (bw + 4), 275, bw, 46, 6);
+              ctx.fillStyle = isProbed
+                ? (isSet ? '#10B981' : '#EF4444')
+                : (isSet ? '#1E3A8A' : '#111827');
+              ctx.fill();
+              ctx.strokeStyle = isProbed ? '#FFFFFF' : '#334155';
+              ctx.stroke();
+
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 14px "JetBrains Mono", monospace';
+              ctx.fillText(isSet ? '1' : '0', ox + i * (bw + 4) + bw / 2, 303);
+            }
+
+            // Hash arrows pointing from key to probed bits
+            probeIndices.forEach((idx, k) => {
+              const targetX = ox + idx * (bw + 4) + bw / 2;
+              ctx.strokeStyle = '#FACC15';
+              ctx.lineWidth = 1.8;
+              ctx.beginPath();
+              ctx.moveTo(W / 2 + (k - 1) * 65, 210);
+              ctx.lineTo(targetX, 275);
+              ctx.stroke();
+            });
+
+            ctx.fillStyle = '#FACC15';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText(testNotPresent ? 'QUERY "user_999" → BIT[5] == 0 → DEFINITELY NOT PRESENT' : 'QUERY "user_042" → ALL BITS == 1 → PROBABLY PRESENT', W / 2, 195);
+
+            roundRect(ctx, 34, 385, W - 68, 315, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 14px "JetBrains Mono", monospace';
+            ctx.fillText('WHY DATABASES & CDNS LOVE BLOOM FILTERS', W / 2, 435);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 14px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Uses tiny bit arrays & k hash functions to reject non-existent keys in O(k) time before hitting disk or network.',
+              W / 2,
+              480,
+              W - 100,
+              22,
+              'center'
+            );
+          }
+        },
+
+        // 74. Satellite LEO Constellation Handover
+        {
+          name: 'Satellite LEO Constellation Handover',
+          render(ctx, t) {
+            ctx.fillStyle = '#050812';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('NON-TERRESTRIAL NETWORKS · BEAM HANDOVER', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('LEO Beam Handover', W / 2, 130);
+
+            // Ground terminal
+            const gx = W / 2;
+            const gy = 535;
+            ctx.fillStyle = '#34D399';
+            ctx.beginPath();
+            ctx.arc(gx, gy, 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#A7F3D0';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.fillText('GROUND TERMINAL', gx, gy + 26);
+
+            // Moving satellites along orbital track
+            const shift = ((t * 75) % 440) - 80;
+            const sats = [shift, shift + 190, shift + 380];
+
+            let closestIdx = 0;
+            let bestDist = Infinity;
+            sats.forEach((sx, idx) => {
+              const sy = 250;
+              const d = Math.hypot(sx - gx, sy - gy);
+              if (d < bestDist) {
+                bestDist = d;
+                closestIdx = idx;
+              }
+            });
+
+            sats.forEach((sx, idx) => {
+              const sy = 250;
+              const active = idx === closestIdx;
+              if (active) {
+                ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+                ctx.beginPath();
+                ctx.moveTo(gx, gy);
+                ctx.lineTo(sx - 45, sy);
+                ctx.lineTo(sx + 45, sy);
+                ctx.closePath();
+                ctx.fill();
+              }
+
+              ctx.fillStyle = active ? '#38BDF8' : '#64748B';
+              ctx.fillRect(sx - 14, sy - 7, 28, 14);
+            });
+
+            roundRect(ctx, 34, 595, W - 68, 135, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 12.5px "JetBrains Mono", monospace';
+            ctx.fillText(`ACTIVE LINK: SAT-0${closestIdx + 1} · DOPPLER COMPENSATED`, W / 2, 632);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Fast-moving satellites hand off active RF links every few minutes without dropping sessions.',
+              W / 2,
+              662,
+              W - 100,
+              19,
+              'center'
+            );
+          }
+        },
+
+        // 75. AST Compiler Optimization Pass
+        {
+          name: 'AST Compiler Optimization Pass',
+          render(ctx, t) {
+            ctx.fillStyle = '#090D16';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#F59E0B';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('COMPILER IR · CONSTANT FOLDING & DCE', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('AST Optimization', W / 2, 130);
+
+            const pruned = t >= 4.0;
+
+            // Root expression node
+            roundRect(ctx, W / 2 - 70, 195, 140, 44, 10);
+            ctx.fillStyle = '#1E293B';
+            ctx.fill();
+            ctx.strokeStyle = '#38BDF8';
+            ctx.stroke();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText(pruned ? 'RETURN 1024' : 'MUL (x, 2^10)', W / 2, 222);
+
+            if (!pruned) {
+              // Child branches before folding/DCE
+              ctx.strokeStyle = '#64748B';
+              ctx.beginPath();
+              ctx.moveTo(W / 2, 239);
+              ctx.lineTo(130, 325);
+              ctx.moveTo(W / 2, 239);
+              ctx.lineTo(320, 325);
+              ctx.stroke();
+
+              roundRect(ctx, 65, 325, 130, 42, 8);
+              ctx.fillStyle = '#1E293B';
+              ctx.fill();
+              ctx.fillStyle = '#38BDF8';
+              ctx.fillText('VAR x', 130, 350);
+
+              roundRect(ctx, 255, 325, 130, 42, 8);
+              ctx.fillStyle = '#1E293B';
+              ctx.fill();
+              ctx.fillStyle = '#FACC15';
+              ctx.fillText('CONST 1024', 320, 350);
+
+              // Dead branch
+              roundRect(ctx, 90, 435, 270, 42, 8);
+              ctx.fillStyle = 'rgba(244, 63, 94, 0.16)';
+              ctx.fill();
+              ctx.strokeStyle = '#F43F5E';
+              ctx.stroke();
+              ctx.fillStyle = '#FDA4AF';
+              ctx.fillText('DEAD BRANCH: if (false) { ... }', W / 2, 460);
+            } else {
+              ctx.fillStyle = '#34D399';
+              ctx.font = '700 15px "JetBrains Mono", monospace';
+              ctx.fillText('FOLDED TO SINGLE CONSTANT · DEAD CODE PRUNED ✓', W / 2, 365);
+            }
+
+            roundRect(ctx, 34, 555, W - 68, 175, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Compilers fold compile-time constants and eliminate unreachable branches before emitting machine code.',
+              W / 2,
+              605,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 76. Micro-LED Pixel Matrix Scan
+        {
+          name: 'Micro-LED Pixel Matrix Scan',
+          render(ctx, t) {
+            ctx.fillStyle = '#06070C';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('SELF-EMISSIVE DISPLAY · SUB-100μM DIODES', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Micro-LED Matrix', W / 2, 130);
+
+            const rows = 10;
+            const cols = 10;
+            const size = 28;
+            const ox = (W - cols * size) / 2;
+            const oy = 195;
+            const scanRow = Math.floor((t * 8) % rows);
+
+            for (let r = 0; r < rows; r++) {
+              for (let c = 0; c < cols; c++) {
+                const isScan = r === scanRow;
+                const isLit = ((r + c + Math.floor(t * 2)) % 3) !== 0;
+                const col = isScan ? '#FFFFFF' : isLit ? (c % 3 === 0 ? '#EF4444' : c % 3 === 1 ? '#22C55E' : '#3B82F6') : '#111827';
+                roundRect(ctx, ox + c * size + 2, oy + r * size + 2, size - 4, size - 4, 5);
+                ctx.fillStyle = col;
+                ctx.fill();
+              }
+            }
+
+            roundRect(ctx, 34, 535, W - 68, 195, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText('INFINITE CONTRAST · NO BACKLIGHT BLEED', W / 2, 575);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Every individual inorganic micro-LED emits its own light—combining OLED blacks with high peak HDR brightness.',
+              W / 2,
+              608,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 77. Merkle Patricia Trie Proof
+        {
+          name: 'Merkle Patricia Trie Proof',
+          render(ctx, t) {
+            ctx.fillStyle = '#070B14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('CRYPTOGRAPHIC STATE COMMITMENT · O(log N) PROOF', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Merkle Trie Proof', W / 2, 130);
+
+            const verified = t >= 4.0;
+
+            // Root -> Branch -> Leaf hashes
+            function drawHashBox(x, y, w, label, hashStr, hl) {
+              roundRect(ctx, x - w / 2, y, w, 52, 10);
+              ctx.fillStyle = hl ? 'rgba(52, 211, 153, 0.18)' : '#111827';
+              ctx.fill();
+              ctx.strokeStyle = hl ? '#34D399' : '#334155';
+              ctx.lineWidth = hl ? 2.2 : 1.2;
+              ctx.stroke();
+              ctx.fillStyle = hl ? '#6EE7B7' : '#94A3B8';
+              ctx.font = '700 10px "JetBrains Mono", monospace';
+              ctx.fillText(label, x, y + 18);
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '600 12px "JetBrains Mono", monospace';
+              ctx.fillText(hashStr, x, y + 38);
+            }
+
+            ctx.strokeStyle = verified ? '#34D399' : '#475569';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(W / 2, 242);
+            ctx.lineTo(135, 315);
+            ctx.moveTo(W / 2, 242);
+            ctx.lineTo(315, 315);
+            ctx.moveTo(135, 367);
+            ctx.lineTo(135, 440);
+            ctx.stroke();
+
+            drawHashBox(W / 2, 190, 220, 'STATE ROOT', verified ? '0x9F2A...88C1 ✓' : '0x9F2A...88C1', verified);
+            drawHashBox(135, 315, 165, 'PROOF SIBLING', '0x44B1...19E0', verified);
+            drawHashBox(315, 315, 165, 'BRANCH HASH', '0x7C0D...52A4', false);
+            drawHashBox(135, 440, 185, 'ACCOUNT LEAF', 'bal: 12.5 ETH', verified);
+
+            roundRect(ctx, 34, 555, W - 68, 175, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Light clients verify a single account balance against the trusted root using only sibling hashes along the path.',
+              W / 2,
+              605,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 78. Kalman Sensor Fusion Filter
+        {
+          name: 'Kalman Sensor Fusion Filter',
+          render(ctx, t) {
+            ctx.fillStyle = '#070C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('BAYESIAN STATE ESTIMATION · PREDICT & UPDATE', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Kalman Filter Fusion', W / 2, 130);
+
+            // Plot trajectory from x=50 to 400
+            const steps = 24;
+            const cur = Math.floor(1 + invLerp(0.4, 8.2, t) * (steps - 1));
+
+            function trueY(i) {
+              return 365 + Math.sin(i * 0.28) * 95;
+            }
+
+            // Noisy GPS measurements
+            for (let i = 0; i < cur; i++) {
+              const x = 55 + (i / (steps - 1)) * 340;
+              const ny = trueY(i) + (hash(i * 19) - 0.5) * 65;
+              ctx.fillStyle = 'rgba(248, 113, 113, 0.75)';
+              ctx.beginPath();
+              ctx.arc(x, ny, 4, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Smooth Kalman fused estimate curve
+            ctx.strokeStyle = '#34D399';
+            ctx.lineWidth = 3.2;
+            ctx.beginPath();
+            for (let i = 0; i < cur; i++) {
+              const x = 55 + (i / (steps - 1)) * 340;
+              const y = trueY(i);
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // Shrinking uncertainty covariance ellipse at current estimate
+            const lx = 55 + ((cur - 1) / (steps - 1)) * 340;
+            const ly = trueY(cur - 1);
+            ctx.strokeStyle = '#38BDF8';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(lx, ly, 16, 10, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            roundRect(ctx, 34, 545, W - 68, 185, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 12.5px "JetBrains Mono", monospace';
+            ctx.fillText('RED: NOISY SENSOR · GREEN: KALMAN ESTIMATE', W / 2, 585);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Weights motion model predictions against noisy sensor readings proportionally to their covariance.',
+              W / 2,
+              618,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 79. Service Mesh mTLS Sidecar Proxy
+        {
+          name: 'Service Mesh mTLS Sidecar Proxy',
+          render(ctx, t) {
+            ctx.fillStyle = '#080C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#A78BFA';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('DATA PLANE SIDECAR · L7 TELEMETRY & RETRIES', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Service Mesh Sidecar', W / 2, 130);
+
+            // Pod A + Envoy Proxy -> Encrypted mTLS tunnel -> Envoy Proxy + Pod B
+            roundRect(ctx, 36, 200, 165, 290, 16);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+            ctx.strokeStyle = '#38BDF8';
+            ctx.stroke();
+
+            roundRect(ctx, 249, 200, 165, 290, 16);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+            ctx.strokeStyle = '#34D399';
+            ctx.stroke();
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.fillText('APP CONTAINER', 118, 245);
+            ctx.fillText('APP CONTAINER', 331, 245);
+
+            // Sidecar proxy boxes at bottom of each pod
+            roundRect(ctx, 48, 375, 141, 95, 10);
+            ctx.fillStyle = '#1E1B4B';
+            ctx.fill();
+            ctx.strokeStyle = '#A78BFA';
+            ctx.stroke();
+            ctx.fillStyle = '#E9D5FF';
+            ctx.fillText('SIDECAR PROXY', 118, 418);
+            ctx.font = '500 10px "JetBrains Mono", monospace';
+            ctx.fillText('mTLS · Retries · Spans', 118, 440);
+
+            roundRect(ctx, 261, 375, 141, 95, 10);
+            ctx.fillStyle = '#1E1B4B';
+            ctx.fill();
+            ctx.strokeStyle = '#A78BFA';
+            ctx.stroke();
+            ctx.fillStyle = '#E9D5FF';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.fillText('SIDECAR PROXY', 331, 418);
+            ctx.font = '500 10px "JetBrains Mono", monospace';
+            ctx.fillText('AuthZ · Metrics', 331, 440);
+
+            // Encrypted packet moving between sidecars
+            ctx.strokeStyle = '#A78BFA';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(189, 422);
+            ctx.lineTo(261, 422);
+            ctx.stroke();
+
+            const px = lerp(195, 255, ((t * 1.1) % 1));
+            ctx.fillStyle = '#FACC15';
+            ctx.beginPath();
+            ctx.arc(px, 422, 6, 0, Math.PI * 2);
+            ctx.fill();
+
+            roundRect(ctx, 34, 545, W - 68, 185, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Co-located proxies handle encryption, timeouts, and observability transparently without changing application code.',
+              W / 2,
+              600,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 80. Subsea Cable Fault Sonar
+        {
+          name: 'Subsea Cable Fault Sonar',
+          render(ctx, t) {
+            ctx.fillStyle = '#040C18';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('OCEAN FLOOR TELEMETRY · OTDR FAULT LOCATION', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Subsea Fault Sonar', W / 2, 130);
+
+            // Seabed profile & cable with fault break around x=285
+            const faultX = 285;
+            const faultY = 395;
+
+            ctx.strokeStyle = '#0284C7';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            for (let x = 32; x <= W - 32; x += 10) {
+              const bedY = 445 + Math.sin(x * 0.025) * 35;
+              if (x === 32) ctx.moveTo(x, bedY);
+              else ctx.lineTo(x, bedY);
+            }
+            ctx.stroke();
+
+            // Left intact cable segment
+            ctx.strokeStyle = '#34D399';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(32, 395);
+            ctx.lineTo(faultX - 8, faultY);
+            ctx.stroke();
+
+            // Right broken cable segment
+            ctx.strokeStyle = '#64748B';
+            ctx.beginPath();
+            ctx.moveTo(faultX + 12, faultY + 12);
+            ctx.lineTo(W - 32, 395);
+            ctx.stroke();
+
+            // Sonar pulse ping from left shore
+            const pingX = lerp(32, faultX, ((t * 0.75) % 1));
+            ctx.fillStyle = '#FACC15';
+            ctx.beginPath();
+            ctx.arc(pingX, 395, 6, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Fault alert ring
+            const alertR = 14 + Math.sin(t * 6) * 5;
+            ctx.strokeStyle = '#F43F5E';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(faultX, faultY, alertR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            roundRect(ctx, 34, 545, W - 68, 185, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#F87171';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText('REFLECTION DETECTED AT 1,420 KM · -3,800M DEPTH', W / 2, 588);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Optical time-domain reflectometry pinpoints fiber breaks so cable repair ships deploy to exact coordinates.',
+              W / 2,
+              622,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 81. Lock-Free CAS Atomic Counter
+        {
+          name: 'Lock-Free CAS Atomic Counter',
+          render(ctx, t) {
+            ctx.fillStyle = '#080C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('COMPARE-AND-SWAP · NON-BLOCKING CONCURRENCY', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Atomic CAS Loop', W / 2, 130);
+
+            const val = 40 + Math.floor(t * 6);
+            roundRect(ctx, W / 2 - 110, 200, 220, 96, 16);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+            ctx.strokeStyle = '#34D399';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.fillText('ATOMIC<INT64> COUNTER', W / 2, 232);
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 34px "JetBrains Mono", monospace';
+            ctx.fillText(String(val), W / 2, 274);
+
+            // Threads attempting CAS(expected, expected + 1)
+            for (let i = 0; i < 4; i++) {
+              const ty = 345 + i * 48;
+              const retry = ((i + Math.floor(t * 3)) % 4) === 0;
+              roundRect(ctx, 48, ty, W - 96, 36, 8);
+              ctx.fillStyle = retry ? 'rgba(250, 204, 21, 0.16)' : '#111827';
+              ctx.fill();
+              ctx.fillStyle = retry ? '#FACC15' : '#CBD5E1';
+              ctx.font = '600 11.5px "JetBrains Mono", monospace';
+              ctx.textAlign = 'left';
+              ctx.fillText(
+                retry ? `Thread-${i + 1}: CAS(${val - 1}, ${val}) FAILED → RETRY` : `Thread-${i + 1}: CAS(${val}, ${val + 1}) SUCCESS`,
+                64,
+                ty + 22
+              );
+            }
+
+            roundRect(ctx, 34, 565, W - 68, 165, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Hardware-level atomic CAS avoids OS thread context-switch stalls—if another thread wins, it simply retries.',
+              W / 2,
+              615,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 82. Transformer FlashAttention Tile
+        {
+          name: 'Transformer FlashAttention Tile',
+          render(ctx, t) {
+            ctx.fillStyle = '#070A12';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('IO-AWARE ATTENTION · SRAM VS. HBM BANDWIDTH', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('FlashAttention Tiles', W / 2, 130);
+
+            const activeTile = Math.floor((t * 2.2) % 4);
+
+            // Fast On-Chip SRAM Tile box
+            roundRect(ctx, 42, 185, W - 84, 155, 16);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+            ctx.strokeStyle = '#34D399';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.fillText('FAST ON-CHIP SRAM TILE (~19 TB/S)', W / 2, 216);
+
+            for (let c = 0; c < 4; c++) {
+              roundRect(ctx, 72 + c * 82, 240, 64, 64, 10);
+              ctx.fillStyle = c === activeTile ? '#34D399' : '#1E293B';
+              ctx.fill();
+              ctx.fillStyle = c === activeTile ? '#090A12' : '#CBD5E1';
+              ctx.font = '700 12px "JetBrains Mono", monospace';
+              ctx.fillText(`BLK ${c + 1}`, 104 + c * 82, 276);
+            }
+
+            // Large High-Bandwidth Memory (HBM) below
+            roundRect(ctx, 42, 375, W - 84, 155, 16);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+            ctx.strokeStyle = '#38BDF8';
+            ctx.stroke();
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.fillText('HIGH-CAPACITY HBM (STREAMED BLOCKS)', W / 2, 406);
+
+            for (let c = 0; c < 4; c++) {
+              roundRect(ctx, 72 + c * 82, 430, 64, 64, 10);
+              ctx.fillStyle = c === activeTile ? 'rgba(56, 189, 248, 0.35)' : '#1E293B';
+              ctx.fill();
+              ctx.fillStyle = '#94A3B8';
+              ctx.font = '600 11px "JetBrains Mono", monospace';
+              ctx.fillText(`Q·K ${c + 1}`, 104 + c * 82, 466);
+            }
+
+            roundRect(ctx, 34, 565, W - 68, 165, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Fuses softmax & attention blocks in fast SRAM without writing an N×N attention matrix back to slow HBM.',
+              W / 2,
+              615,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 83. Wi-Fi 7 OFDMA Multi-Link
+        {
+          name: 'Wi-Fi 7 OFDMA Multi-Link',
+          render(ctx, t) {
+            ctx.fillStyle = '#080C16';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('802.11BE · MULTI-LINK OPERATION (MLO)', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Wi-Fi 7 Multi-Link', W / 2, 130);
+
+            const bands = [
+              { label: '2.4 GHz BAND', y: 225, c: '#34D399', speed: 0.7 },
+              { label: '5 GHz BAND', y: 345, c: '#38BDF8', speed: 1.0 },
+              { label: '6 GHz 320MHz', y: 465, c: '#C084FC', speed: 1.35 }
+            ];
+
+            bands.forEach((b, idx) => {
+              ctx.fillStyle = b.c;
+              ctx.font = '700 11px "JetBrains Mono", monospace';
+              ctx.textAlign = 'left';
+              ctx.fillText(b.label, 38, b.y - 14);
+
+              roundRect(ctx, 38, b.y, W - 76, 56, 10);
+              ctx.fillStyle = '#111827';
+              ctx.fill();
+              ctx.strokeStyle = b.c;
+              ctx.stroke();
+
+              // Resource Unit (RU) sub-carrier packets moving in parallel
+              for (let k = 0; k < 3; k++) {
+                const px = 54 + (((t * 140 * b.speed + k * 125 + idx * 40) % (W - 148)));
+                roundRect(ctx, px, b.y + 12, 42, 32, 6);
+                ctx.fillStyle = b.c;
+                ctx.fill();
+              }
+            });
+
+            roundRect(ctx, 34, 565, W - 68, 165, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Aggregates 2.4, 5 & 6 GHz channels concurrently with 320 MHz wide channels and low-latency failover.',
+              W / 2,
+              615,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 84. Circuit Breaker Half-Open Probe
+        {
+          name: 'Circuit Breaker Half-Open Probe',
+          render(ctx, t) {
+            ctx.fillStyle = '#090C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#F59E0B';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('RESILIENCE PATTERN · CASCADE PROTECTION', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Circuit Breaker FSM', W / 2, 130);
+
+            const phase = t < 3.3 ? 0 : t < 6.6 ? 1 : 2;
+            const states = [
+              { name: 'CLOSED', sub: 'Normal Traffic', c: '#34D399', x: 88 },
+              { name: 'OPEN', sub: 'Fast-Fail 503', c: '#F43F5E', x: 225 },
+              { name: 'HALF-OPEN', sub: 'Probe Request', c: '#FACC15', x: 362 }
+            ];
+
+            states.forEach((s, i) => {
+              const active = i === phase;
+              ctx.fillStyle = active ? '#1E293B' : '#0F172A';
+              ctx.beginPath();
+              ctx.arc(s.x, 285, active ? 52 : 42, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = active ? s.c : '#334155';
+              ctx.lineWidth = active ? 3.5 : 1.5;
+              ctx.stroke();
+
+              ctx.fillStyle = active ? s.c : '#94A3B8';
+              ctx.font = '700 11px "JetBrains Mono", monospace';
+              ctx.fillText(s.name, s.x, 282);
+              ctx.font = '500 9.5px "JetBrains Mono", monospace';
+              ctx.fillText(s.sub, s.x, 298);
+            });
+
+            // Switch blade animation
+            const bladeAngle = phase === 1 ? -0.65 : phase === 2 ? -0.25 : 0;
+            ctx.save();
+            ctx.translate(W / 2, 435);
+            ctx.rotate(bladeAngle);
+            ctx.strokeStyle = states[phase].c;
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(-75, 0);
+            ctx.lineTo(75, 0);
+            ctx.stroke();
+            ctx.restore();
+
+            roundRect(ctx, 34, 535, W - 68, 195, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13.5px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Trips OPEN after error thresholds so overloaded downstream services recover without cascading timeouts.',
+              W / 2,
+              590,
+              W - 100,
+              21,
+              'center'
+            );
+          }
+        },
+
+        // 85. Cryogenic Dilution Refrigerator
+        {
+          name: 'Cryogenic Dilution Refrigerator',
+          render(ctx, t) {
+            ctx.fillStyle = '#050814';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('SUPERCONDUCTING QUBITS · DILUTION FRIDGE', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('15 Millikelvin Stage', W / 2, 130);
+
+            const stages = [
+              { w: 340, y: 185, temp: '50 K', col: '#60A5FA' },
+              { w: 280, y: 265, temp: '4 K (Pulse Tube)', col: '#38BDF8' },
+              { w: 220, y: 345, temp: '800 mK (Still)', col: '#22D3EE' },
+              { w: 160, y: 425, temp: '100 mK', col: '#818CF8' },
+              { w: 110, y: 505, temp: '15 mK (QPU)', c: '#C084FC', col: '#C084FC' }
+            ];
+
+            stages.forEach((st, idx) => {
+              const pulse = 0.85 + 0.15 * Math.sin(t * 3 - idx);
+              const x = (W - st.w) / 2;
+              roundRect(ctx, x, st.y, st.w, 56, 10);
+              ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+              ctx.fill();
+              ctx.strokeStyle = st.col;
+              ctx.lineWidth = 2 * pulse;
+              ctx.stroke();
+
+              ctx.fillStyle = st.col;
+              ctx.font = '700 12px "JetBrains Mono", monospace';
+              ctx.fillText(st.temp, W / 2, st.y + 32);
+            });
+
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'He-3 / He-4 dilution cools superconducting circuits colder than deep space to suppress thermal noise.',
+              W / 2,
+              605,
+              W - 76,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 86. WebRTC ICE STUN/TURN NAT Punch
+        {
+          name: 'WebRTC ICE STUN/TURN NAT Punch',
+          render(ctx, t) {
+            ctx.fillStyle = '#070C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('REAL-TIME MEDIA & DATA · UDP HOLE PUNCHING', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('WebRTC ICE Path', W / 2, 130);
+
+            const p2pMode = t < 5.0;
+
+            // Peer A & Peer B behind NAT firewalls
+            roundRect(ctx, 36, 225, 130, 90, 12);
+            ctx.fillStyle = '#1E293B';
+            ctx.fill();
+            ctx.strokeStyle = '#38BDF8';
+            ctx.stroke();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.fillText('PEER A (NAT)', 101, 274);
+
+            roundRect(ctx, W - 166, 225, 130, 90, 12);
+            ctx.fillStyle = '#1E293B';
+            ctx.fill();
+            ctx.strokeStyle = '#38BDF8';
+            ctx.stroke();
+            ctx.fillText('PEER B (NAT)', W - 101, 274);
+
+            // TURN Relay fallback at bottom
+            roundRect(ctx, W / 2 - 90, 420, 180, 72, 12);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+            ctx.strokeStyle = p2pMode ? '#334155' : '#FACC15';
+            ctx.stroke();
+            ctx.fillStyle = p2pMode ? '#94A3B8' : '#FACC15';
+            ctx.fillText('TURN RELAY', W / 2, 460);
+
+            if (p2pMode) {
+              ctx.strokeStyle = '#34D399';
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.moveTo(166, 270);
+              ctx.lineTo(W - 166, 270);
+              ctx.stroke();
+
+              const mx = lerp(172, W - 172, ((t * 1.2) % 1));
+              ctx.fillStyle = '#34D399';
+              ctx.beginPath();
+              ctx.arc(mx, 270, 6, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              ctx.strokeStyle = '#FACC15';
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              ctx.moveTo(101, 315);
+              ctx.lineTo(W / 2, 420);
+              ctx.lineTo(W - 101, 315);
+              ctx.stroke();
+            }
+
+            roundRect(ctx, 34, 545, W - 68, 185, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'ICE discovers direct UDP peer-to-peer routes first and falls back to a TURN relay across strict firewalls.',
+              W / 2,
+              600,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 87. Hash-Ring Consistent Sharding
+        {
+          name: 'Hash-Ring Consistent Sharding',
+          render(ctx, t) {
+            ctx.fillStyle = '#080C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('DISTRIBUTED CACHE · MINIMAL KEY REBALANCE', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Consistent Hash Ring', W / 2, 130);
+
+            const cx = W / 2;
+            const cy = 375;
+            const R = 145;
+
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(cx, cy, R, 0, Math.PI * 2);
+            ctx.stroke();
+
+            const shardAngles = [0.2, 1.8, 3.6, 5.1];
+            shardAngles.forEach((ang, i) => {
+              const sx = cx + Math.cos(ang) * R;
+              const sy = cy + Math.sin(ang) * R;
+              ctx.fillStyle = '#38BDF8';
+              ctx.beginPath();
+              ctx.arc(sx, sy, 10, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 11px "JetBrains Mono", monospace';
+              ctx.fillText(`N${i + 1}`, cx + Math.cos(ang) * (R + 26), cy + Math.sin(ang) * (R + 26) + 4);
+            });
+
+            // Key moving clockwise around ring until hitting next shard
+            const keyAng = (t * 0.9) % (Math.PI * 2);
+            const kx = cx + Math.cos(keyAng) * R;
+            const ky = cy + Math.sin(keyAng) * R;
+            ctx.fillStyle = '#FACC15';
+            ctx.beginPath();
+            ctx.arc(kx, ky, 7, 0, Math.PI * 2);
+            ctx.fill();
+
+            roundRect(ctx, 34, 575, W - 68, 155, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Keys map clockwise to the nearest node ring position—adding or removing nodes moves only ~1/N of keys.',
+              W / 2,
+              622,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 88. E-Ink Electrophoretic Capsule
+        {
+          name: 'E-Ink Electrophoretic Capsule',
+          render(ctx, t) {
+            ctx.fillStyle = '#E8E6E1';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#3F3F46';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('BISTABLE ELECTROPHORESIS · ZERO STANDBY POWER', W / 2, 92);
+            ctx.fillStyle = '#18181B';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('E-Ink Microcapsules', W / 2, 130);
+
+            const polarity = Math.sin(t * 1.4) > 0;
+            const shift = Math.sin(t * 1.4) * 24;
+
+            // Microcapsule cross-section
+            for (let i = 0; i < 6; i++) {
+              const cx = 82 + (i % 3) * 143;
+              const cy = 275 + Math.floor(i / 3) * 165;
+              ctx.strokeStyle = '#18181B';
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+              ctx.stroke();
+
+              // White (+ charge) and Black (- charge) pigment spheres migrating vertically
+              ctx.fillStyle = '#FFFFFF';
+              ctx.beginPath();
+              ctx.arc(cx - 14, cy - shift, 14, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+
+              ctx.fillStyle = '#18181B';
+              ctx.beginPath();
+              ctx.arc(cx + 14, cy + shift, 14, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            ctx.fillStyle = '#18181B';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.fillText(polarity ? 'FIELD POLARITY: + TOP / - BOTTOM' : 'FIELD POLARITY: - TOP / + BOTTOM', W / 2, 520);
+
+            ctx.font = '400 13.5px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Charged white and black pigments drift to top or bottom electrodes and stay locked with power off.',
+              W / 2,
+              575,
+              W - 76,
+              21,
+              'center'
+            );
+          }
+        },
+
+        // 89. OpenTelemetry Trace Waterfall
+        {
+          name: 'OpenTelemetry Trace Waterfall',
+          render(ctx, t) {
+            ctx.fillStyle = '#080C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('DISTRIBUTED TRACING · PARENT / CHILD SPANS', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Trace Waterfall', W / 2, 130);
+
+            const prog = easeOutCubic(invLerp(0.4, 7.5, t));
+            const spans = [
+              { name: 'api-gateway.handle', start: 0.0, len: 1.0, c: '#38BDF8' },
+              { name: 'auth.validateToken', start: 0.05, len: 0.16, c: '#34D399' },
+              { name: 'inventory.queryPool', start: 0.24, len: 0.48, c: '#F43F5E' },
+              { name: 'payments.authorize', start: 0.72, len: 0.22, c: '#A78BFA' }
+            ];
+
+            spans.forEach((sp, i) => {
+              const sy = 195 + i * 82;
+              ctx.fillStyle = '#E2E8F0';
+              ctx.font = '600 12px "JetBrains Mono", monospace';
+              ctx.textAlign = 'left';
+              ctx.fillText(sp.name, 38, sy - 8);
+
+              const trackX = 38;
+              const trackW = W - 76;
+              roundRect(ctx, trackX, sy, trackW, 34, 8);
+              ctx.fillStyle = '#111827';
+              ctx.fill();
+
+              const visLen = clamp((prog - sp.start) / sp.len) * sp.len;
+              if (visLen > 0) {
+                roundRect(ctx, trackX + sp.start * trackW, sy + 4, visLen * trackW, 26, 6);
+                ctx.fillStyle = sp.c;
+                ctx.fill();
+              }
+            });
+
+            roundRect(ctx, 34, 545, W - 68, 185, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#FDA4AF';
+            ctx.font = '700 12.5px "JetBrains Mono", monospace';
+            ctx.fillText('CRITICAL PATH SPOTLIGHT: inventory.queryPool (48%)', W / 2, 588);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Waterfall span timelines expose serial bottlenecks, lock waits, and slow downstream calls at a glance.',
+              W / 2,
+              622,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 90. Maglev Linear Induction Track
+        {
+          name: 'Maglev Linear Induction Track',
+          render(ctx, t) {
+            ctx.fillStyle = '#070C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('ELECTROMAGNETIC PROPULSION · ZERO WHEEL FRICTION', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Maglev Induction', W / 2, 130);
+
+            const hoverY = 355 + Math.sin(t * 4.5) * 6;
+            const glideX = 65 + ((t * 95) % (W - 210));
+
+            // Levitating vehicle pod
+            roundRect(ctx, glideX, hoverY - 38, 130, 34, 12);
+            ctx.fillStyle = '#38BDF8';
+            ctx.fill();
+            ctx.fillStyle = '#070C14';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.fillText('MAGLEV POD', glideX + 65, hoverY - 17);
+
+            // Air-gap glow
+            ctx.strokeStyle = 'rgba(52, 211, 153, 0.75)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(glideX + 8, hoverY + 4);
+            ctx.lineTo(glideX + 122, hoverY + 4);
+            ctx.stroke();
+
+            // Alternating stator coils along guideway
+            const coils = 10;
+            const cw = (W - 72) / coils;
+            for (let i = 0; i < coils; i++) {
+              const pol = ((i + Math.floor(t * 7)) % 2) === 0;
+              roundRect(ctx, 36 + i * cw + 2, 415, cw - 4, 34, 6);
+              ctx.fillStyle = pol ? '#EF4444' : '#3B82F6';
+              ctx.fill();
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 11px "JetBrains Mono", monospace';
+              ctx.fillText(pol ? 'N' : 'S', 36 + i * cw + cw / 2, 436);
+            }
+
+            roundRect(ctx, 34, 515, W - 68, 215, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13.5px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Traveling magnetic waves suspend the vehicle on an electromagnetic cushion and propel it smoothly at high speed.',
+              W / 2,
+              575,
+              W - 100,
+              21,
+              'center'
+            );
+          }
+        },
+
+        // 91. JSON / Protobuf Wire Encoding
+        {
+          name: 'JSON / Protobuf Wire Encoding',
+          render(ctx, t) {
+            ctx.fillStyle = '#080C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('SERIALIZATION · TEXT KEYS VS. BINARY TAGS', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('JSON vs. Protobuf', W / 2, 130);
+
+            const p = easeOutCubic(invLerp(0.5, 5.5, t));
+
+            // JSON verbose bar (100% width)
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('JSON PAYLOAD · 148 BYTES (REPEATED FIELD NAMES)', 38, 215);
+            roundRect(ctx, 38, 232, (W - 76) * p, 44, 10);
+            ctx.fillStyle = '#F59E0B';
+            ctx.fill();
+
+            // Protobuf compact binary bar (~24% width)
+            ctx.fillStyle = '#34D399';
+            ctx.fillText('PROTOBUF VARINT · 34 BYTES (NUMERIC FIELD TAGS)', 38, 345);
+            roundRect(ctx, 38, 362, (W - 76) * 0.24 * p, 44, 10);
+            ctx.fillStyle = '#10B981';
+            ctx.fill();
+
+            roundRect(ctx, 34, 475, W - 68, 245, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 22px "JetBrains Mono", monospace';
+            ctx.fillText('~4.3x SMALLER WIRE SIZE', W / 2, 528);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13.5px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Protocol Buffers encode compact tag-length-value bytes with schema contracts—ideal for RPC & streaming.',
+              W / 2,
+              572,
+              W - 100,
+              21,
+              'center'
+            );
+          }
+        },
+
+        // 92. Autonomous Car Sensor Fusion Halo
+        {
+          name: 'Autonomous Car Sensor Fusion Halo',
+          render(ctx, t) {
+            ctx.fillStyle = '#070B12';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('360° PERCEPTION · CAMERA + RADAR + LIDAR', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Sensor Fusion Halo', W / 2, 130);
+
+            const cx = W / 2;
+            const cy = 375;
+
+            // Camera forward cone
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx - 115, cy - 175);
+            ctx.lineTo(cx + 115, cy - 175);
+            ctx.closePath();
+            ctx.fill();
+
+            // 360 radar/lidar halo ring
+            const pulseR = 115 + Math.sin(t * 3) * 8;
+            ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(cx, cy, pulseR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Ego vehicle chassis
+            roundRect(ctx, cx - 28, cy - 48, 56, 96, 14);
+            ctx.fillStyle = '#F8FAFC';
+            ctx.fill();
+
+            // Detected object bounding box
+            const objX = cx + 95;
+            const objY = cy - 75 + Math.sin(t * 2) * 20;
+            ctx.strokeStyle = '#FACC15';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(objX - 18, objY - 18, 36, 36);
+            ctx.fillStyle = '#FACC15';
+            ctx.font = '700 10px "JetBrains Mono", monospace';
+            ctx.fillText('OBJ · 14m', objX, objY - 24);
+
+            roundRect(ctx, 34, 575, W - 68, 155, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Cameras classify semantics, radar measures velocity in weather, and lidar maps exact 3D geometry.',
+              W / 2,
+              622,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 93. Copy-on-Write Snapshot Clone
+        {
+          name: 'Copy-on-Write Snapshot Clone',
+          render(ctx, t) {
+            ctx.fillStyle = '#080C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('FILESYSTEMS & VMS · INSTANT ZERO-COPY FORK', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Copy-on-Write (CoW)', W / 2, 130);
+
+            const mutated = t >= 3.5;
+
+            // Shared base blocks (top)
+            ctx.fillStyle = '#94A3B8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.fillText('SHARED IMMUTABLE DATA BLOCKS', W / 2, 192);
+
+            for (let i = 0; i < 4; i++) {
+              roundRect(ctx, 56 + i * 88, 208, 74, 48, 8);
+              ctx.fillStyle = '#1E293B';
+              ctx.fill();
+              ctx.strokeStyle = '#38BDF8';
+              ctx.stroke();
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 11px "JetBrains Mono", monospace';
+              ctx.fillText(`BLK-${i + 1}`, 93 + i * 88, 236);
+            }
+
+            // Snapshot Clone below: blocks 0,1,3 shared; block 2 forked on write!
+            ctx.fillStyle = '#34D399';
+            ctx.fillText(mutated ? 'CLONE SNAPSHOT (BLK-2 COPIED ON WRITE)' : 'CLONE SNAPSHOT (100% POINTERS SHARED)', W / 2, 335);
+
+            for (let i = 0; i < 4; i++) {
+              const forked = i === 2 && mutated;
+              roundRect(ctx, 56 + i * 88, 355, 74, 48, 8);
+              ctx.fillStyle = forked ? 'rgba(250, 204, 21, 0.25)' : '#111827';
+              ctx.fill();
+              ctx.strokeStyle = forked ? '#FACC15' : '#34D399';
+              ctx.lineWidth = forked ? 2.5 : 1.5;
+              ctx.stroke();
+              ctx.fillStyle = forked ? '#FACC15' : '#A7F3D0';
+              ctx.font = '700 11px "JetBrains Mono", monospace';
+              ctx.fillText(forked ? 'BLK-2\'' : `PTR-${i + 1}`, 93 + i * 88, 383);
+            }
+
+            roundRect(ctx, 34, 475, W - 68, 245, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13.5px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Cloning starts instantaneously by sharing pointers; only modified blocks allocate a fresh copy on write.',
+              W / 2,
+              545,
+              W - 100,
+              21,
+              'center'
+            );
+          }
+        },
+
+        // 94. Acoustic Noise-Canceling Phase
+        {
+          name: 'Acoustic Noise-Canceling Phase',
+          render(ctx, t) {
+            ctx.fillStyle = '#070A12';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('ACTIVE NOISE CONTROL · DESTRUCTIVE INTERFERENCE', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('180° Phase Cancellation', W / 2, 130);
+
+            function drawWave(yCenter, amp, phaseShift, col, label) {
+              ctx.fillStyle = col;
+              ctx.font = '700 11px "JetBrains Mono", monospace';
+              ctx.textAlign = 'left';
+              ctx.fillText(label, 38, yCenter - 46);
+
+              ctx.strokeStyle = col;
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              for (let x = 38; x <= W - 38; x += 3) {
+                const nx = (x - 38) / (W - 76);
+                const y = yCenter + Math.sin(nx * 24 - t * 8 + phaseShift) * amp;
+                if (x === 38) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+              ctx.stroke();
+            }
+
+            drawWave(245, 32, 0, '#F87171', 'AMBIENT NOISE WAVE');
+            drawWave(375, 32, Math.PI, '#38BDF8', 'INVERTED ANTI-NOISE (180°)');
+
+            const canceled = t >= 3.5;
+            drawWave(505, canceled ? 3 : 24, 0, '#34D399', canceled ? 'SUMMED RESIDUAL · SILENCED ✓' : 'SUMMED WAVE');
+
+            roundRect(ctx, 34, 575, W - 68, 155, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'DSP mics sample incoming low-frequency rumble and emit an exact inverted waveform to cancel sound waves.',
+              W / 2,
+              622,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 95. B-Tree Disk Page Split
+        {
+          name: 'B-Tree Disk Page Split',
+          render(ctx, t) {
+            ctx.fillStyle = '#090C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#F59E0B';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('STORAGE ENGINE · BALANCED PAGE SPLITTING', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('B-Tree Page Split', W / 2, 130);
+
+            const split = t >= 4.0;
+
+            if (!split) {
+              // Full single page before split
+              roundRect(ctx, 75, 310, W - 150, 76, 12);
+              ctx.fillStyle = '#1E293B';
+              ctx.fill();
+              ctx.strokeStyle = '#F59E0B';
+              ctx.lineWidth = 2.5;
+              ctx.stroke();
+              ctx.fillStyle = '#FDE68A';
+              ctx.font = '700 16px "JetBrains Mono", monospace';
+              ctx.fillText('[ 10 | 25 | 40 | 55 ] (FULL)', W / 2, 354);
+            } else {
+              // Promoted parent key + two balanced child pages
+              roundRect(ctx, W / 2 - 70, 225, 140, 52, 10);
+              ctx.fillStyle = '#1E293B';
+              ctx.fill();
+              ctx.strokeStyle = '#34D399';
+              ctx.lineWidth = 2.5;
+              ctx.stroke();
+              ctx.fillStyle = '#6EE7B7';
+              ctx.font = '700 15px "JetBrains Mono", monospace';
+              ctx.fillText('PARENT [ 40 ]', W / 2, 256);
+
+              ctx.strokeStyle = '#34D399';
+              ctx.beginPath();
+              ctx.moveTo(W / 2, 277);
+              ctx.lineTo(125, 355);
+              ctx.moveTo(W / 2, 277);
+              ctx.lineTo(325, 355);
+              ctx.stroke();
+
+              roundRect(ctx, 42, 355, 166, 62, 10);
+              ctx.fillStyle = '#111827';
+              ctx.fill();
+              ctx.strokeStyle = '#38BDF8';
+              ctx.stroke();
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = '700 13px "JetBrains Mono", monospace';
+              ctx.fillText('[ 10 | 25 ]', 125, 391);
+
+              roundRect(ctx, W - 208, 355, 166, 62, 10);
+              ctx.fillStyle = '#111827';
+              ctx.fill();
+              ctx.strokeStyle = '#38BDF8';
+              ctx.stroke();
+              ctx.fillText('[ 40 | 55 ]', 325, 391);
+            }
+
+            roundRect(ctx, 34, 495, W - 68, 225, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13.5px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'When a node overflows, its median key promotes upward and splits entries evenly—keeping tree height balanced.',
+              W / 2,
+              565,
+              W - 100,
+              21,
+              'center'
+            );
+          }
+        },
+
+        // 96. Solar Perovskite Tandem Cell
+        {
+          name: 'Solar Perovskite Tandem Cell',
+          render(ctx, t) {
+            ctx.fillStyle = '#070B14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#FACC15';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('PHOTOVOLTAICS · DUAL-BANDGAP SPECTRUM HARVEST', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Perovskite Tandem', W / 2, 130);
+
+            // Incoming solar photon arrows
+            for (let i = 0; i < 5; i++) {
+              const px = 85 + i * 70;
+              const py = 175 + ((t * 120 + i * 22) % 65);
+              ctx.fillStyle = '#FACC15';
+              ctx.beginPath();
+              ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Top Wide-Bandgap Perovskite layer (blue/visible photons)
+            roundRect(ctx, 42, 250, W - 84, 92, 12);
+            ctx.fillStyle = '#312E81';
+            ctx.fill();
+            ctx.strokeStyle = '#38BDF8';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = '#E0E7FF';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText('TOP PEROVSKITE LAYER (WIDE BANDGAP)', W / 2, 290);
+            ctx.font = '500 11px "JetBrains Mono", monospace';
+            ctx.fillText('Absorbs high-energy blue & green photons', W / 2, 314);
+
+            // Bottom Silicon layer (red/IR photons)
+            roundRect(ctx, 42, 362, W - 84, 112, 12);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.strokeStyle = '#34D399';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.fillStyle = '#A7F3D0';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText('BOTTOM SILICON LAYER (NARROW BANDGAP)', W / 2, 406);
+            ctx.font = '500 11px "JetBrains Mono", monospace';
+            ctx.fillText('Captures transmitted red & near-IR light', W / 2, 432);
+
+            roundRect(ctx, 34, 525, W - 68, 205, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#FACC15';
+            ctx.font = '700 14px "JetBrains Mono", monospace';
+            ctx.fillText('SURPASSES SINGLE-JUNCTION SHOCKLEY LIMIT', W / 2, 572);
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Stacking complementary bandgaps reduces thermalization loss and boosts solar conversion efficiency.',
+              W / 2,
+              608,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 97. Rate-Limit Token Bucket Meter
+        {
+          name: 'Rate-Limit Token Bucket Meter',
+          render(ctx, t) {
+            ctx.fillStyle = '#080C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('API TRAFFIC SHAPING · BURST + STEADY REFILL', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Token Bucket Limiter', W / 2, 130);
+
+            const tokens = Math.min(8, Math.floor(2 + ((t * 1.4) % 7)));
+
+            // Bucket frame
+            roundRect(ctx, 115, 215, 220, 210, 18);
+            ctx.fillStyle = '#111827';
+            ctx.fill();
+            ctx.strokeStyle = '#38BDF8';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            // Render available tokens inside bucket
+            for (let i = 0; i < tokens; i++) {
+              const col = i % 4;
+              const row = Math.floor(i / 4);
+              ctx.fillStyle = '#34D399';
+              ctx.beginPath();
+              ctx.arc(155 + col * 46, 375 - row * 48, 15, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = '#080C14';
+              ctx.font = '700 10px "JetBrains Mono", monospace';
+              ctx.fillText('TKN', 155 + col * 46, 379 - row * 48);
+            }
+
+            ctx.fillStyle = '#34D399';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText(`TOKENS AVAILABLE: ${tokens} / 8`, W / 2, 462);
+
+            roundRect(ctx, 34, 515, W - 68, 215, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13.5px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Each request consumes a token; bursts succeed up to bucket capacity, while empty buckets return HTTP 429.',
+              W / 2,
+              575,
+              W - 100,
+              21,
+              'center'
+            );
+          }
+        },
+
+        // 98. Haptic Voice-Coil Actuator
+        {
+          name: 'Haptic Voice-Coil Actuator',
+          render(ctx, t) {
+            ctx.fillStyle = '#080C14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#C084FC';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('LINEAR RESONANT ACTUATOR · CRISP TRANSIENT CLICK', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Haptic Voice Coil', W / 2, 130);
+
+            const clickPhase = ((t * 1.6) % 1);
+            const snap = clickPhase < 0.15 ? Math.sin((clickPhase / 0.15) * Math.PI) * 26 : 0;
+
+            // Moving inertial mass + copper coil
+            roundRect(ctx, 115, 235 + snap, 220, 74, 14);
+            ctx.fillStyle = '#C084FC';
+            ctx.fill();
+            ctx.fillStyle = '#080C14';
+            ctx.font = '700 13px "JetBrains Mono", monospace';
+            ctx.fillText('MOVING MASS & COIL', W / 2, 277 + snap);
+
+            // Stationary permanent magnet base
+            roundRect(ctx, 95, 355, 260, 56, 12);
+            ctx.fillStyle = '#1E293B';
+            ctx.fill();
+            ctx.strokeStyle = '#38BDF8';
+            ctx.stroke();
+            ctx.fillStyle = '#38BDF8';
+            ctx.fillText('MAGNETIC STATOR BASE', W / 2, 388);
+
+            roundRect(ctx, 34, 485, W - 68, 245, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13.5px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Lorentz force accelerates a precision mass in a few milliseconds—creating tactile clicks instead of mushy buzzes.',
+              W / 2,
+              555,
+              W - 100,
+              21,
+              'center'
+            );
+          }
+        },
+
+        // 99. Deadlock Cycle Wait-For Graph
+        {
+          name: 'Deadlock Cycle Wait-For Graph',
+          render(ctx, t) {
+            ctx.fillStyle = '#090B14';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#F43F5E';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('CONCURRENCY HAZARD · CIRCULAR WAIT DETECTION', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Deadlock Wait-For Cycle', W / 2, 130);
+
+            const resolved = t >= 5.2;
+
+            // Process A (top) <-> Lock B (bottom) cycle
+            const ax = W / 2;
+            const ay = 250;
+            const bx = W / 2;
+            const by = 450;
+
+            ctx.fillStyle = '#1E293B';
+            ctx.beginPath();
+            ctx.arc(ax, ay, 44, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = resolved ? '#34D399' : '#F43F5E';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 12px "JetBrains Mono", monospace';
+            ctx.fillText('TX-1', ax, ay + 4);
+
+            ctx.fillStyle = '#1E293B';
+            ctx.beginPath();
+            ctx.arc(bx, by, 44, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = resolved ? '#34D399' : '#38BDF8';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fillText('LOCK-B', bx, by + 4);
+
+            if (!resolved) {
+              // Circular wait arrows
+              ctx.strokeStyle = '#F43F5E';
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              ctx.arc(W / 2, 350, 96, -1.2, 1.2);
+              ctx.stroke();
+
+              ctx.strokeStyle = '#FACC15';
+              ctx.beginPath();
+              ctx.arc(W / 2, 350, 96, Math.PI - 1.2, Math.PI + 1.2);
+              ctx.stroke();
+
+              ctx.fillStyle = '#FDA4AF';
+              ctx.font = '700 12px "JetBrains Mono", monospace';
+              ctx.fillText('CIRCULAR WAIT DETECTED!', W / 2, 535);
+            } else {
+              ctx.fillStyle = '#34D399';
+              ctx.font = '700 12px "JetBrains Mono", monospace';
+              ctx.fillText('LOCK ORDERING / TIMEOUT BROKE CYCLE ✓', W / 2, 535);
+            }
+
+            roundRect(ctx, 34, 570, W - 68, 160, 16);
+            ctx.fillStyle = '#0F172A';
+            ctx.fill();
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Mutual exclusion + hold-and-wait + circular wait causes permanent stalls unless broken by lock ordering or aborts.',
+              W / 2,
+              615,
+              W - 100,
+              20,
+              'center'
+            );
+          }
+        },
+
+        // 100. Neural Codec Residual Quantization
+        {
+          name: 'Neural Codec Residual Quantization',
+          render(ctx, t) {
+            ctx.fillStyle = '#070A12';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.fillStyle = '#38BDF8';
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('NEURAL AUDIO CODEC · MULTI-STAGE RVQ CODEBOOKS', W / 2, 92);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '700 30px "Space Grotesk", sans-serif';
+            ctx.fillText('Residual Quantization', W / 2, 130);
+
+            const stages = Math.min(4, Math.floor(1 + invLerp(0.4, 7.2, t) * 3.9));
+            const colors = ['#38BDF8', '#A78BFA', '#34D399', '#FACC15'];
+
+            // Reconstructed waveform gaining fine detail as RVQ stages add up
+            ctx.strokeStyle = colors[stages - 1];
+            ctx.lineWidth = 2.8;
+            ctx.beginPath();
+            for (let x = 38; x <= W - 38; x += 2) {
+              const nx = (x - 38) / (W - 76);
+              let y = 310 + Math.sin(nx * 14 - t * 6) * 48;
+              if (stages >= 2) y += Math.cos(nx * 34 + t * 9) * 18;
+              if (stages >= 3) y += Math.sin(nx * 68 - t * 12) * 9;
+              if (stages >= 4) y += Math.cos(nx * 110 + t * 15) * 4;
+              if (x === 38) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+
+            // Codebook layer bars
+            for (let i = 0; i < 4; i++) {
+              const active = i < stages;
+              roundRect(ctx, 48, 425 + i * 38, W - 96, 28, 6);
+              ctx.fillStyle = active ? colors[i] : '#111827';
+              ctx.fill();
+              ctx.fillStyle = active ? '#070A12' : '#64748B';
+              ctx.font = '700 11px "JetBrains Mono", monospace';
+              ctx.fillText(`CODEBOOK Q${i + 1}: ${i === 0 ? 'COARSE PROSODY' : i === 1 ? 'HARMONICS' : i === 2 ? 'FORMANTS' : 'FINE TIMBRE'}`, W / 2, 443 + i * 38);
+            }
+
+            ctx.fillStyle = '#CBD5E1';
+            ctx.font = '400 13px "Inter", sans-serif';
+            drawWrapText(
+              ctx,
+              'Each quantizer encodes the residual error of the previous layer—achieving high fidelity at low bitrates.',
+              W / 2,
+              605,
+              W - 76,
+              20,
+              'center'
+            );
+          }
+        }
+      ];
+
+      function updateHUD() {
+        const num = 51 + currentIndex;
+        hudLabel.textContent = `${num} / 100 · ${STYLES[currentIndex].name.toUpperCase()}`;
+      }
+
+      function goToSlide(index) {
+        currentIndex = (index + STYLES.length) % STYLES.length;
+        elapsed = 0;
+        updateHUD();
+      }
+
+      prevBtn.addEventListener('click', () => goToSlide(currentIndex - 1));
+      nextBtn.addEventListener('click', () => goToSlide(currentIndex + 1));
+
+      // Keyboard navigation (Left / Right arrows)
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft') {
+          goToSlide(currentIndex - 1);
+        } else if (e.key === 'ArrowRight') {
+          goToSlide(currentIndex + 1);
+        }
+      });
+
+      // Touch swipe support on the 9:16 stage
+      let touchStartX = 0;
+      reelFrame.addEventListener('touchstart', (e) => {
+        touchStartX = e.changedTouches[0].clientX;
+      }, { passive: true });
+
+      reelFrame.addEventListener('touchend', (e) => {
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        if (Math.abs(dx) > 45) {
+          goToSlide(dx < 0 ? currentIndex + 1 : currentIndex - 1);
+        }
+      }, { passive: true });
+
+      function animate(now) {
+        const dt = Math.min((now - lastTimestamp) / 1000, 0.1);
+        lastTimestamp = now;
+
+        elapsed += dt;
+        if (elapsed >= DURATION) {
+          elapsed %= DURATION;
+        }
+
+        progressFill.style.width = `${(elapsed / DURATION) * 100}%`;
+        hudTimer.textContent = `${elapsed.toFixed(1)}s`;
+
+        ctx.clearRect(0, 0, W, H);
+        STYLES[currentIndex].render(ctx, elapsed);
+
+        requestAnimationFrame(animate);
+      }
+
+      updateHUD();
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

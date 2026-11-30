@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2-Minute 9:16 The 2-Minute Rule Explainer</title>
+  <style>
+    /* Reset and warm studio viewport */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #141210;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+    }
+
+    /* Strict 9:16 vertical single-card stage */
+    #reel-stage {
+      position: relative;
+      height: min(calc(100vh - 24px), calc((100vw - 24px) * 16 / 9));
+      width: calc(min(calc(100vh - 24px), calc((100vw - 24px) * 16 / 9)) * 9 / 16);
+      min-height: 440px;
+      min-width: 247.5px;
+      background: #F6F1E7;
+      border-radius: 18px;
+      overflow: hidden;
+      cursor: pointer;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.88), 0 0 0 1px rgba(217, 119, 6, 0.25);
+    }
+
+    /* Single Continuous 2-Minute Top Progress Bar */
+    #progress-bar {
+      position: absolute;
+      top: 10px;
+      left: 14px;
+      right: 14px;
+      height: 4px;
+      border-radius: 99px;
+      background: rgba(28, 25, 23, 0.14);
+      overflow: hidden;
+      z-index: 40;
+      pointer-events: none;
+    }
+
+    #progress-fill {
+      position: absolute;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 0%;
+      background: linear-gradient(90deg, #D97706, #0D9488);
+      border-radius: 99px;
+      will-change: width;
+    }
+
+    /* Single Card Number & Topic Title Header */
+    #card-header {
+      position: absolute;
+      top: 22px;
+      left: 14px;
+      right: 14px;
+      z-index: 40;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    #card-label {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: clamp(10.5px, 1.6vh, 12.5px);
+      font-weight: 800;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: #1C1917;
+      padding: 6px 11px;
+      border-radius: 8px;
+      background: rgba(255, 252, 245, 0.85);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid rgba(28, 25, 23, 0.14);
+    }
+
+    #time-pill {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: clamp(10.5px, 1.5vh, 12px);
+      font-weight: 700;
+      color: #B45309;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: rgba(255, 252, 245, 0.85);
+      border: 1px solid rgba(217, 119, 6, 0.25);
+    }
+
+    /* Full-bleed Canvas */
+    #stage-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <!-- Single 9:16 Preview Stage (Click anywhere to pause or resume) -->
+  <div id="reel-stage" title="Click anywhere to pause or resume">
+    <!-- Single Continuous 2-Minute Progress Bar -->
+    <div id="progress-bar" aria-hidden="true">
+      <div id="progress-fill"></div>
+    </div>
+
+    <!-- Single Card Number & Topic Header -->
+    <div id="card-header">
+      <div id="card-label">01 // THE 2-MINUTE RULE</div>
+      <div id="time-pill">0:00 / 2:00</div>
+    </div>
+
+    <!-- High-DPI 540x960 Unified Motion Graphics Canvas -->
+    <canvas id="stage-canvas"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // SINGLE-CARD, SINGLE-STYLE 2-MINUTE (120,000 ms) PSYCHOLOGY EXPLAINER
+      // 40 Continuous 3-Second Beats (40 x 3,000 ms = 120,000 ms)
+      // Unified Visual Style: Warm Tactile Kinetic Chronometer & Habit Momentum
+      // =========================================================================
+      const BEAT_DURATION_MS = 3000;   // Exactly 3 seconds per beat
+      const TOTAL_BEATS = 40;          // 40 beats x 3s = 120 seconds (2:00)
+      const TOTAL_DURATION_MS = BEAT_DURATION_MS * TOTAL_BEATS;
+
+      const stageEl = document.getElementById('reel-stage');
+      const progressFill = document.getElementById('progress-fill');
+      const timePill = document.getElementById('time-pill');
+      const canvas = document.getElementById('stage-canvas');
+      const ctx = canvas.getContext('2d');
+
+      const VW = 540;
+      const VH = 960;
+
+      function resizeCanvas() {
+        const rect = stageEl.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.round(rect.width * dpr));
+        canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      }
+      resizeCanvas();
+      window.addEventListener('resize', resizeCanvas);
+
+      // =========================================================================
+      // SMOOTH EASING & INTERPOLATION HELPERS
+      // =========================================================================
+      const clamp01 = (v) => Math.max(0, Math.min(1, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeOutCubic = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+      const easeOutBack = (t) => {
+        const x = clamp01(t);
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+      };
+
+      // =========================================================================
+      // 40 SEAMLESS 3-SECOND BEATS EXPLAINING THE 2-MINUTE RULE
+      // Every beat uses the exact same tactile paper-chronometer design language
+      // =========================================================================
+      const BEATS = [
+        // ACT 1: THE PROCRASTINATION FRICTION TRAP (0:00 - 0:24 | Beats 1-8)
+        { act: 'ACT 1 • THE FRICTION TRAP', title: 'Why Big Goals Freeze Us', body: 'When a task feels huge, your brain treats it\nlike a threat and hits the mental brake.', friction: 0.95, momentum: 0.05, clockSec: 0, badge: 'BRAIN RESISTANCE: 95%', mode: 'friction' },
+        { act: 'ACT 1 • THE FRICTION TRAP', title: 'The Amygdala Alarm', body: 'Overthinking effort triggers stress before\nyou even write a single word or lace up.', friction: 0.90, momentum: 0.08, clockSec: 0, badge: 'STRESS SPIKE DETECTED', mode: 'friction' },
+        { act: 'ACT 1 • THE FRICTION TRAP', title: 'Starting Is the Hardest Part', body: 'In physics and psychology, static friction\nis always higher than moving friction.', friction: 0.85, momentum: 0.10, clockSec: 0, badge: 'STATIC FRICTION PEAK', mode: 'friction' },
+        { act: 'ACT 1 • THE FRICTION TRAP', title: 'Perfectionism Delays Action', body: 'Waiting for the ideal hour keeps your\nhabit stuck at zero day after day.', friction: 0.82, momentum: 0.12, clockSec: 0, badge: 'ZERO PROGRESS LOOP', mode: 'friction' },
+        { act: 'ACT 1 • THE FRICTION TRAP', title: 'Willpower Runs Out Fast', body: 'Relying on raw motivation fails the moment\nyou feel tired, busy, or distracted.', friction: 0.78, momentum: 0.14, clockSec: 0, badge: 'WILLPOWER DEPLETED', mode: 'friction' },
+        { act: 'ACT 1 • THE FRICTION TRAP', title: 'Shrink the Entry Door', body: 'What if starting required almost zero\nemotional energy from your brain?', friction: 0.55, momentum: 0.22, clockSec: 30, badge: 'LOWERING THRESHOLD', mode: 'shrink' },
+        { act: 'ACT 1 • THE FRICTION TRAP', title: 'Enter: The 2-Minute Rule', body: 'Popularized by David Allen & James Clear:\nscale any habit down to under 120 seconds.', friction: 0.30, momentum: 0.35, clockSec: 120, badge: 'RULE: ≤ 2 MINUTES', mode: 'shrink' },
+        { act: 'ACT 1 • THE FRICTION TRAP', title: 'Too Small to Say No', body: 'When an action takes only two minutes,\nyour brain stops resisting and lets you begin.', friction: 0.15, momentum: 0.45, clockSec: 120, badge: 'RESISTANCE BYPASSED', mode: 'shrink' },
+
+        // ACT 2: TWO HALVES OF THE 2-MINUTE RULE (0:24 - 0:48 | Beats 9-16)
+        { act: 'ACT 2 • TWO CORE RULES', title: 'Rule #1: Do Quick Tasks Now', body: 'If a chore takes under 2 minutes—replying,\nrinsing a dish, filing—do it immediately.', friction: 0.12, momentum: 0.52, clockSec: 45, badge: 'INSTANT CLEARANCE', mode: 'quick' },
+        { act: 'ACT 2 • TWO CORE RULES', title: 'Stop Mental Clutter Early', body: 'Small undone tasks pile up as open loops\nthat silently drain your working memory.', friction: 0.14, momentum: 0.56, clockSec: 90, badge: 'OPEN LOOPS CLOSED', mode: 'quick' },
+        { act: 'ACT 2 • TWO CORE RULES', title: 'Two Minutes Beats Tracking', body: 'Doing a 90-second task right away takes\nless energy than writing it on a to-do list.', friction: 0.10, momentum: 0.60, clockSec: 90, badge: 'ZERO LIST OVERHEAD', mode: 'quick' },
+        { act: 'ACT 2 • TWO CORE RULES', title: 'Rule #2: Downscale Big Habits', body: 'For big goals, make the first 2 minutes\na tiny gateway ritual you can never fail.', friction: 0.12, momentum: 0.64, clockSec: 120, badge: 'GATEWAY RITUAL', mode: 'gateway' },
+        { act: 'ACT 2 • TWO CORE RULES', title: '"Read 30 Pages" → "1 Page"', body: 'Instead of forcing a whole chapter tonight,\njust open your book and read one paragraph.', friction: 0.10, momentum: 0.68, clockSec: 120, badge: 'MICRO-STEP: 1 PAGE', mode: 'gateway' },
+        { act: 'ACT 2 • TWO CORE RULES', title: '"Run 5K" → "Tie Your Shoes"', body: 'Put on your running shoes and step outside\nfor 120 seconds. That is the entire win.', friction: 0.08, momentum: 0.72, clockSec: 120, badge: 'MICRO-STEP: SHOES ON', mode: 'gateway' },
+        { act: 'ACT 2 • TWO CORE RULES', title: '"Write Essay" → "One Sentence"', body: 'Open the blank document and type one\nimperfect sentence before the timer ends.', friction: 0.08, momentum: 0.75, clockSec: 120, badge: 'MICRO-STEP: 1 LINE', mode: 'gateway' },
+        { act: 'ACT 2 • TWO CORE RULES', title: '"Clean House" → "Fold 1 Shirt"', body: 'Tiny visible wins break paralysis without\noverwhelming your nervous system.', friction: 0.07, momentum: 0.78, clockSec: 120, badge: 'MICRO-STEP: 1 ITEM', mode: 'gateway' },
+
+        // ACT 3: THE PSYCHOLOGY BEHIND WHY IT WORKS (0:48 - 1:12 | Beats 17-24)
+        { act: 'ACT 3 • BRAIN PSYCHOLOGY', title: 'Newton’s Law of Habits', body: 'An object in motion stays in motion—once\nyou start, continuing feels effortless.', friction: 0.06, momentum: 0.82, clockSec: 120, badge: 'KINETIC MOMENTUM', mode: 'momentum' },
+        { act: 'ACT 3 • BRAIN PSYCHOLOGY', title: 'The Zeigarnik Effect', body: 'Your brain dislikes unfinished actions and\nnaturally pulls you to keep going once begun.', friction: 0.06, momentum: 0.85, clockSec: 120, badge: 'COMPLETION DRIVE', mode: 'momentum' },
+        { act: 'ACT 3 • BRAIN PSYCHOLOGY', title: 'Dopamine Follows Action', body: 'Motivation doesn’t come before starting;\ndopamine is released after you take action.', friction: 0.05, momentum: 0.88, clockSec: 120, badge: 'ACTION → DOPAMINE', mode: 'momentum' },
+        { act: 'ACT 3 • BRAIN PSYCHOLOGY', title: 'Master the Art of Showing Up', body: 'A habit must be established before it can\nbe improved or expanded in duration.', friction: 0.05, momentum: 0.90, clockSec: 120, badge: 'SHOW UP FIRST', mode: 'momentum' },
+        { act: 'ACT 3 • BRAIN PSYCHOLOGY', title: 'Cast Votes for Your Identity', body: 'Every 2-minute session is a real vote for\nbecoming "the kind of person who never misses."', friction: 0.04, momentum: 0.92, clockSec: 120, badge: '+1 IDENTITY VOTE', mode: 'identity' },
+        { act: 'ACT 3 • BRAIN PSYCHOLOGY', title: 'Protect Your Streak on Bad Days', body: 'On exhausted days, doing 2 minutes keeps\nyour neural pathway alive without burnout.', friction: 0.05, momentum: 0.91, clockSec: 120, badge: 'STREAK PROTECTED', mode: 'identity' },
+        { act: 'ACT 3 • BRAIN PSYCHOLOGY', title: 'Never Miss Two Days Twice', body: 'Two minutes prevents a single missed day\nfrom snowballing into quitting completely.', friction: 0.04, momentum: 0.93, clockSec: 120, badge: 'CHAIN UNBROKEN', mode: 'identity' },
+        { act: 'ACT 3 • BRAIN PSYCHOLOGY', title: 'Standardize Before Optimizing', body: 'You cannot improve a habit that doesn’t\nexist yet—anchor the 2-minute cue first.', friction: 0.04, momentum: 0.94, clockSec: 120, badge: 'NEURAL ANCHOR SET', mode: 'identity' },
+
+        // ACT 4: HABIT SHAPING & REAL-WORLD EXAMPLES (1:12 - 1:36 | Beats 25-32)
+        { act: 'ACT 4 • HABIT SHAPING', title: 'Stop at 2 Minutes at First', body: 'At the beginning, intentionally stop at\n2 minutes so it never feels like a trick.', friction: 0.04, momentum: 0.86, clockSec: 120, badge: 'TRUST BUILT: 2:00', mode: 'shaping' },
+        { act: 'ACT 4 • HABIT SHAPING', title: 'Level 1 → Level 2 → Level 3', body: 'Once showing up is automatic, naturally\nexpand from 2 minutes to 10, then 30.', friction: 0.04, momentum: 0.90, clockSec: 120, badge: 'PHASE PROGRESSION', mode: 'shaping' },
+        { act: 'ACT 4 • HABIT SHAPING', title: 'Study: Open Notes + 1 Question', body: 'Instead of "study 3 hours," commit to\nreviewing one flashcard at your desk.', friction: 0.04, momentum: 0.92, clockSec: 120, badge: 'STUDY GATEWAY', mode: 'shaping' },
+        { act: 'ACT 4 • HABIT SHAPING', title: 'Fitness: 5 Pushups on the Floor', body: 'Drop down for 2 minutes of movement;\n90% of the time you will finish a full set.', friction: 0.03, momentum: 0.94, clockSec: 120, badge: 'FITNESS GATEWAY', mode: 'shaping' },
+        { act: 'ACT 4 • HABIT SHAPING', title: 'Meditation: 3 Slow Breaths', body: 'Sit tall and take three mindful breaths—\ncalmness follows the initial pause.', friction: 0.03, momentum: 0.95, clockSec: 120, badge: 'CALM GATEWAY', mode: 'shaping' },
+        { act: 'ACT 4 • HABIT SHAPING', title: 'Journaling: Write 1 Gratitude Line', body: 'Pen one honest sentence each night to\nbuild years of effortless self-reflection.', friction: 0.03, momentum: 0.96, clockSec: 120, badge: 'JOURNAL GATEWAY', mode: 'shaping' },
+        { act: 'ACT 4 • HABIT SHAPING', title: 'Pair With an Existing Cue', body: '"After I pour morning coffee, I will do\nmy 2-minute habit right at the table."', friction: 0.03, momentum: 0.97, clockSec: 120, badge: 'HABIT STACKED', mode: 'shaping' },
+        { act: 'ACT 4 • HABIT SHAPING', title: 'Design Your Environment', body: 'Leave the book on your pillow or guitar\non its stand so 2 minutes takes zero prep.', friction: 0.02, momentum: 0.98, clockSec: 120, badge: 'ZERO SETUP TIME', mode: 'shaping' },
+
+        // ACT 5: COMPOUNDING & YOUR NEXT 120 SECONDS (1:36 - 2:00 | Beats 33-40)
+        { act: 'ACT 5 • COMPOUND GROWTH', title: 'Small Starts Compound Daily', body: '1% better every day compounds into\n37× growth over a single year.', friction: 0.02, momentum: 0.98, clockSec: 120, badge: '37X ANNUAL COMPOUND', mode: 'compound' },
+        { act: 'ACT 5 • COMPOUND GROWTH', title: 'Beat the "All-or-Nothing" Trap', body: '2 minutes of imperfect effort beats 0\nminutes of waiting for a free afternoon.', friction: 0.02, momentum: 0.99, clockSec: 120, badge: 'PROGRESS > PERFECTION', mode: 'compound' },
+        { act: 'ACT 5 • COMPOUND GROWTH', title: 'Confidence Through Kept Promises', body: 'Keeping tiny 2-minute promises rebuilds\ndeep self-trust with yourself every day.', friction: 0.02, momentum: 0.99, clockSec: 120, badge: 'SELF-TRUST RESTORED', mode: 'compound' },
+        { act: 'ACT 5 • COMPOUND GROWTH', title: 'Momentum Over Motivation', body: 'You don’t need to feel ready to start;\nstarting is what makes you feel ready.', friction: 0.02, momentum: 1.00, clockSec: 120, badge: 'MOMENTUM UNLOCKED', mode: 'compound' },
+        { act: 'ACT 5 • COMPOUND GROWTH', title: 'Step 1: Pick One Delayed Task', body: 'Think of one thing you have been putting\noff all week because it felt too big.', friction: 0.02, momentum: 1.00, clockSec: 120, badge: 'TARGET SELECTED', mode: 'finale' },
+        { act: 'ACT 5 • COMPOUND GROWTH', title: 'Step 2: Shrink It to 2 Minutes', body: 'Cut it down until the very first step\ntakes 120 seconds or less.', friction: 0.01, momentum: 1.00, clockSec: 120, badge: 'SCALED TO 120 SEC', mode: 'finale' },
+        { act: 'ACT 5 • COMPOUND GROWTH', title: 'Step 3: Start the Clock Now', body: 'Give yourself permission to stop after\ntwo minutes—just cross the starting line.', friction: 0.01, momentum: 1.00, clockSec: 120, badge: 'TIMER ARMED: 2:00', mode: 'finale' },
+        { act: 'ACT 5 • COMPOUND GROWTH', title: 'Your Next 2 Minutes Begin Now', body: 'Small beginnings power extraordinary lives.\nStart tiny. Start today.', friction: 0.00, momentum: 1.00, clockSec: 120, badge: 'BEGIN NOW ✓', mode: 'finale' }
+      ];
+
+      function formatClock(ms) {
+        const totalSec = Math.floor(ms / 1000);
+        const mins = Math.floor(totalSec / 60);
+        const secs = totalSec % 60;
+        return `${mins}:${String(secs).padStart(2, '0')} / 2:00`;
+      }
+
+      // =========================================================================
+      // UNIFIED TACTILE CHRONOMETER & MOMENTUM RENDERER (ONE COHESIVE STYLE)
+      // =========================================================================
+      let smoothFriction = 0.95;
+      let smoothMomentum = 0.05;
+
+      function drawPaperGridBackdrop() {
+        // Warm archival ivory paper
+        ctx.fillStyle = '#F6F1E7';
+        ctx.fillRect(0, 0, VW, VH);
+
+        // Subtle warm architectural dot-grid
+        ctx.fillStyle = 'rgba(28, 25, 23, 0.08)';
+        for (let y = 76; y < VH - 20; y += 26) {
+          for (let x = 26; x < VW - 26; x += 26) {
+            ctx.beginPath();
+            ctx.arc(x, y, 1.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+
+      function drawChronometerDial(cx, cy, tSec, beatIdx, beatLocalP, beat) {
+        const outerR = 148;
+
+        // Soft warm drop shadow beneath dial
+        ctx.save();
+        ctx.fillStyle = 'rgba(28, 25, 23, 0.07)';
+        ctx.beginPath();
+        ctx.arc(cx, cy + 10, outerR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Outer tactile ceramic dial disc
+        ctx.fillStyle = '#FFFDF9';
+        ctx.strokeStyle = 'rgba(28, 25, 23, 0.14)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 60 precision chronometer tick marks around dial
+        for (let i = 0; i < 60; i++) {
+          const ang = (i / 60) * Math.PI * 2 - Math.PI * 0.5;
+          const isMajor = i % 5 === 0;
+          const r1 = outerR - (isMajor ? 18 : 11);
+          const r2 = outerR - 6;
+          ctx.strokeStyle = isMajor ? 'rgba(28, 25, 23, 0.45)' : 'rgba(28, 25, 23, 0.18)';
+          ctx.lineWidth = isMajor ? 2.2 : 1.2;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+          ctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
+          ctx.stroke();
+        }
+
+        // 2-Minute Golden-Teal Arc Wedge (Sweeps smoothly every 3-second beat)
+        const sweepAngle = easeOutCubic(beatLocalP) * Math.PI * 2;
+        ctx.strokeStyle = smoothMomentum > 0.5 ? '#0D9488' : '#D97706';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(cx, cy, outerR - 28, -Math.PI * 0.5, -Math.PI * 0.5 + sweepAngle);
+        ctx.stroke();
+
+        // Orbiting Momentum Bead riding the 2-minute ring
+        const beadAng = -Math.PI * 0.5 + sweepAngle;
+        const bx = cx + Math.cos(beadAng) * (outerR - 28);
+        const by = cy + Math.sin(beadAng) * (outerR - 28);
+        ctx.fillStyle = smoothMomentum > 0.5 ? '#0F766E' : '#B45309';
+        ctx.beginPath();
+        ctx.arc(bx, by, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Inner Concentric Momentum Core
+        const coreR = lerp(42, 74, smoothMomentum);
+        const coreGrad = ctx.createRadialGradient(cx - 12, cy - 12, 6, cx, cy, coreR);
+        if (smoothMomentum > 0.45) {
+          coreGrad.addColorStop(0, '#CCFBF1');
+          coreGrad.addColorStop(1, '#14B8A6');
+        } else {
+          coreGrad.addColorStop(0, '#FEF3C7');
+          coreGrad.addColorStop(1, '#F59E0B');
+        }
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Central 2:00 / Step Readout inside Dial
+        ctx.fillStyle = '#1C1917';
+        ctx.font = '900 28px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(beat.clockSec === 0 ? 'BIG TASK' : '2:00', cx, cy + 5);
+
+        ctx.fillStyle = '#44403C';
+        ctx.font = '800 10.5px ui-monospace, monospace';
+        ctx.fillText(`BEAT ${String(beatIdx + 1).padStart(2, '0')}/40`, cx, cy + 25);
+      }
+
+      // Unified Dual Meter Bars: Friction (Coral) vs. Momentum (Teal)
+      function drawFrictionMomentumMeters(yPos, beat) {
+        const barX = 44;
+        const barW = VW - 88;
+        const barH = 14;
+
+        // Top Row: Mental Friction Bar
+        ctx.fillStyle = '#78716C';
+        ctx.font = '800 11px ui-monospace, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('MENTAL FRICTION', barX, yPos - 8);
+        ctx.textAlign = 'right';
+        ctx.fillText(`${Math.round(smoothFriction * 100)}%`, barX + barW, yPos - 8);
+
+        ctx.fillStyle = 'rgba(28, 25, 23, 0.1)';
+        ctx.beginPath();
+        ctx.roundRect(barX, yPos, barW, barH, 7);
+        ctx.fill();
+
+        ctx.fillStyle = '#EA580C';
+        ctx.beginPath();
+        ctx.roundRect(barX, yPos, Math.max(10, barW * smoothFriction), barH, 7);
+        ctx.fill();
+
+        // Second Row: Action Momentum Bar
+        const y2 = yPos + 46;
+        ctx.fillStyle = '#0F766E';
+        ctx.textAlign = 'left';
+        ctx.fillText('ACTION MOMENTUM', barX, y2 - 8);
+        ctx.textAlign = 'right';
+        ctx.fillText(`${Math.round(smoothMomentum * 100)}%`, barX + barW, y2 - 8);
+
+        ctx.fillStyle = 'rgba(28, 25, 23, 0.1)';
+        ctx.beginPath();
+        ctx.roundRect(barX, y2, barW, barH, 7);
+        ctx.fill();
+
+        ctx.fillStyle = '#0D9488';
+        ctx.beginPath();
+        ctx.roundRect(barX, y2, Math.max(10, barW * smoothMomentum), barH, 7);
+        ctx.fill();
+
+        // Status Pill Badge below meters
+        const badgeY = y2 + 32;
+        ctx.fillStyle = smoothMomentum > 0.5 ? '#CCFBF1' : '#FFEDD5';
+        ctx.strokeStyle = smoothMomentum > 0.5 ? 'rgba(13, 148, 136, 0.35)' : 'rgba(234, 88, 12, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(VW * 0.5 - 125, badgeY, 250, 32, 16);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = smoothMomentum > 0.5 ? '#0F766E' : '#C2410C';
+        ctx.font = '800 11.5px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(beat.badge, VW * 0.5, badgeY + 20);
+      }
+
+      // Unified Bottom Explainer Card (consistent across all 40 3-second beats)
+      function drawUnifiedExplainerCard(beat, localP) {
+        const enter = easeOutBack(clamp01(localP * 4.5));
+        const slideY = (1 - enter) * 14;
+        const boxX = 28;
+        const boxY = 742 + slideY;
+        const boxW = VW - 56;
+        const boxH = 182;
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(28, 25, 23, 0.1)';
+        ctx.shadowBlur = 20;
+        ctx.shadowOffsetY = 8;
+        ctx.fillStyle = '#FFFDF9';
+        ctx.strokeStyle = 'rgba(28, 25, 23, 0.16)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, boxW, boxH, 18);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Warm Amber-Teal Accent Bar
+        ctx.fillStyle = smoothMomentum > 0.5 ? '#0D9488' : '#D97706';
+        ctx.beginPath();
+        ctx.roundRect(boxX + 18, boxY + 20, 5, 22, 3);
+        ctx.fill();
+
+        // Act Kicker
+        ctx.fillStyle = smoothMomentum > 0.5 ? '#0F766E' : '#B45309';
+        ctx.font = '800 11.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(beat.act, boxX + 32, boxY + 35);
+
+        // Beat Headline
+        ctx.fillStyle = '#1C1917';
+        ctx.font = '800 23px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillText(beat.title, boxX + 18, boxY + 72);
+
+        // Beat 2-line explanation
+        ctx.fillStyle = '#44403C';
+        ctx.font = '500 15.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        beat.body.split('\n').forEach((ln, idx) => {
+          ctx.fillText(ln, boxX + 18, boxY + 105 + idx * 24);
+        });
+      }
+
+      // =========================================================================
+      // CONTINUOUS RENDER LOOP (ONE CARD, ONE STYLE, 40 x 3s = 120s)
+      // =========================================================================
+      function renderScene(totalProgress, elapsedMs) {
+        const tSec = elapsedMs / 1000;
+        const rawBeat = Math.floor(elapsedMs / BEAT_DURATION_MS);
+        const beatIdx = Math.max(0, Math.min(TOTAL_BEATS - 1, rawBeat));
+        const beatLocalP = clamp01((elapsedMs % BEAT_DURATION_MS) / BEAT_DURATION_MS);
+        const beat = BEATS[beatIdx];
+
+        // Smoothly interpolate friction and momentum values between 3s beats
+        smoothFriction = lerp(smoothFriction, beat.friction, 0.12);
+        smoothMomentum = lerp(smoothMomentum, beat.momentum, 0.12);
+
+        drawPaperGridBackdrop();
+
+        // Top-to-center 5-Act Milestone Track (shows continuous progression through 2:00)
+        const trackX = 44;
+        const trackW = VW - 88;
+        const trackY = 112;
+        ctx.strokeStyle = 'rgba(28, 25, 23, 0.14)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(trackX, trackY);
+        ctx.lineTo(trackX + trackW, trackY);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#0D9488';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(trackX, trackY);
+        ctx.lineTo(trackX + trackW * totalProgress, trackY);
+        ctx.stroke();
+
+        for (let m = 0; m < 5; m++) {
+          const mx = trackX + (m / 4) * trackW;
+          const reached = totalProgress >= m / 4;
+          ctx.fillStyle = reached ? '#0D9488' : '#E7E5E4';
+          ctx.strokeStyle = '#FFFDF9';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(mx, trackY, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Central Tactile Chronometer Dial
+        drawChronometerDial(VW * 0.5, 315, tSec, beatIdx, beatLocalP, beat);
+
+        // Dual Friction vs. Momentum Meters + Status Pill
+        drawFrictionMomentumMeters(535, beat);
+
+        // Unified Bottom Explainer Card
+        drawUnifiedExplainerCard(beat, beatLocalP);
+      }
+
+      let isPaused = false;
+      let accumulatedMs = 0;
+      let lastFrameTime = performance.now();
+
+      // Click anywhere on the single 9:16 stage to pause/resume
+      stageEl.addEventListener('click', () => {
+        isPaused = !isPaused;
+        if (!isPaused) {
+          lastFrameTime = performance.now();
+        }
+      });
+
+      function loop(now) {
+        if (!isPaused) {
+          const dt = Math.max(0, Math.min(100, now - lastFrameTime));
+          accumulatedMs = (accumulatedMs + dt) % TOTAL_DURATION_MS;
+        }
+        lastFrameTime = now;
+
+        const progress = clamp01(accumulatedMs / TOTAL_DURATION_MS);
+        progressFill.style.width = `${(progress * 100).toFixed(2)}%`;
+        timePill.textContent = formatClock(accumulatedMs);
+
+        ctx.save();
+        ctx.scale(canvas.width / VW, canvas.height / VH);
+        renderScene(progress, accumulatedMs);
+        ctx.restore();
+
+        requestAnimationFrame(loop);
+      }
+
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

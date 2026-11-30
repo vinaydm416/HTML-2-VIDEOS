@@ -1,0 +1,2202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NVIDIA CUDA — 20-Point Explainer Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+<!-- GSAP & Three.js with deterministic math & 2D Canvas fallbacks -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  :root {
+    --bg-void: #050807;
+    --bg-carbon: #0B110E;
+    --panel: rgba(11, 17, 14, 0.92);
+    --border: rgba(255, 255, 255, 0.11);
+    --text: #F4F7F5;
+    --muted: #94A39B;
+    --nv-green: #76B900;
+    --nv-lime: #A3E635;
+    --cyan: #22D3EE;
+    --amber: #F59E0B;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: radial-gradient(circle at 50% 0%, #101C15 0%, #050807 76%);
+    color: var(--text);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    width: 100vw;
+  }
+
+  /* Top 20-Card Navigation Bar (Outside Clean Stage) */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 14px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(14px);
+    z-index: 20;
+    flex-shrink: 0;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-family: 'Space Grotesk', sans-serif;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+
+  .brand-chip {
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    background: linear-gradient(135deg, var(--nv-green), var(--nv-lime));
+    box-shadow: 0 0 14px rgba(118, 185, 0, 0.8);
+  }
+
+  .pills {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px 0;
+  }
+  .pills::-webkit-scrollbar { display: none; }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    min-width: 30px;
+    height: 26px;
+    padding: 0 7px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+  }
+  .pill:hover {
+    color: var(--text);
+    border-color: rgba(118, 185, 0, 0.65);
+    background: rgba(118, 185, 0, 0.12);
+  }
+  .pill.active {
+    background: linear-gradient(135deg, rgba(118, 185, 0, 0.34), rgba(34, 211, 238, 0.18));
+    border-color: var(--nv-green);
+    color: #FFF;
+    box-shadow: 0 0 14px rgba(118, 185, 0, 0.42);
+  }
+
+  /* Centered Aspect-Locked Clean Video Stage */
+  .stage-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 18px;
+    min-height: 0;
+    position: relative;
+  }
+
+  .stage-frame {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #050807;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow: 0 26px 72px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(118, 185, 0, 0.18);
+    transition: aspect-ratio 0.28s ease;
+  }
+
+  .stage-frame.portrait {
+    aspect-ratio: 9 / 16;
+  }
+
+  canvas#stage {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* Toast Notification (No alert()) */
+  .toast {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-16px);
+    background: rgba(11, 17, 14, 0.95);
+    border: 1px solid rgba(118, 185, 0, 0.6);
+    color: #F4F7F5;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.25s ease;
+    z-index: 30;
+  }
+  .toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* Bottom Transport & Export Deck (Outside Clean Stage) */
+  .transport {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 16px;
+    background: var(--panel);
+    border-top: 1px solid var(--border);
+    backdrop-filter: blur(14px);
+    z-index: 20;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+
+  .btn-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .btn {
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    background: rgba(255, 255, 255, 0.045);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 6px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+  }
+  .btn:hover {
+    background: rgba(255, 255, 255, 0.11);
+    border-color: rgba(255, 255, 255, 0.26);
+  }
+  .btn.active {
+    border-color: var(--nv-lime);
+    color: var(--nv-lime);
+    background: rgba(163, 230, 53, 0.11);
+  }
+  .btn.ratio-btn {
+    border-color: rgba(34, 211, 238, 0.45);
+    color: #CFFAFE;
+  }
+  .btn.btn-play {
+    background: linear-gradient(135deg, #76B900, #88D106);
+    border-color: #A3E635;
+    color: #050807;
+    font-weight: 700;
+    min-width: 78px;
+  }
+  .btn.btn-play:hover {
+    filter: brightness(1.07);
+  }
+  .btn.rec-btn.recording {
+    border-color: #EF4444;
+    background: rgba(239, 68, 68, 0.24);
+    color: #FCA5A5;
+    animation: pulseRec 1.1s infinite;
+  }
+
+  @keyframes pulseRec {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+    50% { box-shadow: 0 0 12px 2px rgba(239, 68, 68, 0.45); }
+  }
+
+  .scrubber-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 150px;
+  }
+
+  input[type="range"].scrubber {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"].scrubber::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--nv-green);
+    border: 2px solid #F4F7F5;
+    box-shadow: 0 0 10px rgba(118, 185, 0, 0.9);
+    cursor: pointer;
+  }
+
+  .timecode {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: #E2E8F0;
+    white-space: nowrap;
+    min-width: 98px;
+    text-align: right;
+  }
+
+  @media (max-width: 920px) {
+    .brand span { display: none; }
+    .topbar { padding: 6px 10px; }
+    .transport { padding: 8px 10px; gap: 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Top 20-Card Navigation Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-chip"></div>
+      <span>NVIDIA CUDA · 20 POINTS</span>
+    </div>
+    <nav class="pills" id="cardPills" aria-label="CUDA 20 Cards Navigation"></nav>
+  </header>
+
+  <!-- Clean Aspect-Locked Video Stage -->
+  <main class="stage-wrap" id="stageWrap">
+    <div class="stage-frame" id="stageFrame">
+      <canvas id="stage"></canvas>
+      <div class="toast" id="toast">Ready</div>
+    </div>
+  </main>
+
+  <!-- Bottom Transport & Export Deck -->
+  <footer class="transport">
+    <div class="btn-group">
+      <button class="btn" id="btnPrev" title="Previous Card (Left Arrow)">◀ Prev</button>
+      <button class="btn btn-play" id="btnPlay" title="Play / Pause (Space)">Pause</button>
+      <button class="btn" id="btnRestart" title="Restart Card (R)">↺</button>
+      <button class="btn" id="btnNext" title="Next Card (Right Arrow)">Next ▶</button>
+    </div>
+
+    <div class="scrubber-wrap">
+      <input type="range" class="scrubber" id="scrubber" min="0" max="30" step="0.02" value="0" aria-label="Timeline Scrubber" />
+      <div class="timecode" id="timecode">00:00 / 00:30</div>
+    </div>
+
+    <div class="btn-group">
+      <button class="btn ratio-btn" id="btnRatio" title="Toggle 16:9 YouTube (30s) / 9:16 Instagram (4s)">16:9 · 30s</button>
+      <button class="btn active" id="btnAuto" title="Auto-advance through all 20 cards">Auto: ON</button>
+      <button class="btn" id="btnFull" title="Toggle Fullscreen (F)">Fullscreen</button>
+      <button class="btn rec-btn" id="btnRec" title="Export clean stage to WebM">● Record WebM</button>
+    </div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  // =========================================================================
+  // 1. DETERMINISTIC TIMELINE & OPTIONAL LIBRARY GUARDS
+  // =========================================================================
+  const hasGSAP = typeof window.gsap !== 'undefined';
+  const hasTHREE = typeof window.THREE !== 'undefined';
+
+  function clamp(v, min = 0, max = 1) {
+    return Math.max(min, Math.min(max, v));
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  // Land decelerates (power3.out), leave accelerates (power2.in)
+  function easeOutCubic(t) {
+    const x = clamp(t);
+    return 1 - Math.pow(1 - x, 3);
+  }
+
+  function easeInQuad(t) {
+    const x = clamp(t);
+    return x * x;
+  }
+
+  function easeInOutSine(t) {
+    const x = clamp(t);
+    return -(Math.cos(Math.PI * x) - 1) / 2;
+  }
+
+  function seg(t, start, end) {
+    if (end <= start) return t >= start ? 1 : 0;
+    return clamp((t - start) / (end - start));
+  }
+
+  // =========================================================================
+  // 2. ALL 20 NVIDIA CUDA CARDS (SIMPLE, MINIMAL, EASY TO UNDERSTAND)
+  // =========================================================================
+  const CARDS = [
+    {
+      num: '01',
+      tag: 'CORE DEFINITION',
+      title: 'Compute Unified Device Architecture',
+      subtitle: 'CUDA is NVIDIA’s parallel computing platform and programming model built to unlock GPU math power.',
+      bullets: [
+        'Turns graphics chips into programmable supercomputers',
+        'Bridges clean software code with massive silicon',
+        'Powers AI, science & graphics worldwide'
+      ],
+      takeaway: 'CUDA turns NVIDIA GPUs into general-purpose parallel computing engines.',
+      accent: '#76B900',
+      secondary: '#A3E635',
+      layout: 'split-left',
+      kind: 'fullName'
+    },
+    {
+      num: '02',
+      tag: '20-YEAR MILESTONE',
+      title: 'Two Decades of GPU Computing',
+      subtitle: 'Announced in November 2006 and launched in 2007—celebrating 20 years of innovation in 2026.',
+      bullets: [
+        'Nov 2006 — Unveiled with GeForce 8800 GTX',
+        '2007–2016 — Transformed HPC & deep learning',
+        '2026 — 20th anniversary powering modern AI'
+      ],
+      takeaway: 'Twenty years of continuous evolution turned a 2006 idea into AI’s foundation.',
+      accent: '#A3E635',
+      secondary: '#22D3EE',
+      layout: 'center',
+      kind: 'timeline'
+    },
+    {
+      num: '03',
+      tag: 'GPGPU COMPUTING',
+      title: 'Beyond Video Game Graphics',
+      subtitle: 'General-Purpose GPU (GPGPU) computing redirects pixel-shading hardware to solve heavy math.',
+      bullets: [
+        'Traditional GPUs only shaded triangles & pixels',
+        'GPGPU repurposes cores for vectors & matrices',
+        'Delivers orders-of-magnitude math throughput'
+      ],
+      takeaway: 'The exact same silicon that renders 3D worlds also solves scientific equations.',
+      accent: '#22D3EE',
+      secondary: '#76B900',
+      layout: 'split-left',
+      kind: 'gpgpu'
+    },
+    {
+      num: '04',
+      tag: 'PARALLELISM',
+      title: 'Thousands of Cores at Once',
+      subtitle: 'Instead of running a few tasks one-by-one like a CPU, CUDA splits work across thousands of cores.',
+      bullets: [
+        'CPU — Few complex cores built for sequential tasks',
+        'GPU — Thousands of streamlined cores working together',
+        'Ideal when millions of numbers need identical math'
+      ],
+      takeaway: 'Massive parallelism beats raw clock speed whenever workloads can be split.',
+      accent: '#76B900',
+      secondary: '#F59E0B',
+      layout: 'split-left',
+      kind: 'parallel'
+    },
+    {
+      num: '05',
+      tag: 'HARDWARE ECOSYSTEM',
+      title: 'Built Exclusively for NVIDIA GPUs',
+      subtitle: 'CUDA is proprietary to NVIDIA and runs natively across consumer, workstation, and data center GPUs.',
+      bullets: [
+        'GeForce & RTX — Gaming & creator desktops',
+        'Quadro / RTX PRO — Enterprise engineering workstations',
+        'Data Center GPUs — Cloud AI & supercomputing clusters'
+      ],
+      takeaway: 'One unified CUDA codebase scales from a laptop GPU to giant AI clusters.',
+      accent: '#76B900',
+      secondary: '#A3E635',
+      layout: 'center',
+      kind: 'hardware'
+    },
+    {
+      num: '06',
+      tag: 'COMPUTE ROLES',
+      title: 'Host (CPU) & Device (GPU)',
+      subtitle: 'The CPU acts as the Host orchestrating logic, while the GPU acts as the Device crunching parallel math.',
+      bullets: [
+        'Host (CPU) — Runs OS, file I/O & program flow',
+        'PCIe / NVLink — High-speed bridge between chips',
+        'Device (GPU) — Executes heavy parallel workloads'
+      ],
+      takeaway: 'Host and Device divide labor—each processor handles what it does best.',
+      accent: '#F59E0B',
+      secondary: '#76B900',
+      layout: 'split-left',
+      kind: 'hostDevice'
+    },
+    {
+      num: '07',
+      tag: 'PROGRAMMING MODEL',
+      title: 'CUDA Kernels in Action',
+      subtitle: 'A kernel is a specialized function launched once by the CPU and run by thousands of GPU threads.',
+      bullets: [
+        'Written once using the __global__ kernel keyword',
+        'Launched from CPU with <<<blocks, threads>>>',
+        'Each thread computes its own unique data index'
+      ],
+      takeaway: 'Write one clean kernel function; thousands of GPU threads run it in lockstep.',
+      accent: '#22D3EE',
+      secondary: '#A3E635',
+      layout: 'split-left',
+      kind: 'kernels'
+    },
+    {
+      num: '08',
+      tag: 'THREAD ORGANIZATION',
+      title: 'Threads → Blocks → Grid',
+      subtitle: 'CUDA organizes massive parallelism into a clean three-tier spatial hierarchy.',
+      bullets: [
+        'Thread — Single execution unit with unique ID',
+        'Block — Group of threads sharing fast local memory',
+        'Grid — Full array of blocks covering the dataset'
+      ],
+      takeaway: 'A 3D hierarchy of Threads, Blocks, and Grids maps cleanly to 1D, 2D, and 3D data.',
+      accent: '#A3E635',
+      secondary: '#22D3EE',
+      layout: 'split-left',
+      kind: 'hierarchy'
+    },
+    {
+      num: '09',
+      tag: 'SIMT EXECUTION',
+      title: 'SIMT & 32-Thread Warps',
+      subtitle: 'Single Instruction, Multiple Threads (SIMT) executes threads in synchronized groups of 32 called warps.',
+      bullets: [
+        '32 threads form one hardware scheduling warp',
+        'All 32 threads execute the exact same instruction',
+        'Zero-overhead hardware switching hides latency'
+      ],
+      takeaway: '32-thread warps keep execution units saturated at peak efficiency.',
+      accent: '#76B900',
+      secondary: '#22D3EE',
+      layout: 'split-left',
+      kind: 'warps'
+    },
+    {
+      num: '10',
+      tag: 'SPEED TIERS',
+      title: 'Multi-Tier Memory Hierarchy',
+      subtitle: 'Dedicated memory spaces let threads trade capacity for ultra-low latency right on the chip.',
+      bullets: [
+        'Registers & Shared Memory — Fastest on-chip cache',
+        'Constant & Texture — Read-only spatial caching',
+        'Global VRAM — High-capacity storage across all blocks'
+      ],
+      takeaway: 'Keeping hot data in on-chip Shared Memory dramatically multiplies kernel speed.',
+      accent: '#22D3EE',
+      secondary: '#F59E0B',
+      layout: 'split-left',
+      kind: 'memory'
+    },
+    {
+      num: '11',
+      tag: 'SIMPLIFIED MEMORY',
+      title: 'Unified Managed Memory',
+      subtitle: 'Unified Memory creates one shared address pool so CPU and GPU access data without manual copies.',
+      bullets: [
+        'Single pointer shared across Host and Device',
+        'Hardware automatically migrates pages on demand',
+        'Eliminates boilerplate cudaMemcpy calls'
+      ],
+      takeaway: 'One unified memory pool makes GPU programming cleaner and less error-prone.',
+      accent: '#A3E635',
+      secondary: '#22D3EE',
+      layout: 'split-left',
+      kind: 'unified'
+    },
+    {
+      num: '12',
+      tag: 'MULTI-LANGUAGE',
+      title: 'Code in C++, Python, Rust & More',
+      subtitle: 'Built on native C and C++, CUDA integrates seamlessly with Python, Fortran, Julia, and Rust.',
+      bullets: [
+        'C / C++ — Direct low-level hardware control',
+        'Python — Rapid AI & cuTile array programming',
+        'Fortran, Julia & Rust — Native scientific bindings'
+      ],
+      takeaway: 'Use high-level Python for speed of thought or C++ for bare-metal control.',
+      accent: '#22D3EE',
+      secondary: '#76B900',
+      layout: 'center',
+      kind: 'languages'
+    },
+    {
+      num: '13',
+      tag: 'DEVELOPER SUITE',
+      title: 'The Complete CUDA Toolkit',
+      subtitle: 'Everything needed to compile, debug, and profile GPU software in one integrated developer package.',
+      bullets: [
+        'nvcc Compiler — Splits CPU host & GPU device code',
+        'Nsight Profilers — Pinpoints bottlenecks & warp stalls',
+        'Runtime & APIs — Stream, event & memory management'
+      ],
+      takeaway: 'The CUDA Toolkit gives engineers visibility down to individual clock cycles.',
+      accent: '#76B900',
+      secondary: '#F59E0B',
+      layout: 'split-left',
+      kind: 'toolkit'
+    },
+    {
+      num: '14',
+      tag: 'ACCELERATED LIBRARIES',
+      title: 'Plug-and-Play Math Libraries',
+      subtitle: 'Pre-tuned drop-in libraries deliver near-peak hardware performance without writing custom kernels.',
+      bullets: [
+        'cuBLAS — High-speed GPU linear algebra',
+        'cuDNN — Optimized deep neural network primitives',
+        'cuFFT — Rapid Fast Fourier signal transforms'
+      ],
+      takeaway: 'One function call unlocks decades of hand-tuned NVIDIA engineering.',
+      accent: '#A3E635',
+      secondary: '#22D3EE',
+      layout: 'center',
+      kind: 'libraries'
+    },
+    {
+      num: '15',
+      tag: 'AI ENGINE',
+      title: 'Backbone of Modern AI',
+      subtitle: 'PyTorch and TensorFlow rely on CUDA under the hood to accelerate matrix math for AI training and inference.',
+      bullets: [
+        'Powers trillion-parameter neural network training',
+        'Delivers real-time token generation in inference',
+        'Seamless backend behind PyTorch & TensorFlow'
+      ],
+      takeaway: 'Every major AI breakthrough runs on matrix multiplications accelerated by CUDA.',
+      accent: '#76B900',
+      secondary: '#22D3EE',
+      layout: 'split-left',
+      kind: 'aiBackbone'
+    },
+    {
+      num: '16',
+      tag: 'TENSOR CORES',
+      title: 'Tensor Cores & CUDA Tile',
+      subtitle: 'Modern CUDA unlocks specialized AI Tensor Cores using tile-level programming models like CUDA Tile.',
+      bullets: [
+        'Dedicated matrix-multiply engines inside every SM',
+        'CUDA Tile abstracts complex hardware data layouts',
+        'Supports FP16, BF16, FP8 & ultra-fast FP4 math'
+      ],
+      takeaway: 'Tile-level programming unlocks extreme Tensor Core speed with clean code.',
+      accent: '#22D3EE',
+      secondary: '#A3E635',
+      layout: 'split-left',
+      kind: 'tensorTile'
+    },
+    {
+      num: '17',
+      tag: 'DISCOVERY & HPC',
+      title: 'Science & Supercomputing',
+      subtitle: 'Beyond AI, CUDA drives global supercomputers modeling climate, physics, molecules, and new medicines.',
+      bullets: [
+        'Climate & Weather — High-resolution atmospheric grids',
+        'Molecular Dynamics — Protein folding & drug design',
+        'Astrophysics — Fluid & particle universe simulations'
+      ],
+      takeaway: 'CUDA compresses months of supercomputer simulation into hours.',
+      accent: '#22D3EE',
+      secondary: '#76B900',
+      layout: 'center',
+      kind: 'science'
+    },
+    {
+      num: '18',
+      tag: 'CREATIVE PIPELINES',
+      title: 'Media, 3D & Ray Tracing',
+      subtitle: 'Video editors, 3D renderers, and VFX studios rely on CUDA for real-time ray tracing and fast encoding.',
+      bullets: [
+        'Real-Time Ray Tracing — Photorealistic lighting & shadows',
+        'Video Encoding — Hardware-accelerated 8K exports',
+        '3D & VFX — Instant simulation previews in studio tools'
+      ],
+      takeaway: 'Creators render complex 3D frames and high-res video in a fraction of the time.',
+      accent: '#F59E0B',
+      secondary: '#76B900',
+      layout: 'split-left',
+      kind: 'media'
+    },
+    {
+      num: '19',
+      tag: 'DEVELOPER MOAT',
+      title: '11 Million+ CUDA Developers',
+      subtitle: 'A massive global developer community, textbooks, and open libraries create NVIDIA’s durable software moat.',
+      bullets: [
+        '11M+ registered developers building GPU apps',
+        'Thousands of pre-optimized open-source packages',
+        'Deep university & enterprise adoption worldwide'
+      ],
+      takeaway: 'Software familiarity and mature libraries make CUDA the default choice.',
+      accent: '#76B900',
+      secondary: '#A3E635',
+      layout: 'split-left',
+      kind: 'ecosystem'
+    },
+    {
+      num: '20',
+      tag: 'OPEN ALTERNATIVES',
+      title: 'Cross-Vendor Alternatives',
+      subtitle: 'Because CUDA is exclusive to NVIDIA, rival chipmakers build open alternatives like ROCm, oneAPI, and OpenCL.',
+      bullets: [
+        'AMD ROCm — Open-source stack & HIP translation',
+        'Intel oneAPI — Cross-architecture SYCL programming',
+        'OpenCL & Vulkan — Portable open compute standards'
+      ],
+      takeaway: 'Open ecosystems give developers portable paths across non-NVIDIA hardware.',
+      accent: '#22D3EE',
+      secondary: '#F59E0B',
+      layout: 'center',
+      kind: 'alternatives'
+    }
+  ];
+
+  // =========================================================================
+  // 3. OPTIONAL THREE.JS OFF-SCREEN 3D GPU SILICON DIE HERO (WITH FALLBACK)
+  // =========================================================================
+  let threeDie = null;
+  if (hasTHREE) {
+    try {
+      const offCanvas = document.createElement('canvas');
+      offCanvas.width = 760;
+      offCanvas.height = 760;
+      const renderer = new THREE.WebGLRenderer({
+        canvas: offCanvas,
+        alpha: true,
+        antialias: true,
+        preserveDrawingBuffer: true
+      });
+      renderer.setSize(760, 760, false);
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+      camera.position.set(0, 2.2, 5.4);
+      camera.lookAt(0, 0, 0);
+
+      const group = new THREE.Group();
+      scene.add(group);
+
+      // Silicon substrate base plate
+      const baseGeo = new THREE.BoxGeometry(2.6, 0.18, 2.6);
+      const baseMat = new THREE.MeshStandardMaterial({
+        color: 0x111c16,
+        metalness: 0.65,
+        roughness: 0.32
+      });
+      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+      group.add(baseMesh);
+
+      // Wireframe perimeter cage
+      const edgeGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(2.72, 0.34, 2.72));
+      const edgeMat = new THREE.LineBasicMaterial({ color: 0x76b900 });
+      const edgeLines = new THREE.LineSegments(edgeGeo, edgeMat);
+      group.add(edgeLines);
+
+      // 4x4 Array of glowing SM compute cores on top of the die
+      const coreMeshes = [];
+      const coreGeo = new THREE.BoxGeometry(0.42, 0.24, 0.42);
+      for (let gx = 0; gx < 4; gx++) {
+        for (let gz = 0; gz < 4; gz++) {
+          const isCyan = (gx + gz) % 3 === 0;
+          const mat = new THREE.MeshStandardMaterial({
+            color: isCyan ? 0x22d3ee : 0x76b900,
+            emissive: isCyan ? 0x0a3c46 : 0x243b00,
+            roughness: 0.28,
+            metalness: 0.4
+          });
+          const m = new THREE.Mesh(coreGeo, mat);
+          m.position.set((gx - 1.5) * 0.56, 0.22, (gz - 1.5) * 0.56);
+          group.add(m);
+          coreMeshes.push({ mesh: m, idx: gx * 4 + gz });
+        }
+      }
+
+      // Orbital ring around silicon package
+      const ringGeo = new THREE.TorusGeometry(2.25, 0.024, 12, 96);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xa3e635,
+        transparent: true,
+        opacity: 0.55
+      });
+      const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+      ringMesh.rotation.x = Math.PI * 0.45;
+      group.add(ringMesh);
+
+      const pLight1 = new THREE.PointLight(0xa3e635, 1.9, 20);
+      pLight1.position.set(3.5, 4.5, 3.5);
+      scene.add(pLight1);
+
+      const pLight2 = new THREE.PointLight(0x22d3ee, 1.3, 20);
+      pLight2.position.set(-3.5, 2.5, -3);
+      scene.add(pLight2);
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+
+      threeDie = {
+        renderAt(t) {
+          group.rotation.y = t * 0.48;
+          group.rotation.x = Math.sin(t * 0.35) * 0.14;
+          ringMesh.rotation.z = -t * 0.35;
+          coreMeshes.forEach(({ mesh, idx }) => {
+            mesh.position.y = 0.22 + Math.sin(t * 3.0 + idx * 0.45) * 0.06;
+          });
+          renderer.render(scene, camera);
+          return offCanvas;
+        }
+      };
+    } catch (e) {
+      threeDie = null;
+    }
+  }
+
+  // =========================================================================
+  // 4. GSAP DETERMINISTIC MASTER CURVE (SEEKABLE BY `t`)
+  // =========================================================================
+  const motionProxy = { progress: 0 };
+  let masterCurve = null;
+  if (hasGSAP) {
+    try {
+      masterCurve = window.gsap.timeline({ paused: true });
+      masterCurve.to(motionProxy, { progress: 1, duration: 1, ease: 'power3.out' }, 0);
+    } catch (e) {
+      masterCurve = null;
+    }
+  }
+
+  // =========================================================================
+  // 5. STUDIO STATE & DOM CONTROLS
+  // =========================================================================
+  const state = {
+    cardIndex: 0,
+    elapsed: 0,
+    isPlaying: true,
+    autoAdvance: true,
+    isPortrait: false, // false = 16:9 YouTube (30s), true = 9:16 Instagram (4s)
+    lastTs: null,
+    mediaRecorder: null,
+    recordedChunks: []
+  };
+
+  function getDuration() {
+    return state.isPortrait ? 4.0 : 30.0;
+  }
+
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const stageFrame = document.getElementById('stageFrame');
+  const stageWrap = document.getElementById('stageWrap');
+  const pillsContainer = document.getElementById('cardPills');
+  const scrubber = document.getElementById('scrubber');
+  const timecodeEl = document.getElementById('timecode');
+  const btnPlay = document.getElementById('btnPlay');
+  const btnAuto = document.getElementById('btnAuto');
+  const btnRatio = document.getElementById('btnRatio');
+  const btnRec = document.getElementById('btnRec');
+  const toastEl = document.getElementById('toast');
+
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+  }
+
+  // Build top 20 numbered navigation pills
+  CARDS.forEach((card, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'pill' + (idx === 0 ? ' active' : '');
+    btn.textContent = card.num;
+    btn.title = `${card.num}: ${card.title}`;
+    btn.addEventListener('click', () => selectCard(idx, true));
+    pillsContainer.appendChild(btn);
+  });
+
+  function updateChrome() {
+    const dur = getDuration();
+    scrubber.max = dur.toFixed(2);
+    scrubber.value = state.elapsed.toFixed(2);
+
+    const fmt = (sec) => {
+      const s = Math.floor(sec);
+      const mm = String(Math.floor(s / 60)).padStart(2, '0');
+      const ss = String(s % 60).padStart(2, '0');
+      return `${mm}:${ss}`;
+    };
+    timecodeEl.textContent = `${fmt(state.elapsed)} / ${fmt(dur)}`;
+    btnPlay.textContent = state.isPlaying ? 'Pause' : 'Play';
+
+    Array.from(pillsContainer.children).forEach((el, i) => {
+      el.classList.toggle('active', i === state.cardIndex);
+    });
+  }
+
+  function selectCard(idx, resetTime = true) {
+    state.cardIndex = (idx + CARDS.length) % CARDS.length;
+    if (resetTime) state.elapsed = 0;
+    updateChrome();
+    renderFrame();
+  }
+
+  function fitStageFrame() {
+    const wrapRect = stageWrap.getBoundingClientRect();
+    const availW = Math.max(240, wrapRect.width - 28);
+    const availH = Math.max(180, wrapRect.height - 20);
+    const targetRatio = state.isPortrait ? (9 / 16) : (16 / 9);
+
+    let frameW = availW;
+    let frameH = frameW / targetRatio;
+    if (frameH > availH) {
+      frameH = availH;
+      frameW = frameH * targetRatio;
+    }
+
+    stageFrame.style.width = `${Math.floor(frameW)}px`;
+    stageFrame.style.height = `${Math.floor(frameH)}px`;
+
+    const logicalW = state.isPortrait ? 1080 : 1920;
+    const logicalH = state.isPortrait ? 1920 : 1080;
+    if (canvas.width !== logicalW || canvas.height !== logicalH) {
+      canvas.width = logicalW;
+      canvas.height = logicalH;
+    }
+    renderFrame();
+  }
+
+  window.addEventListener('resize', fitStageFrame);
+
+  // =========================================================================
+  // 6. DRAWING PRIMITIVES & OBSIDIAN CARBON ATMOSPHERE
+  // =========================================================================
+  function roundRect(x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function drawGlassPanel(x, y, w, h, r = 20, borderCol = 'rgba(255,255,255,0.12)', fillCol = 'rgba(11, 17, 14, 0.88)') {
+    ctx.save();
+    roundRect(x, y, w, h, r);
+    ctx.fillStyle = fillCol;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = borderCol;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function wrapLines(text, maxWidth) {
+    const words = text.split(' ');
+    const lines = [];
+    let current = '';
+    for (const w of words) {
+      const test = current ? current + ' ' + w : w;
+      if (ctx.measureText(test).width <= maxWidth) {
+        current = test;
+      } else {
+        if (current) lines.push(current);
+        current = w;
+      }
+    }
+    if (current) lines.push(current);
+    return lines;
+  }
+
+  function drawWrappedText(text, x, y, maxWidth, lineHeight, align = 'left') {
+    ctx.textAlign = align;
+    const lines = wrapLines(text, maxWidth);
+    lines.forEach((line, idx) => {
+      ctx.fillText(line, x, y + idx * lineHeight);
+    });
+    return lines.length;
+  }
+
+  // NVIDIA-inspired geometric parallel eye/spiral emblem (pure geometry)
+  function drawCudaEmblem(cx, cy, r, rot, col) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = r * 0.16;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) {
+      const rad = r * (0.35 + i * 0.32);
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, -Math.PI * 0.75 + i * 0.3, Math.PI * 0.65 + i * 0.3);
+      ctx.stroke();
+    }
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawStageBackdrop(W, H, t, dur, card) {
+    // Deep obsidian carbon stage
+    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+    bgGrad.addColorStop(0, '#050807');
+    bgGrad.addColorStop(0.5, '#09110D');
+    bgGrad.addColorStop(1, '#050807');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Breathing emerald / cyan radial illumination
+    const orbX = W * 0.68 + Math.sin(t * 0.45) * W * 0.05;
+    const orbY = H * 0.44 + Math.cos(t * 0.38) * H * 0.04;
+    const glow = ctx.createRadialGradient(orbX, orbY, 30, orbX, orbY, W * 0.62);
+    glow.addColorStop(0, card.accent + '28');
+    glow.addColorStop(0.55, card.secondary + '12');
+    glow.addColorStop(1, 'rgba(5, 8, 7, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // Precision silicon wafer micro-grid
+    ctx.save();
+    ctx.strokeStyle = 'rgba(118, 185, 0, 0.045)';
+    ctx.lineWidth = 1;
+    const step = 64;
+    const shift = (t * 8) % step;
+    for (let x = -step + shift; x < W; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = -step + shift; y < H; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Floating parallel telemetry motes
+    ctx.save();
+    for (let i = 0; i < 28; i++) {
+      const px = ((i * 189.1 + t * (14 + (i % 5) * 4)) % (W + 80)) - 40;
+      const py = ((i * 131.7 + Math.sin(t * 0.7 + i) * 32 + H) % H);
+      const r = 1.5 + (i % 3) * 1.1;
+      ctx.fillStyle = i % 3 === 0 ? card.accent + '66' : 'rgba(244, 247, 245, 0.13)';
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Subtle film-grain texture
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.015)';
+    const seed = Math.floor(t * 24);
+    for (let g = 0; g < 90; g++) {
+      const gx = ((g * 431 + seed * 97) % W);
+      const gy = ((g * 283 + seed * 53) % H);
+      ctx.fillRect(gx, gy, 2, 2);
+    }
+    ctx.restore();
+
+    // Top elapsed progress bar
+    const pct = clamp(t / dur);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillRect(0, 0, W, 6);
+    const barGrad = ctx.createLinearGradient(0, 0, W * pct, 0);
+    barGrad.addColorStop(0, '#76B900');
+    barGrad.addColorStop(1, '#22D3EE');
+    ctx.fillStyle = barGrad;
+    ctx.fillRect(0, 0, W * pct, 6);
+  }
+
+  function drawEditorialCopy(W, H, t, dur, card) {
+    const enterDur = Math.min(0.85, dur * 0.22);
+    const exitDur = Math.min(0.5, dur * 0.15);
+    const enter = easeOutCubic(seg(t, 0, enterDur));
+    const exit = easeInQuad(seg(t, dur - exitDur, dur));
+    const alpha = clamp(enter * (1 - exit));
+    const slideY = (1 - enter) * 26 - exit * 20;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    const padX = state.isPortrait ? 72 : 100;
+    const topY = state.isPortrait ? 78 : 76;
+
+    // Top-left Card Badge: "CARD 01 / 20 · CORE DEFINITION"
+    const badgeText = `CARD ${card.num} / 20  ·  ${card.tag}`;
+    ctx.font = '600 21px "JetBrains Mono", monospace';
+    const badgeW = ctx.measureText(badgeText).width + 44;
+    drawGlassPanel(padX, topY, badgeW, 46, 23, card.accent + '88', 'rgba(11, 17, 14, 0.92)');
+    ctx.fillStyle = card.accent;
+    ctx.beginPath();
+    ctx.arc(padX + 22, topY + 23, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F4F7F5';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badgeText, padX + 38, topY + 24);
+
+    // Top-right Mode / Duration Pill
+    const modeLabel = state.isPortrait ? '9:16 · 4.0s' : '16:9 · 30.0s';
+    const brandW = 240;
+    const brandX = W - padX - brandW;
+    drawGlassPanel(brandX, topY, brandW, 46, 23, 'rgba(118, 185, 0, 0.35)', 'rgba(11, 17, 14, 0.88)');
+    drawCudaEmblem(brandX + 28, topY + 23, 12, t * 0.6, '#76B900');
+    ctx.font = '700 18px "JetBrains Mono", monospace';
+    ctx.fillStyle = '#A3E635';
+    ctx.fillText(`CUDA · ${modeLabel}`, brandX + 48, topY + 24);
+
+    // Headline, Subtitle & Minimal Bullet Points
+    ctx.textBaseline = 'alphabetic';
+    const isCenter = !state.isPortrait && card.layout === 'center';
+
+    if (state.isPortrait) {
+      const titleY = 202 + slideY;
+      ctx.font = '700 58px "Space Grotesk", sans-serif';
+      ctx.fillStyle = '#F4F7F5';
+      const titleLines = drawWrappedText(card.title, padX, titleY, W - padX * 2, 66, 'left');
+
+      const subY = titleY + titleLines * 66 + 12;
+      ctx.font = '400 29px "Inter", sans-serif';
+      ctx.fillStyle = '#CBD5E1';
+      const subLines = drawWrappedText(card.subtitle, padX, subY, W - padX * 2, 40, 'left');
+
+      let bY = subY + subLines * 40 + 26;
+      card.bullets.forEach((b, idx) => {
+        const bEnter = easeOutCubic(seg(t, 0.1 + idx * 0.08, enterDur + 0.15 + idx * 0.08));
+        ctx.save();
+        ctx.globalAlpha = alpha * bEnter;
+        ctx.fillStyle = card.accent;
+        ctx.beginPath();
+        ctx.arc(padX + 10, bY - 8, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = '500 25px "Inter", sans-serif';
+        ctx.fillStyle = '#F4F7F5';
+        ctx.fillText(b, padX + 28, bY);
+        ctx.restore();
+        bY += 42;
+      });
+    } else if (isCenter) {
+      const titleY = 200 + slideY;
+      ctx.font = '700 62px "Space Grotesk", sans-serif';
+      ctx.fillStyle = '#F4F7F5';
+      drawWrappedText(card.title, W / 2, titleY, 1420, 70, 'center');
+
+      ctx.font = '400 27px "Inter", sans-serif';
+      ctx.fillStyle = '#CBD5E1';
+      drawWrappedText(card.subtitle, W / 2, titleY + 54, 1340, 38, 'center');
+    } else {
+      // Landscape Split-Left Editorial Column
+      const titleY = 250 + slideY;
+      ctx.font = '700 60px "Space Grotesk", sans-serif';
+      ctx.fillStyle = '#F4F7F5';
+      const titleLines = drawWrappedText(card.title, padX, titleY, 710, 68, 'left');
+
+      const subY = titleY + titleLines * 68 + 16;
+      ctx.font = '400 27px "Inter", sans-serif';
+      ctx.fillStyle = '#CBD5E1';
+      const subLines = drawWrappedText(card.subtitle, padX, subY, 690, 40, 'left');
+
+      let bY = subY + subLines * 40 + 36;
+      card.bullets.forEach((b, idx) => {
+        const bEnter = easeOutCubic(seg(t, 0.12 + idx * 0.1, enterDur + 0.2 + idx * 0.1));
+        ctx.save();
+        ctx.globalAlpha = alpha * bEnter;
+        drawGlassPanel(padX, bY - 31, 680, 50, 14, 'rgba(118, 185, 0, 0.18)', 'rgba(255, 255, 255, 0.03)');
+        ctx.fillStyle = card.accent;
+        ctx.beginPath();
+        ctx.arc(padX + 24, bY - 6, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = '500 23px "Inter", sans-serif';
+        ctx.fillStyle = '#F4F7F5';
+        ctx.fillText(b, padX + 44, bY + 2);
+        ctx.restore();
+        bY += 64;
+      });
+    }
+
+    // Bottom Key Takeaway Strip
+    const stripH = 72;
+    const stripY = H - 58 - stripH;
+    drawGlassPanel(padX, stripY, W - padX * 2, stripH, 20, card.accent + '66', 'rgba(11, 17, 14, 0.94)');
+    ctx.fillStyle = card.accent;
+    roundRect(padX + 18, stripY + 17, 8, stripH - 34, 4);
+    ctx.fill();
+
+    ctx.font = '700 20px "JetBrains Mono", monospace';
+    ctx.fillStyle = card.accent;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('KEY POINT', padX + 42, stripY + stripH / 2);
+
+    ctx.font = '500 24px "Inter", sans-serif';
+    ctx.fillStyle = '#F4F7F5';
+    ctx.fillText(card.takeaway, padX + 190, stripY + stripH / 2);
+
+    ctx.restore();
+  }
+
+  function getVisualZone(W, H, card) {
+    if (state.isPortrait) {
+      return { cx: W * 0.5, cy: H * 0.67, w: W - 144, h: 720 };
+    }
+    if (card.layout === 'center') {
+      return { cx: W * 0.5, cy: H * 0.60, w: 1640, h: 530 };
+    }
+    return { cx: W * 0.70, cy: H * 0.50, w: 920, h: 680 };
+  }
+
+  // =========================================================================
+  // 7. 20 BESPOKE CONTINUOUS VISUALIZERS (ONE PER CUDA POINT, SEEK-SAFE BY `t`)
+  // =========================================================================
+  function renderCardVisual(W, H, t, dur, card) {
+    const z = getVisualZone(W, H, card);
+    const enter = easeOutCubic(seg(t, 0.08, Math.min(0.95, dur * 0.25)));
+    const exit = 1 - easeInQuad(seg(t, dur - Math.min(0.5, dur * 0.15), dur));
+    ctx.save();
+    ctx.globalAlpha = enter * exit;
+
+    switch (card.kind) {
+      // 01: Full Name — 3D Silicon Die + C-U-D-A Orbital Pillars
+      case 'fullName': {
+        const ringR = Math.min(z.w, z.h) * 0.38 * enter;
+        ctx.strokeStyle = 'rgba(118, 185, 0, 0.32)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 10]);
+        ctx.beginPath();
+        ctx.arc(z.cx, z.cy, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (threeDie) {
+          const hero = threeDie.renderAt(t);
+          const sz = Math.min(z.w, z.h) * 0.72 * enter;
+          ctx.drawImage(hero, z.cx - sz / 2, z.cy - sz / 2, sz, sz);
+        } else {
+          drawCudaEmblem(z.cx, z.cy, 110 * enter, t * 0.4, '#76B900');
+        }
+
+        const letters = [
+          { ch: 'C', word: 'Compute', col: '#76B900', a: -Math.PI * 0.75 },
+          { ch: 'U', word: 'Unified', col: '#A3E635', a: -Math.PI * 0.25 },
+          { ch: 'D', word: 'Device', col: '#22D3EE', a: Math.PI * 0.25 },
+          { ch: 'A', word: 'Architecture', col: '#F59E0B', a: Math.PI * 0.75 }
+        ];
+        letters.forEach((item, i) => {
+          const ang = item.a + Math.sin(t * 0.8 + i) * 0.08;
+          const px = z.cx + Math.cos(ang) * ringR * 1.12;
+          const py = z.cy + Math.sin(ang) * ringR * 0.84;
+          drawGlassPanel(px - 115, py - 34, 230, 68, 18, item.col, 'rgba(11, 17, 14, 0.94)');
+          ctx.fillStyle = item.col;
+          ctx.font = '700 28px "Space Grotesk", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(item.ch, px - 92, py + 1);
+          ctx.fillStyle = '#F4F7F5';
+          ctx.font = '500 20px "Inter", sans-serif';
+          ctx.fillText(item.word, px - 58, py + 1);
+        });
+        break;
+      }
+
+      // 02: Launch History — 2006 to 2026 20-Year Milestone Arc
+      case 'timeline': {
+        const eras = [
+          { yr: 'NOV 2006', title: 'CUDA Unveiled', desc: 'First GPU parallel model', col: '#22D3EE' },
+          { yr: '2007', title: 'CUDA 1.0 Release', desc: 'GeForce 8800 GTX launch', col: '#76B900' },
+          { yr: '2012–2018', title: 'Deep Learning & Tensor', desc: 'AlexNet & Volta Tensor Cores', col: '#A3E635' },
+          { yr: '2026', title: '20th Anniversary', desc: 'CUDA 13+ & global AI scale', col: '#F59E0B' }
+        ];
+        const cols = state.isPortrait ? 1 : 4;
+        const gap = 22;
+        const cw = (z.w - gap * (cols - 1)) / cols;
+        const ch = state.isPortrait ? 150 : 390;
+        const sx = z.cx - z.w / 2;
+        const sy = z.cy - (state.isPortrait ? (ch * 4 + gap * 3) / 2 : ch / 2);
+
+        if (!state.isPortrait) {
+          ctx.strokeStyle = 'rgba(118, 185, 0, 0.45)';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(sx + 40, sy + 64);
+          ctx.lineTo(sx + z.w - 40, sy + 64);
+          ctx.stroke();
+        }
+
+        eras.forEach((e, i) => {
+          const x = state.isPortrait ? sx : sx + i * (cw + gap);
+          const y = state.isPortrait ? sy + i * (ch + gap) : sy + Math.sin(t * 2 + i) * 5;
+          drawGlassPanel(x, y, cw, ch, 22, e.col, 'rgba(11, 17, 14, 0.92)');
+          ctx.fillStyle = e.col;
+          ctx.font = '700 22px "JetBrains Mono", monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(e.yr, x + 26, y + (state.isPortrait ? 38 : 64));
+
+          ctx.fillStyle = '#F4F7F5';
+          ctx.font = '700 28px "Space Grotesk", sans-serif';
+          ctx.fillText(e.title, x + 26, y + (state.isPortrait ? 80 : 138));
+
+          ctx.fillStyle = '#CBD5E1';
+          ctx.font = '400 21px "Inter", sans-serif';
+          drawWrappedText(e.desc, x + 26, y + (state.isPortrait ? 116 : 196), cw - 52, 30, 'left');
+        });
+        break;
+      }
+
+      // 03: GPGPU Power — Pixels & Triangles Transforming into Math Tensors
+      case 'gpgpu': {
+        const bw = Math.min(z.w - 40, 820);
+        const lx = z.cx - bw / 2;
+        const topY = z.cy - 230;
+        const botY = z.cy + 40;
+
+        drawGlassPanel(lx, topY, bw, 170, 22, '#22D3EE', 'rgba(12, 24, 30, 0.92)');
+        ctx.fillStyle = '#22D3EE';
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('CLASSIC GPU · GRAPHICS PIPELINE', lx + 28, topY + 38);
+        ctx.fillStyle = '#F4F7F5';
+        ctx.font = '500 23px "Inter", sans-serif';
+        ctx.fillText('3D Polygons → Pixel Shaders → Framebuffer Display', lx + 28, topY + 86);
+
+        // Animated flow arrows
+        [-180, 0, 180].forEach((dx, i) => {
+          const ax = z.cx + dx;
+          ctx.strokeStyle = '#76B900';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(ax, topY + 170);
+          ctx.lineTo(ax, botY);
+          ctx.stroke();
+          const p = (t * 0.8 + i * 0.3) % 1;
+          ctx.fillStyle = '#A3E635';
+          ctx.beginPath();
+          ctx.arc(ax, lerp(topY + 170, botY, p), 7, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        drawGlassPanel(lx, botY, bw, 195, 22, '#76B900', 'rgba(14, 26, 16, 0.94)');
+        ctx.fillStyle = '#76B900';
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.fillText('CUDA GPGPU · GENERAL-PURPOSE COMPUTE', lx + 28, botY + 38);
+        ctx.fillStyle = '#F4F7F5';
+        ctx.font = '500 23px "Inter", sans-serif';
+        ctx.fillText('Vectors, Matrices, Physics & Neural Networks at Scale', lx + 28, botY + 86);
+
+        // Live matrix cells pulsing inside GPGPU box
+        for (let c = 0; c < 8; c++) {
+          const cx = lx + 28 + c * ((bw - 56) / 8);
+          const cw = (bw - 56) / 8 - 10;
+          const active = Math.sin(t * 4 + c * 0.7) > 0;
+          ctx.fillStyle = active ? 'rgba(118, 185, 0, 0.45)' : 'rgba(34, 211, 238, 0.2)';
+          roundRect(cx, botY + 124, cw, 44, 8);
+          ctx.fill();
+        }
+        break;
+      }
+
+      // 04: Parallel Processing — 4 Large CPU Cores vs. 64-Core GPU Grid
+      case 'parallel': {
+        const bw = Math.min(z.w - 32, 840);
+        const lx = z.cx - bw / 2;
+
+        // Top: CPU Sequential Lane
+        const cpuY = z.cy - 245;
+        drawGlassPanel(lx, cpuY, bw, 185, 22, '#F59E0B', 'rgba(28, 20, 12, 0.92)');
+        ctx.fillStyle = '#F59E0B';
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('CPU · FEW COMPLEX CORES (SEQUENTIAL)', lx + 26, cpuY + 36);
+
+        const activeCpu = Math.floor(t * 2.5) % 4;
+        for (let c = 0; c < 4; c++) {
+          const cw = (bw - 88) / 4;
+          const cx = lx + 26 + c * (cw + 12);
+          const lit = c === activeCpu;
+          drawGlassPanel(cx, cpuY + 66, cw, 92, 14, lit ? '#F59E0B' : 'rgba(255,255,255,0.12)', lit ? 'rgba(245, 158, 11, 0.28)' : 'rgba(255,255,255,0.03)');
+          ctx.fillStyle = lit ? '#F59E0B' : '#94A39B';
+          ctx.font = '700 18px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(`CORE ${c + 1}`, cx + cw / 2, cpuY + 112);
+        }
+
+        // Bottom: GPU Massively Parallel Core Array
+        const gpuY = z.cy - 25;
+        drawGlassPanel(lx, gpuY, bw, 275, 22, '#76B900', 'rgba(12, 24, 15, 0.94)');
+        ctx.fillStyle = '#76B900';
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('NVIDIA GPU · THOUSANDS OF CORES (SIMULTANEOUS)', lx + 26, gpuY + 36);
+
+        const cols = 16;
+        const rows = 4;
+        const pad = 26;
+        const cellW = (bw - pad * 2 - (cols - 1) * 6) / cols;
+        const cellH = 38;
+        const wavePos = (t * 6) % cols;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const cx = lx + pad + c * (cellW + 6);
+            const cy = gpuY + 68 + r * (cellH + 8);
+            const pulse = 0.45 + 0.55 * Math.sin(t * 5 - c * 0.4 + r * 0.6);
+            ctx.fillStyle = pulse > 0.65 ? '#76B900' : 'rgba(118, 185, 0, 0.28)';
+            roundRect(cx, cy, cellW, cellH, 6);
+            ctx.fill();
+          }
+        }
+        break;
+      }
+
+      // 05: NVIDIA Exclusivity — GeForce RTX, Quadro/Pro, Data Center
+      case 'hardware': {
+        const tiers = [
+          { name: 'GeForce RTX', role: 'CONSUMER & CREATORS', spec: 'Desktop & Laptop GPUs', col: '#76B900' },
+          { name: 'RTX PRO / Quadro', role: 'WORKSTATION DESIGN', spec: 'CAD, Simulation & Studio', col: '#A3E635' },
+          { name: 'Data Center GPUs', role: 'AI & SUPERCOMPUTERS', spec: 'H100 / Blackwell / Rubin', col: '#22D3EE' }
+        ];
+        const cols = state.isPortrait ? 1 : 3;
+        const gap = 24;
+        const cw = (z.w - gap * (cols - 1)) / cols;
+        const ch = state.isPortrait ? 195 : 390;
+        const sx = z.cx - z.w / 2;
+        const sy = z.cy - (state.isPortrait ? (ch * 3 + gap * 2) / 2 : ch / 2);
+
+        tiers.forEach((tier, i) => {
+          const x = state.isPortrait ? sx : sx + i * (cw + gap);
+          const y = state.isPortrait ? sy + i * (ch + gap) : sy + Math.sin(t * 2 + i * 1.1) * 6;
+          drawGlassPanel(x, y, cw, ch, 24, tier.col, 'rgba(11, 17, 14, 0.94)');
+
+          ctx.fillStyle = tier.col;
+          ctx.font = '700 18px "JetBrains Mono", monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(tier.role, x + 28, y + 48);
+
+          ctx.fillStyle = '#F4F7F5';
+          ctx.font = '700 34px "Space Grotesk", sans-serif';
+          ctx.fillText(tier.name, x + 28, y + 104);
+
+          ctx.fillStyle = '#CBD5E1';
+          ctx.font = '400 22px "Inter", sans-serif';
+          ctx.fillText(tier.spec, x + 28, y + 152);
+
+          if (!state.isPortrait) {
+            drawGlassPanel(x + 28, y + ch - 94, cw - 56, 56, 14, tier.col + '88', tier.col + '18');
+            ctx.fillStyle = tier.col;
+            ctx.font = '700 18px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('100% NATIVE CUDA', x + cw / 2, y + ch - 66);
+          }
+        });
+        break;
+      }
+
+      // 06: Host & Device Model — Bidirectional PCIe/NVLink Pipeline
+      case 'hostDevice': {
+        const bw = Math.min(z.w - 32, 840);
+        const boxW = bw * 0.36;
+        const boxH = 340;
+        const leftX = z.cx - bw / 2;
+        const rightX = z.cx + bw / 2 - boxW;
+        const by = z.cy - boxH / 2;
+
+        // Host CPU
+        drawGlassPanel(leftX, by, boxW, boxH, 24, '#F59E0B', 'rgba(28, 20, 12, 0.94)');
+        ctx.fillStyle = '#F59E0B';
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('HOST', leftX + boxW / 2, by + 54);
+        ctx.fillStyle = '#F4F7F5';
+        ctx.font = '700 38px "Space Grotesk", sans-serif';
+        ctx.fillText('CPU', leftX + boxW / 2, by + 108);
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = '400 20px "Inter", sans-serif';
+        drawWrappedText('Sequential logic, OS & kernel launch', leftX + boxW / 2, by + 178, boxW - 40, 30, 'center');
+
+        // Device GPU
+        drawGlassPanel(rightX, by, boxW, boxH, 24, '#76B900', 'rgba(12, 24, 15, 0.94)');
+        ctx.fillStyle = '#76B900';
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.fillText('DEVICE', rightX + boxW / 2, by + 54);
+        ctx.fillStyle = '#F4F7F5';
+        ctx.font = '700 38px "Space Grotesk", sans-serif';
+        ctx.fillText('GPU', rightX + boxW / 2, by + 108);
+        ctx.fillStyle = '#CBD5E1';
+        ctx.font = '400 20px "Inter", sans-serif';
+        drawWrappedText('Parallel math & thousands of threads', rightX + boxW / 2, by + 178, boxW - 40, 30, 'center');
+
+        // Bidirectional Bus
+        const bStart = leftX + boxW;
+        const bEnd = rightX;
+        [-44, 44].forEach((dy, idx) => {
+          const ly = z.cy + dy;
+          ctx.strokeStyle = idx === 0 ? '#22D3EE' : '#76B900';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(bStart, ly);
+          ctx.lineTo(bEnd, ly);
+          ctx.stroke();
+
+          const p = (t * 0.8 + idx * 0.5) % 1;
+          const px = idx === 0 ? lerp(bStart, bEnd, p) : lerp(bEnd, bStart, p);
+          ctx.fillStyle = idx === 0 ? '#22D3EE' : '#A3E635';
+          ctx.beginPath();
+          ctx.arc(px, ly, 8, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        ctx.fillStyle = '#94A39B';
+        ctx.font = '700 16px "JetBrains Mono", monospace';
+        ctx.fillText('PCIe / NVLink', z.cx, z.cy);
+        break;
+      }
+
+      // 07: CUDA Kernels — Single Kernel Fan-Out to Thread Grid
+      case 'kernels': {
+        const bw = Math.min(z.w - 32, 820);
+        const lx = z.cx - bw / 2;
+        const codeY = z.cy - 245;
+
+        drawGlassPanel(lx, codeY, bw, 155, 22, '#22D3EE', 'rgba(10, 20, 28, 0.95)');
+        ctx.fillStyle = '#22D3EE';
+        ctx.font = '700 19px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('__global__ void vectorAdd(float* A, float* B, float* C)', lx + 28, codeY + 46);
+        ctx.fillStyle = '#A3E635';
+        ctx.font = '600 20px "JetBrains Mono", monospace';
+        ctx.fillText('int i = blockIdx.x * blockDim.x + threadIdx.x;  C[i] = A[i] + B[i];', lx + 28, codeY + 102);
+
+        // Fan-out rays to 12 simultaneous thread lanes
+        const count = 12;
+        const laneY = z.cy + 65;
+        for (let i = 0; i < count; i++) {
+          const tx = lx + 34 + i * ((bw - 68) / (count - 1));
+          ctx.strokeStyle = 'rgba(118, 185, 0, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(z.cx, codeY + 155);
+          ctx.lineTo(tx, laneY);
+          ctx.stroke();
+
+          const p = (t * 0.9 + i * 0.08) % 1;
+          ctx.fillStyle = '#76B900';
+          ctx.beginPath();
+          ctx.arc(lerp(z.cx, tx, p), lerp(codeY + 155, laneY, p), 5, 0, Math.PI * 2);
+          ctx.fill();
+
+          drawGlassPanel(tx - 24, laneY, 48, 150, 12, '#76B900', 'rgba(14, 26, 16, 0.94)');
+          ctx.fillStyle = '#A3E635';
+          ctx.font = '700 15px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(`T${i}`, tx, laneY + 34);
+          ctx.fillStyle = '#F4F7F5';
+          ctx.font = '600 14px "JetBrains Mono", monospace';
+          ctx.fillText(`C[${i}]`, tx, laneY + 112);
+        }
+        break;
+      }
+
+      // 08: Execution Hierarchy — Grid -> Blocks -> Threads Nested Containers
+      case 'hierarchy': {
+        const gw = Math.min(z.w - 32, 820);
+        const gh = 500;
+        const gx = z.cx - gw / 2;
+        const gy = z.cy - gh / 2;
+
+        // Outer GRID
+        drawGlassPanel(gx, gy, gw, gh, 26, '#22D3EE', 'rgba(10, 20, 26, 0.9)');
+        ctx.fillStyle = '#22D3EE';
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('GRID (ENTIRE KERNEL LAUNCH)', gx + 28, gy + 36);
+
+        // 2x2 BLOCKS inside Grid
+        const bGap = 22;
+        const bw = (gw - 56 - bGap) / 2;
+        const bh = (gh - 88 - bGap) / 2;
+        for (let br = 0; br < 2; br++) {
+          for (let bc = 0; bc < 2; bc++) {
+            const bx = gx + 28 + bc * (bw + bGap);
+            const by = gy + 66 + br * (bh + bGap);
+            const bIdx = br * 2 + bc;
+            drawGlassPanel(bx, by, bw, bh, 18, '#76B900', 'rgba(14, 26, 17, 0.94)');
+            ctx.fillStyle = '#A3E635';
+            ctx.font = '700 17px "JetBrains Mono", monospace';
+            ctx.fillText(`BLOCK (${bc},${br})`, bx + 18, by + 28);
+
+            // 4x2 THREADS inside each Block
+            for (let tr = 0; tr < 2; tr++) {
+              for (let tc = 0; tc < 4; tc++) {
+                const tw = (bw - 36 - 24) / 4;
+                const th = 44;
+                const tx = bx + 18 + tc * (tw + 8);
+                const ty = by + 52 + tr * (th + 10);
+                const pulse = Math.sin(t * 4 + bIdx + tc + tr) > 0;
+                ctx.fillStyle = pulse ? '#76B900' : 'rgba(118, 185, 0, 0.32)';
+                roundRect(tx, ty, tw, th, 8);
+                ctx.fill();
+                ctx.fillStyle = '#050807';
+                ctx.font = '700 14px "JetBrains Mono", monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText(`T${tr * 4 + tc}`, tx + tw / 2, ty + th / 2 + 1);
+                ctx.textAlign = 'left';
+              }
+            }
+          }
+        }
+        break;
+      }
+
+      // 09: SIMT & Warps — 32 Synchronized Lanes Marching in Lockstep
+      case 'warps': {
+        const bw = Math.min(z.w - 32, 840);
+        const bh = 490;
+        const bx = z.cx - bw / 2;
+        const by = z.cy - bh / 2;
+
+        drawGlassPanel(bx, by, bw, bh, 24, '#76B900', 'rgba(11, 19, 14, 0.94)');
+        ctx.fillStyle = '#A3E635';
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('SIMT WARP SCHEDULER · 32 THREADS IN LOCKSTEP', bx + 28, by + 40);
+
+        // Moving instruction wave across 32 thread lanes (4 rows x 8 cols)
+        const cols = 8;
+        const rows = 4;
+        const cw = (bw - 56 - (cols - 1) * 12) / cols;
+        const ch = 76;
+        const activeRow = Math.floor(t * 2.2) % rows;
+
+        for (let r = 0; r < rows; r++) {
+          const isFire = r === activeRow;
+          for (let c = 0; c < cols; c++) {
+            const tid = r * cols + c;
+            const cx = bx + 28 + c * (cw + 12);
+            const cy = by + 78 + r * (ch + 16);
+            drawGlassPanel(
+              cx, cy, cw, ch, 12,
+              isFire ? '#22D3EE' : 'rgba(118, 185, 0, 0.35)',
+              isFire ? 'rgba(34, 211, 238, 0.24)' : 'rgba(118, 185, 0, 0.1)'
+            );
+            ctx.fillStyle = isFire ? '#22D3EE' : '#A3E635';
+            ctx.font = '700 17px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(`T${String(tid).padStart(2, '0')}`, cx + cw / 2, cy + ch / 2 + 1);
+          }
+        }
+        break;
+      }
+
+      // 10: Memory Hierarchy — Latency vs Capacity Speed Pyramid
+      case 'memory': {
+        const tiers = [
+          { name: 'Registers & Shared Memory', speed: 'ULTRA-FAST · ~1–20 CYCLES', ratio: 0.46, col: '#22D3EE' },
+          { name: 'Constant & Texture Cache', speed: 'FAST READ-ONLY · ON-CHIP', ratio: 0.64, col: '#A3E635' },
+          { name: 'L2 Cache', speed: 'HIGH BANDWIDTH · SHARED', ratio: 0.82, col: '#76B900' },
+          { name: 'Global Memory (HBM / GDDR)', speed: 'MASSIVE CAPACITY · UP TO 192+ GB', ratio: 1.0, col: '#F59E0B' }
+        ];
+        const maxW = Math.min(z.w - 32, 840);
+        const rowH = 98;
+        const gap = 18;
+        const topY = z.cy - (tiers.length * rowH + (tiers.length - 1) * gap) / 2;
+
+        tiers.forEach((tier, i) => {
+          const w = maxW * tier.ratio;
+          const x = z.cx - w / 2;
+          const y = topY + i * (rowH + gap);
+          const pulse = Math.sin(t * 3 - i * 0.8) > 0.2;
+          drawGlassPanel(x, y, w, rowH, 18, tier.col, pulse ? tier.col + '22' : 'rgba(11, 17, 14, 0.92)');
+          ctx.fillStyle = '#F4F7F5';
+          ctx.font = '700 22px "Space Grotesk", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(tier.name, z.cx, y + 36);
+
+          ctx.fillStyle = tier.col;
+          ctx.font = '600 16px "JetBrains Mono", monospace';
+          ctx.fillText(tier.speed, z.cx, y + 70);
+        });
+        break;
+      }
+
+      // 11: Unified Memory — Merged Single Address Pool
+      case 'unified': {
+        const bw = Math.min(z.w - 32, 820);
+        const lx = z.cx - bw / 2;
+
+        // Top: CPU & GPU Processors
+        const chipW = (bw - 40) / 2;
+        const chipY = z.cy - 235;
+        drawGlassPanel(lx, chipY, chipW, 130, 20, '#F59E0B', 'rgba(28, 20, 12, 0.92)');
+        ctx.fillStyle = '#F59E0B';
+        ctx.font = '700 26px "Space Grotesk", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('HOST CPU', lx + chipW / 2, chipY + 65);
+
+        drawGlassPanel(lx + chipW + 40, chipY, chipW, 130, 20, '#76B900', 'rgba(12, 24, 15, 0.92)');
+        ctx.fillStyle = '#76B900';
+        ctx.fillText('DEVICE GPU', lx + chipW + 40 + chipW / 2, chipY + 65);
+
+        // Automatic Page Migration Beams
+        [lx + chipW / 2, lx + chipW + 40 + chipW / 2].forEach((px, idx) => {
+          ctx.strokeStyle = '#22D3EE';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(px, chipY + 130);
+          ctx.lineTo(px, z.cy + 40);
+          ctx.stroke();
+          const p = (t * 0.9 + idx * 0.45) % 1;
+          ctx.fillStyle = '#A3E635';
+          ctx.beginPath();
+          ctx.arc(px, lerp(chipY + 130, z.cy + 40, p), 8, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Bottom: Single Unified Memory Space
+        const poolY = z.cy + 40;
+        drawGlassPanel(lx, poolY, bw, 195, 24, '#22D3EE', 'rgba(10, 24, 30, 0.95)');
+        ctx.fillStyle = '#22D3EE';
+        ctx.font = '700 22px "JetBrains Mono", monospace';
+        ctx.fillText('UNIFIED MANAGED MEMORY POOL (cudaMallocManaged)', z.cx, poolY + 52);
+        ctx.fillStyle = '#F4F7F5';
+        ctx.font = '500 23px "Inter", sans-serif';
+        ctx.fillText('Single pointer · Automatic page migration · Zero manual copy', z.cx, poolY + 118);
+        break;
+      }
+
+      // 12: Supported Languages — C++, Python, Fortran, Julia, Rust
+      case 'languages': {
+        const langs = [
+          { name: 'C / C++', tag: 'NATIVE CORE', col: '#76B900' },
+          { name: 'Python', tag: 'AI & cuTile', col: '#22D3EE' },
+          { name: 'Fortran', tag: 'HPC & PHYSICS', col: '#A3E635' },
+          { name: 'Julia', tag: 'SCIENTIFIC ML', col: '#F59E0B' },
+          { name: 'Rust', tag: 'MEMORY-SAFE GPU', col: '#34D399' }
+        ];
+        const cols = state.isPortrait ? 1 : 5;
+        const gap = 18;
+        const cw = (z.w - gap * (cols - 1)) / cols;
+        const ch = state.isPortrait ? 116 : 330;
+        const sx = z.cx - z.w / 2;
+        const sy = z.cy - (state.isPortrait ? (ch * 5 + gap * 4) / 2 : ch / 2);
+
+        langs.forEach((l, i) => {
+          const x = state.isPortrait ? sx : sx + i * (cw + gap);
+          const y = state.isPortrait ? sy + i * (ch + gap) : sy + Math.sin(t * 2.2 + i * 0.9) * 8;
+          drawGlassPanel(x, y, cw, ch, 22, l.col, 'rgba(11, 17, 14, 0.94)');
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = l.col;
+          ctx.font = '700 16px "JetBrains Mono", monospace';
+          ctx.fillText(l.tag, x + cw / 2, y + (state.isPortrait ? 36 : 72));
+          ctx.fillStyle = '#F4F7F5';
+          ctx.font = '700 32px "Space Grotesk", sans-serif';
+          ctx.fillText(l.name, x + cw / 2, y + (state.isPortrait ? 78 : 168));
+        });
+        break;
+      }
+
+      // 13: The CUDA Toolkit — nvcc, Nsight Profilers, Runtime
+      case 'toolkit': {
+        const tools = [
+          { title: 'nvcc Compiler', sub: 'Compiles host C++ and GPU PTX/SASS binaries', col: '#76B900' },
+          { title: 'Nsight Compute & Systems', sub: 'Visual timeline & warp-level performance profiler', col: '#22D3EE' },
+          { title: 'CUDA Runtime & Driver APIs', sub: 'Async streams, events & multi-GPU orchestration', col: '#A3E635' }
+        ];
+        const bw = Math.min(z.w - 32, 820);
+        const rh = 136;
+        const gap = 22;
+        const lx = z.cx - bw / 2;
+        const topY = z.cy - (rh * 3 + gap * 2) / 2;
+
+        tools.forEach((tool, i) => {
+          const y = topY + i * (rh + gap);
+          const active = Math.floor(t / 2.2) % 3 === i;
+          drawGlassPanel(lx, y, bw, rh, 22, active ? tool.col : 'rgba(255,255,255,0.14)', 'rgba(11, 17, 14, 0.94)');
+          ctx.fillStyle = tool.col;
+          roundRect(lx + 22, y + 26, 8, rh - 52, 4);
+          ctx.fill();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = tool.col;
+          ctx.font = '700 28px "Space Grotesk", sans-serif';
+          ctx.fillText(tool.title, lx + 48, y + 48);
+          ctx.fillStyle = '#CBD5E1';
+          ctx.font = '400 21px "Inter", sans-serif';
+          ctx.fillText(tool.sub, lx + 48, y + 92);
+        });
+        break;
+      }
+
+      // 14: Pre-Built Libraries — cuBLAS, cuDNN, cuFFT
+      case 'libraries': {
+        const libs = [
+          { name: 'cuBLAS', domain: 'LINEAR ALGEBRA', desc: 'Matrix & vector math at peak FLOPS', col: '#76B900' },
+          { name: 'cuDNN', domain: 'DEEP LEARNING', desc: 'Convolutions, attention & normalization', col: '#22D3EE' },
+          { name: 'cuFFT', domain: 'SIGNAL PROCESSING', desc: 'Ultra-fast 1D/2D/3D Fourier transforms', col: '#A3E635' }
+        ];
+        const cols = state.isPortrait ? 1 : 3;
+        const gap = 24;
+        const cw = (z.w - gap * (cols - 1)) / cols;
+        const ch = state.isPortrait ? 195 : 370;
+        const sx = z.cx - z.w / 2;
+        const sy = z.cy - (state.isPortrait ? (ch * 3 + gap * 2) / 2 : ch / 2);
+
+        libs.forEach((lib, i) => {
+          const x = state.isPortrait ? sx : sx + i * (cw + gap);
+          const y = state.isPortrait ? sy + i * (ch + gap) : sy + Math.sin(t * 2 + i) * 6;
+          drawGlassPanel(x, y, cw, ch, 24, lib.col, 'rgba(11, 17, 14, 0.94)');
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = lib.col;
+          ctx.font = '700 18px "JetBrains Mono", monospace';
+          ctx.fillText(lib.domain, x + 28, y + 48);
+          ctx.fillStyle = '#F4F7F5';
+          ctx.font = '700 42px "Space Grotesk", sans-serif';
+          ctx.fillText(lib.name, x + 28, y + 110);
+          ctx.fillStyle = '#CBD5E1';
+          ctx.font = '400 22px "Inter", sans-serif';
+          drawWrappedText(lib.desc, x + 28, y + 168, cw - 56, 32, 'left');
+        });
+        break;
+      }
+
+      // 15: Backbone of Modern AI — PyTorch / TensorFlow -> CUDA -> Matrix Math
+      case 'aiBackbone': {
+        const bw = Math.min(z.w - 32, 820);
+        const lx = z.cx - bw / 2;
+        const stages = [
+          { label: 'AI FRAMEWORKS · PyTorch & TensorFlow', sub: 'High-level neural network graphs', col: '#F59E0B' },
+          { label: 'CUDA & cuDNN ACCELERATION LAYER', sub: 'Fused kernels & async GPU streams', col: '#76B900' },
+          { label: 'MASSIVE MATRIX MULTIPLICATION (GEMM)', sub: 'Training & real-time inference at scale', col: '#22D3EE' }
+        ];
+        const rh = 132;
+        const gap = 26;
+        const topY = z.cy - (rh * 3 + gap * 2) / 2;
+
+        stages.forEach((st, i) => {
+          const y = topY + i * (rh + gap);
+          drawGlassPanel(lx, y, bw, rh, 22, st.col, 'rgba(11, 17, 14, 0.94)');
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = st.col;
+          ctx.font = '700 22px "JetBrains Mono", monospace';
+          ctx.fillText(st.label, z.cx, y + 46);
+          ctx.fillStyle = '#F4F7F5';
+          ctx.font = '500 22px "Inter", sans-serif';
+          ctx.fillText(st.sub, z.cx, y + 88);
+
+          if (i < 2) {
+            const p = (t * 1.1 + i * 0.4) % 1;
+            ctx.fillStyle = '#A3E635';
+            ctx.beginPath();
+            ctx.arc(z.cx, y + rh + gap * p, 7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        });
+        break;
+      }
+
+      // 16: Tensor Core & CUDA Tile — Matrix Tile C = A x B + C
+      case 'tensorTile': {
+        const bw = Math.min(z.w - 32, 820);
+        const bh = 470;
+        const bx = z.cx - bw / 2;
+        const by = z.cy - bh / 2;
+
+        drawGlassPanel(bx, by, bw, bh, 24, '#22D3EE', 'rgba(10, 20, 26, 0.94)');
+        ctx.fillStyle = '#22D3EE';
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('CUDA TILE · TENSOR CORE MATRIX ENGINE (D = A × B + C)', z.cx, by + 44);
+
+        const tileSz = 165;
+        const gap = 36;
+        const startX = z.cx - (tileSz * 3 + gap * 2) / 2;
+        const ty = z.cy - tileSz / 2 + 12;
+
+        const mats = [
+          { name: 'TILE A', sub: 'FP16 / FP8', col: '#76B900' },
+          { name: 'TILE B', sub: 'FP16 / FP8', col: '#A3E635' },
+          { name: 'ACCUM C', sub: 'FP32 OUT', col: '#22D3EE' }
+        ];
+
+        mats.forEach((m, idx) => {
+          const mx = startX + idx * (tileSz + gap);
+          drawGlassPanel(mx, ty, tileSz, tileSz, 18, m.col, 'rgba(11, 17, 14, 0.96)');
+          // 4x4 sub-tile grid
+          for (let r = 0; r < 4; r++) {
+            for (let c = 0; c < 4; c++) {
+              const lit = Math.sin(t * 4 + idx + r * 0.8 + c * 0.6) > 0;
+              ctx.fillStyle = lit ? m.col + '66' : 'rgba(255,255,255,0.06)';
+              roundRect(mx + 18 + c * 33, ty + 18 + r * 33, 27, 27, 5);
+              ctx.fill();
+            }
+          }
+          ctx.fillStyle = m.col;
+          ctx.font = '700 20px "JetBrains Mono", monospace';
+          ctx.fillText(m.name, mx + tileSz / 2, ty + tileSz + 30);
+          ctx.fillStyle = '#94A39B';
+          ctx.font = '600 16px "JetBrains Mono", monospace';
+          ctx.fillText(m.sub, mx + tileSz / 2, ty + tileSz + 56);
+        });
+        break;
+      }
+
+      // 17: Science & Supercomputing — 4 Scientific Domains
+      case 'science': {
+        const domains = [
+          { title: 'Climate Modeling', sub: 'Global weather & ocean grids', col: '#22D3EE' },
+          { title: 'Molecular Dynamics', sub: 'Protein folding & drug discovery', col: '#76B900' },
+          { title: 'Quantum & Physics', sub: 'Particle & fluid simulations', col: '#A3E635' },
+          { title: 'Genomics & Imaging', sub: 'Rapid DNA & medical scans', col: '#F59E0B' }
+        ];
+        const cols = state.isPortrait ? 1 : 2;
+        const gap = 24;
+        const cw = (z.w - gap * (cols - 1)) / cols;
+        const ch = state.isPortrait ? 150 : 210;
+        const sx = z.cx - z.w / 2;
+        const sy = z.cy - (state.isPortrait ? (ch * 4 + gap * 3) / 2 : (ch * 2 + gap) / 2);
+
+        domains.forEach((d, i) => {
+          const x = sx + (i % cols) * (cw + gap);
+          const y = sy + Math.floor(i / cols) * (ch + gap) + Math.sin(t * 2 + i) * 5;
+          drawGlassPanel(x, y, cw, ch, 22, d.col, 'rgba(11, 17, 14, 0.94)');
+          ctx.fillStyle = d.col;
+          roundRect(x + 24, y + 28, 8, ch - 56, 4);
+          ctx.fill();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#F4F7F5';
+          ctx.font = '700 32px "Space Grotesk", sans-serif';
+          ctx.fillText(d.title, x + 52, y + ch * 0.38);
+          ctx.fillStyle = '#CBD5E1';
+          ctx.font = '400 22px "Inter", sans-serif';
+          ctx.fillText(d.sub, x + 52, y + ch * 0.68);
+        });
+        break;
+      }
+
+      // 18: Media & 3D Acceleration — Ray Tracing & Video Encoding
+      case 'media': {
+        const bw = Math.min(z.w - 32, 820);
+        const bh = 470;
+        const bx = z.cx - bw / 2;
+        const by = z.cy - bh / 2;
+
+        drawGlassPanel(bx, by, bw, bh, 24, '#F59E0B', 'rgba(20, 16, 12, 0.94)');
+        ctx.fillStyle = '#F59E0B';
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('REAL-TIME RAY TRACING & NVENC MEDIA ENGINE', bx + 28, by + 42);
+
+        // Animated light rays bouncing off sphere
+        const srcX = bx + 110;
+        const srcY = by + 150;
+        const sphereX = z.cx + 40;
+        const sphereY = z.cy + 20;
+
+        ctx.fillStyle = 'rgba(118, 185, 0, 0.22)';
+        ctx.beginPath();
+        ctx.arc(sphereX, sphereY, 105, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#76B900';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        for (let r = 0; r < 5; r++) {
+          const hitY = sphereY - 60 + r * 30 + Math.sin(t * 2 + r) * 8;
+          ctx.strokeStyle = '#F59E0B';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(srcX, srcY);
+          ctx.lineTo(sphereX - 75, hitY);
+          ctx.lineTo(bx + bw - 60, hitY + (r - 2) * 38);
+          ctx.stroke();
+        }
+        break;
+      }
+
+      // 19: 11M+ Developer Ecosystem — Expanding Network Ring
+      case 'ecosystem': {
+        const pulse = 1 + Math.sin(t * 2.2) * 0.04;
+        [135, 215, 295].forEach((rad, i) => {
+          ctx.strokeStyle = i === 0 ? 'rgba(118,185,0,0.5)' : 'rgba(255,255,255,0.1)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(z.cx, z.cy, rad * pulse, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+
+        drawGlassPanel(z.cx - 165, z.cy - 82, 330, 164, 28, '#76B900', 'rgba(12, 24, 15, 0.96)');
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#A3E635';
+        ctx.font = '700 54px "Space Grotesk", sans-serif';
+        ctx.fillText('11M+', z.cx, z.cy - 18);
+        ctx.fillStyle = '#F4F7F5';
+        ctx.font = '600 20px "JetBrains Mono", monospace';
+        ctx.fillText('CUDA DEVELOPERS', z.cx, z.cy + 34);
+
+        const nodes = ['Open-Source Repos', 'Enterprise AI', 'University Labs', 'Cloud SDKs'];
+        nodes.forEach((label, idx) => {
+          const ang = t * 0.35 + (idx * Math.PI) / 2;
+          const nx = z.cx + Math.cos(ang) * 265;
+          const ny = z.cy + Math.sin(ang) * 205;
+          drawGlassPanel(nx - 115, ny - 26, 230, 52, 26, '#22D3EE', 'rgba(11, 17, 14, 0.94)');
+          ctx.fillStyle = '#F4F7F5';
+          ctx.font = '600 18px "Inter", sans-serif';
+          ctx.fillText(label, nx, ny + 1);
+        });
+        break;
+      }
+
+      // 20: Open-Source Alternatives — AMD ROCm, Intel oneAPI, OpenCL
+      case 'alternatives': {
+        const alts = [
+          { name: 'AMD ROCm', tag: 'OPEN GPU STACK & HIP', desc: 'Open-source drivers & HIP portability for AMD Instinct/Radeon', col: '#22D3EE' },
+          { name: 'Intel oneAPI', tag: 'CROSS-ARCHITECTURE SYCL', desc: 'Unified open programming across CPUs, GPUs & accelerators', col: '#A3E635' },
+          { name: 'OpenCL & Vulkan', tag: 'OPEN INDUSTRY STANDARDS', desc: 'Vendor-neutral compute APIs across diverse hardware', col: '#F59E0B' }
+        ];
+        const cols = state.isPortrait ? 1 : 3;
+        const gap = 24;
+        const cw = (z.w - gap * (cols - 1)) / cols;
+        const ch = state.isPortrait ? 195 : 370;
+        const sx = z.cx - z.w / 2;
+        const sy = z.cy - (state.isPortrait ? (ch * 3 + gap * 2) / 2 : ch / 2);
+
+        alts.forEach((alt, i) => {
+          const x = state.isPortrait ? sx : sx + i * (cw + gap);
+          const y = state.isPortrait ? sy + i * (ch + gap) : sy + Math.sin(t * 2 + i) * 6;
+          drawGlassPanel(x, y, cw, ch, 24, alt.col, 'rgba(11, 17, 14, 0.94)');
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = alt.col;
+          ctx.font = '700 17px "JetBrains Mono", monospace';
+          ctx.fillText(alt.tag, x + 28, y + 48);
+          ctx.fillStyle = '#F4F7F5';
+          ctx.font = '700 36px "Space Grotesk", sans-serif';
+          ctx.fillText(alt.name, x + 28, y + 106);
+          ctx.fillStyle = '#CBD5E1';
+          ctx.font = '400 21px "Inter", sans-serif';
+          drawWrappedText(alt.desc, x + 28, y + 162, cw - 56, 30, 'left');
+        });
+        break;
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // =========================================================================
+  // 8. MASTER DETERMINISTIC RENDERER & SEEK(T) HOOK
+  // =========================================================================
+  function renderFrame() {
+    const W = canvas.width;
+    const H = canvas.height;
+    const dur = getDuration();
+    const t = clamp(state.elapsed, 0, dur);
+    const card = CARDS[state.cardIndex];
+
+    if (masterCurve) {
+      masterCurve.seek(clamp(t / dur));
+    }
+
+    drawStageBackdrop(W, H, t, dur, card);
+    renderCardVisual(W, H, t, dur, card);
+    drawEditorialCopy(W, H, t, dur, card);
+  }
+
+  // Expose seek(t) for HyperFrames / Playwright / Remotion deterministic capture
+  window.seek = function (seconds) {
+    state.isPlaying = false;
+    state.elapsed = clamp(Number(seconds) || 0, 0, getDuration());
+    updateChrome();
+    renderFrame();
+  };
+
+  function tick(now) {
+    if (state.lastTs === null) state.lastTs = now;
+    const dt = Math.min(0.1, (now - state.lastTs) / 1000);
+    state.lastTs = now;
+
+    if (state.isPlaying) {
+      const dur = getDuration();
+      state.elapsed += dt;
+      if (state.elapsed >= dur) {
+        if (state.autoAdvance) {
+          state.cardIndex = (state.cardIndex + 1) % CARDS.length;
+          state.elapsed = 0;
+        } else {
+          state.elapsed = 0;
+        }
+      }
+      updateChrome();
+    }
+
+    renderFrame();
+    requestAnimationFrame(tick);
+  }
+
+  // =========================================================================
+  // 9. TRANSPORT CONTROLS, KEYBOARD SHORTCUTS & WEBM EXPORT
+  // =========================================================================
+  btnPlay.addEventListener('click', () => {
+    state.isPlaying = !state.isPlaying;
+    updateChrome();
+  });
+
+  document.getElementById('btnRestart').addEventListener('click', () => {
+    state.elapsed = 0;
+    state.isPlaying = true;
+    updateChrome();
+  });
+
+  document.getElementById('btnPrev').addEventListener('click', () => selectCard(state.cardIndex - 1, true));
+  document.getElementById('btnNext').addEventListener('click', () => selectCard(state.cardIndex + 1, true));
+
+  scrubber.addEventListener('input', (e) => {
+    state.elapsed = parseFloat(e.target.value) || 0;
+    updateChrome();
+    renderFrame();
+  });
+
+  btnAuto.addEventListener('click', () => {
+    state.autoAdvance = !state.autoAdvance;
+    btnAuto.textContent = state.autoAdvance ? 'Auto: ON' : 'Auto: OFF';
+    btnAuto.classList.toggle('active', state.autoAdvance);
+    showToast(state.autoAdvance ? 'Auto-Advance enabled across all 20 cards' : 'Looping current card');
+  });
+
+  btnRatio.addEventListener('click', () => {
+    state.isPortrait = !state.isPortrait;
+    state.elapsed = 0;
+    stageFrame.classList.toggle('portrait', state.isPortrait);
+    btnRatio.textContent = state.isPortrait ? '9:16 · 4s' : '16:9 · 30s';
+    fitStageFrame();
+    updateChrome();
+    showToast(state.isPortrait ? 'Switched to 9:16 Instagram (4s/card)' : 'Switched to 16:9 YouTube (30s/card)');
+  });
+
+  document.getElementById('btnFull').addEventListener('click', () => {
+    if (!document.fullscreenElement) {
+      stageFrame.requestFullscreen?.().catch(() => showToast('Fullscreen blocked by browser'));
+    } else {
+      document.exitFullscreen?.();
+    }
+  });
+
+  btnRec.addEventListener('click', () => {
+    if (state.mediaRecorder && state.mediaRecorder.state === 'recording') {
+      state.mediaRecorder.stop();
+      return;
+    }
+    try {
+      const stream = canvas.captureStream(30);
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+      const mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 6000000 });
+      state.recordedChunks = [];
+      mr.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) state.recordedChunks.push(ev.data);
+      };
+      mr.onstop = () => {
+        btnRec.classList.remove('recording');
+        btnRec.textContent = '● Record WebM';
+        const blob = new Blob(state.recordedChunks, { type: 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `nvidia_cuda_card_${CARDS[state.cardIndex].num}_${state.isPortrait ? '9x16' : '16x9'}.webm`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('WebM video exported!');
+      };
+      mr.start();
+      state.mediaRecorder = mr;
+      btnRec.classList.add('recording');
+      btnRec.textContent = '■ Stop Rec';
+      showToast('Recording clean stage to WebM...');
+    } catch (err) {
+      showToast('WebM recording unavailable in this browser');
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      state.isPlaying = !state.isPlaying;
+      updateChrome();
+    } else if (e.code === 'ArrowRight') {
+      selectCard(state.cardIndex + 1, true);
+    } else if (e.code === 'ArrowLeft') {
+      selectCard(state.cardIndex - 1, true);
+    } else if (e.key === 'r' || e.key === 'R') {
+      state.elapsed = 0;
+      state.isPlaying = true;
+      updateChrome();
+    } else if (e.key === 'f' || e.key === 'F') {
+      document.getElementById('btnFull').click();
+    }
+  });
+
+  window.addEventListener('load', () => {
+    fitStageFrame();
+    updateChrome();
+    requestAnimationFrame(tick);
+  });
+})();
+</script>
+</body>
+</html>

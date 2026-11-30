@@ -1,0 +1,2369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>The Magic Pen – Part 4: The Price of Greed and the Last Chance</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Comic+Neue:ital,wght@0,700;1,700&family=Patrick+Hand&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #101012;
+      color: #f4f4f5;
+      font-family: 'Patrick Hand', 'Comic Neue', cursive, sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+    }
+
+    /* Studio wrapper keeping the 9:16 vertical stage centered with external Prev/Next buttons */
+    .studio-shell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      height: 100%;
+      padding: 10px 12px 12px 12px;
+      gap: 10px;
+    }
+
+    /* 9:16 Vertical Paper Stage */
+    .stage-frame {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      height: calc(100vh - 64px);
+      max-height: calc(100dvh - 64px);
+      max-width: 100%;
+      background: #fcfbf7;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow:
+        0 24px 60px rgba(0, 0, 0, 0.72),
+        0 0 0 1px rgba(255, 255, 255, 0.14);
+      cursor: pointer;
+    }
+
+    @media (max-aspect-ratio: 9/17) {
+      .stage-frame {
+        width: 100%;
+        height: auto;
+        max-height: calc(100dvh - 64px);
+      }
+    }
+
+    canvas#stage {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Top progress bar across the top edge of the 9:16 stage */
+    .top-progress-hit {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 18px;
+      z-index: 20;
+      cursor: pointer;
+      display: flex;
+      align-items: flex-start;
+    }
+
+    .top-progress-track {
+      width: 100%;
+      height: 5px;
+      background: rgba(17, 17, 17, 0.18);
+      position: relative;
+      transition: height 0.15s ease;
+    }
+
+    .top-progress-hit:hover .top-progress-track {
+      height: 8px;
+    }
+
+    .top-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: #111111;
+      transition: width 0.05s linear;
+    }
+
+    .top-progress-ticks {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .top-progress-tick {
+      position: absolute;
+      top: 0;
+      width: 1.5px;
+      height: 100%;
+      background: rgba(255, 255, 255, 0.85);
+    }
+
+    /* Compact Previous / Next Scene buttons outside the 9:16 animation canvas */
+    .external-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      height: 36px;
+      flex-shrink: 0;
+    }
+
+    .nav-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f4f4f5;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      padding: 7px 16px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s ease, transform 0.1s ease, border-color 0.15s ease;
+    }
+
+    .nav-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.34);
+    }
+
+    .nav-btn:active {
+      transform: scale(0.96);
+    }
+
+    .scene-pill {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 12px;
+      font-weight: 500;
+      color: rgba(244, 244, 245, 0.68);
+      min-width: 96px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body>
+  <div class="studio-shell">
+    <!-- 9:16 Vertical Paper Stage -->
+    <div class="stage-frame" id="stageFrame" title="Click stage to Play / Pause & Enable Audio">
+      <div class="top-progress-hit" id="progressBar" title="Click or drag to scrub timeline">
+        <div class="top-progress-track">
+          <div class="top-progress-fill" id="progressFill"></div>
+          <div class="top-progress-ticks" id="progressTicks"></div>
+        </div>
+      </div>
+      <canvas id="stage"></canvas>
+    </div>
+
+    <!-- Compact Previous / Next Scene Controls outside the 9:16 stage -->
+    <div class="external-controls">
+      <button class="nav-btn" id="prevBtn" type="button" aria-label="Previous Scene">
+        <span>&#9664;</span> Previous
+      </button>
+      <span class="scene-pill" id="sceneIndicator">Scene 1 / 10</span>
+      <button class="nav-btn" id="nextBtn" type="button" aria-label="Next Scene">
+        Next <span>&#9654;</span>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * THE MAGIC PEN – Part 4: The Price of Greed and the Last Chance
+     * Complete 10-Scene Deterministic 9:16 Vertical Stickman Drama (100.0s / 1:40)
+     * Logical Stage Resolution: 1080 x 1920
+     */
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. DETERMINISTIC 10-SCENE TIMELINE (0.0s to 100.0s / 1:40)
+      // =========================================================================
+      const TOTAL_DURATION = 100.0;
+      const SCENES = [
+        { id: 1,  start: 0.0,  end: 9.0,   title: 'The Angry People' },
+        { id: 2,  start: 9.0,  end: 18.0,  title: 'The Man Chooses Violence' },
+        { id: 3,  start: 18.0, end: 28.0,  title: 'The Last People Disappear' },
+        { id: 4,  start: 28.0, end: 37.0,  title: 'The Kingdom of Nothing' },
+        { id: 5,  start: 37.0, end: 47.0,  title: 'The Loneliness' },
+        { id: 6,  start: 47.0, end: 57.0,  title: 'Understanding His Mistake' },
+        { id: 7,  start: 57.0, end: 67.0,  title: 'A Different Wish' },
+        { id: 8,  start: 67.0, end: 77.0,  title: 'Rebuilding Nature' },
+        { id: 9,  start: 77.0, end: 88.0,  title: 'Bringing Life Back' },
+        { id: 10, start: 88.0, end: 100.0, title: 'A New Beginning' }
+      ];
+
+      // =========================================================================
+      // 2. CANVAS & TACTILE WHITE PAPER TEXTURE SETUP
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+
+      const stageFrame = document.getElementById('stageFrame');
+      const canvas = document.getElementById('stage');
+      const ctx = canvas.getContext('2d');
+      const progressBar = document.getElementById('progressBar');
+      const progressFill = document.getElementById('progressFill');
+      const progressTicks = document.getElementById('progressTicks');
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const sceneIndicator = document.getElementById('sceneIndicator');
+
+      SCENES.slice(1).forEach(sc => {
+        const tick = document.createElement('div');
+        tick.className = 'top-progress-tick';
+        tick.style.left = `${(sc.start / TOTAL_DURATION) * 100}%`;
+        progressTicks.appendChild(tick);
+      });
+
+      // Sketchbook paper grain pattern
+      const paperCanvas = document.createElement('canvas');
+      paperCanvas.width = 256;
+      paperCanvas.height = 256;
+      const pCtx = paperCanvas.getContext('2d');
+      pCtx.fillStyle = '#fcfbf7';
+      pCtx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 4200; i++) {
+        const gx = Math.abs((Math.sin(i * 12.9898) * 43758.5453) % 1) * 256;
+        const gy = Math.abs((Math.sin(i * 78.233) * 43758.5453) % 1) * 256;
+        pCtx.fillStyle = i % 2 === 0 ? 'rgba(17, 17, 17, 0.022)' : 'rgba(255, 255, 255, 0.55)';
+        pCtx.fillRect(gx, gy, 1.5, 1.5);
+      }
+      pCtx.strokeStyle = 'rgba(25, 25, 22, 0.025)';
+      pCtx.lineWidth = 0.85;
+      for (let i = 0; i < 48; i++) {
+        const fx = Math.abs(Math.sin(i * 91.7) * 256);
+        const fy = Math.abs(Math.cos(i * 37.3) * 256);
+        pCtx.beginPath();
+        pCtx.moveTo(fx, fy);
+        pCtx.quadraticCurveTo(fx + 7, fy + 3, fx + 13, fy - 2);
+        pCtx.stroke();
+      }
+      const paperPattern = ctx.createPattern(paperCanvas, 'repeat');
+
+      function resizeCanvas() {
+        const rect = stageFrame.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.width = Math.max(1, Math.round(rect.width * dpr));
+        canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 3. DETERMINISTIC MATH, EASING & HAND-DRAWN INK BOIL
+      // =========================================================================
+      const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const invLerp = (a, b, v) => clamp((v - a) / (b - a), 0, 1);
+      const smoothstep = (a, b, v) => {
+        const x = invLerp(a, b, v);
+        return x * x * (3 - 2 * x);
+      };
+      const easeOutCubic = (x) => 1 - Math.pow(1 - clamp(x, 0, 1), 3);
+      const easeInOutCubic = (x) => {
+        const t = clamp(x, 0, 1);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      };
+      const easeOutBack = (x) => {
+        const t = clamp(x, 0, 1);
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+      };
+
+      function hash1(n) {
+        const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+        return s - Math.floor(s);
+      }
+
+      function boil(t, seed = 1, amp = 1.1) {
+        const step = Math.floor(t * 8);
+        return (hash1(step * 17.3 + seed * 41.9) - 0.5) * 2 * amp;
+      }
+
+      // =========================================================================
+      // 4. DYNAMIC PROCEDURAL WEB AUDIO (Explosions -> Silence -> Birdsong & Score)
+      // =========================================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.lastBucket = -1;
+        }
+
+        unlock() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+            }
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        playTone(freq, dur, type = 'sine', gainVal = 0.032, delay = 0, slideTo = null) {
+          if (!this.ctx || this.ctx.state !== 'running') return;
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) {
+            osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+          }
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(gainVal, now + Math.min(0.02, dur * 0.2));
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        }
+
+        playExplosion() {
+          if (!this.ctx || this.ctx.state !== 'running') return;
+          const now = this.ctx.currentTime;
+          const dur = 0.55;
+          const len = Math.floor(this.ctx.sampleRate * dur);
+          const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < len; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.8);
+          }
+          const src = this.ctx.createBufferSource();
+          src.buffer = buf;
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(340, now);
+          filter.frequency.exponentialRampToValueAtTime(65, now + dur);
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.075, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          src.start(now);
+          this.playTone(95, 0.45, 'sawtooth', 0.04, 0, 36);
+        }
+
+        playFactoryHum() {
+          this.playTone(72, 0.35, 'sawtooth', 0.022, 0, 68);
+          this.playTone(144, 0.2, 'square', 0.012, 0.1, 138);
+        }
+
+        playSparkle(baseFreq = 880) {
+          [baseFreq, baseFreq * 1.25, baseFreq * 1.5, baseFreq * 2].forEach((f, idx) => {
+            this.playTone(f, 0.26, 'sine', 0.026, idx * 0.055);
+          });
+        }
+
+        playBird() {
+          this.playTone(1950, 0.1, 'sine', 0.02, 0, 2550);
+          this.playTone(2450, 0.11, 'sine', 0.018, 0.12, 1850);
+        }
+
+        playFootstep() {
+          this.playTone(130, 0.07, 'sine', 0.02, 0, 75);
+        }
+
+        tick(t, isPlaying) {
+          if (!isPlaying || !this.ctx || this.ctx.state !== 'running') return;
+          const bucket = Math.floor(t * 4);
+          if (bucket === this.lastBucket) return;
+          this.lastBucket = bucket;
+
+          // Scene 1: Tense low pulse
+          if (t < 9.0 && bucket % 4 === 0) {
+            this.playTone(110, 0.35, 'triangle', 0.024);
+          }
+          // Scene 2 & 3: Explosions & destruction
+          if ((t >= 11.5 && t <= 24.5) && (bucket % 5 === 0)) {
+            this.playExplosion();
+          }
+          // Scene 4: Cold mechanical factory drone
+          if (t >= 28.0 && t < 37.0 && bucket % 4 === 0) {
+            this.playFactoryHum();
+          }
+          // Scene 5: Hollow echoing footsteps in empty mall/hall, then eerie silence for crying
+          if (t >= 37.0 && t < 43.0 && bucket % 3 === 0) {
+            this.playFootstep();
+          }
+          // Scene 6: Reflective somber piano-like sine notes
+          if (t >= 48.0 && t < 57.0 && bucket % 5 === 0) {
+            const sadNotes = [329.63, 293.66, 261.63, 246.94];
+            this.playTone(sadNotes[(bucket / 5) % sadNotes.length], 0.85, 'sine', 0.024);
+          }
+          // Scene 7 & 8: Hopeful wish sparkle & nature restoration birdsong
+          if (bucket === Math.floor(63.0 * 4) || bucket === Math.floor(68.0 * 4) || bucket === Math.floor(72.0 * 4)) {
+            this.playSparkle(880);
+          }
+          if (t >= 71.0 && t < 77.0 && bucket % 4 === 0) {
+            this.playBird();
+          }
+          // Scene 9: Rebuilding people & reunion chimes
+          if (bucket === Math.floor(78.0 * 4) || bucket === Math.floor(81.5 * 4)) {
+            this.playSparkle(987.77);
+          }
+          // Scene 10: Warm uplifting community melody & grand ending chord
+          if (t >= 88.0 && t < 96.5 && bucket % 3 === 0) {
+            const warm = [523.25, 659.25, 783.99, 1046.5, 880.0, 783.99];
+            this.playTone(warm[bucket % warm.length], 0.25, 'sine', 0.022);
+          }
+          if (bucket === Math.floor(96.8 * 4)) {
+            this.playTone(261.63, 2.5, 'sine', 0.028, 0);
+            this.playTone(329.63, 2.5, 'sine', 0.024, 0.06);
+            this.playTone(392.00, 2.5, 'sine', 0.024, 0.12);
+            this.playTone(523.25, 2.8, 'sine', 0.030, 0.18);
+          }
+        }
+      }
+
+      const sound = new SoundEngine();
+
+      // =========================================================================
+      // 5. DETERMINISTIC PLAYBACK STATE & TRANSPORT CONTROLS
+      // =========================================================================
+      let currentTime = 0;
+      let isPlaying = true;
+      let lastPerf = performance.now();
+
+      function getCurrentSceneIndex(t) {
+        for (let i = SCENES.length - 1; i >= 0; i--) {
+          if (t >= SCENES[i].start - 0.001) return i;
+        }
+        return 0;
+      }
+
+      function jumpToScene(idx) {
+        sound.unlock();
+        const clamped = clamp(idx, 0, SCENES.length - 1);
+        currentTime = clamped === 0 ? 0 : SCENES[clamped].start + 0.001;
+        sound.lastBucket = -1;
+        updateChrome();
+      }
+
+      prevBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = getCurrentSceneIndex(currentTime);
+        const elapsed = currentTime - SCENES[idx].start;
+        if (elapsed > 1.8 && idx > 0) {
+          jumpToScene(idx);
+        } else {
+          jumpToScene(idx - 1);
+        }
+      });
+
+      nextBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = getCurrentSceneIndex(currentTime);
+        if (idx < SCENES.length - 1) {
+          jumpToScene(idx + 1);
+        } else {
+          jumpToScene(0);
+          isPlaying = true;
+        }
+      });
+
+      stageFrame.addEventListener('click', () => {
+        sound.unlock();
+        if (currentTime >= TOTAL_DURATION - 0.05) {
+          currentTime = 0;
+          isPlaying = true;
+        } else {
+          isPlaying = !isPlaying;
+        }
+      });
+
+      let isScrubbing = false;
+      function scrubAt(e) {
+        sound.unlock();
+        const rect = progressBar.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const ratio = clamp((clientX - rect.left) / rect.width, 0, 1);
+        currentTime = ratio * TOTAL_DURATION;
+        sound.lastBucket = -1;
+        updateChrome();
+      }
+
+      progressBar.addEventListener('mousedown', (e) => {
+        e.stopPropagation();
+        isScrubbing = true;
+        scrubAt(e);
+      });
+      progressBar.addEventListener('touchstart', (e) => {
+        e.stopPropagation();
+        isScrubbing = true;
+        scrubAt(e);
+      }, { passive: true });
+      window.addEventListener('mousemove', (e) => { if (isScrubbing) scrubAt(e); });
+      window.addEventListener('touchmove', (e) => { if (isScrubbing) scrubAt(e); }, { passive: true });
+      window.addEventListener('mouseup', () => { isScrubbing = false; });
+      window.addEventListener('touchend', () => { isScrubbing = false; });
+      progressBar.addEventListener('click', (e) => e.stopPropagation());
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft') prevBtn.click();
+        else if (e.key === 'ArrowRight') nextBtn.click();
+        else if (e.key === ' ') {
+          e.preventDefault();
+          stageFrame.click();
+        }
+      });
+
+      function updateChrome() {
+        const pct = clamp((currentTime / TOTAL_DURATION) * 100, 0, 100);
+        progressFill.style.width = `${pct}%`;
+        const idx = getCurrentSceneIndex(currentTime);
+        sceneIndicator.textContent = `Scene ${idx + 1} / ${SCENES.length}`;
+      }
+
+      // =========================================================================
+      // 6. HAND-DRAWN INK PRIMITIVES, EXPLOSIONS & MAGICAL RESTORATION FX
+      // =========================================================================
+      function inkStyle(width = 4.2, alpha = 1) {
+        ctx.strokeStyle = `rgba(17, 17, 17, ${alpha})`;
+        ctx.fillStyle = `rgba(17, 17, 17, ${alpha})`;
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+      }
+
+      function drawPartialLine(x1, y1, x2, y2, p = 1, width = 4.2, t = 0, seed = 1) {
+        if (p <= 0) return;
+        const prog = clamp(p, 0, 1);
+        const bx1 = x1 + boil(t, seed, 0.55);
+        const by1 = y1 + boil(t, seed + 1, 0.55);
+        const bx2 = x2 + boil(t, seed + 2, 0.55);
+        const by2 = y2 + boil(t, seed + 3, 0.55);
+        inkStyle(width);
+        ctx.beginPath();
+        ctx.moveTo(bx1, by1);
+        ctx.lineTo(lerp(bx1, bx2, prog), lerp(by1, by2, prog));
+        ctx.stroke();
+      }
+
+      function drawPartialCircle(cx, cy, r, p = 1, width = 4.2, startAngle = -Math.PI / 2, fill = null) {
+        if (p <= 0) return;
+        const prog = clamp(p, 0, 1);
+        const endAngle = startAngle + Math.PI * 2 * prog;
+        ctx.save();
+        inkStyle(width);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, startAngle, endAngle);
+        if (fill && prog >= 0.99) {
+          ctx.fillStyle = fill;
+          ctx.fill();
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Dramatic Ink Explosion Burst (Scenes 2 & 3)
+      function drawInkExplosion(x, y, progress, scale = 1) {
+        if (progress <= 0 || progress >= 1) return;
+        const alpha = 1 - progress;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale * (0.4 + easeOutCubic(progress) * 1.1), scale * (0.4 + easeOutCubic(progress) * 1.1));
+
+        // Jagged comic starburst
+        ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.92})`;
+        ctx.strokeStyle = `rgba(17, 17, 17, ${alpha})`;
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        const spikes = 14;
+        for (let i = 0; i < spikes * 2; i++) {
+          const r = i % 2 === 0 ? 115 : 54;
+          const a = (i / (spikes * 2)) * Math.PI * 2;
+          const sx = Math.cos(a) * r;
+          const sy = Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Dark ink debris chunks flying outward
+        ctx.fillStyle = `rgba(17, 17, 17, ${alpha})`;
+        for (let d = 0; d < 10; d++) {
+          const a = (d / 10) * Math.PI * 2 + 0.3;
+          const dist = 65 + progress * 145;
+          ctx.fillRect(Math.cos(a) * dist - 6, Math.sin(a) * dist - 6, 12, 12);
+        }
+        ctx.restore();
+      }
+
+      // Magical Restoration Sparkle & Ripple Burst (Scenes 7, 8, 9)
+      function drawMagicBurst(x, y, progress, scale = 1) {
+        if (progress <= 0 || progress >= 1) return;
+        const alpha = Math.sin(progress * Math.PI);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        for (let ring = 0; ring < 2; ring++) {
+          const rp = clamp((progress - ring * 0.16) / 0.84, 0, 1);
+          if (rp > 0) {
+            const rad = 16 + rp * 92;
+            ctx.strokeStyle = `rgba(17, 17, 17, ${(1 - rp) * 0.55})`;
+            ctx.lineWidth = 2.5 * (1 - rp) + 0.8;
+            ctx.setLineDash([10, 7]);
+            ctx.beginPath();
+            ctx.arc(0, 0, rad, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        }
+
+        const count = 12;
+        for (let i = 0; i < count; i++) {
+          const a = (i / count) * Math.PI * 2 + progress * 1.4;
+          const dist = (18 + hash1(i * 13.7) * 85) * easeOutCubic(progress);
+          const sx = Math.cos(a) * dist;
+          const sy = Math.sin(a) * dist;
+          const sz = (5 + hash1(i * 29.1) * 7) * alpha;
+
+          ctx.fillStyle = i % 3 === 0 ? '#ffffff' : '#111111';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 1.8;
+
+          if (i % 2 === 0) {
+            ctx.beginPath();
+            ctx.moveTo(sx, sy - sz * 1.4);
+            ctx.quadraticCurveTo(sx, sy, sx + sz * 1.4, sy);
+            ctx.quadraticCurveTo(sx, sy, sx, sy + sz * 1.4);
+            ctx.quadraticCurveTo(sx, sy, sx - sz * 1.4, sy);
+            ctx.quadraticCurveTo(sx, sy, sx, sy - sz * 1.4);
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.arc(sx, sy, sz * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawWandSparkles(x, y, t, intensity = 1) {
+        if (intensity <= 0) return;
+        ctx.save();
+        for (let i = 0; i < 6; i++) {
+          const cycle = (t * 1.65 + i * 0.17) % 1;
+          const angle = i * 1.15 + cycle * 2.2;
+          const dist = 10 + cycle * 42 * intensity;
+          const px = x + Math.cos(angle) * dist;
+          const py = y + Math.sin(angle) * dist - cycle * 16;
+          const r = (1 - cycle) * 4.2 * intensity;
+          ctx.fillStyle = i % 2 === 0 ? '#111111' : '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(0.5, r), 0, Math.PI * 2);
+          ctx.fill();
+          if (i % 2 !== 0) ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. IN-WORLD COMIC SPEECH BUBBLES (Above characters, non-overlapping)
+      // =========================================================================
+      function drawSpeechBubble(opts) {
+        const {
+          text,
+          x,
+          y,
+          tailX,
+          tailY,
+          progress = 1,
+          maxWidth = 460
+        } = opts;
+
+        if (progress <= 0.02 || !text) return;
+        const scale = easeOutBack(clamp(progress, 0, 1));
+
+        ctx.save();
+        ctx.font = '700 32px "Patrick Hand", "Comic Neue", cursive, sans-serif';
+
+        const words = text.split(' ');
+        const lines = [];
+        let cur = '';
+        for (const w of words) {
+          const test = cur ? `${cur} ${w}` : w;
+          if (ctx.measureText(test).width > maxWidth - 46 && cur) {
+            lines.push(cur);
+            cur = w;
+          } else {
+            cur = test;
+          }
+        }
+        if (cur) lines.push(cur);
+
+        const lineHeight = 38;
+        let textW = 0;
+        for (const l of lines) {
+          textW = Math.max(textW, ctx.measureText(l).width);
+        }
+
+        const boxW = Math.max(185, textW + 52);
+        const boxH = lines.length * lineHeight + 34;
+
+        const safeX = clamp(x, boxW / 2 + 26, LOGICAL_W - boxW / 2 - 26);
+        const safeY = clamp(y, boxH / 2 + 42, LOGICAL_H - boxH / 2 - 42);
+
+        ctx.translate(safeX, safeY);
+        ctx.scale(scale, scale);
+
+        const left = -boxW / 2;
+        const top = -boxH / 2;
+        const radius = 21;
+
+        ctx.fillStyle = 'rgba(17, 17, 17, 0.14)';
+        ctx.beginPath();
+        ctx.roundRect(left + 5, top + 6, boxW, boxH, radius);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 4.2;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.roundRect(left, top, boxW, boxH, radius);
+        ctx.fill();
+        ctx.stroke();
+
+        const localTailX = clamp(tailX - safeX, left + 30, left + boxW - 30);
+        const localTailY = clamp(tailY - safeY, boxH / 2 + 16, boxH / 2 + 64);
+
+        ctx.beginPath();
+        ctx.moveTo(localTailX - 14, boxH / 2 - 2);
+        ctx.lineTo(localTailX, localTailY);
+        ctx.lineTo(localTailX + 14, boxH / 2 - 2);
+        ctx.closePath();
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 5.2;
+        ctx.beginPath();
+        ctx.moveTo(localTailX - 11, boxH / 2);
+        ctx.lineTo(localTailX + 11, boxH / 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#111111';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const startY = -((lines.length - 1) * lineHeight) / 2 + 1;
+        lines.forEach((line, idx) => {
+          ctx.fillText(line, 0, startY + idx * lineHeight);
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. CHARACTER RENDERERS (Selfish Businessman, Original Family & Townsfolk)
+      // =========================================================================
+      function drawMagicWand(x, y, angle = -0.5, scale = 1, sparkleIntensity = 1, t = 0) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.scale(scale, scale);
+
+        inkStyle(4.8);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -64);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(0, -51);
+        ctx.lineTo(0, -59);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(0, -72);
+        ctx.rotate(Math.sin(t * 3) * 0.12);
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const r = i % 2 === 0 ? 16 : 7;
+          const a = (i * Math.PI) / 5 - Math.PI / 2;
+          const sx = Math.cos(a) * r;
+          const sy = Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        ctx.restore();
+
+        if (sparkleIntensity > 0) {
+          const tipX = x + Math.sin(angle) * 72 * scale;
+          const tipY = y - Math.cos(angle) * 72 * scale;
+          drawWandSparkles(tipX, tipY, t, sparkleIntensity);
+        }
+      }
+
+      /**
+       * Renders both the Selfish Businessman (top hat + business suit in Scenes 1–6,
+       * humble rolled-sleeve worker in Scenes 7–10) AND all townsfolk/original creator.
+       */
+      function drawStickCharacter(opts) {
+        const {
+          x,
+          y,
+          scale = 1,
+          facing = 1,
+          drawProgress = 1,
+          archetype = 'citizen', // 'selfish','redeemed','creator','citizen','child'
+          expression = 'neutral', // 'angry','furious','smug','lonely','crying','remorse','hopeful','happy','proud','skeptical','terrified'
+          walkPhase = 0,
+          jumpY = 0,
+          armPose = 'idle', // 'idle','waveWand','raiseWand','angryFist','wipeTears','kneel','plant','hug','shakeHands','holdHands'
+          hasWand = false,
+          wandWave = 0,
+          t = 0
+        } = opts;
+
+        if (drawProgress <= 0) return;
+
+        const isChild = archetype === 'child';
+        const effScale = scale * (isChild ? 0.74 : 1.0);
+
+        const pHead = clamp(drawProgress / 0.34, 0, 1);
+        const pTorso = clamp((drawProgress - 0.30) / 0.24, 0, 1);
+        const pArms = clamp((drawProgress - 0.52) / 0.24, 0, 1);
+        const pLegs = clamp((drawProgress - 0.74) / 0.26, 0, 1);
+
+        ctx.save();
+        ctx.translate(x, y - jumpY);
+        ctx.scale(effScale, effScale);
+
+        const isKneeling = armPose === 'kneel' || armPose === 'plant';
+        const bounce = isKneeling ? 0 : Math.abs(Math.sin(walkPhase)) * 4.5;
+        const hipY = isKneeling ? -46 : -86 - bounce;
+        const shoulderY = isKneeling ? -122 : -164 - bounce;
+        const headY = isKneeling ? -166 : -208 - bounce;
+        const headR = 37;
+
+        // Shadow
+        if (pLegs > 0.25) {
+          ctx.fillStyle = 'rgba(17, 17, 17, 0.12)';
+          ctx.beginPath();
+          ctx.ellipse(0, jumpY, isKneeling ? 44 : 34, 7.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Legs
+        if (pLegs > 0) {
+          if (isKneeling) {
+            inkStyle(5.2);
+            ctx.beginPath();
+            ctx.moveTo(-6, hipY);
+            ctx.lineTo(-22, -16);
+            ctx.lineTo(-42, 0);
+            ctx.moveTo(6, hipY);
+            ctx.lineTo(24, -22);
+            ctx.lineTo(24, 0);
+            ctx.stroke();
+          } else {
+            const swing = Math.sin(walkPhase) * 20;
+            drawPartialLine(-6, hipY, -18 + swing, 0, pLegs, 5.2, t, 11);
+            drawPartialLine(6, hipY, 18 - swing, 0, pLegs, 5.2, t, 12);
+          }
+        }
+
+        // Torso & Costume
+        if (pTorso > 0) {
+          drawPartialLine(0, shoulderY, 0, hipY, pTorso, 5.8, t, 13);
+
+          // Selfish Businessman Suit Jacket & Tie (Scenes 1–6)
+          if (archetype === 'selfish' && pTorso >= 0.9) {
+            ctx.fillStyle = '#111111';
+            ctx.beginPath();
+            ctx.moveTo(-18, shoulderY + 4);
+            ctx.lineTo(18, shoulderY + 4);
+            ctx.lineTo(22, hipY + 4);
+            ctx.lineTo(-22, hipY + 4);
+            ctx.closePath();
+            ctx.fill();
+
+            // White shirt V-neck & tie
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(-9, shoulderY + 4);
+            ctx.lineTo(9, shoulderY + 4);
+            ctx.lineTo(0, shoulderY + 34);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
+        // Arms & Hands
+        let backHand = { x: -30 * facing, y: shoulderY + 50 };
+        let frontHand = { x: 34 * facing, y: shoulderY + 46 };
+
+        if (armPose === 'waveWand') {
+          frontHand = {
+            x: (48 + Math.cos(wandWave) * 16) * facing,
+            y: shoulderY - 14 + Math.sin(wandWave) * 22
+          };
+          backHand = { x: -30 * facing, y: shoulderY + 46 };
+        } else if (armPose === 'raiseWand') {
+          frontHand = { x: 38 * facing, y: shoulderY - 34 };
+          backHand = { x: -24 * facing, y: shoulderY + 48 };
+        } else if (armPose === 'angryFist') {
+          frontHand = { x: 42 * facing, y: shoulderY - 38 + Math.sin(t * 14) * 10 };
+          backHand = { x: -28 * facing, y: shoulderY + 42 };
+        } else if (armPose === 'wipeTears') {
+          frontHand = { x: 24 * facing, y: headY + 12 + Math.sin(t * 9) * 5 };
+          backHand = { x: -24 * facing, y: shoulderY + 44 };
+        } else if (armPose === 'plant') {
+          const dig = Math.sin(t * 8) * 10;
+          frontHand = { x: 46 * facing, y: -18 + dig };
+          backHand = { x: 32 * facing, y: -12 - dig };
+        } else if (armPose === 'shakeHands') {
+          frontHand = { x: 52 * facing, y: shoulderY + 38 };
+          backHand = { x: -28 * facing, y: shoulderY + 46 };
+        } else if (armPose === 'hug') {
+          frontHand = { x: 44 * facing, y: shoulderY + 18 };
+          backHand = { x: 36 * facing, y: shoulderY + 30 };
+        } else {
+          const swing = Math.sin(walkPhase) * 15;
+          frontHand = { x: (30 - swing) * facing, y: shoulderY + 50 };
+          backHand = { x: (-30 + swing) * facing, y: shoulderY + 50 };
+        }
+
+        if (pArms > 0) {
+          drawPartialLine(0, shoulderY + 4, backHand.x, backHand.y, pArms, 4.8, t, 14);
+          drawPartialLine(0, shoulderY + 4, frontHand.x, frontHand.y, pArms, 4.8, t, 15);
+        }
+
+        // Held Magic Wand
+        if (hasWand && pArms >= 0.9) {
+          drawMagicWand(
+            frontHand.x,
+            frontHand.y,
+            facing * (0.42 + Math.sin(wandWave) * 0.35),
+            0.95,
+            1,
+            t
+          );
+        }
+
+        // Head & Expressive Face
+        if (pHead > 0) {
+          drawPartialCircle(0, headY, headR, pHead, 5.2, -Math.PI / 2, '#ffffff');
+          if (pHead >= 0.92) {
+            ctx.save();
+            ctx.translate(0, headY);
+
+            // Tall Businessman Top Hat for Selfish Man (Scenes 1–6)
+            if (archetype === 'selfish') {
+              ctx.fillStyle = '#111111';
+              ctx.strokeStyle = '#111111';
+              ctx.lineWidth = 3.5;
+              ctx.beginPath();
+              ctx.ellipse(0, -32, 42, 8, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillRect(-24, -76, 48, 44);
+              // White hat ribbon
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(-24, -44, 48, 7);
+            } else if (archetype === 'child') {
+              inkStyle(3.5);
+              ctx.beginPath();
+              ctx.moveTo(-10, -headR + 2);
+              ctx.lineTo(-4, -headR - 12);
+              ctx.lineTo(4, -headR + 1);
+              ctx.lineTo(12, -headR - 10);
+              ctx.stroke();
+            }
+
+            const ex = facing * 8;
+            const ey = -4;
+            const sp = 11;
+
+            // Eyes
+            inkStyle(3.2);
+            if (expression === 'hopeful' && armPose === 'raiseWand') {
+              // Closed peaceful wishing eyes
+              ctx.beginPath();
+              ctx.arc(ex - sp, ey, 5.5, 0.1, Math.PI - 0.1);
+              ctx.arc(ex + sp, ey, 5.5, 0.1, Math.PI - 0.1);
+              ctx.stroke();
+            } else if (expression === 'terrified') {
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.arc(ex - sp, ey - 1, 7.5, 0, Math.PI * 2);
+              ctx.arc(ex + sp, ey - 1, 7.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#111111';
+              ctx.beginPath();
+              ctx.arc(ex - sp, ey - 1, 2.4, 0, Math.PI * 2);
+              ctx.arc(ex + sp, ey - 1, 2.4, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              ctx.fillStyle = '#111111';
+              ctx.beginPath();
+              ctx.arc(ex - sp, ey, 4.2, 0, Math.PI * 2);
+              ctx.arc(ex + sp, ey, 4.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Streaming Tears for Crying / Remorseful Selfish Man (Scenes 5, 6, 9)
+            if (expression === 'crying' || expression === 'remorse') {
+              ctx.fillStyle = '#ffffff';
+              ctx.strokeStyle = '#111111';
+              ctx.lineWidth = 2.4;
+              const tearDrop = (t * 28) % 24;
+              [-sp, sp].forEach(offset => {
+                ctx.beginPath();
+                ctx.arc(ex + offset, ey + 9 + tearDrop * 0.5, 3.2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+              });
+            }
+
+            // Eyebrows (Angry / Furious V-brows vs Sad/Remorseful vs Proud/Happy)
+            inkStyle(3.2);
+            if (expression === 'angry' || expression === 'furious') {
+              ctx.beginPath();
+              ctx.moveTo(ex - sp - 7, ey - 12);
+              ctx.lineTo(ex - sp + 6, ey - 6);
+              ctx.moveTo(ex + sp - 6, ey - 6);
+              ctx.lineTo(ex + sp + 7, ey - 12);
+              ctx.stroke();
+            } else if (expression === 'crying' || expression === 'lonely' || expression === 'remorse') {
+              ctx.beginPath();
+              ctx.moveTo(ex - sp - 6, ey - 6);
+              ctx.lineTo(ex - sp + 6, ey - 12);
+              ctx.moveTo(ex + sp - 6, ey - 12);
+              ctx.lineTo(ex + sp + 6, ey - 6);
+              ctx.stroke();
+            }
+
+            // Mouth
+            inkStyle(3.4);
+            if (expression === 'angry' || expression === 'furious' || expression === 'terrified') {
+              ctx.beginPath();
+              ctx.ellipse(ex, 14, 8, 9, 0, 0, Math.PI * 2);
+              ctx.fillStyle = '#ffffff';
+              ctx.fill();
+              ctx.stroke();
+            } else if (expression === 'crying' || expression === 'lonely' || expression === 'remorse' || expression === 'skeptical') {
+              ctx.beginPath();
+              ctx.arc(ex, 19, 10, 1.15 * Math.PI, 1.85 * Math.PI);
+              ctx.stroke();
+            } else if (expression === 'smug') {
+              ctx.beginPath();
+              ctx.moveTo(ex - 9, 13);
+              ctx.quadraticCurveTo(ex + 2, 17, ex + 11, 9);
+              ctx.stroke();
+            } else {
+              // Warm sincere smile
+              ctx.beginPath();
+              ctx.arc(ex, 11, 11, 0.15 * Math.PI, 0.85 * Math.PI);
+              ctx.stroke();
+            }
+
+            ctx.restore();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // Original Woman from Parts 1 & 2 (dress, ribbon bow, necklace, earrings)
+      function drawOriginalWoman(opts) {
+        const {
+          x,
+          y,
+          scale = 1,
+          facing = -1,
+          drawProgress = 1,
+          armPose = 'idle',
+          t = 0
+        } = opts;
+
+        if (drawProgress <= 0) return;
+        const sc = easeOutBack(clamp(drawProgress, 0, 1)) * scale;
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(sc, sc);
+
+        const hipY = -84;
+        const shoulderY = -162;
+        const headY = -205;
+
+        ctx.fillStyle = 'rgba(17, 17, 17, 0.11)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 34, 7.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        inkStyle(5);
+        ctx.beginPath();
+        ctx.moveTo(-8, hipY);
+        ctx.lineTo(-16, 0);
+        ctx.moveTo(8, hipY);
+        ctx.lineTo(16, 0);
+        ctx.stroke();
+
+        // Dress
+        ctx.save();
+        ctx.translate(0, shoulderY + 4);
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 4.6;
+        ctx.beginPath();
+        ctx.moveTo(-15, 0);
+        ctx.lineTo(15, 0);
+        ctx.lineTo(12, 33);
+        ctx.quadraticCurveTo(42, 76, 50, 112);
+        ctx.quadraticCurveTo(25, 120, 0, 112);
+        ctx.quadraticCurveTo(-25, 120, -50, 112);
+        ctx.quadraticCurveTo(-42, 76, -12, 33);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Arms
+        let lHand = { x: -32, y: -116 };
+        let rHand = { x: 32, y: -116 };
+        if (armPose === 'hug') {
+          lHand = { x: 42 * facing, y: -136 };
+          rHand = { x: 34 * facing, y: -124 };
+        }
+        inkStyle(4.6);
+        ctx.beginPath();
+        ctx.moveTo(0, shoulderY + 5);
+        ctx.lineTo(lHand.x, lHand.y);
+        ctx.moveTo(0, shoulderY + 5);
+        ctx.lineTo(rHand.x, rHand.y);
+        ctx.stroke();
+
+        // Hair & Ribbon
+        ctx.save();
+        ctx.translate(0, headY);
+        inkStyle(4.2);
+        ctx.beginPath();
+        ctx.moveTo(-25, -16);
+        ctx.quadraticCurveTo(-46, 12, -36, 50);
+        ctx.moveTo(25, -16);
+        ctx.quadraticCurveTo(46, 12, 36, 50);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(0, -37);
+        ctx.lineTo(-13, -49);
+        ctx.lineTo(-9, -33);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, -37);
+        ctx.lineTo(13, -49);
+        ctx.lineTo(9, -33);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        drawPartialCircle(0, headY, 35, 1, 4.8, -Math.PI / 2, '#ffffff');
+        ctx.save();
+        ctx.translate(0, headY);
+        const ex = facing * 8;
+        ctx.fillStyle = '#111111';
+        ctx.beginPath();
+        ctx.arc(ex - 11, -3, 4, 0, Math.PI * 2);
+        ctx.arc(ex + 11, -3, 4, 0, Math.PI * 2);
+        ctx.fill();
+        inkStyle(3.2);
+        ctx.beginPath();
+        ctx.arc(ex, 10, 10.5, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. INDUSTRIAL DYSTOPIA vs. RESTORED NATURE & TOWN ARCHITECTURE
+      // =========================================================================
+      function drawSkyAndGround(opts) {
+        const {
+          groundY = 1480,
+          pollution = 0, // 0 = clean paper sky + sun/clouds, 1 = dark smoggy sky
+          t = 0
+        } = opts;
+
+        // Smog wash in polluted scenes (1..7)
+        if (pollution > 0.01) {
+          const smog = ctx.createLinearGradient(0, 0, 0, groundY);
+          smog.addColorStop(0, `rgba(17, 17, 17, ${0.34 * pollution})`);
+          smog.addColorStop(0.55, `rgba(17, 17, 17, ${0.14 * pollution})`);
+          smog.addColorStop(1, 'rgba(17, 17, 17, 0)');
+          ctx.fillStyle = smog;
+          ctx.fillRect(0, 0, LOGICAL_W, groundY);
+
+          // Heavy dark smoke plumes drifting across upper sky
+          for (let s = 0; s < 5; s++) {
+            const sx = ((180 + s * 230 + t * 28) % 1240) - 80;
+            const sy = 210 + (s % 2) * 85;
+            ctx.fillStyle = `rgba(17, 17, 17, ${0.14 * pollution})`;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 68, 0, Math.PI * 2);
+            ctx.arc(sx + 55, sy - 12, 54, 0, Math.PI * 2);
+            ctx.arc(sx - 50, sy + 8, 48, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Clean Sun & Fluffy Clouds when nature is restored (Scenes 8, 9, 10)
+        if (pollution < 0.85) {
+          const cleanAlpha = 1 - pollution;
+          ctx.save();
+          ctx.globalAlpha = cleanAlpha;
+
+          // Radiant Sun
+          ctx.save();
+          ctx.translate(885, 270);
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 4.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 52, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * Math.PI * 2 + t * 0.3;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * 63, Math.sin(a) * 63);
+            ctx.lineTo(Math.cos(a) * (i % 2 === 0 ? 88 : 77), Math.sin(a) * (i % 2 === 0 ? 88 : 77));
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // Fluffy Clouds
+          [{ bx: 230, by: 250, s: 0.95 }, { bx: 590, by: 340, s: 0.8 }].forEach((c, idx) => {
+            const cx = ((c.bx + t * (idx === 0 ? 8 : -6) + 1200) % 1160) - 40;
+            ctx.save();
+            ctx.translate(cx, c.by);
+            ctx.scale(c.s, c.s);
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = 3.8;
+            ctx.beginPath();
+            ctx.moveTo(-72, 20);
+            ctx.arc(-44, 4, 28, Math.PI * 0.7, Math.PI * 1.85);
+            ctx.arc(0, -13, 36, Math.PI * 1.1, Math.PI * 1.92);
+            ctx.arc(44, 4, 26, Math.PI * 1.25, Math.PI * 0.3);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          });
+
+          ctx.restore();
+        }
+
+        // Ground line
+        inkStyle(4.6);
+        ctx.beginPath();
+        ctx.moveTo(15, groundY);
+        ctx.quadraticCurveTo(540, groundY - 8, 1065, groundY);
+        ctx.stroke();
+
+        // Lush grass tufts when clean vs charred rubble when polluted
+        if (pollution < 0.6) {
+          const gAlpha = 1 - pollution / 0.6;
+          for (let i = 0; i < 20; i++) {
+            const gx = 55 + i * 51;
+            const sway = Math.sin(t * 2.4 + i) * 2.5;
+            inkStyle(2.5, gAlpha);
+            ctx.beginPath();
+            ctx.moveTo(gx, groundY - 1);
+            ctx.lineTo(gx - 5 + sway, groundY - 13);
+            ctx.moveTo(gx, groundY - 1);
+            ctx.lineTo(gx + 5 + sway, groundY - 11);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Enormous Sawtooth Factory + Smokestacks + Fortress Wall (Scenes 1–4, dissolves in Scene 8)
+      function drawGiantFactory(x, y, scale = 1, alpha = 1, isRunning = true, t = 0) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        // Tall Smokestacks
+        [[-130, -490], [-40, -530], [55, -480]].forEach(([sx, topY], idx) => {
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 4.6;
+          ctx.beginPath();
+          ctx.rect(sx - 18, topY, 36, -topY - 260);
+          ctx.fill();
+          ctx.stroke();
+
+          if (isRunning) {
+            for (let p = 0; p < 3; p++) {
+              const cyc = (t * 0.65 + p * 0.33 + idx * 0.2) % 1;
+              ctx.fillStyle = `rgba(17, 17, 17, ${(1 - cyc) * 0.65})`;
+              ctx.beginPath();
+              ctx.arc(sx + Math.sin(cyc * 5 + idx) * 18, topY - 18 - cyc * 135, 14 + cyc * 24, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        });
+
+        // Main Fortress Factory Body with Sawtooth Roof
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(-210, 0);
+        ctx.lineTo(-210, -290);
+        ctx.lineTo(-140, -345);
+        ctx.lineTo(-140, -290);
+        ctx.lineTo(-70, -345);
+        ctx.lineTo(-70, -290);
+        ctx.lineTo(0, -345);
+        ctx.lineTo(0, -290);
+        ctx.lineTo(210, -290);
+        ctx.lineTo(210, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Factory Signboard
+        ctx.fillStyle = '#111111';
+        ctx.fillRect(-150, -255, 300, 44);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 24px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('MEGA CORP FACTORY', 0, -225);
+
+        // Spinning Industrial Gear Emblem
+        ctx.save();
+        ctx.translate(0, -120);
+        ctx.rotate(isRunning ? t * 2.2 : 0);
+        inkStyle(4);
+        ctx.beginPath();
+        ctx.arc(0, 0, 42, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let g = 0; g < 8; g++) {
+          const a = (g / 8) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 42, Math.sin(a) * 42);
+          ctx.lineTo(Math.cos(a) * 56, Math.sin(a) * 56);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // Towering Piles of Money Bags & Cash Stacks (Scene 4 & 6)
+      function drawMoneyMountain(x, y, scale = 1, alpha = 1) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        const bags = [
+          [-75, 0, 1.0], [0, 0, 1.1], [75, 0, 1.0],
+          [-38, -72, 0.95], [40, -72, 0.95],
+          [0, -140, 0.9]
+        ];
+        bags.forEach(([bx, by, bs]) => {
+          ctx.save();
+          ctx.translate(bx, by);
+          ctx.scale(bs, bs);
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(-36, 0);
+          ctx.quadraticCurveTo(-44, -48, -14, -64);
+          ctx.lineTo(-22, -82);
+          ctx.lineTo(22, -82);
+          ctx.lineTo(14, -64);
+          ctx.quadraticCurveTo(44, -48, 36, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#111111';
+          ctx.font = '700 32px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('$', 0, -24);
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      // Hand-drawn Tree (supports scorched dead stump in Scenes 3–7 vs lush green-style canopy in Scenes 8–10)
+      function drawTree(x, y, progress = 1, scale = 1, isDead = false, t = 0) {
+        if (progress <= 0) return;
+        const grow = easeOutCubic(clamp(progress, 0, 1));
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        const trunkH = (isDead ? 135 : 195) * grow;
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 4.4;
+        ctx.beginPath();
+        ctx.moveTo(-18 * grow, 0);
+        ctx.lineTo(-11 * grow, -trunkH);
+        ctx.lineTo(11 * grow, -trunkH);
+        ctx.lineTo(18 * grow, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        if (isDead) {
+          // Bare jagged broken branches
+          inkStyle(4);
+          ctx.beginPath();
+          ctx.moveTo(-8, -trunkH * 0.7);
+          ctx.lineTo(-48, -trunkH * 1.15);
+          ctx.moveTo(8, -trunkH * 0.8);
+          ctx.lineTo(44, -trunkH * 1.2);
+          ctx.stroke();
+        } else {
+          const cap = easeOutBack(clamp((progress - 0.35) / 0.65, 0, 1));
+          if (cap > 0) {
+            const sway = Math.sin(t * 2 + x * 0.01) * 2.5;
+            ctx.save();
+            ctx.translate(sway, -trunkH);
+            ctx.scale(cap, cap);
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = 4.2;
+            const puffs = [[-48, 8, 42], [48, 8, 42], [-30, -32, 46], [30, -32, 46], [0, -56, 50], [0, 4, 44]];
+            puffs.forEach(([px, py, pr]) => {
+              ctx.beginPath();
+              ctx.arc(px, py, pr, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            });
+            puffs.forEach(([px, py, pr]) => {
+              ctx.beginPath();
+              ctx.arc(px, py, pr - 3, 0, Math.PI * 2);
+              ctx.fill();
+            });
+            ctx.restore();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Cozy Cottage & Town Shops (Scenes 9 & 10)
+      function drawCottage(x, y, progress = 1, scale = 1, t = 0) {
+        if (progress <= 0) return;
+        const sc = easeOutBack(clamp(progress, 0, 1)) * scale;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(sc, sc);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 4.6;
+        ctx.beginPath();
+        ctx.rect(-115, -165, 230, 165);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.rect(50, -275, 28, 60);
+        ctx.fill();
+        ctx.stroke();
+
+        // Chimney smoke
+        for (let i = 0; i < 3; i++) {
+          const cyc = (t * 0.45 + i * 0.33) % 1;
+          ctx.strokeStyle = `rgba(17, 17, 17, ${(1 - cyc) * 0.5})`;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(64 + Math.sin(cyc * 5 + i) * 14, -290 - cyc * 85, 7 + cyc * 13, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#111111';
+        ctx.lineWidth = 4.6;
+        ctx.beginPath();
+        ctx.moveTo(-138, -165);
+        ctx.lineTo(0, -270);
+        ctx.lineTo(138, -165);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.roundRect(-28, -94, 56, 94, [28, 28, 0, 0]);
+        ctx.fill();
+        ctx.stroke();
+
+        [[-78, -108], [44, -108]].forEach(([wx, wy]) => {
+          ctx.beginPath();
+          ctx.rect(wx, wy, 34, 34);
+          ctx.fill();
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+
+      function drawCow(x, y, progress = 1, scale = 0.85, t = 0) {
+        if (progress <= 0) return;
+        const sc = easeOutBack(clamp(progress, 0, 1)) * scale;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(sc, sc);
+        inkStyle(4);
+        [[-36, -40, -38, 0], [-18, -40, -16, 0], [22, -40, 20, 0], [38, -40, 40, 0]].forEach(([x1, y1, x2, y2]) => {
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        });
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(-52, -90, 104, 56, 24);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#111111';
+        ctx.beginPath();
+        ctx.ellipse(-18, -70, 13, 9, 0.2, 0, Math.PI * 2);
+        ctx.ellipse(15, -62, 11, 8, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+        const graze = Math.sin(t * 3) * 8;
+        ctx.save();
+        ctx.translate(54, -74 + graze);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(-14, -20, 36, 40, 15);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. MAIN SCENE CHOREOGRAPHY RENDERER (t = 0.0 to 100.0s)
+      // =========================================================================
+      function renderFrame(t) {
+        ctx.save();
+        ctx.fillStyle = paperPattern || '#fcfbf7';
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Camera shake during explosions in Scenes 2 & 3
+        let shakeX = 0;
+        let shakeY = 0;
+        if ((t >= 11.5 && t <= 17.5) || (t >= 18.5 && t <= 24.5)) {
+          const burst = Math.max(0, Math.sin(t * 18));
+          shakeX = (hash1(Math.floor(t * 30)) - 0.5) * 18 * burst;
+          shakeY = (hash1(Math.floor(t * 30) + 9) - 0.5) * 18 * burst;
+        }
+        ctx.translate(shakeX, shakeY);
+
+        const groundY = 1480;
+
+        // -----------------------------------------------------------------------
+        // SCENE 1: The Angry People (0.0 – 9.0s)
+        // -----------------------------------------------------------------------
+        if (t < 9.0) {
+          const st = t;
+
+          // Opening Chapter Title Card (0.15s – 3.2s)
+          const titleAlpha = smoothstep(0.15, 0.65, st) * (1 - smoothstep(2.4, 3.2, st));
+          if (titleAlpha > 0.01) {
+            ctx.save();
+            ctx.globalAlpha = titleAlpha;
+            ctx.fillStyle = '#111111';
+            ctx.textAlign = 'center';
+            ctx.font = '700 58px "Patrick Hand", "Comic Neue", cursive, sans-serif';
+            ctx.fillText('THE MAGIC PEN – PART 4', LOGICAL_W / 2, 225);
+            ctx.font = '700 35px "Patrick Hand", "Comic Neue", cursive, sans-serif';
+            ctx.fillStyle = 'rgba(17, 17, 17, 0.78)';
+            ctx.fillText('The Price of Greed and the Last Chance', LOGICAL_W / 2, 282);
+            inkStyle(3.2, titleAlpha);
+            ctx.beginPath();
+            ctx.moveTo(255, 242);
+            ctx.lineTo(825, 242);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          drawSkyAndGround({ groundY, pollution: 0.85, t });
+          drawGiantFactory(790, groundY, 0.92, 1, true, t);
+
+          // Enormous Fortress Wall separating Selfish Man from the angry citizens
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.rect(555, groundY - 310, 56, 310);
+          ctx.fill();
+          ctx.stroke();
+          // Brick mortar lines
+          for (let by = groundY - 270; by < groundY; by += 40) {
+            ctx.beginPath();
+            ctx.moveTo(555, by);
+            ctx.lineTo(611, by);
+            ctx.stroke();
+          }
+
+          // Selfish Man standing atop his wall with the stolen Magic Wand
+          drawStickCharacter({
+            x: 583,
+            y: groundY - 310,
+            scale: 1.08,
+            facing: -1,
+            archetype: 'selfish',
+            expression: 'smug',
+            armPose: 'raiseWand',
+            hasWand: true,
+            t
+          });
+
+          // Crowd of angry townsfolk & original creator marching toward the wall
+          const march = easeOutCubic(invLerp(0.5, 4.5, st)) * 45;
+          [
+            { x: 160 + march, expr: 'angry', pose: 'angryFist' },
+            { x: 285 + march, expr: 'angry', pose: 'angryFist' },
+            { x: 415 + march, expr: 'furious', pose: 'angryFist' }
+          ].forEach((p, idx) => {
+            drawStickCharacter({
+              x: p.x,
+              y: groundY,
+              scale: 1.12,
+              facing: 1,
+              archetype: idx === 2 ? 'creator' : 'citizen',
+              expression: p.expr,
+              armPose: p.pose,
+              walkPhase: st < 4.5 ? st * 10 + idx : 0,
+              t: t + idx
+            });
+          });
+
+          // Speech bubble above people (2.4s – 8.5s)
+          const b1 = smoothstep(2.4, 2.75, st) * (1 - smoothstep(8.1, 8.5, st));
+          drawSpeechBubble({
+            text: 'Give us back our magical wand! You destroyed our world!',
+            x: 330,
+            y: groundY - 415,
+            tailX: 350 + march,
+            tailY: groundY - 300,
+            maxWidth: 470,
+            progress: b1
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 2: The Man Chooses Violence (9.0 – 18.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 18.0) {
+          const st = t - 9.0; // 0..9s
+
+          drawSkyAndGround({ groundY, pollution: 0.95, t });
+          drawGiantFactory(810, groundY, 0.9, 1, true, t);
+
+          // Selfish man frightened & furious, waving wand to conjure destructive cannons/turrets
+          drawStickCharacter({
+            x: 685,
+            y: groundY,
+            scale: 1.15,
+            facing: -1,
+            archetype: 'selfish',
+            expression: 'furious',
+            armPose: 'waveWand',
+            hasWand: true,
+            wandWave: st * 11,
+            t
+          });
+
+          // Conjured menacing black-ink cannons firing across the street
+          const cannonP = easeOutBack(invLerp(1.2, 2.4, st));
+          if (cannonP > 0) {
+            ctx.save();
+            ctx.translate(545, groundY);
+            ctx.scale(cannonP, cannonP);
+            ctx.fillStyle = '#111111';
+            ctx.beginPath();
+            ctx.arc(0, -28, 28, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.save();
+            ctx.translate(0, -48);
+            ctx.rotate(-0.2);
+            ctx.fillRect(-95, -18, 105, 36);
+            ctx.restore();
+            ctx.restore();
+          }
+
+          // Dramatic ink explosions illuminating the sky
+          if (st >= 2.5) {
+            drawInkExplosion(260, groundY - 190, (st - 2.5) % 1.4 / 1.4, 1.15);
+            drawInkExplosion(420, groundY - 320, ((st - 2.5 + 0.7) % 1.4) / 1.4, 0.95);
+          }
+
+          // Townsfolk running away in terror
+          const fleeX = easeInOutCubic(invLerp(2.4, 8.8, st)) * 520;
+          [380, 270, 165].forEach((bx, idx) => {
+            const px = bx - fleeX;
+            if (px > -80) {
+              drawStickCharacter({
+                x: px,
+                y: groundY,
+                scale: 1.1,
+                facing: -1,
+                expression: 'terrified',
+                walkPhase: t * 18 + idx,
+                t: t + idx
+              });
+            }
+          });
+
+          // Speech bubble above selfish man (1.4s – 8.2s)
+          const b1 = smoothstep(1.4, 1.75, st) * (1 - smoothstep(7.8, 8.2, st));
+          drawSpeechBubble({
+            text: 'If I cannot control this world, nobody can!',
+            x: 685,
+            y: groundY - 435,
+            tailX: 685,
+            tailY: groundY - 320,
+            maxWidth: 450,
+            progress: b1
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 3: The Last People Disappear (18.0 – 28.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 28.0) {
+          const st = t - 18.0; // 0..10s
+
+          drawSkyAndGround({ groundY, pollution: 1.0, t });
+
+          // Scorched dead trees & ruined rubble piles
+          drawTree(155, groundY, 1, 0.95, true, t);
+          drawTree(890, groundY, 1, 0.9, true, t);
+
+          // Crumbled building ruins
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 4.5;
+          ctx.beginPath();
+          ctx.moveTo(230, groundY);
+          ctx.lineTo(245, groundY - 125);
+          ctx.lineTo(295, groundY - 85);
+          ctx.lineTo(345, groundY - 140);
+          ctx.lineTo(395, groundY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Last fleeing citizens fading into the smoke (0..4.0s)
+          const fadeOut = 1 - smoothstep(1.5, 4.2, st);
+          if (fadeOut > 0.02) {
+            ctx.save();
+            ctx.globalAlpha = fadeOut;
+            drawStickCharacter({
+              x: 220 - st * 45,
+              y: groundY,
+              scale: 1.05,
+              facing: -1,
+              expression: 'terrified',
+              walkPhase: t * 15,
+              t
+            });
+            ctx.restore();
+          }
+
+          if (st < 4.5) {
+            drawInkExplosion(310, groundY - 160, (st % 1.5) / 1.5, 1.0);
+          }
+
+          // Selfish man standing alone among the ruins holding the wand
+          drawStickCharacter({
+            x: 565,
+            y: groundY,
+            scale: 1.18,
+            facing: -1,
+            archetype: 'selfish',
+            expression: 'smug',
+            armPose: 'raiseWand',
+            hasWand: true,
+            t
+          });
+
+          // Speech bubble: "Now... everything belongs to me!" (4.6s – 9.4s)
+          const b1 = smoothstep(4.6, 4.95, st) * (1 - smoothstep(9.0, 9.4, st));
+          drawSpeechBubble({
+            text: 'Now... everything belongs to me!',
+            x: 565,
+            y: groundY - 435,
+            tailX: 565,
+            tailY: groundY - 320,
+            maxWidth: 440,
+            progress: b1
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 4: The Kingdom of Nothing (28.0 – 37.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 37.0) {
+          const st = t - 28.0; // 0..9s
+
+          drawSkyAndGround({ groundY, pollution: 1.0, t });
+          drawGiantFactory(285, groundY, 0.85, 1, true, t);
+          drawMoneyMountain(825, groundY, 1.15, 1);
+
+          // Selfish man stands between his roaring factory & mountain of money, looking around at total emptiness
+          const lookDir = st < 3.5 ? 1 : -1;
+          drawStickCharacter({
+            x: 565,
+            y: groundY,
+            scale: 1.16,
+            facing: lookDir,
+            archetype: 'selfish',
+            expression: st < 4.5 ? 'smug' : 'lonely',
+            armPose: 'idle',
+            hasWand: true,
+            t
+          });
+
+          // Speech bubble: "I have everything... don't I?" (4.2s – 8.6s)
+          const b1 = smoothstep(4.2, 4.55, st) * (1 - smoothstep(8.2, 8.6, st));
+          drawSpeechBubble({
+            text: "I have everything... don't I?",
+            x: 565,
+            y: groundY - 435,
+            tailX: 565,
+            tailY: groundY - 320,
+            maxWidth: 430,
+            progress: b1
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 5: The Loneliness (37.0 – 47.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 47.0) {
+          const st = t - 37.0; // 0..10s
+
+          // Empty abandoned town landmarks (Empty Mall, Empty Playground, Enormous Empty Mansion)
+          drawSkyAndGround({ groundY, pollution: 0.75, t });
+
+          // Empty Mall & Empty Restaurant chairs
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#111111';
+          ctx.lineWidth = 4.4;
+          ctx.beginPath();
+          ctx.rect(95, groundY - 230, 260, 230);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#111111';
+          ctx.font = '700 22px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('EMPTY MALL', 225, groundY - 195);
+
+          // Abandoned broken swing set on right
+          inkStyle(4);
+          ctx.beginPath();
+          ctx.moveTo(745, groundY);
+          ctx.lineTo(785, groundY - 165);
+          ctx.lineTo(825, groundY);
+          ctx.moveTo(785, groundY - 165);
+          ctx.lineTo(925, groundY - 165);
+          ctx.lineTo(885, groundY);
+          ctx.moveTo(925, groundY - 165);
+          ctx.lineTo(965, groundY);
+          ctx.stroke();
+
+          // Walks slowly to center (0..3.8s), then stops and begins crying for the first time!
+          const walkP = easeOutCubic(invLerp(0.0, 3.8, st));
+          const sx = lerp(395, 540, walkP);
+          const isCrying = st >= 3.8;
+
+          drawStickCharacter({
+            x: sx,
+            y: groundY,
+            scale: 1.18,
+            facing: -1,
+            archetype: 'selfish',
+            expression: isCrying ? 'crying' : 'lonely',
+            walkPhase: !isCrying ? st * 7 : 0,
+            armPose: isCrying ? 'wipeTears' : 'idle',
+            hasWand: true,
+            t
+          });
+
+          // Speech bubble: "Where is everybody? Why am I all alone?" (4.4s – 9.4s)
+          const b1 = smoothstep(4.4, 4.75, st) * (1 - smoothstep(9.0, 9.4, st));
+          drawSpeechBubble({
+            text: 'Where is everybody? Why am I all alone?',
+            x: 540,
+            y: groundY - 435,
+            tailX: sx,
+            tailY: groundY - 320,
+            maxWidth: 460,
+            progress: b1
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 6: Understanding His Mistake (47.0 – 57.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 57.0) {
+          const st = t - 47.0; // 0..10s
+
+          drawSkyAndGround({ groundY, pollution: 0.7, t });
+          drawTree(155, groundY, 1, 0.9, true, t);
+          drawMoneyMountain(880, groundY, 0.95, 1);
+
+          // Floating Memory Sketch Frame of the Original Beautiful World (green trees, sun, happy family)
+          const memPop = easeOutBack(invLerp(0.6, 1.6, st));
+          if (memPop > 0.01) {
+            ctx.save();
+            ctx.translate(540, 650);
+            ctx.scale(memPop, memPop);
+
+            // Sketchbook memory frame
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = 4.6;
+            ctx.beginPath();
+            ctx.roundRect(-245, -175, 490, 340, 22);
+            ctx.fill();
+            ctx.stroke();
+
+            // Inside memory: Sun, lush tree, cottage & happy stickman family
+            inkStyle(3.2);
+            ctx.beginPath();
+            ctx.moveTo(-200, 115);
+            ctx.lineTo(200, 115);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(155, -105, 26, 0, Math.PI * 2);
+            ctx.stroke();
+
+            drawTree(-125, 115, 1, 0.52, false, t);
+            drawCottage(110, 115, 1, 0.45, t);
+            drawStickCharacter({ x: -15, y: 115, scale: 0.45, facing: 1, expression: 'happy', t });
+            drawOriginalWoman({ x: 30, y: 115, scale: 0.44, facing: -1, t });
+
+            ctx.fillStyle = '#111111';
+            ctx.font = '700 22px "Patrick Hand", cursive, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('OUR ORIGINAL WORLD', 0, -142);
+
+            ctx.restore();
+          }
+
+          // Selfish man looking up at the memory drawing, crying with deep remorse
+          drawStickCharacter({
+            x: 520,
+            y: groundY,
+            scale: 1.16,
+            facing: 1,
+            archetype: 'selfish',
+            expression: 'remorse',
+            armPose: 'wipeTears',
+            hasWand: true,
+            t
+          });
+
+          // Speech bubble: "All this money... but I destroyed everything that made me happy." (3.4s – 9.4s)
+          const b1 = smoothstep(3.4, 3.75, st) * (1 - smoothstep(9.0, 9.4, st));
+          drawSpeechBubble({
+            text: 'All this money... but I destroyed everything that made me happy.',
+            x: 540,
+            y: groundY - 435,
+            tailX: 520,
+            tailY: groundY - 320,
+            maxWidth: 490,
+            progress: b1
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 7: A Different Wish (57.0 – 67.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 67.0) {
+          const st = t - 57.0; // 0..10s
+
+          drawSkyAndGround({ groundY, pollution: 0.55, t });
+          drawTree(165, groundY, 1, 0.9, true, t);
+          drawTree(915, groundY, 1, 0.9, true, t);
+
+          // Selfish man takes off his greedy top hat (archetype transitions to 'redeemed'), wipes tears & makes a selfless wish!
+          const wishRaised = st >= 3.2;
+
+          drawStickCharacter({
+            x: 540,
+            y: groundY,
+            scale: 1.2,
+            facing: 1,
+            archetype: 'redeemed',
+            expression: wishRaised ? 'hopeful' : 'remorse',
+            armPose: wishRaised ? 'raiseWand' : 'wipeTears',
+            hasWand: true,
+            t
+          });
+
+          // Radiant wish sparkles expanding from wand tip (5.5s – 10.0s)
+          if (st >= 5.5) {
+            drawMagicBurst(585, groundY - 275, invLerp(5.5, 7.8, st), 1.45);
+            drawMagicBurst(585, groundY - 275, invLerp(7.2, 9.8, st), 1.9);
+          }
+
+          // Speech bubble: "Please... give my world another chance." (3.6s – 9.4s)
+          const b1 = smoothstep(3.6, 3.95, st) * (1 - smoothstep(9.0, 9.4, st));
+          drawSpeechBubble({
+            text: 'Please... give my world another chance.',
+            x: 540,
+            y: groundY - 425,
+            tailX: 540,
+            tailY: groundY - 305,
+            maxWidth: 460,
+            progress: b1
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 8: Rebuilding Nature (67.0 – 77.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 77.0) {
+          const st = t - 67.0; // 0..10s
+
+          // Smog clears away & factories dissolve into white paper!
+          const restoreP = easeInOutCubic(invLerp(0.4, 4.2, st));
+          drawSkyAndGround({ groundY, pollution: 1 - restoreP, t });
+
+          // Enormous factory fades out as magic wave sweeps across
+          drawGiantFactory(810, groundY, 0.88, 1 - restoreP, false, t);
+
+          // Lush trees grow stroke-by-stroke across the restored landscape
+          drawTree(155, groundY, invLerp(1.6, 4.4, st), 0.96, false, t);
+          drawTree(315, groundY, invLerp(2.2, 5.0, st), 1.06, false, t);
+          drawTree(855, groundY, invLerp(2.8, 5.6, st), 0.98, false, t);
+
+          // Sparkling clean river & returning wildlife (birds, butterflies, rabbit)
+          if (restoreP > 0.5) {
+            for (let b = 0; b < 3; b++) {
+              const bx = 250 + b * 230 + Math.sin(t * 2.5 + b) * 35;
+              const by = 450 + b * 45 + Math.cos(t * 3 + b) * 18;
+              inkStyle(3.5);
+              const wy = Math.sin(t * 12 + b) * 12;
+              ctx.beginPath();
+              ctx.moveTo(bx - 20, by + wy);
+              ctx.quadraticCurveTo(bx - 10, by - 12, bx, by);
+              ctx.quadraticCurveTo(bx + 10, by - 12, bx + 20, by + wy);
+              ctx.stroke();
+            }
+          }
+
+          drawMagicBurst(540, groundY - 240, invLerp(0.6, 2.6, st), 1.75);
+          drawMagicBurst(315, groundY - 180, invLerp(2.2, 4.2, st), 1.25);
+          drawMagicBurst(855, groundY - 180, invLerp(2.8, 4.8, st), 1.25);
+
+          // Redeemed man waving wand to heal nature
+          drawStickCharacter({
+            x: 540,
+            y: groundY,
+            scale: 1.16,
+            facing: 1,
+            archetype: 'redeemed',
+            expression: 'hopeful',
+            armPose: st < 4.5 ? 'waveWand' : 'raiseWand',
+            hasWand: true,
+            wandWave: st < 4.5 ? st * 9.5 : 0,
+            t
+          });
+
+          // Speech bubble: "Let nature live again!" (3.5s – 9.2s)
+          const b1 = smoothstep(3.5, 3.85, st) * (1 - smoothstep(8.8, 9.2, st));
+          drawSpeechBubble({
+            text: 'Let nature live again!',
+            x: 540,
+            y: groundY - 415,
+            tailX: 540,
+            tailY: groundY - 300,
+            maxWidth: 420,
+            progress: b1
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 9: Bringing Life Back (77.0 – 88.0s)
+        // -----------------------------------------------------------------------
+        else if (t < 88.0) {
+          const st = t - 77.0; // 0..11s
+
+          drawSkyAndGround({ groundY, pollution: 0, t });
+          drawTree(130, groundY, 1, 0.92, false, t);
+          drawCow(185, groundY, invLerp(1.2, 2.2, st), 0.78, t);
+
+          // Destroyed cottage & town buildings rebuilt stroke-by-stroke!
+          drawCottage(885, groundY, invLerp(1.0, 2.6, st), 0.92, t);
+
+          // Original Creator, Woman & Child return through hand-drawn ink animation!
+          const famP = invLerp(1.6, 3.6, st);
+          drawMagicBurst(620, groundY - 150, invLerp(3.3, 4.5, st), 1.4);
+
+          drawStickCharacter({
+            x: 545,
+            y: groundY,
+            scale: 1.14,
+            facing: 1,
+            drawProgress: famP,
+            archetype: 'creator',
+            expression: 'happy',
+            armPose: st >= 4.2 ? 'hug' : 'idle',
+            t
+          });
+
+          drawOriginalWoman({
+            x: 645,
+            y: groundY,
+            scale: 1.12,
+            facing: -1,
+            drawProgress: famP,
+            armPose: st >= 4.2 ? 'hug' : 'idle',
+            t
+          });
+
+          drawStickCharacter({
+            x: 735,
+            y: groundY,
+            scale: 1.1,
+            facing: -1,
+            drawProgress: invLerp(2.2, 4.0, st),
+            archetype: 'child',
+            expression: 'happy',
+            t
+          });
+
+          // Redeemed man stands humbly on the left with tears of remorse, watching them reunite
+          drawStickCharacter({
+            x: 335,
+            y: groundY,
+            scale: 1.15,
+            facing: 1,
+            archetype: 'redeemed',
+            expression: 'remorse',
+            armPose: 'idle',
+            hasWand: true,
+            t
+          });
+
+          // Speech bubble above redeemed man: "Welcome back... I'm sorry." (4.8s – 10.2s)
+          const b1 = smoothstep(4.8, 5.15, st) * (1 - smoothstep(9.8, 10.2, st));
+          drawSpeechBubble({
+            text: "Welcome back... I'm sorry.",
+            x: 340,
+            y: groundY - 415,
+            tailX: 335,
+            tailY: groundY - 300,
+            maxWidth: 420,
+            progress: b1
+          });
+        }
+
+        // -----------------------------------------------------------------------
+        // SCENE 10: A New Beginning & Moral Finale (88.0 – 100.0s)
+        // -----------------------------------------------------------------------
+        else {
+          const st = t - 88.0; // 0..12s
+
+          drawSkyAndGround({ groundY, pollution: 0, t });
+          drawTree(125, groundY, 1, 0.94, false, t);
+          drawCow(180, groundY, 1, 0.78, t);
+          drawCottage(885, groundY, 1, 0.92, t);
+
+          // Phase 1 (0..4.5s): Original Creator approaches, offers handshake of second chance, and they plant a new tree together!
+          // Phase 2 (4.5..8.5s): Sapling grows into a lush tree; the redeemed man finally smiles!
+          const plantingPhase = st >= 1.8 && st < 5.0;
+          const newTreeP = invLerp(3.2, 6.2, st);
+          drawTree(515, groundY, newTreeP, 0.95, false, t);
+          if (st >= 5.5 && st < 7.0) {
+            drawMagicBurst(515, groundY - 190, invLerp(5.5, 7.0, st), 1.35);
+          }
+
+          // Redeemed man kneeling & planting trees alongside the community, then standing with a genuine smile
+          drawStickCharacter({
+            x: 415,
+            y: groundY,
+            scale: 1.15,
+            facing: 1,
+            archetype: 'redeemed',
+            expression: st >= 5.2 ? 'happy' : 'hopeful',
+            armPose: plantingPhase ? 'plant' : (st < 1.8 ? 'shakeHands' : 'idle'),
+            t
+          });
+
+          // Original Creator & Family standing together in unity
+          drawStickCharacter({
+            x: 625,
+            y: groundY,
+            scale: 1.15,
+            facing: -1,
+            archetype: 'creator',
+            expression: 'happy',
+            armPose: st < 1.8 ? 'shakeHands' : 'idle',
+            hasWand: true,
+            t
+          });
+
+          drawOriginalWoman({
+            x: 715,
+            y: groundY,
+            scale: 1.12,
+            facing: -1,
+            armPose: 'idle',
+            t
+          });
+
+          drawStickCharacter({
+            x: 790,
+            y: groundY,
+            scale: 1.1,
+            facing: -1,
+            archetype: 'child',
+            expression: 'happy',
+            jumpY: st >= 5.5 && st < 6.5 ? Math.abs(Math.sin(t * 9)) * 22 : 0,
+            t
+          });
+
+          // Speech bubble above redeemed man: "Now I understand what true wealth means." (5.2s – 8.5s)
+          const b1 = smoothstep(5.2, 5.55, st) * (1 - smoothstep(8.1, 8.5, st));
+          drawSpeechBubble({
+            text: 'Now I understand what true wealth means.',
+            x: 415,
+            y: groundY - 415,
+            tailX: 415,
+            tailY: groundY - 300,
+            maxWidth: 440,
+            progress: b1
+          });
+
+          // Final Screen Text Card Overlay (8.6s – 12.0s -> 96.6s – 100.0s)
+          const endAlpha = smoothstep(8.6, 9.6, st);
+          if (endAlpha > 0.01) {
+            ctx.save();
+            ctx.fillStyle = `rgba(252, 251, 247, ${endAlpha * 0.92})`;
+            ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+            ctx.globalAlpha = endAlpha;
+
+            // Hand-drawn heart & sprouting leaf emblem
+            drawMagicWand(LOGICAL_W / 2 - 16, 610, 0.35, 1.25, 1, t);
+
+            ctx.fillStyle = '#111111';
+            ctx.textAlign = 'center';
+            ctx.font = '700 45px "Patrick Hand", "Comic Neue", cursive, sans-serif';
+            ctx.fillText('“Money can buy almost everything,', LOGICAL_W / 2, 745);
+            ctx.fillText('but it cannot replace life,', LOGICAL_W / 2, 808);
+            ctx.fillText('nature, friendship and happiness.”', LOGICAL_W / 2, 871);
+
+            inkStyle(3.5, endAlpha * 0.65);
+            ctx.beginPath();
+            ctx.moveTo(340, 940);
+            ctx.lineTo(740, 940);
+            ctx.stroke();
+
+            ctx.font = '700 34px "Patrick Hand", "Comic Neue", cursive, sans-serif';
+            ctx.fillStyle = 'rgba(17, 17, 17, 0.72)';
+            ctx.fillText('THE MAGIC PEN – PART 4', LOGICAL_W / 2, 1005);
+
+            ctx.restore();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 11. ANIMATION LOOP
+      // =========================================================================
+      function animate(now) {
+        const dt = Math.min((now - lastPerf) / 1000, 0.1);
+        lastPerf = now;
+
+        if (isPlaying && !isScrubbing) {
+          currentTime += dt;
+          if (currentTime >= TOTAL_DURATION) {
+            currentTime = TOTAL_DURATION;
+            isPlaying = false;
+          }
+        }
+
+        sound.tick(currentTime, isPlaying && !isScrubbing);
+        updateChrome();
+
+        ctx.save();
+        ctx.scale(canvas.width / LOGICAL_W, canvas.height / LOGICAL_H);
+        renderFrame(currentTime);
+        ctx.restore();
+
+        requestAnimationFrame(animate);
+      }
+
+      window.onload = () => {
+        lastPerf = performance.now();
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>

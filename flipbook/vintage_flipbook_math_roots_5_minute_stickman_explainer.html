@@ -1,0 +1,1420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vintage Flipbook Math Roots — 5-Minute Stickman Explainer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Patrick+Hand&family=Inter:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #0c0b0a;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: #f4ebd9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* True 9:16 Vertical Flipbook Stage */
+    .stage-container {
+      position: relative;
+      height: min(96vh, 177.78vw);
+      width: min(54vh, 100vw);
+      aspect-ratio: 9 / 16;
+      background: #f4ebd9;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow:
+        0 30px 90px rgba(0, 0, 0, 0.92),
+        0 0 0 1px rgba(244, 235, 217, 0.16);
+      cursor: pointer;
+    }
+
+    @media (max-width: 520px) {
+      .stage-container {
+        width: 100vw;
+        height: 100vh;
+        border-radius: 0;
+        box-shadow: none;
+      }
+    }
+
+    canvas#flipbookCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Minimalist Top HUD (Locked at top, never obstructing center/bottom sketchbook) */
+    .top-hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 10px 12px 22px;
+      background: linear-gradient(180deg, rgba(20, 17, 14, 0.9) 0%, rgba(20, 17, 14, 0.68) 70%, rgba(20, 17, 14, 0) 100%);
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* Continuous Overall Duration Bar (0:00 -> 5:00) */
+    .overall-track {
+      width: 100%;
+      height: 3px;
+      background: rgba(244, 235, 217, 0.22);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 4px;
+    }
+
+    .overall-fill {
+      height: 100%;
+      width: 0%;
+      background: #f4ebd9;
+      border-radius: 999px;
+    }
+
+    /* 6-Act Segmented Micro-Progress Bar (120 scenes grouped into 6 acts) */
+    .act-segments {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 4px;
+      margin-bottom: 9px;
+    }
+
+    .act-track {
+      height: 3px;
+      background: rgba(244, 235, 217, 0.2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .act-fill {
+      height: 100%;
+      width: 0%;
+      background: #e07a5f;
+      border-radius: 999px;
+    }
+
+    /* Top-Aligned Metadata, Subtitles & Compact Prev/Next Controls */
+    .caption-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .caption-text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .scene-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #f2cc8f;
+      margin-bottom: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .scene-title {
+      font-family: 'Architects Daughter', cursive, sans-serif;
+      font-size: clamp(13.5px, 2vh, 17px);
+      font-weight: 700;
+      line-height: 1.18;
+      color: #ffffff;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.75);
+    }
+
+    .scene-sub {
+      margin-top: 2px;
+      font-family: 'Patrick Hand', 'Inter', sans-serif;
+      font-size: clamp(12.5px, 1.85vh, 15.5px);
+      line-height: 1.24;
+      color: #f4ebd9;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+    }
+
+    /* Compact Previous & Next Controls Only */
+    .nav-cluster {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      pointer-events: auto;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .nav-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      border: 1px solid rgba(244, 235, 217, 0.28);
+      background: rgba(20, 17, 14, 0.65);
+      color: #f4ebd9;
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background 0.14s ease, transform 0.1s ease;
+    }
+
+    .nav-btn:hover {
+      background: rgba(244, 235, 217, 0.24);
+    }
+
+    .nav-btn:active {
+      transform: scale(0.9);
+    }
+
+    /* Transient Play/Pause Toast */
+    .status-toast {
+      position: absolute;
+      top: 52%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.84);
+      width: 62px;
+      height: 62px;
+      border-radius: 999px;
+      background: rgba(38, 36, 34, 0.78);
+      border: 2px solid #f4ebd9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #f4ebd9;
+      font-size: 20px;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 20;
+      transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.22, 1.3, 0.36, 1);
+    }
+
+    .status-toast.visible {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-container" id="stageContainer">
+    <header class="top-hud">
+      <div class="overall-track">
+        <div class="overall-fill" id="overallFill"></div>
+      </div>
+      <div class="act-segments" id="actSegments">
+        <div class="act-track"><div class="act-fill"></div></div>
+        <div class="act-track"><div class="act-fill"></div></div>
+        <div class="act-track"><div class="act-fill"></div></div>
+        <div class="act-track"><div class="act-fill"></div></div>
+        <div class="act-track"><div class="act-fill"></div></div>
+        <div class="act-track"><div class="act-fill"></div></div>
+      </div>
+      <div class="caption-row">
+        <div class="caption-text">
+          <div class="scene-meta">
+            <span id="sceneBadge">PAGE 001 / 120 • ACT I: SQUARES</span>
+            <span id="timerLabel">00:00 / 05:00</span>
+          </div>
+          <div class="scene-title" id="sceneTitle">Welcome to the Flipbook Lab!</div>
+          <div class="scene-sub" id="sceneSub">Tiny stickmen are flipping 120 pages to master Math Roots in 5 minutes!</div>
+        </div>
+        <div class="nav-cluster" id="navCluster">
+          <button class="nav-btn" id="prevBtn" aria-label="Previous Page" title="Previous Page (Left Arrow)">‹</button>
+          <button class="nav-btn" id="nextBtn" aria-label="Next Page" title="Next Page (Right Arrow)">›</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="status-toast" id="statusToast">⏸</div>
+    <canvas id="flipbookCanvas"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Logical 9:16 Vertical Dimensions
+      const W = 1080;
+      const H = 1920;
+      const SCENE_DURATION = 2.5; // 2.5s per micro-scene
+      const TOTAL_SCENES = 120;
+      const TOTAL_DURATION = SCENE_DURATION * TOTAL_SCENES; // 300.0s = 5:00
+
+      // Vintage Ink & Paper Palette
+      const PAPER_BG = '#f4ebd9';
+      const RULE_BLUE = '#b8cde0';
+      const MARGIN_RED = '#d98a8a';
+      const GRAPHITE = '#262422';
+      const PEN_BLUE = '#1d4ed8';
+      const RED_PENCIL = '#c83e37';
+      const RULER_WOOD = '#d4a373';
+
+      // Act Boundaries (1-based scene numbers)
+      const ACTS = [
+        { start: 1, end: 20, name: 'ACT I: SQUARES' },
+        { start: 21, end: 40, name: 'ACT II: ROOTS (√)' },
+        { start: 41, end: 65, name: 'ACT III: TWIN FACTORS' },
+        { start: 66, end: 85, name: 'ACT IV: ROOT RULES' },
+        { start: 86, end: 105, name: 'ACT V: CUBE ROOTS' },
+        { start: 106, end: 120, name: 'ACT VI: SOLVE IT!' }
+      ];
+
+      // =========================================================================
+      // 120 MICRO-SCENES CURRICULUM DATA (2.5s each = 300s total)
+      // =========================================================================
+      const SCENES = [
+        // --- ACT I (Scenes 1–20, 0:00–0:50): What is a Square? ---
+        { title: 'Welcome to the Flipbook Lab!', sub: 'Tiny stickmen flip 120 pages to master Math Roots in 5 minutes!', type: 'intro', pose: 'wave' },
+        { title: 'Step 1: What Does "Square" Mean?', sub: 'Before taking a root, let us build a real geometric square!', type: 'grid', n: 1, label: '1 × 1', pose: 'point' },
+        { title: 'A 1×1 Tiny Square', sub: '1 row × 1 column = 1 total square block.', type: 'grid', n: 1, label: '1² = 1', pose: 'celebrate' },
+        { title: 'Now Stack 2 Rows of 2!', sub: 'Stickman pushes 2 blocks wide and 2 blocks tall.', type: 'grid', n: 2, label: '2 × 2', pose: 'push' },
+        { title: 'Count the 2×2 Grid', sub: '2 × 2 = 4 blocks! We write this as 2² = 4.', type: 'grid', n: 2, label: '2² = 4', pose: 'measure' },
+        { title: 'Why the Little "2" Exponent?', sub: '2² means multiply 2 by itself two times: 2 × 2.', type: 'equation', eq: '2² = 2 × 2 = 4', note: 'Exponent 2 = "Squared"', pose: 'lift' },
+        { title: 'Building a 3×3 Square', sub: 'Two stickmen team up to stack 3 rows of 3 blocks!', type: 'grid', n: 3, label: '3 × 3', pose: 'duo_push' },
+        { title: 'Area of a 3×3 Square', sub: 'Count inside: 3 × 3 = 9 blocks! So 3² = 9.', type: 'grid', n: 3, label: '3² = 9', pose: 'measure' },
+        { title: 'Side Length vs. Total Area', sub: 'Side = 3 units (outside). Area = 9 blocks (inside).', type: 'grid', n: 3, label: 'Side 3 → Area 9', pose: 'ruler' },
+        { title: 'Scaling Up to 4×4!', sub: '4 blocks across × 4 blocks high = 16 total blocks.', type: 'grid', n: 4, label: '4 × 4', pose: 'push' },
+        { title: 'Four Squared Equals Sixteen', sub: '4² = 4 × 4 = 16. Look how fast squares grow!', type: 'grid', n: 4, label: '4² = 16', pose: 'celebrate' },
+        { title: 'Building a 5×5 Square', sub: '5 rows × 5 columns = 25 unit squares inside.', type: 'grid', n: 5, label: '5 × 5', pose: 'duo_push' },
+        { title: 'Five Squared Equals 25', sub: '5² = 5 × 5 = 25! Side is 5, Area is 25.', type: 'grid', n: 5, label: '5² = 25', pose: 'ruler' },
+        { title: 'Spot the Pattern!', sub: '1²=1, 2²=4, 3²=9, 4²=16, 5²=25 — equal sides every time!', type: 'stairs', maxN: 5, pose: 'jump' },
+        { title: 'Why Must Sides Be Equal?', sub: 'A 2×3 rectangle has 6 blocks, NOT a square!', type: 'rect_warn', pose: 'shake' },
+        { title: 'Squares Need Twin Sides', sub: 'Width and height must match: Side × Side = Area.', type: 'equation', eq: 'Side × Side = Area', note: 'Equal twin sides!', pose: 'point' },
+        { title: 'Quick Check: What is 6²?', sub: '6 rows of 6 blocks = 6 × 6 = 36!', type: 'equation', eq: '6² = 6 × 6 = 36', note: '6 × 6 = 36', pose: 'celebrate' },
+        { title: 'Quick Check: What is 7²?', sub: '7 rows of 7 blocks = 7 × 7 = 49!', type: 'equation', eq: '7² = 7 × 7 = 49', note: '7 × 7 = 49', pose: 'lift' },
+        { title: 'Forward Direction: Squaring', sub: 'Going from Side (4) → Area (16) is called SQUARING.', type: 'arrow', left: 'Side: 4', right: 'Area: 16', dir: 'right', op: 'Square (²)', pose: 'push' },
+        { title: 'Ready for the Reverse?', sub: 'What if we know Area = 16 and need the Side?', type: 'arrow', left: 'Side: ?', right: 'Area: 16', dir: 'left', op: 'Reverse!', pose: 'think' },
+
+        // --- ACT II (Scenes 21–40, 0:50–1:40): What is a Square Root (√)? ---
+        { title: 'Meet the Square Root (√)!', sub: 'Square Root is the exact REVERSE of squaring a number!', type: 'radical_intro', pose: 'lift_rad' },
+        { title: 'Reversing 4² = 16', sub: 'Since 4 × 4 = 16, the square root of 16 is 4!', type: 'arrow', left: '4', right: '16', dir: 'left', op: '√16 = 4', pose: 'celebrate' },
+        { title: 'Think Like a Tree Root!', sub: 'A big number grows from its hidden root factor underneath.', type: 'tree', area: 9, root: 3, pose: 'point' },
+        { title: 'Anatomy of the Radical Sign', sub: 'The checkmark-house symbol √ is called the RADICAL.', type: 'anatomy', part: 'radical', pose: 'point' },
+        { title: 'What is the Radicand?', sub: 'The number tucked inside the house (25) is the RADICAND.', type: 'anatomy', part: 'radicand', pose: 'measure' },
+        { title: 'The Invisible Index "2"', sub: '√25 secretly has a tiny 2 on the hook: ²√25!', type: 'anatomy', part: 'index', pose: 'lift' },
+        { title: 'Read It Out Loud!', sub: '√25 reads: "What positive number times itself equals 25?"', type: 'equation', eq: '√25 = ?  →  ? × ? = 25', note: '5 × 5 = 25!', pose: 'think' },
+        { title: 'Measuring Area 9 with a Ruler', sub: '9 blocks form a square. Stickman measures 1 edge: 3!', type: 'grid', n: 3, label: '√9 = 3', pose: 'ruler' },
+        { title: 'Measuring Area 16 with a Ruler', sub: '16 blocks form a square. One edge measures 4!', type: 'grid', n: 4, label: '√16 = 4', pose: 'ruler' },
+        { title: 'Measuring Area 25 with a Ruler', sub: '25 blocks form a square. One edge measures 5!', type: 'grid', n: 5, label: '√25 = 5', pose: 'ruler' },
+        { title: 'Square & Root Cancel Out!', sub: 'Squaring and Square Root are opposite superpowers.', type: 'equation', eq: '√(7²) = 7', note: '√ and ² cancel!', pose: 'celebrate' },
+        { title: 'Square First, Then Root', sub: 'Start with 6 → square to 36 → root back to 6!', type: 'equation', eq: '√(6²) = √36 = 6', note: 'Right back to 6!', pose: 'jump' },
+        { title: 'Root First, Then Square', sub: 'Start with √9 = 3 → square 3² → back to 9!', type: 'equation', eq: '(√9)² = 3² = 9', note: 'Inverse operations!', pose: 'jump' },
+        { title: 'Principal (Positive) Root Rule', sub: 'Even though (-4)×(-4)=16, √16 means the POSITIVE side: +4.', type: 'equation', eq: '√16 = +4', note: 'Side lengths are positive!', pose: 'point' },
+        { title: 'Why Positive? Geometry!', sub: 'Stickman cannot measure a ruler length of -4 inches!', type: 'ruler_pos', pose: 'ruler' },
+        { title: 'Number Line Jump: √1', sub: 'Jump to 1 on the number line: 1 × 1 = 1, so √1 = 1.', type: 'numline', target: 1, sq: 1, pose: 'jump' },
+        { title: 'Number Line Jump: √4', sub: 'Jump to 2 on the number line: 2 × 2 = 4, so √4 = 2.', type: 'numline', target: 2, sq: 4, pose: 'jump' },
+        { title: 'Number Line Jump: √9', sub: 'Jump to 3 on the number line: 3 × 3 = 9, so √9 = 3.', type: 'numline', target: 3, sq: 9, pose: 'jump' },
+        { title: 'Number Line Jump: √16', sub: 'Jump to 4 on the number line: 4 × 4 = 16, so √16 = 4.', type: 'numline', target: 4, sq: 16, pose: 'jump' },
+        { title: 'Act II Checkpoint!', sub: '√ asks: "Which twin number multiplied by itself makes this?"', type: 'equation', eq: '√(n × n) = n', note: 'Find the twin factor!', pose: 'celebrate' },
+
+        // --- ACT III (Scenes 41–65, 1:40–2:42.5): Perfect Squares & Twin Factors ---
+        { title: 'Twin Factor Splitting!', sub: 'Stickmen split every Perfect Square into two equal twins!', type: 'split', sq: 4, root: 2, pose: 'duo_split' },
+        { title: 'Perfect Square #1: √1', sub: 'Split 1 into twins: 1 × 1. Keep one twin: √1 = 1.', type: 'split', sq: 1, root: 1, pose: 'duo_split' },
+        { title: 'Perfect Square #2: √4', sub: 'Split 4 into twins: 2 × 2. Keep one twin: √4 = 2.', type: 'split', sq: 4, root: 2, pose: 'duo_split' },
+        { title: 'Perfect Square #3: √9', sub: 'Split 9 into twins: 3 × 3. Keep one twin: √9 = 3.', type: 'split', sq: 9, root: 3, pose: 'duo_split' },
+        { title: 'Perfect Square #4: √16', sub: 'Split 16 into twins: 4 × 4. Keep one twin: √16 = 4.', type: 'split', sq: 16, root: 4, pose: 'duo_split' },
+        { title: 'Perfect Square #5: √25', sub: 'Split 25 into twins: 5 × 5. Keep one twin: √25 = 5.', type: 'split', sq: 25, root: 5, pose: 'duo_split' },
+        { title: 'Halfway Speed Drill (1–5)!', sub: '√1=1, √4=2, √9=3, √16=4, √25=5 — locked in!', type: 'table_part1', pose: 'celebrate' },
+        { title: 'Perfect Square #6: √36', sub: 'Split 36 into twins: 6 × 6. Keep one twin: √36 = 6.', type: 'split', sq: 36, root: 6, pose: 'duo_split' },
+        { title: 'Visualizing √36', sub: 'A 6×6 grid has 36 squares → √36 = 6!', type: 'grid', n: 6, label: '√36 = 6', pose: 'ruler' },
+        { title: 'Perfect Square #7: √49', sub: 'Split 49 into twins: 7 × 7. Keep one twin: √49 = 7.', type: 'split', sq: 49, root: 7, pose: 'duo_split' },
+        { title: 'Lucky Seven: 7 × 7 = 49', sub: '49 days = 7 weeks! So √49 = 7.', type: 'equation', eq: '√49 = √(7 × 7) = 7', note: '7 weeks = 49 days', pose: 'point' },
+        { title: 'Perfect Square #8: √64', sub: 'Split 64 into twins: 8 × 8. Keep one twin: √64 = 8.', type: 'split', sq: 64, root: 8, pose: 'duo_split' },
+        { title: 'Chessboard Fact: √64 = 8!', sub: 'A chessboard has 64 squares in an 8 × 8 grid!', type: 'chess', pose: 'celebrate' },
+        { title: 'Perfect Square #9: √81', sub: 'Split 81 into twins: 9 × 9. Keep one twin: √81 = 9.', type: 'split', sq: 81, root: 9, pose: 'duo_split' },
+        { title: 'Nine Squared: 9 × 9 = 81', sub: 'Notice 8 + 1 = 9! And √81 = 9.', type: 'equation', eq: '√81 = √(9 × 9) = 9', note: '9 × 9 = 81', pose: 'lift' },
+        { title: 'Perfect Square #10: √100', sub: 'Split 100 into twins: 10 × 10. Keep one twin: √100 = 10.', type: 'split', sq: 100, root: 10, pose: 'duo_split' },
+        { title: 'Zero-Counting Trick for √100', sub: '100 has TWO zeros → its root 10 has ONE zero!', type: 'equation', eq: '√100 = 10', note: '2 zeros → 1 zero!', pose: 'point' },
+        { title: 'Perfect Square #11: √121', sub: 'Split 121 into twins: 11 × 11. Keep one twin: √121 = 11.', type: 'split', sq: 121, root: 11, pose: 'duo_split' },
+        { title: 'Palindrome 121!', sub: '121 reads the same forward & backward: 11 × 11 = 121!', type: 'equation', eq: '√121 = 11', note: '11 × 11 = 121', pose: 'celebrate' },
+        { title: 'Perfect Square #12: √144', sub: 'Split 144 into twins: 12 × 12. Keep one twin: √144 = 12.', type: 'split', sq: 144, root: 12, pose: 'duo_split' },
+        { title: 'A Dozen Dozens: 12 × 12 = 144', sub: '144 is one gross (12 dozens) → √144 = 12!', type: 'equation', eq: '√144 = 12', note: '12 × 12 = 144', pose: 'lift' },
+        { title: 'Bonus Pro Square: √169', sub: '13 × 13 = 169 → √169 = 13!', type: 'equation', eq: '√169 = 13', note: '13 × 13 = 169', pose: 'jump' },
+        { title: 'Bonus Pro Square: √225', sub: '15 × 15 = 225 → √225 = 15!', type: 'equation', eq: '√225 = 15', note: '15 × 15 = 225', pose: 'jump' },
+        { title: 'Bonus Pro Square: √400', sub: '20 × 20 = 400 → √400 = 20!', type: 'equation', eq: '√400 = 20', note: '20 × 20 = 400', pose: 'celebrate' },
+        { title: 'Master List: Roots 1 to 12', sub: 'Memorizing 1–144 makes algebra 10× faster!', type: 'table_full', pose: 'celebrate' },
+
+        // --- ACT IV (Scenes 66–85, 2:42.5–3:32.5): Key Root Rules in Bite-Sized Points ---
+        { title: 'Rule 1: Special Case √0', sub: '0 × 0 = 0, so the square root of 0 is simply 0!', type: 'equation', eq: '√0 = 0', note: 'Zero times zero is zero', pose: 'point' },
+        { title: 'Rule 2: Special Case √1', sub: '1 × 1 = 1, so the square root of 1 is always 1!', type: 'equation', eq: '√1 = 1', note: 'One times one is one', pose: 'point' },
+        { title: 'Rule 3: Product Rule of Roots', sub: 'You can split a multiplication inside √ into two separate roots!', type: 'equation', eq: '√(a × b) = √a × √b', note: 'Multiply inside = multiply outside', pose: 'duo_split' },
+        { title: 'Product Rule Demo: √(4 × 9)', sub: 'Instead of 4×9=36 first, split into √4 × √9!', type: 'equation', eq: '√(4 × 9) = √4 × √9', note: 'Break into easy pieces!', pose: 'duo_split' },
+        { title: 'Finish √(4 × 9)!', sub: '√4 = 2 and √9 = 3 → 2 × 3 = 6! Matches √36 = 6!', type: 'equation', eq: '2 × 3 = 6', note: 'Verified: √36 = 6!', pose: 'celebrate' },
+        { title: 'Product Rule Power: √(100 × 9)', sub: '√900 looks big, but √100 × √9 = 10 × 3 = 30!', type: 'equation', eq: '√900 = 10 × 3 = 30', note: 'Big roots made tiny!', pose: 'lift' },
+        { title: 'Rule 4: Quotient (Fraction) Rule', sub: 'Division inside √ splits into top root ÷ bottom root!', type: 'equation', eq: '√(a / b) = √a / √b', note: 'Top root over bottom root', pose: 'point' },
+        { title: 'Quotient Rule Demo: √(9 / 16)', sub: 'Split top and bottom: √9 on top, √16 on bottom!', type: 'equation', eq: '√(9 / 16) = √9 / √16', note: '√9 = 3, √16 = 4', pose: 'measure' },
+        { title: 'Finish √(9 / 16)!', sub: '√9 / √16 = 3 / 4! Check: (3/4) × (3/4) = 9/16!', type: 'equation', eq: '√(9 / 16) = 3 / 4', note: '3/4 × 3/4 = 9/16', pose: 'celebrate' },
+        { title: 'Trap Alert! Addition Inside √', sub: 'WARNING: √(9 + 16) is NOT √9 + √16! Add inside first!', type: 'trap', pose: 'shake' },
+        { title: 'Why Addition Must Happen First', sub: '√(9 + 16) = √25 = 5 (whereas 3 + 4 = 7 is wrong!).', type: 'equation', eq: '√(9 + 16) = √25 = 5', note: 'Add inside √ BEFORE rooting!', pose: 'point' },
+        { title: 'Rule 5: Negative Numbers Inside √', sub: 'Can any real number times itself equal -9? Let us test!', type: 'equation', eq: '√(-9) = ???', note: 'Test +3 and -3...', pose: 'think' },
+        { title: 'Why √(-9) Has No Real Answer', sub: '(+3)×(+3) = +9, and (-3)×(-3) = +9. Never negative!', type: 'equation', eq: '(+3)² = +9   |   (-3)² = +9', note: 'No real square root!', pose: 'shake' },
+        { title: 'Rule 6: Estimating Imperfect Roots', sub: 'What about √10? 10 is not a perfect square—so trap it!', type: 'estimate', target: 10, lowSq: 9, highSq: 16, lowR: 3, highR: 4, pose: 'numline_est' },
+        { title: 'Trapping √10 Between Neighbors', sub: '9 < 10 < 16 → so √9 < √10 < √16 → 3 < √10 < 4!', type: 'estimate', target: 10, lowSq: 9, highSq: 16, lowR: 3, highR: 4, pose: 'point' },
+        { title: 'Pinpointing √10 ≈ 3.16', sub: 'Since 10 is right next to 9, √10 is just above 3 (≈ 3.16)!', type: 'estimate', target: 10, lowSq: 9, highSq: 16, lowR: 3, highR: 4, approx: '≈ 3.16', pose: 'celebrate' },
+        { title: 'Estimate √50 Between Neighbors!', sub: '49 < 50 < 64 → so 7 < √50 < 8 (very close to 7.07)!', type: 'estimate', target: 50, lowSq: 49, highSq: 64, lowR: 7, highR: 8, approx: '≈ 7.07', pose: 'jump' },
+        { title: 'Decimal Roots Trick: √0.25', sub: 'Think 25/100 → √25 / √100 = 5/10 = 0.5!', type: 'equation', eq: '√0.25 = 0.5', note: '0.5 × 0.5 = 0.25', pose: 'point' },
+        { title: 'Decimal Roots Trick: √0.09', sub: 'Think 9/100 → √9 / √100 = 3/10 = 0.3!', type: 'equation', eq: '√0.09 = 0.3', note: '0.3 × 0.3 = 0.09', pose: 'celebrate' },
+        { title: 'Act IV Rules Summary!', sub: 'Split × and ÷, add first inside √, and trap imperfect roots!', type: 'equation', eq: '√(ab) = √a·√b   |   √(a/b) = √a/√b', note: 'Core Root Toolkit!', pose: 'celebrate' },
+
+        // --- ACT V (Scenes 86–105, 3:32.5–4:22.5): Cube Roots Quick Intro (∛) ---
+        { title: 'Level Up: From 2D Squares to 3D Cubes!', sub: 'What if we add a 3rd dimension—depth—to build a CUBE?', type: 'cube', n: 1, label: '1×1×1 = 1', pose: 'point' },
+        { title: 'Meet the Cube Root Symbol (∛)', sub: 'Notice the tiny "3" on the hook! ∛ asks for TRIPLETS!', type: 'equation', eq: '∛x = ?  →  ? × ? × ? = x', note: '3 identical factors!', pose: 'lift_cube' },
+        { title: 'Building a 2×2×2 Cube', sub: 'Stickman stacks 2 wide × 2 tall × 2 deep = 8 unit cubes!', type: 'cube', n: 2, label: '2³ = 8', pose: 'push' },
+        { title: 'Cube Root of 8: ∛8 = 2', sub: 'Since 2 × 2 × 2 = 8, the cube root of 8 is 2!', type: 'cube', n: 2, label: '∛8 = 2', pose: 'celebrate' },
+        { title: 'Building a 3×3×3 Rubik’s Cube!', sub: '3 wide × 3 tall × 3 deep = 27 smaller cubes!', type: 'cube', n: 3, label: '3³ = 27', pose: 'duo_push' },
+        { title: 'Cube Root of 27: ∛27 = 3', sub: 'Since 3 × 3 × 3 = 27, the cube root of 27 is 3!', type: 'cube', n: 3, label: '∛27 = 3', pose: 'celebrate' },
+        { title: 'Next Perfect Cube: 4³ = 64', sub: '4 × 4 × 4 = 64! So ∛64 = 4 (while √64 = 8!).', type: 'equation', eq: '∛64 = 4   vs.   √64 = 8', note: '64 is BOTH a square & cube!', pose: 'point' },
+        { title: 'Next Perfect Cube: 5³ = 125', sub: '5 × 5 × 5 = 125 → so ∛125 = 5!', type: 'equation', eq: '∛125 = 5', note: '5 × 5 × 5 = 125', pose: 'lift' },
+        { title: 'Cube Root of 1000: ∛1000 = 10', sub: '10 × 10 × 10 = 1000 (3 zeros → 1 zero!).', type: 'equation', eq: '∛1000 = 10', note: '3 zeros → 1 zero!', pose: 'jump' },
+        { title: 'Surprise! Negative Cube Roots WORK!', sub: 'Unlike √, ∛(-8) works! Because (-2)×(-2)×(-2) = -8!', type: 'equation', eq: '∛(-8) = -2', note: '3 negatives = negative!', pose: 'celebrate' },
+        { title: 'Check (-3)³ = -27', sub: '(-3)×(-3) = +9, times (-3) = -27 → so ∛(-27) = -3!', type: 'equation', eq: '∛(-27) = -3', note: 'Odd roots allow negatives!', pose: 'point' },
+        { title: 'Side-by-Side: √ vs. ∛', sub: '√ looks for 2 twins (n×n). ∛ looks for 3 triplets (n×n×n).', type: 'equation', eq: '√9 = 3 (twins)   |   ∛27 = 3 (triplets)', note: 'Index = group size!', pose: 'measure' },
+        { title: 'Cube & Cube Root Cancel Out!', sub: 'Just like squares, ∛(4³) = 4 and (∛8)³ = 8!', type: 'equation', eq: '∛(4³) = 4', note: 'Inverse operations!', pose: 'celebrate' },
+        { title: 'Quick Quiz: What is ∛1?', sub: '1 × 1 × 1 = 1 → so ∛1 = 1!', type: 'equation', eq: '∛1 = 1', note: '1 to any power is 1', pose: 'jump' },
+        { title: 'Quick Quiz: What is ∛0?', sub: '0 × 0 × 0 = 0 → so ∛0 = 0!', type: 'equation', eq: '∛0 = 0', note: 'Zero stays zero', pose: 'point' },
+        { title: 'Quick Quiz: Solve ∛8 + √9', sub: '∛8 = 2 and √9 = 3 → 2 + 3 = 5!', type: 'equation', eq: '∛8 + √9 = 2 + 3 = 5', note: '2 + 3 = 5!', pose: 'celebrate' },
+        { title: 'Quick Quiz: Solve ∛27 × √4', sub: '∛27 = 3 and √4 = 2 → 3 × 2 = 6!', type: 'equation', eq: '∛27 × √4 = 3 × 2 = 6', note: '3 × 2 = 6!', pose: 'celebrate' },
+        { title: 'Estimate ∛10 Between Cubes!', sub: '8 < 10 < 27 → so ∛8 < ∛10 < ∛27 → 2 < ∛10 < 3!', type: 'estimate', target: 10, lowSq: 8, highSq: 27, lowR: 2, highR: 3, approx: '≈ 2.15', pose: 'point' },
+        { title: 'Nth Roots in General (ⁿ√)', sub: '⁴√16 = 2 because 2×2×2×2 = 16 (4 identical factors)!', type: 'equation', eq: '⁴√16 = 2   (2⁴ = 16)', note: 'Index tells how many factors!', pose: 'lift' },
+        { title: 'Ready for the Final Boss Arena!', sub: 'Let us solve 4 classic root problems step-by-step!', type: 'arena_intro', pose: 'celebrate' },
+
+        // --- ACT VI (Scenes 106–120, 4:22.5–5:00): Step-by-Step Mini Problem Solving! ---
+        { title: 'Problem 1: Evaluate √36 + √9', sub: 'Two separate roots added together. Simplify each root first!', type: 'solve', prob: 'Problem 1', step: '√36 + √9 = ?', ans: '', pose: 'think' },
+        { title: 'Problem 1 • Step 1 & 2', sub: 'We know 6×6 = 36 (so √36 = 6) and 3×3 = 9 (so √9 = 3).', type: 'solve', prob: 'Problem 1', step: '6  +  3', ans: '√36→6,  √9→3', pose: 'duo_split' },
+        { title: 'Problem 1 • Solved!', sub: 'Add the two results: 6 + 3 = 9! Easy win!', type: 'solve', prob: 'Problem 1', step: '√36 + √9 = 9', ans: 'ANSWER: 9 ✓', pose: 'celebrate' },
+
+        { title: 'Problem 2: Evaluate √(25 × 4)', sub: 'Multiplication inside a single radical. Use the Product Rule!', type: 'solve', prob: 'Problem 2', step: '√(25 × 4) = ?', ans: '', pose: 'think' },
+        { title: 'Problem 2 • Split the Radical', sub: 'Split √(25 × 4) into √25 × √4. Now each part is tiny!', type: 'solve', prob: 'Problem 2', step: '√25 × √4 = 5 × 2', ans: '√25→5,  √4→2', pose: 'duo_split' },
+        { title: 'Problem 2 • Solved!', sub: 'Multiply 5 × 2 = 10! (Notice √100 is also 10!)', type: 'solve', prob: 'Problem 2', step: '√(25 × 4) = 10', ans: 'ANSWER: 10 ✓', pose: 'celebrate' },
+
+        { title: 'Problem 3: Solve x² = 49 (x > 0)', sub: 'An unknown side x squared equals 49. Undo the square!', type: 'solve', prob: 'Problem 3', step: 'x² = 49', ans: 'Find positive x', pose: 'think' },
+        { title: 'Problem 3 • Apply √ to Both Sides', sub: 'Take √ of both sides: √(x²) = √49 → x = √49.', type: 'solve', prob: 'Problem 3', step: '√(x²) = √49', ans: '√ and ² cancel!', pose: 'lift' },
+        { title: 'Problem 3 • Solved!', sub: 'Since 7 × 7 = 49, x = 7! Check: 7² = 49.', type: 'solve', prob: 'Problem 3', step: 'x = 7', ans: 'ANSWER: x = 7 ✓', pose: 'celebrate' },
+
+        { title: 'Problem 4: Simplify √18', sub: '18 is not a perfect square! Find its biggest square factor.', type: 'solve', prob: 'Problem 4', step: 'Simplify: √18', ans: '18 = 9 × 2', pose: 'think' },
+        { title: 'Problem 4 • Factor Out 9', sub: 'Rewrite √18 as √(9 × 2) = √9 × √2. Pull √9 = 3 outside!', type: 'solve', prob: 'Problem 4', step: '√9 × √2 = 3 × √2', ans: '9 escapes as 3!', pose: 'duo_split' },
+        { title: 'Problem 4 • Solved!', sub: 'Simplified exact form: 3√2! (3 stays outside, 2 stays inside).', type: 'solve', prob: 'Problem 4', step: '√18 = 3√2', ans: 'ANSWER: 3√2 ✓', pose: 'celebrate' },
+
+        { title: 'Bonus Lightning Round: √64 - ∛27', sub: '√64 = 8 and ∛27 = 3 → 8 - 3 = 5!', type: 'solve', prob: 'Bonus Round', step: '8 - 3 = 5', ans: 'ANSWER: 5 ✓', pose: 'jump' },
+        { title: '3-Step Root Checklist', sub: '1. Find twin/triplet factors. 2. Split × or ÷. 3. Simplify!', type: 'recap', pose: 'point' },
+        { title: 'You Mastered Math Roots!', sub: '120 flipbook pages complete! Keep practicing & stay curious!', type: 'finale', pose: 'finale' }
+      ];
+
+      // DOM References
+      const stage = document.getElementById('stageContainer');
+      const canvas = document.getElementById('flipbookCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      const overallFill = document.getElementById('overallFill');
+      const actFills = Array.from(document.querySelectorAll('.act-fill'));
+      const sceneBadge = document.getElementById('sceneBadge');
+      const timerLabel = document.getElementById('timerLabel');
+      const sceneTitle = document.getElementById('sceneTitle');
+      const sceneSub = document.getElementById('sceneSub');
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+      const statusToast = document.getElementById('statusToast');
+
+      // High-DPI Responsive Canvas Sizing
+      function resizeCanvas() {
+        const rect = stage.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+        ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Playback State
+      let elapsedTotal = 0; // 0 to 300.0
+      let isPlaying = true;
+      let lastTimestamp = performance.now();
+      let toastTimer = null;
+
+      // Deterministic Helpers
+      const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeOutBack = (t) => {
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+      };
+
+      function hash1(n) {
+        const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+        return s - Math.floor(s);
+      }
+
+      // Format seconds to MM:SS
+      function formatMMSS(sec) {
+        const s = Math.floor(clamp(sec, 0, TOTAL_DURATION));
+        const mm = String(Math.floor(s / 60)).padStart(2, '0');
+        const ss = String(s % 60).padStart(2, '0');
+        return `${mm}:${ss}`;
+      }
+
+      // 2-Bone Analytical Inverse Kinematics Solver for Stickmen
+      function solveIK(ax, ay, bx, by, len1, len2, bendDir = 1) {
+        const dx = bx - ax;
+        const dy = by - ay;
+        const dist = clamp(Math.hypot(dx, dy), 1, len1 + len2 - 0.5);
+        const a = (len1 * len1 - len2 * len2 + dist * dist) / (2 * dist);
+        const h = Math.sqrt(Math.max(0, len1 * len1 - a * a));
+        const mx = ax + (a * dx) / dist;
+        const my = ay + (a * dy) / dist;
+        return {
+          x: mx + (-dy / dist) * h * bendDir,
+          y: my + (dx / dist) * h * bendDir
+        };
+      }
+
+      // Hand-Drawn Wobbly Line Helper ("Boiling" Flipbook Graphite Feel)
+      function sketchLine(x1, y1, x2, y2, jitterSeed, color = GRAPHITE, width = 6) {
+        const jx1 = (hash1(jitterSeed * 1.3) - 0.5) * 4.2;
+        const jy1 = (hash1(jitterSeed * 2.7) - 0.5) * 4.2;
+        const jx2 = (hash1(jitterSeed * 4.1) - 0.5) * 4.2;
+        const jy2 = (hash1(jitterSeed * 5.9) - 0.5) * 4.2;
+        const mx = (x1 + x2) * 0.5 + (hash1(jitterSeed * 7.3) - 0.5) * 6;
+        const my = (y1 + y2) * 0.5 + (hash1(jitterSeed * 8.9) - 0.5) * 6;
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x1 + jx1, y1 + jy1);
+        ctx.quadraticCurveTo(mx, my, x2 + jx2, y2 + jy2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function sketchRect(x, y, w, h, seed, strokeCol = GRAPHITE, fillCol = null, lineWidth = 6) {
+        if (fillCol) {
+          ctx.fillStyle = fillCol;
+          ctx.fillRect(x, y, w, h);
+        }
+        sketchLine(x, y, x + w, y, seed + 1, strokeCol, lineWidth);
+        sketchLine(x + w, y, x + w, y + h, seed + 2, strokeCol, lineWidth);
+        sketchLine(x + w, y + h, x, y + h, seed + 3, strokeCol, lineWidth);
+        sketchLine(x, y + h, x, y, seed + 4, strokeCol, lineWidth);
+      }
+
+      function sketchCircle(cx, cy, r, seed, strokeCol = GRAPHITE, fillCol = null, lineWidth = 6) {
+        ctx.save();
+        if (fillCol) {
+          ctx.fillStyle = fillCol;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = lineWidth;
+        ctx.beginPath();
+        const steps = 16;
+        for (let i = 0; i <= steps; i++) {
+          const a = (i / steps) * Math.PI * 2;
+          const wob = r + (hash1(seed + i * 3.1) - 0.5) * 4.5;
+          const px = cx + Math.cos(a) * wob;
+          const py = cy + Math.sin(a) * wob;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // VINTAGE NOTEBOOK PAPER BACKGROUND & PAGE-TURN CURL EFFECT
+      // =========================================================================
+      function drawVintagePaper(pageNum, frameTick) {
+        // Warm ivory/cream paper base
+        ctx.fillStyle = PAPER_BG;
+        ctx.fillRect(0, 0, W, H);
+
+        // Subtle warm paper vignette & age mottling
+        const vig = ctx.createRadialGradient(W * 0.5, H * 0.5, 320, W * 0.5, H * 0.5, 1380);
+        vig.addColorStop(0, 'rgba(255, 252, 245, 0.35)');
+        vig.addColorStop(0.75, 'rgba(232, 216, 188, 0.12)');
+        vig.addColorStop(1, 'rgba(184, 158, 120, 0.38)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, W, H);
+
+        // Subtle deterministic paper fiber speckles
+        ctx.fillStyle = 'rgba(110, 92, 70, 0.08)';
+        for (let i = 0; i < 65; i++) {
+          const sx = hash1(i * 19 + pageNum) * W;
+          const sy = hash1(i * 37 + pageNum) * H;
+          ctx.fillRect(sx, sy, 3 + (i % 3), 2);
+        }
+
+        // Ruled Horizontal Notebook Blue Lines
+        ctx.strokeStyle = RULE_BLUE;
+        ctx.lineWidth = 2.5;
+        for (let y = 380; y < H - 60; y += 64) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(W, y);
+          ctx.stroke();
+        }
+
+        // Vertical Red Margin Line
+        ctx.strokeStyle = MARGIN_RED;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(132, 0);
+        ctx.lineTo(132, H);
+        ctx.stroke();
+
+        // Vintage Flipbook Binding Staples / Holes at Top Edge (above HUD)
+        ctx.fillStyle = '#3b352e';
+        [270, 540, 810].forEach((bx) => {
+          ctx.beginPath();
+          ctx.roundRect(bx - 26, 218, 52, 10, 5);
+          ctx.fill();
+        });
+
+        // Hand-written Page Corner Stamp in Bottom Right
+        ctx.save();
+        ctx.fillStyle = 'rgba(38, 36, 34, 0.52)';
+        ctx.font = '700 32px "Patrick Hand", cursive, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(`p. ${pageNum}`, W - 56, H - 44);
+        ctx.restore();
+      }
+
+      // Page-Turn Curl Overlay during first 0.24s of each 2.5s flipbook scene
+      function drawPageFlipCurl(localT) {
+        const flipDur = 0.24;
+        if (localT >= flipDur) return;
+        const u = localT / flipDur; // 0 -> 1
+        const ease = 1 - Math.pow(1 - u, 2.5);
+        const foldX = lerp(W * 0.15, W + 80, ease);
+        const foldY = lerp(H * 0.18, H + 80, ease);
+
+        ctx.save();
+        // Drop shadow cast onto underlying sheet
+        ctx.fillStyle = `rgba(38, 30, 22, ${(1 - ease) * 0.22})`;
+        ctx.beginPath();
+        ctx.moveTo(foldX, H);
+        ctx.lineTo(W, foldY);
+        ctx.lineTo(W, H);
+        ctx.closePath();
+        ctx.fill();
+
+        // Curled underside of turning flipbook page
+        const curlGrad = ctx.createLinearGradient(foldX, foldY, W, H);
+        curlGrad.addColorStop(0, '#ebe0ca');
+        curlGrad.addColorStop(0.5, '#fcf7ed');
+        curlGrad.addColorStop(1, '#d8c8aa');
+        ctx.fillStyle = curlGrad;
+        ctx.beginPath();
+        ctx.moveTo(foldX, H);
+        ctx.quadraticCurveTo(foldX + (W - foldX) * 0.2, foldY + (H - foldY) * 0.2, W, foldY);
+        ctx.lineTo(W, H);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(38, 36, 34, 0.25)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // EXPRESSIVE TINY STICKMAN CHARACTER ENGINE (WITH ONIONSKIN & IK)
+      // =========================================================================
+      function drawStickman(opts) {
+        const {
+          x,
+          y,
+          scale = 1,
+          pose = 'point',
+          tick = 0,
+          flipX = false,
+          alpha = 1,
+          color = GRAPHITE,
+          prop = null
+        } = opts;
+
+        const s = Math.sin(tick * 1.35);
+        const c = Math.cos(tick * 1.35);
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(flipX ? -scale : scale, scale);
+        ctx.globalAlpha = alpha;
+
+        let hipX = 0;
+        let hipY = -125;
+        let shoulderX = 6;
+        let shoulderY = -245;
+        let headX = 10;
+        let headY = -302;
+
+        let lFoot = { x: -42, y: 0 };
+        let rFoot = { x: 46, y: 0 };
+        let lHand = { x: -75, y: -175 };
+        let rHand = { x: 85, y: -195 };
+
+        // Dynamic Poses
+        if (pose === 'wave') {
+          rHand = { x: 95 + s * 32, y: -330 + c * 18 };
+          lHand = { x: -65, y: -165 };
+        } else if (pose === 'celebrate' || pose === 'finale') {
+          const hop = Math.abs(s) * 34;
+          hipY -= hop;
+          shoulderY -= hop;
+          headY -= hop;
+          lFoot = { x: -52, y: -hop * 0.7 };
+          rFoot = { x: 52, y: -hop * 0.7 };
+          lHand = { x: -95, y: -335 - hop + c * 14 };
+          rHand = { x: 95, y: -335 - hop - c * 14 };
+        } else if (pose === 'jump') {
+          const hop = Math.abs(Math.sin(tick * 0.9)) * 75;
+          hipY -= hop;
+          shoulderY -= hop;
+          headY -= hop;
+          lFoot = { x: -48, y: -hop * 0.85 };
+          rFoot = { x: 54, y: -hop * 0.85 };
+          lHand = { x: -85, y: -310 - hop };
+          rHand = { x: 90, y: -310 - hop };
+        } else if (pose === 'push' || pose === 'duo_push') {
+          hipX = -16;
+          shoulderX = 28;
+          headX = 42;
+          lFoot = { x: -65, y: 0 };
+          rFoot = { x: 25, y: 0 };
+          lHand = { x: 112 + s * 10, y: -235 };
+          rHand = { x: 116 + s * 10, y: -195 };
+        } else if (pose === 'point') {
+          rHand = { x: 125 + s * 12, y: -265 + c * 10 };
+          lHand = { x: -55, y: -160 };
+        } else if (pose === 'lift' || pose === 'lift_rad' || pose === 'lift_cube') {
+          lHand = { x: -68, y: -335 + s * 10 };
+          rHand = { x: 74, y: -335 + s * 10 };
+        } else if (pose === 'think') {
+          rHand = { x: 34, y: -288 + s * 4 };
+          lHand = { x: -48, y: -155 };
+          headX = 16;
+        } else if (pose === 'shake') {
+          headX = 10 + s * 14;
+          lHand = { x: -85, y: -245 + c * 18 };
+          rHand = { x: 85, y: -245 - c * 18 };
+        } else if (pose === 'ruler' || pose === 'measure') {
+          rHand = { x: 105, y: -220 + s * 8 };
+          lHand = { x: 35, y: -210 };
+        } else if (pose === 'duo_split') {
+          hipX = -12;
+          shoulderX = -26;
+          headX = -32;
+          rHand = { x: 75 + s * 14, y: -230 };
+          lHand = { x: -85 - s * 14, y: -250 };
+        }
+
+        // Solve IK Knees & Elbows
+        const lKnee = solveIK(hipX, hipY, lFoot.x, lFoot.y, 66, 64, 1);
+        const rKnee = solveIK(hipX, hipY, rFoot.x, rFoot.y, 66, 64, 1);
+        const lElbow = solveIK(shoulderX, shoulderY, lHand.x, lHand.y, 58, 56, -1);
+        const rElbow = solveIK(shoulderX, shoulderY, rHand.x, rHand.y, 58, 56, 1);
+
+        // Draw Legs
+        sketchLine(hipX, hipY, lKnee.x, lKnee.y, tick + 1, color, 8);
+        sketchLine(lKnee.x, lKnee.y, lFoot.x, lFoot.y, tick + 2, color, 8);
+        sketchLine(hipX, hipY, rKnee.x, rKnee.y, tick + 3, color, 8);
+        sketchLine(rKnee.x, rKnee.y, rFoot.x, rFoot.y, tick + 4, color, 8);
+
+        // Draw Torso
+        sketchLine(hipX, hipY, shoulderX, shoulderY, tick + 5, color, 9);
+
+        // Draw Arms
+        sketchLine(shoulderX, shoulderY, lElbow.x, lElbow.y, tick + 6, color, 7.5);
+        sketchLine(lElbow.x, lElbow.y, lHand.x, lHand.y, tick + 7, color, 7.5);
+        sketchLine(shoulderX, shoulderY, rElbow.x, rElbow.y, tick + 8, color, 7.5);
+        sketchLine(rElbow.x, rElbow.y, rHand.x, rHand.y, tick + 9, color, 7.5);
+
+        // Draw Head & Expressive Eyes
+        sketchCircle(headX, headY, 34, tick + 10, color, PAPER_BG, 8);
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(headX + 8, headY - 6, 4.5, 0, Math.PI * 2);
+        ctx.arc(headX + 22, headY - 6, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Smile or O-mouth
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        if (pose === 'think' || pose === 'shake') {
+          ctx.arc(headX + 15, headY + 11, 6, 0, Math.PI * 2);
+        } else {
+          ctx.arc(headX + 14, headY + 6, 11, 0.15, Math.PI - 0.15);
+        }
+        ctx.stroke();
+
+        // Graduation Cap for Finale!
+        if (pose === 'finale') {
+          ctx.fillStyle = PEN_BLUE;
+          ctx.beginPath();
+          ctx.moveTo(headX - 44, headY - 34);
+          ctx.lineTo(headX + 10, headY - 54);
+          ctx.lineTo(headX + 64, headY - 34);
+          ctx.lineTo(headX + 10, headY - 16);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Optional Wooden Ruler Prop
+        if (pose === 'ruler' || prop === 'ruler') {
+          ctx.save();
+          ctx.translate(rHand.x + 10, rHand.y - 20);
+          ctx.rotate(-0.35);
+          sketchRect(0, -14, 195, 28, tick + 20, GRAPHITE, RULER_WOOD, 4);
+          for (let m = 20; m < 180; m += 25) {
+            sketchLine(m, -14, m, -2, tick + m, GRAPHITE, 3);
+          }
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // Draw Stickman with subtle Onionskin Ghost Frame (1 step behind)
+      function drawAnimatedStickman(x, y, pose, tick, opts = {}) {
+        drawStickman({
+          x: x - 8,
+          y,
+          pose,
+          tick: tick - 1,
+          alpha: 0.14,
+          color: '#7c7469',
+          ...opts
+        });
+        drawStickman({
+          x,
+          y,
+          pose,
+          tick,
+          alpha: 1,
+          color: GRAPHITE,
+          ...opts
+        });
+      }
+
+      // =========================================================================
+      // DIAGRAM & SCENE RENDERERS FOR ALL 120 MICRO-SCENES
+      // =========================================================================
+      function drawHandwrittenBanner(text, y, color = PEN_BLUE, size = 66) {
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.font = `700 ${size}px "Architects Daughter", cursive, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(text, W * 0.54, y);
+        ctx.restore();
+      }
+
+      function drawSubNote(text, y, color = RED_PENCIL, size = 48) {
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.font = `700 ${size}px "Patrick Hand", cursive, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText(text, W * 0.54, y);
+        ctx.restore();
+      }
+
+      function drawFloorLine(y, tick) {
+        sketchLine(165, y, W - 70, y, tick + 99, GRAPHITE, 6);
+      }
+
+      function renderSceneContent(scene, idx, localT, tick) {
+        const floorY = 1660;
+        const p = clamp(localT / SCENE_DURATION, 0, 1);
+        const pop = easeOutBack(clamp(p * 3.2, 0, 1));
+
+        drawFloorLine(floorY, tick);
+
+        // 1. INTRO & FINALE
+        if (scene.type === 'intro' || scene.type === 'finale') {
+          drawHandwrittenBanner(scene.type === 'intro' ? 'MATH ROOTS' : 'ROOT MASTER!', 640, PEN_BLUE, 108);
+          drawSubNote(scene.type === 'intro' ? '√  &  ∛  Flipbook Guide' : '120 / 120 Pages Complete!', 740, RED_PENCIL, 56);
+
+          // Giant Sketch Radical Frame
+          const rx = 310;
+          const ry = 1040;
+          sketchLine(rx, ry, rx + 55, ry + 130, tick + 1, GRAPHITE, 14);
+          sketchLine(rx + 55, ry + 130, rx + 145, ry - 150, tick + 2, GRAPHITE, 14);
+          sketchLine(rx + 145, ry - 150, rx + 560, ry - 150, tick + 3, GRAPHITE, 14);
+
+          drawHandwrittenBanner(scene.type === 'intro' ? '√25 = 5' : '√144 = 12', 1025, RED_PENCIL, 92);
+
+          drawAnimatedStickman(390, floorY, scene.pose, tick, { scale: 1.05 });
+          drawAnimatedStickman(760, floorY, 'celebrate', tick + 2, { scale: 1.05, flipX: true });
+          return;
+        }
+
+        // 2. GEOMETRIC SQUARE GRIDS (1x1 up to 6x6)
+        if (scene.type === 'grid') {
+          const n = scene.n;
+          const maxBox = 430;
+          const cell = Math.floor(maxBox / Math.max(n, 2));
+          const gridW = cell * n;
+          const gx = W * 0.56 - gridW * 0.5;
+          const gy = 1140 - gridW;
+
+          drawHandwrittenBanner(scene.label, 580, PEN_BLUE, 88);
+
+          // Draw n x n cells with progressive pop-in
+          let count = 0;
+          for (let r = 0; r < n; r++) {
+            for (let c = 0; c < n; c++) {
+              count++;
+              const cx = gx + c * cell;
+              const cy = gy + r * cell;
+              const isEdge = r === 0 || c === 0;
+              const fill = isEdge ? 'rgba(29, 78, 216, 0.14)' : 'rgba(212, 163, 115, 0.22)';
+              sketchRect(cx, cy, cell - 4, cell - 4, tick + count * 7, GRAPHITE, fill, 5);
+            }
+          }
+
+          // Side Dimension Arrows (Width & Height = n)
+          sketchLine(gx, gy - 32, gx + gridW, gy - 32, tick + 41, RED_PENCIL, 5);
+          sketchLine(gx - 32, gy, gx - 32, gy + gridW, tick + 42, RED_PENCIL, 5);
+          ctx.fillStyle = RED_PENCIL;
+          ctx.font = '700 48px "Architects Daughter", cursive';
+          ctx.textAlign = 'center';
+          ctx.fillText(`${n}`, gx + gridW * 0.5, gy - 48);
+          ctx.fillText(`${n}`, gx - 64, gy + gridW * 0.5 + 15);
+
+          if (scene.pose === 'duo_push') {
+            drawAnimatedStickman(gx - 110, floorY, 'push', tick, { scale: 0.95 });
+            drawAnimatedStickman(gx + gridW + 110, floorY, 'push', tick + 1, { scale: 0.95, flipX: true });
+          } else {
+            drawAnimatedStickman(gx - 120, floorY, scene.pose, tick, { scale: 1 });
+          }
+          return;
+        }
+
+        // 3. EQUATION / CONCEPT CARD
+        if (scene.type === 'equation') {
+          sketchRect(220, 680, 760, 320, tick + 5, PEN_BLUE, 'rgba(255, 253, 248, 0.72)', 7);
+          drawHandwrittenBanner(scene.eq, 855, GRAPHITE, scene.eq.length > 22 ? 54 : 74);
+          if (scene.note) {
+            drawSubNote(scene.note, 945, RED_PENCIL, 46);
+          }
+
+          drawAnimatedStickman(560, floorY, scene.pose, tick, { scale: 1.08 });
+          return;
+        }
+
+        // 4. STAIRCASE OF SQUARES (1² to 5²)
+        if (scene.type === 'stairs') {
+          drawHandwrittenBanner('1²=1   2²=4   3²=9   4²=16   5²=25', 580, PEN_BLUE, 46);
+          const baseX = 230;
+          const baseY = 1280;
+          for (let k = 1; k <= 5; k++) {
+            const bw = k * 34;
+            const bx = baseX + (k - 1) * 145;
+            const by = baseY - bw;
+            sketchRect(bx, by, bw, bw, tick + k * 11, GRAPHITE, 'rgba(29, 78, 216, 0.14)', 5);
+            ctx.fillStyle = RED_PENCIL;
+            ctx.font = '700 38px "Patrick Hand", cursive';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${k * k}`, bx + bw * 0.5, by - 14);
+          }
+          drawAnimatedStickman(580, floorY, 'jump', tick, { scale: 1 });
+          return;
+        }
+
+        // 5. RECTANGLE WARNING (2x3 != Square)
+        if (scene.type === 'rect_warn') {
+          drawHandwrittenBanner('2 × 3 = 6  (NOT a Square!)', 580, RED_PENCIL, 60);
+          const gx = 390;
+          const gy = 760;
+          const cell = 120;
+          for (let r = 0; r < 2; r++) {
+            for (let c = 0; c < 3; c++) {
+              sketchRect(gx + c * cell, gy + r * cell, cell - 4, cell - 4, tick + r * 3 + c, GRAPHITE, 'rgba(200, 62, 55, 0.15)', 5);
+            }
+          }
+          // Big Red X
+          sketchLine(gx - 30, gy - 30, gx + 390, gy + 270, tick + 20, RED_PENCIL, 10);
+          sketchLine(gx + 390, gy - 30, gx - 30, gy + 270, tick + 21, RED_PENCIL, 10);
+          drawAnimatedStickman(560, floorY, 'shake', tick, { scale: 1.05 });
+          return;
+        }
+
+        // 6. DIRECTIONAL ARROW (Squaring vs Square Root)
+        if (scene.type === 'arrow') {
+          sketchRect(210, 740, 260, 170, tick + 1, GRAPHITE, 'rgba(255,255,255,0.65)', 6);
+          sketchRect(690, 740, 260, 170, tick + 2, GRAPHITE, 'rgba(29,78,216,0.12)', 6);
+
+          ctx.fillStyle = GRAPHITE;
+          ctx.font = '700 50px "Architects Daughter", cursive';
+          ctx.textAlign = 'center';
+          ctx.fillText(scene.left, 340, 842);
+          ctx.fillText(scene.right, 820, 842);
+
+          if (scene.dir === 'right') {
+            sketchLine(490, 825, 670, 825, tick + 3, PEN_BLUE, 8);
+            sketchLine(640, 800, 670, 825, tick + 4, PEN_BLUE, 8);
+            sketchLine(640, 850, 670, 825, tick + 5, PEN_BLUE, 8);
+          } else {
+            sketchLine(670, 825, 490, 825, tick + 3, RED_PENCIL, 8);
+            sketchLine(520, 800, 490, 825, tick + 4, RED_PENCIL, 8);
+            sketchLine(520, 850, 490, 825, tick + 5, RED_PENCIL, 8);
+          }
+          drawSubNote(scene.op, 670, scene.dir === 'right' ? PEN_BLUE : RED_PENCIL, 56);
+          drawAnimatedStickman(560, floorY, scene.pose, tick, { scale: 1.05 });
+          return;
+        }
+
+        // 7. RADICAL INTRO & ANATOMY
+        if (scene.type === 'radical_intro' || scene.type === 'anatomy') {
+          const rx = 360;
+          const ry = 880;
+          const isRad = scene.part === 'radical';
+          const isRadicand = scene.part === 'radicand';
+          const isIndex = scene.part === 'index';
+
+          // Radical check-house
+          const radCol = isRad ? RED_PENCIL : GRAPHITE;
+          sketchLine(rx, ry, rx + 50, ry + 115, tick + 1, radCol, isRad ? 16 : 11);
+          sketchLine(rx + 50, ry + 115, rx + 135, ry - 140, tick + 2, radCol, isRad ? 16 : 11);
+          sketchLine(rx + 135, ry - 140, rx + 430, ry - 140, tick + 3, radCol, isRad ? 16 : 11);
+
+          // Tiny Index "2"
+          ctx.fillStyle = isIndex ? RED_PENCIL : 'rgba(38,36,34,0.35)';
+          ctx.font = '700 54px "Architects Daughter", cursive';
+          ctx.textAlign = 'center';
+          ctx.fillText('2', rx + 52, ry - 35);
+
+          // Radicand "25"
+          ctx.fillStyle = isRadicand ? RED_PENCIL : PEN_BLUE;
+          ctx.font = '700 130px "Architects Daughter", cursive';
+          ctx.fillText('25', rx + 275, ry + 45);
+
+          const labelTxt =
+            scene.type === 'radical_intro'
+              ? 'Radical Sign = "Square Root"'
+              : isRad
+              ? '↑ RADICAL SYMBOL'
+              : isRadicand
+              ? '↑ RADICAND (Number Inside)'
+              : '↑ INDEX (2 = Square Root)';
+          drawSubNote(labelTxt, 1110, RED_PENCIL, 52);
+          drawAnimatedStickman(560, floorY, scene.pose, tick, { scale: 1.05 });
+          return;
+        }
+
+        // 8. TREE ROOT METAPHOR
+        if (scene.type === 'tree') {
+          const ground = 960;
+          sketchLine(240, ground, 920, ground, tick + 1, GRAPHITE, 6);
+          // Canopy circle "9"
+          sketchCircle(580, 740, 145, tick + 2, PEN_BLUE, 'rgba(29, 78, 216, 0.12)', 8);
+          drawHandwrittenBanner('Area = 9', 760, PEN_BLUE, 64);
+
+          // Underground Roots "3 × 3"
+          sketchLine(580, ground, 470, 1140, tick + 3, RED_PENCIL, 7);
+          sketchLine(580, ground, 690, 1140, tick + 4, RED_PENCIL, 7);
+          drawSubNote('Root: 3        Root: 3', 1205, RED_PENCIL, 50);
+
+          drawAnimatedStickman(310, floorY, 'point', tick, { scale: 1 });
+          return;
+        }
+
+        // 9. POSITIVE RULER DEMO
+        if (scene.type === 'ruler_pos') {
+          drawHandwrittenBanner('Rulers Only Measure + Lengths!', 620, PEN_BLUE, 54);
+          sketchRect(280, 820, 600, 85, tick + 1, GRAPHITE, RULER_WOOD, 6);
+          for (let i = 0; i <= 4; i++) {
+            const mx = 320 + i * 130;
+            sketchLine(mx, 820, mx, 855, tick + i + 5, GRAPHITE, 5);
+            ctx.fillStyle = GRAPHITE;
+            ctx.font = '700 38px "Patrick Hand", cursive';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${i}`, mx, 892);
+          }
+          drawSubNote('√16 = +4  (Never -4!)', 1010, RED_PENCIL, 56);
+          drawAnimatedStickman(560, floorY, 'ruler', tick, { scale: 1.05 });
+          return;
+        }
+
+        // 10. NUMBER LINE JUMPS (Scenes 36–39)
+        if (scene.type === 'numline') {
+          const nlY = 1040;
+          sketchLine(220, nlY, 940, nlY, tick + 1, GRAPHITE, 7);
+          for (let k = 0; k <= 4; k++) {
+            const kx = 280 + k * 150;
+            sketchLine(kx, nlY - 22, kx, nlY + 22, tick + k + 2, GRAPHITE, 6);
+            ctx.fillStyle = k === scene.target ? RED_PENCIL : GRAPHITE;
+            ctx.font = '700 46px "Architects Daughter", cursive';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${k}`, kx, nlY + 72);
+            ctx.fillStyle = PEN_BLUE;
+            ctx.font = '700 36px "Patrick Hand", cursive';
+            ctx.fillText(`√${k * k}`, kx, nlY - 46);
+          }
+          const landX = 280 + scene.target * 150;
+          drawHandwrittenBanner(`√${scene.sq} = ${scene.target}`, 620, RED_PENCIL, 92);
+          drawAnimatedStickman(landX, floorY, 'jump', tick, { scale: 1 });
+          return;
+        }
+
+        // 11. TWIN FACTOR SPLITTING (Scenes 41–60)
+        if (scene.type === 'split') {
+          // Top box: √sq
+          sketchRect(430, 560, 300, 145, tick + 1, PEN_BLUE, 'rgba(29, 78, 216, 0.1)', 7);
+          drawHandwrittenBanner(`√${scene.sq}`, 658, PEN_BLUE, 82);
+
+          // Split branches to twin boxes: root × root
+          sketchLine(520, 705, 380, 845, tick + 2, GRAPHITE, 7);
+          sketchLine(640, 705, 780, 845, tick + 3, GRAPHITE, 7);
+
+          sketchRect(260, 845, 220, 130, tick + 4, RED_PENCIL, 'rgba(200, 62, 55, 0.12)', 6);
+          sketchRect(680, 845, 220, 130, tick + 5, GRAPHITE, 'rgba(255, 255, 255, 0.6)', 6);
+
+          ctx.fillStyle = RED_PENCIL;
+          ctx.font = '700 72px "Architects Daughter", cursive';
+          ctx.textAlign = 'center';
+          ctx.fillText(`${scene.root}`, 370, 932);
+          ctx.fillStyle = GRAPHITE;
+          ctx.fillText(`${scene.root}`, 790, 932);
+          ctx.fillText('×', 580, 932);
+
+          drawSubNote(`Keep 1 Twin  →  √${scene.sq} = ${scene.root}`, 1075, RED_PENCIL, 54);
+
+          drawAnimatedStickman(390, floorY, 'duo_split', tick, { scale: 0.96 });
+          drawAnimatedStickman(750, floorY, 'duo_split', tick + 1, { scale: 0.96, flipX: true });
+          return;
+        }
+
+        // 12. CHESSBOARD 8x8 FACT
+        if (scene.type === 'chess') {
+          drawHandwrittenBanner('8 × 8 Chessboard = 64 Squares!', 580, PEN_BLUE, 56);
+          const gx = 380;
+          const gy = 680;
+          const cell = 52;
+          for (let r = 0; r < 8; r++) {
+            for (let c = 0; c < 8; c++) {
+              const dark = (r + c) % 2 === 1;
+              ctx.fillStyle = dark ? 'rgba(38, 36, 34, 0.72)' : 'rgba(255, 255, 255, 0.7)';
+              ctx.fillRect(gx + c * cell, gy + r * cell, cell, cell);
+            }
+          }
+          sketchRect(gx, gy, cell * 8, cell * 8, tick + 1, GRAPHITE, null, 7);
+          drawSubNote('√64 = 8 squares per side!', 1170, RED_PENCIL, 54);
+          drawAnimatedStickman(560, floorY, 'celebrate', tick, { scale: 1 });
+          return;
+        }
+
+        // 13. REFERENCE TABLES (Scenes 47 & 65)
+        if (scene.type === 'table_part1' || scene.type === 'table_full') {
+          const items =
+            scene.type === 'table_part1'
+              ? ['√1 = 1', '√4 = 2', '√9 = 3', '√16 = 4', '√25 = 5']
+              : ['√1=1', '√4=2', '√9=3', '√16=4', '√25=5', '√36=6', '√49=7', '√64=8', '√81=9', '√100=10', '√121=11', '√144=12'];
+
+          drawHandwrittenBanner('Perfect Square Roots', 560, PEN_BLUE, 64);
+          ctx.font = '700 44px "Architects Daughter", cursive';
+          ctx.textAlign = 'center';
+          items.forEach((txt, i) => {
+            const col = i % 2;
+            const row = Math.floor(i / 2);
+            const tx = 390 + col * 360;
+            const ty = 665 + row * 86;
+            ctx.fillStyle = i % 2 === 0 ? GRAPHITE : RED_PENCIL;
+            ctx.fillText(txt, tx, ty);
+          });
+          drawAnimatedStickman(560, floorY, 'celebrate', tick, { scale: 0.96 });
+          return;
+        }
+
+        // 14. ADDITION TRAP WARNING (Scene 75)
+        if (scene.type === 'trap') {
+          drawHandwrittenBanner('TRAP ALERT!', 580, RED_PENCIL, 76);
+          sketchRect(220, 660, 720, 290, tick + 1, RED_PENCIL, 'rgba(200, 62, 55, 0.1)', 7);
+          drawHandwrittenBanner('√(9 + 16)  ≠  √9 + √16', 775, GRAPHITE, 54);
+          drawSubNote('√25 = 5   ≠   3 + 4 = 7', 885, RED_PENCIL, 52);
+          drawAnimatedStickman(560, floorY, 'shake', tick, { scale: 1.05 });
+          return;
+        }
+
+        // 15. ESTIMATING NON-PERFECT ROOTS (Scenes 79–81 & 103)
+        if (scene.type === 'estimate') {
+          const nlY = 980;
+          sketchLine(250, nlY, 910, nlY, tick + 1, GRAPHITE, 7);
+
+          // Left Neighbor
+          sketchLine(340, nlY - 26, 340, nlY + 26, tick + 2, PEN_BLUE, 7);
+          ctx.fillStyle = PEN_BLUE;
+          ctx.font = '700 46px "Architects Daughter", cursive';
+          ctx.textAlign = 'center';
+          ctx.fillText(`${scene.lowR}`, 340, nlY + 78);
+          ctx.fillText(`(${scene.lowSq})`, 340, nlY - 46);
+
+          // Right Neighbor
+          sketchLine(820, nlY - 26, 820, nlY + 26, tick + 3, PEN_BLUE, 7);
+          ctx.fillText(`${scene.highR}`, 820, nlY + 78);
+          ctx.fillText(`(${scene.highSq})`, 820, nlY - 46);
+
+          // Target marker
+          const frac = clamp((scene.target - scene.lowSq) / (scene.highSq - scene.lowSq), 0.15, 0.85);
+          const tx = lerp(340, 820, frac);
+          sketchCircle(tx, nlY, 18, tick + 4, RED_PENCIL, RED_PENCIL, 4);
+
+          drawHandwrittenBanner(
+            `${scene.lowR}  <  Root(${scene.target})  <  ${scene.highR}`,
+            630,
+            GRAPHITE,
+            62
+          );
+          if (scene.approx) {
+            drawSubNote(`Estimate: ${scene.approx}`, 735, RED_PENCIL, 58);
+          }
+          drawAnimatedStickman(tx, floorY, 'point', tick, { scale: 1 });
+          return;
+        }
+
+        // 16. 3D ISOMETRIC SKETCH CUBES (Scenes 86, 88–91)
+        if (scene.type === 'cube') {
+          const n = scene.n;
+          drawHandwrittenBanner(scene.label, 580, PEN_BLUE, 84);
+
+          const cx = 570;
+          const cy = 1040;
+          const u = n === 1 ? 140 : n === 2 ? 95 : 70;
+          const dx = u * 0.86;
+          const dy = u * 0.5;
+
+          // Draw isometric wireframe/shaded cube of size n x n x n
+          const W3 = n * dx;
+          const H3 = n * u;
+          const D3 = n * dy;
+
+          // Top face
+          ctx.fillStyle = 'rgba(29, 78, 216, 0.16)';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - H3 - D3 * 2);
+          ctx.lineTo(cx + W3, cy - H3 - D3);
+          ctx.lineTo(cx, cy - H3);
+          ctx.lineTo(cx - W3, cy - H3 - D3);
+          ctx.closePath();
+          ctx.fill();
+
+          // Left face
+          ctx.fillStyle = 'rgba(212, 163, 115, 0.24)';
+          ctx.beginPath();
+          ctx.moveTo(cx - W3, cy - H3 - D3);
+          ctx.lineTo(cx, cy - H3);
+          ctx.lineTo(cx, cy);
+          ctx.lineTo(cx - W3, cy - D3);
+          ctx.closePath();
+          ctx.fill();
+
+          // Subdivisions
+          for (let i = 0; i <= n; i++) {
+            // Vertical lines
+            sketchLine(cx - i * dx, cy - i * dy, cx - i * dx, cy - H3 - i * dy, tick + i, GRAPHITE, 5);
+            sketchLine(cx + i * dx, cy - i * dy, cx + i * dx, cy - H3 - i * dy, tick + i + 10, GRAPHITE, 5);
+            // Horizontal slant lines
+            sketchLine(cx, cy - i * u, cx - W3, cy - D3 - i * u, tick + i + 20, GRAPHITE, 5);
+            sketchLine(cx, cy - i * u, cx + W3, cy - D3 - i * u, tick + i + 30, GRAPHITE, 5);
+            // Top grid lines
+            sketchLine(cx - i * dx, cy - H3 - i * dy, cx + W3 - i * dx, cy - H3 - D3 - i * dy, tick + i + 40, GRAPHITE, 5);
+            sketchLine(cx + i * dx, cy - H3 - i * dy, cx - W3 + i * dx, cy - H3 - D3 - i * dy, tick + i + 50, GRAPHITE, 5);
+          }
+
+          drawAnimatedStickman(290, floorY, scene.pose, tick, { scale: 1 });
+          return;
+        }
+
+        // 17. ARENA INTRO & STEP-BY-STEP SOLVING (Scenes 105–118)
+        if (scene.type === 'arena_intro' || scene.type === 'solve') {
+          const badgeTxt = scene.prob || 'FINAL BOSS ARENA';
+          sketchRect(350, 535, 440, 74, tick + 1, RED_PENCIL, 'rgba(200, 62, 55, 0.14)', 5);
+          drawHandwrittenBanner(badgeTxt, 588, RED_PENCIL, 46);
+
+          sketchRect(200, 650, 750, 360, tick + 2, GRAPHITE, 'rgba(255, 253, 248, 0.82)', 7);
+          drawHandwrittenBanner(scene.step || '4 Mini Problems!', 810, PEN_BLUE, 68);
+
+          if (scene.ans) {
+            const isSolved = scene.ans.includes('ANSWER');
+            drawSubNote(scene.ans, 935, isSolved ? '#15803d' : RED_PENCIL, isSolved ? 62 : 48);
+          }
+
+          if (scene.pose === 'duo_split') {
+            drawAnimatedStickman(390, floorY, 'duo_split', tick, { scale: 0.98 });
+            drawAnimatedStickman(750, floorY, 'duo_split', tick + 1, { scale: 0.98, flipX: true });
+          } else {
+            drawAnimatedStickman(560, floorY, scene.pose, tick, { scale: 1.08 });
+          }
+          return;
+        }
+
+        // 18. RECAP CHECKLIST (Scene 119)
+        if (scene.type === 'recap') {
+          drawHandwrittenBanner('3-Step Root Checklist', 580, PEN_BLUE, 64);
+          const steps = [
+            '1. Spot Twin (√) or Triplet (∛) Factors',
+            '2. Split Multiplication & Division',
+            '3. Add/Subtract Inside √ First!'
+          ];
+          steps.forEach((st, i) => {
+            drawSubNote(st, 710 + i * 110, i === 2 ? RED_PENCIL : GRAPHITE, 46);
+          });
+          drawAnimatedStickman(560, floorY, 'point', tick, { scale: 1.05 });
+          return;
+        }
+      }
+
+      // =========================================================================
+      // HUD UPDATE & DETERMINISTIC SEEK API
+      // =========================================================================
+      let lastSceneIdx = -1;
+      function updateHUD(sceneIdx, totalSec) {
+        const pct = clamp((totalSec / TOTAL_DURATION) * 100, 0, 100);
+        overallFill.style.width = `${pct.toFixed(2)}%`;
+        timerLabel.textContent = `${formatMMSS(totalSec)} / 05:00`;
+
+        const pageNum = sceneIdx + 1;
+        // Update 6 Act segments
+        ACTS.forEach((act, aIdx) => {
+          const actTotal = act.end - act.start + 1;
+          if (pageNum < act.start) {
+            actFills[aIdx].style.width = '0%';
+          } else if (pageNum > act.end) {
+            actFills[aIdx].style.width = '100%';
+          } else {
+            const sceneProgressInAct =
+              (pageNum - act.start + (totalSec % SCENE_DURATION) / SCENE_DURATION) / actTotal;
+            actFills[aIdx].style.width = `${clamp(sceneProgressInAct * 100, 0, 100).toFixed(1)}%`;
+          }
+        });
+
+        if (lastSceneIdx !== sceneIdx) {
+          lastSceneIdx = sceneIdx;
+          const s = SCENES[sceneIdx];
+          const actObj = ACTS.find((a) => pageNum >= a.start && pageNum <= a.end) || ACTS[0];
+          const paddedPage = String(pageNum).padStart(3, '0');
+          sceneBadge.textContent = `PAGE ${paddedPage} / 120 • ${actObj.name}`;
+          sceneTitle.textContent = s.title;
+          sceneSub.textContent = s.sub;
+        }
+      }
+
+      // Deterministic Seek Function (0 to 300 seconds)
+      window.seek = function (targetSeconds) {
+        elapsedTotal = clamp(Number(targetSeconds) || 0, 0, TOTAL_DURATION - 0.001);
+        lastSceneIdx = -1;
+        renderFrame();
+      };
+
+      function showStatusToast(symbol) {
+        statusToast.textContent = symbol;
+        statusToast.classList.add('visible');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          statusToast.classList.remove('visible');
+        }, 480);
+      }
+
+      function togglePlayPause() {
+        isPlaying = !isPlaying;
+        showStatusToast(isPlaying ? '▶' : '⏸');
+      }
+
+      function stepScene(delta) {
+        const curIdx = Math.floor(elapsedTotal / SCENE_DURATION);
+        const nextIdx = (curIdx + delta + TOTAL_SCENES) % TOTAL_SCENES;
+        elapsedTotal = nextIdx * SCENE_DURATION;
+        lastSceneIdx = -1;
+        renderFrame();
+      }
+
+      stage.addEventListener('click', (e) => {
+        if (e.target.closest('#navCluster')) return;
+        togglePlayPause();
+      });
+
+      prevBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        stepScene(-1);
+      });
+
+      nextBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        stepScene(1);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'ArrowLeft') {
+          e.preventDefault();
+          stepScene(-1);
+        } else if (e.code === 'ArrowRight') {
+          e.preventDefault();
+          stepScene(1);
+        } else if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlayPause();
+        }
+      });
+
+      // Render current deterministic frame
+      function renderFrame() {
+        const sceneIdx = clamp(Math.floor(elapsedTotal / SCENE_DURATION), 0, TOTAL_SCENES - 1);
+        const localT = elapsedTotal - sceneIdx * SCENE_DURATION;
+        // 12fps authentic flipbook boiling-line quantization tick
+        const flipbookTick = Math.floor(elapsedTotal * 12);
+
+        drawVintagePaper(sceneIdx + 1, flipbookTick);
+        renderSceneContent(SCENES[sceneIdx], sceneIdx, localT, flipbookTick);
+        drawPageFlipCurl(localT);
+        updateHUD(sceneIdx, elapsedTotal);
+      }
+
+      // Main Animation Loop
+      function loop(now) {
+        const dt = Math.min((now - lastTimestamp) / 1000, 0.05);
+        lastTimestamp = now;
+
+        if (isPlaying) {
+          elapsedTotal += dt;
+          if (elapsedTotal >= TOTAL_DURATION) {
+            elapsedTotal = 0; // Loop cleanly after 5:00
+          }
+        }
+
+        renderFrame();
+        requestAnimationFrame(loop);
+      }
+
+      renderFrame();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

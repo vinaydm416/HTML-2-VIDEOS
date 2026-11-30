@@ -1,0 +1,1447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Golden Mandelbrot — Phi &amp; The Geometry of Infinity</title>
+
+  <!-- Editorial Typography: Newsreader (Serif Display), Inter (Clean Sans), JetBrains Mono (Monospace) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- GSAP 3.12.5 for Deterministic Master Timeline Seeking -->
+  <script
+    src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"
+    crossorigin="anonymous"
+    referrerpolicy="no-referrer"
+  ></script>
+
+  <style>
+    :root {
+      --alabaster: #F4F1EA;
+      --alabaster-warm: #EAE4D7;
+      --charcoal: #191815;
+      --charcoal-soft: #4F4B43;
+      --terracotta: #9C4A2B;
+      --terracotta-bright: #C4633B;
+      --terracotta-deep: #6E311A;
+      --gold: #D4AF37;
+      --gold-muted: #B8892E;
+      --gold-bright: #F3D478;
+      --hairline-light: rgba(25, 24, 21, 0.14);
+      --hairline-dark: rgba(244, 241, 234, 0.22);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #0E0D0B;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* Strictly Locked 16:9 Widescreen Cinema Frame */
+    #cinema-viewport {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0E0D0B;
+    }
+
+    #stage-frame {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+      background-color: var(--alabaster);
+      overflow: hidden;
+      box-shadow: 0 32px 96px rgba(0, 0, 0, 0.85);
+    }
+
+    /* Fixed 1920x1080 Logical Coordinate Stage scaled via JS */
+    #logical-stage {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1920px;
+      height: 1080px;
+      transform-origin: top left;
+      background-color: var(--alabaster);
+      overflow: hidden;
+    }
+
+    /* Primary 1920x1080 High-DPI Canvas */
+    #main-canvas {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      display: block;
+    }
+
+    /* Subtle Fine Editorial Paper Grain */
+    .paper-grain {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.038;
+      z-index: 25;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+    }
+
+    /* Top Full-Duration Progress Bar Pinned to Very Top Edge */
+    #top-progress-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1920px;
+      height: 6px;
+      background: rgba(25, 24, 21, 0.14);
+      z-index: 60;
+      pointer-events: none;
+    }
+
+    #top-progress-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #9C4A2B 0%, #D4AF37 100%);
+      will-change: width;
+    }
+
+    #top-progress-ticks {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .progress-tick {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: rgba(244, 241, 234, 0.55);
+      transform: translateX(-50%);
+    }
+
+    /* Top-Aligned English Subtitles (top: 38px) */
+    #subtitle-overlay {
+      position: absolute;
+      top: 38px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 1460px;
+      width: max-content;
+      z-index: 55;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      text-align: center;
+    }
+
+    #subtitle-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      padding: 5px 16px;
+      border-radius: 999px;
+      background: rgba(25, 24, 21, 0.84);
+      color: #F3D478;
+      border: 1px solid rgba(212, 175, 55, 0.45);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+
+    #subtitle-text {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 34px;
+      font-weight: 500;
+      line-height: 1.24;
+      letter-spacing: -0.01em;
+      padding: 12px 32px;
+      border-radius: 16px;
+      background: rgba(25, 24, 21, 0.86);
+      color: #F4F1EA;
+      border: 1px solid rgba(244, 241, 234, 0.16);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+  </style>
+</head>
+<body>
+  <div id="cinema-viewport">
+    <div id="stage-frame">
+      <div id="logical-stage">
+        <!-- Main 1920x1080 Deterministic Canvas -->
+        <canvas id="main-canvas" width="1920" height="1080"></canvas>
+
+        <!-- Fine Editorial Paper Grain -->
+        <div class="paper-grain"></div>
+
+        <!-- Top Full-Duration Progress Bar (0s to 300s) -->
+        <div id="top-progress-bar">
+          <div id="top-progress-fill"></div>
+          <div id="top-progress-ticks"></div>
+        </div>
+
+        <!-- Top-Aligned English Subtitles with Speaker/Chapter Tag -->
+        <div id="subtitle-overlay" aria-live="polite">
+          <div id="subtitle-tag">[NARRATOR · CARD 01]</div>
+          <div id="subtitle-text">Where two timeless mathematical worlds meet: the Golden Ratio and the Mandelbrot Set.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. CINEMA TIMELINE & 10-CARD STORYBOARD CONFIGURATION (300s @ 24 FPS)
+      // =========================================================================
+      const FPS = 24;
+      const FRAME_STEP_MS = 1000 / FPS; // 41.6667 ms per frame
+      const CARD_DURATION = 30.0;
+      const TOTAL_CARDS = 10;
+      const TOTAL_DURATION = CARD_DURATION * TOTAL_CARDS; // 300.0 seconds
+
+      const LOGICAL_W = 1920;
+      const LOGICAL_H = 1080;
+      const PHI = (1 + Math.sqrt(5)) / 2; // 1.618033988749895
+
+      const CARDS = [
+        {
+          id: 1,
+          theme: 'alabaster',
+          chapter: '01 · THE GOLDEN MANDELBROT',
+          title: 'THE GOLDEN MANDELBROT.',
+          subtitle: 'The hidden geometry of infinity.',
+          bullets: [
+            'Two timeless icons unite: Phi (φ ≈ 1.618) and the Mandelbrot set',
+            'A logarithmic golden spiral nests inside the main cardioid cusp',
+            'Simple arithmetic unfolds into infinite organic symmetry'
+          ],
+          subtitles: [
+            { at: 0, text: 'Where two timeless mathematical worlds meet: the Golden Ratio and the Mandelbrot Set.' },
+            { at: 10, text: 'Look closely at the main cardioid cusp—a golden logarithmic spiral fits naturally inside its curve.' },
+            { at: 20, text: 'From pure numbers emerges the hidden geometry of infinity.' }
+          ]
+        },
+        {
+          id: 2,
+          theme: 'alabaster',
+          chapter: '02 · BOUNDARY OF CHAOS',
+          title: 'WHERE COMPLEXITY HIDES.',
+          subtitle: 'At the boundary of chaos, Phi governs the rate of divergence.',
+          bullets: [
+            'Inside the black silhouette, orbits remain bounded forever',
+            'Far outside, points escape rapidly toward infinity',
+            'All infinite detail lives along the razor-thin shoreline between them'
+          ],
+          subtitles: [
+            { at: 0, text: 'Where does complexity hide inside an endless plane of complex numbers?' },
+            { at: 10, text: 'Deep inside is calm stability; far outside is swift escape to infinity.' },
+            { at: 20, text: 'Right at the boundary of chaos, golden proportions govern how patterns unfold.' }
+          ]
+        },
+        {
+          id: 3,
+          theme: 'alabaster',
+          chapter: '03 · THE SIMPLE FORMULA',
+          title: 'FOUR SYMBOLS: zₙ₊₁ = zₙ² + c',
+          subtitle: 'Feed the output back in—and watch destiny split.',
+          bullets: [
+            'Start at z₀ = 0 and pick any test point c on the complex plane',
+            'Square z and add c repeatedly, step after step',
+            'Bounded orbits color the set; escaping orbits paint the golden halo'
+          ],
+          subtitles: [
+            { at: 0, text: 'The entire Mandelbrot set comes from one tiny equation: z squared plus c.' },
+            { at: 10, text: 'Take a number, square it, add c, and feed the answer right back into the loop.' },
+            { at: 20, text: 'Some orbits spiral peacefully inward; others leap outward across the plane.' }
+          ]
+        },
+        {
+          id: 4,
+          theme: 'alabaster',
+          chapter: '04 · THE GOLDEN RATIO',
+          title: 'THE GOLDEN RATIO: φ ≈ 1.618',
+          subtitle: 'Divide a line so the whole to the larger equals the larger to the smaller.',
+          bullets: [
+            'φ = (1 + √5) / 2 ≈ 1.6180339887…',
+            'Removing a square from a golden rectangle leaves another golden rectangle',
+            'Quarter-circle arcs connect each square into a self-similar golden spiral'
+          ],
+          subtitles: [
+            { at: 0, text: 'The Golden Ratio, Phi, equals approximately 1.618—nature’s favorite scaling factor.' },
+            { at: 10, text: 'Slice a square off a golden rectangle, and the remaining piece keeps the exact same ratio.' },
+            { at: 20, text: 'Connecting their corners traces a logarithmic spiral that never changes shape as it grows.' }
+          ]
+        },
+        {
+          id: 5,
+          theme: 'alabaster',
+          chapter: '05 · PERIOD-DOUBLING',
+          title: 'PERIOD-DOUBLING & SCALING.',
+          subtitle: 'Circular bulbs bud along the real axis in harmonious cascades.',
+          bullets: [
+            'Main cardioid (period 1) buds into period 2, period 4, period 8…',
+            'Each successive bulb shrinks along a universal geometric cascade',
+            'Bifurcations bridge smooth order and turbulent fractal chaos'
+          ],
+          subtitles: [
+            { at: 0, text: 'Follow the central axis leftward and watch circular bulbs bud in a period-doubling cascade.' },
+            { at: 10, text: 'A stable single orbit splits into two, then four, then eight, shrinking at each step.' },
+            { at: 20, text: 'Universal scaling constants—alongside Phi—govern how fast these bifurcations converge.' }
+          ]
+        },
+        {
+          id: 6,
+          theme: 'terracotta',
+          chapter: '06 · FIBONACCI SPIRAL ARMS',
+          title: 'FIBONACCI NUMBERS IN THE VALLEYS.',
+          subtitle: 'Count the spiral arms: 1, 2, 3, 5, 8, 13, 21…',
+          bullets: [
+            'Every bulb around the cardioid corresponds to a rational fraction p/q',
+            'Zooming into Seahorse Valley reveals branching spiral filaments',
+            'Adjacent antenna counts follow the Fibonacci sequence whose ratio approaches φ'
+          ],
+          subtitles: [
+            { at: 0, text: 'Venture into the canyons between bulbs, and Fibonacci numbers appear before your eyes.' },
+            { at: 10, text: 'Count the spiral arms curling around each center: 2, 3, 5, 8, 13, 21.' },
+            { at: 20, text: 'Divide consecutive Fibonacci arm counts, and their ratio locks onto Phi: 1.618.' }
+          ]
+        },
+        {
+          id: 7,
+          theme: 'terracotta',
+          chapter: '07 · SELF-SIMILARITY',
+          title: 'SELF-SIMILARITY SCALED BY PHI.',
+          subtitle: 'Every mini-set is a golden echo of the whole.',
+          bullets: [
+            'Zoom deeper into any filament to uncover miniature Mandelbrot islands',
+            'Each nested copy is rotated, rescaled, and framed by golden spirals',
+            'Finite rules produce inexhaustible layers of nested structure'
+          ],
+          subtitles: [
+            { at: 0, text: 'Zoom deeper along the delicate filaments and an astonishing surprise emerges.' },
+            { at: 10, text: 'Tiny, complete copies of the Mandelbrot set sit nestled inside their own tendrils.' },
+            { at: 20, text: 'Self-similarity scaled in golden proportion repeats endlessly at every magnification.' }
+          ]
+        },
+        {
+          id: 8,
+          theme: 'split',
+          chapter: '08 · NATURE & FRACTAL GEOMETRY',
+          title: 'PHYLLOTAXIS & FRACTAL BLOOMS.',
+          subtitle: 'The golden angle (137.5°) packs seeds just as filaments pack bulbs.',
+          bullets: [
+            'Rotating by 360° / φ² = 137.5° prevents overlapping leaves and seeds',
+            'Left-hand and right-hand seed spirals always form adjacent Fibonacci pairs',
+            'Mandelbrot bulbs obey the exact same Farey-Fibonacci packing geometry'
+          ],
+          subtitles: [
+            { at: 0, text: 'Why do sunflowers, pinecones, and galaxies share the geometry of the Mandelbrot set?' },
+            { at: 10, text: 'Turning each new seed by the golden angle of 137.5 degrees avoids crowding.' },
+            { at: 20, text: 'Both living plants and complex polynomials use golden ratios for optimal packing.' }
+          ]
+        },
+        {
+          id: 9,
+          theme: 'alabaster',
+          chapter: '09 · SIMPLE RULES, INFINITE DEPTH',
+          title: 'SIMPLE RULES, INFINITE BEAUTY.',
+          subtitle: 'Four characters of code encode an unbounded mathematical universe.',
+          bullets: [
+            'No artist hand-drew a single curve, spiral, or filigree',
+            'Every golden tendril emerges purely from repeated squaring and addition',
+            'Mathematics acts as both compass and canvas'
+          ],
+          subtitles: [
+            { at: 0, text: 'Not a single spiral in this image was drawn by hand.' },
+            { at: 10, text: 'Four mathematical symbols generate an infinite museum of golden architecture.' },
+            { at: 20, text: 'Simple rules, iterated patiently, give birth to endless beauty.' }
+          ]
+        },
+        {
+          id: 10,
+          theme: 'terracotta',
+          chapter: '10 · NATURE’S GOLDEN FRACTAL',
+          title: 'NATURE’S GOLDEN FRACTAL.',
+          subtitle: 'Phi & the Mandelbrot Set — Where Algebra Becomes Living Art.',
+          bullets: [
+            'φ ≈ 1.6180339887… • The universal constant of organic proportion',
+            'zₙ₊₁ = zₙ² + c • The endless frontier of complex dynamics',
+            'Together, they reveal the hidden blueprint connecting math and nature'
+          ],
+          subtitles: [
+            { at: 0, text: 'From microscopic filaments to spiral galaxies, Phi and the Mandelbrot set speak one language.' },
+            { at: 10, text: 'Where algebra meets geometry, infinity becomes visible in warm gold.' },
+            { at: 20, text: 'The Golden Mandelbrot: nature’s timeless fractal blueprint.' }
+          ]
+        }
+      ];
+
+      // =========================================================================
+      // 2. PRECOMPUTED MANDELBROT SET TEXTURES FOR REAL-TIME 24FPS RENDERING
+      // =========================================================================
+      const fractals = {};
+
+      function buildMandelbrotBuffer(width, height, centerX, centerY, scaleX, maxIter, paletteMode) {
+        const off = document.createElement('canvas');
+        off.width = width;
+        off.height = height;
+        const octx = off.getContext('2d');
+        const img = octx.createImageData(width, height);
+        const data = img.data;
+        const scaleY = scaleX * (height / width);
+
+        for (let py = 0; py < height; py++) {
+          const y0 = centerY + (py / height - 0.5) * scaleY;
+          for (let px = 0; px < width; px++) {
+            const x0 = centerX + (px / width - 0.5) * scaleX;
+            let x = 0;
+            let y = 0;
+            let x2 = 0;
+            let y2 = 0;
+            let iter = 0;
+
+            while (x2 + y2 <= 16 && iter < maxIter) {
+              y = 2 * x * y + y0;
+              x = x2 - y2 + x0;
+              x2 = x * x;
+              y2 = y * y;
+              iter++;
+            }
+
+            const idx = (py * width + px) * 4;
+            if (iter === maxIter) {
+              // Deep warm obsidian/charcoal interior
+              data[idx] = 25;
+              data[idx + 1] = 23;
+              data[idx + 2] = 20;
+              data[idx + 3] = 255;
+            } else {
+              // Smooth normalized escape count
+              const logZn = Math.log(x2 + y2) / 2;
+              const nu = Math.log(logZn / Math.LN2) / Math.LN2;
+              const smoothIter = iter + 1 - nu;
+              const norm = Math.max(0, Math.min(1, smoothIter / maxIter));
+              const glow = Math.pow(norm, 0.42);
+              const shimmer = 0.5 + 0.5 * Math.sin(smoothIter * 0.28);
+
+              if (paletteMode === 'terracotta') {
+                // Burnt terracotta ground (#9C4A2B) with luminous metallic gold filaments (#F3D478)
+                const r = 156 + glow * 94 + shimmer * 16 * glow;
+                const g = 74 + glow * 136 + shimmer * 22 * glow;
+                const b = 43 + glow * 72 + shimmer * 14 * glow;
+                data[idx] = Math.min(255, r);
+                data[idx + 1] = Math.min(255, g);
+                data[idx + 2] = Math.min(255, b);
+                data[idx + 3] = 255;
+              } else {
+                // Warm alabaster parchment (#F4F1EA) with rich gold & umber boundary halo
+                const edge = Math.pow(norm, 0.55);
+                const r = 244 - edge * 68 + shimmer * 18 * edge;
+                const g = 241 - edge * 102 + shimmer * 14 * edge;
+                const b = 234 - edge * 172;
+                data[idx] = Math.max(0, Math.min(255, r));
+                data[idx + 1] = Math.max(0, Math.min(255, g));
+                data[idx + 2] = Math.max(0, Math.min(255, b));
+                data[idx + 3] = 255;
+              }
+            }
+          }
+        }
+        octx.putImageData(img, 0, 0);
+        return off;
+      }
+
+      function initFractals() {
+        // Overview Alabaster Mandelbrot
+        fractals.overviewAlabaster = buildMandelbrotBuffer(960, 540, -0.55, 0.0, 3.35, 110, 'alabaster');
+        // Overview Terracotta & Gold Mandelbrot
+        fractals.overviewTerracotta = buildMandelbrotBuffer(960, 540, -0.55, 0.0, 3.35, 120, 'terracotta');
+        // Seahorse Valley Zoom (Terracotta & Gold)
+        fractals.seahorseTerracotta = buildMandelbrotBuffer(960, 540, -0.745, 0.112, 0.042, 220, 'terracotta');
+        // Mini-Mandelbrot Satellite Island (Terracotta & Gold)
+        fractals.miniMandelbrot = buildMandelbrotBuffer(960, 540, -1.7687788, 0.0017389, 0.0028, 260, 'terracotta');
+        // Period-Doubling Real-Axis View (Alabaster)
+        fractals.periodDoubling = buildMandelbrotBuffer(960, 540, -0.95, 0.0, 1.85, 130, 'alabaster');
+      }
+
+      // =========================================================================
+      // 3. DOM & VIEWPORT SCALING SETUP
+      // =========================================================================
+      const logicalStage = document.getElementById('logical-stage');
+      const canvas = document.getElementById('main-canvas');
+      const ctx = canvas.getContext('2d');
+      const progressFill = document.getElementById('top-progress-fill');
+      const progressTicks = document.getElementById('top-progress-ticks');
+      const subtitleTag = document.getElementById('subtitle-tag');
+      const subtitleText = document.getElementById('subtitle-text');
+
+      function buildProgressTicks() {
+        progressTicks.innerHTML = '';
+        for (let i = 1; i < TOTAL_CARDS; i++) {
+          const tick = document.createElement('div');
+          tick.className = 'progress-tick';
+          tick.style.left = `${(i / TOTAL_CARDS) * 100}%`;
+          progressTicks.appendChild(tick);
+        }
+      }
+
+      function updateStageScale() {
+        const frame = document.getElementById('stage-frame');
+        const rect = frame.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const scale = rect.width / LOGICAL_W;
+        logicalStage.style.transform = `scale(${scale})`;
+      }
+
+      window.addEventListener('resize', updateStageScale);
+
+      // =========================================================================
+      // 4. MATHEMATICAL GEOMETRY HELPERS (GOLDEN SPIRAL, RECTANGLES, TEXT)
+      // =========================================================================
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, u) => a + (b - a) * u;
+      // Land decelerates smoothly; Leave accelerates cleanly
+      const easeOut = (u) => 1 - Math.pow(1 - clamp(u, 0, 1), 3);
+      const easeIn = (u) => Math.pow(clamp(u, 0, 1), 2.4);
+      const easeInOut = (u) => {
+        const x = clamp(u, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      };
+
+      function getCardEnvelope(localT) {
+        const enter = easeOut(localT / 1.1);
+        const exit = localT > 28.6 ? 1 - easeIn((localT - 28.6) / 1.4) : 1;
+        return {
+          enter,
+          exit,
+          alpha: clamp(enter * exit, 0, 1),
+          yOffset: (1 - enter) * 24 - (1 - exit) * 28
+        };
+      }
+
+      /**
+       * Draws a true Golden Rectangle Subdivision & Logarithmic Spiral
+       */
+      function drawGoldenSpiralConstruction(cx, cy, baseSize, progress, strokeGold, strokeSubtle, showSquares = true) {
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Start from a golden rectangle centered near (0,0)
+        const totalW = baseSize * PHI;
+        const totalH = baseSize;
+        let x = -totalW * 0.5;
+        let y = -totalH * 0.5;
+        let w = totalW;
+        let h = totalH;
+
+        const steps = 9;
+        const activeSteps = progress * steps;
+
+        if (showSquares) {
+          ctx.strokeStyle = strokeSubtle;
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(x, y, w, h);
+        }
+
+        for (let i = 0; i < steps; i++) {
+          const stepProg = clamp(activeSteps - i, 0, 1);
+          if (stepProg <= 0) break;
+
+          const dir = i % 4; // 0: left, 1: top, 2: right, 3: bottom
+          let sqSize, arcCx, arcCy, startAng, endAng;
+
+          if (dir === 0) {
+            sqSize = h;
+            if (showSquares) {
+              ctx.strokeStyle = strokeSubtle;
+              ctx.lineWidth = 1.5;
+              ctx.strokeRect(x, y, sqSize, sqSize);
+            }
+            arcCx = x + sqSize;
+            arcCy = y + sqSize;
+            startAng = Math.PI;
+            endAng = Math.PI * 1.5;
+            x += sqSize;
+            w -= sqSize;
+          } else if (dir === 1) {
+            sqSize = w;
+            if (showSquares) {
+              ctx.strokeStyle = strokeSubtle;
+              ctx.lineWidth = 1.5;
+              ctx.strokeRect(x, y, sqSize, sqSize);
+            }
+            arcCx = x;
+            arcCy = y + sqSize;
+            startAng = Math.PI * 1.5;
+            endAng = Math.PI * 2;
+            y += sqSize;
+            h -= sqSize;
+          } else if (dir === 2) {
+            sqSize = h;
+            if (showSquares) {
+              ctx.strokeStyle = strokeSubtle;
+              ctx.lineWidth = 1.5;
+              ctx.strokeRect(x + w - sqSize, y, sqSize, sqSize);
+            }
+            arcCx = x + w - sqSize;
+            arcCy = y;
+            startAng = 0;
+            endAng = Math.PI * 0.5;
+            w -= sqSize;
+          } else {
+            sqSize = w;
+            if (showSquares) {
+              ctx.strokeStyle = strokeSubtle;
+              ctx.lineWidth = 1.5;
+              ctx.strokeRect(x, y + h - sqSize, sqSize, sqSize);
+            }
+            arcCx = x + sqSize;
+            arcCy = y + h - sqSize;
+            startAng = Math.PI * 0.5;
+            endAng = Math.PI;
+            h -= sqSize;
+          }
+
+          // Luminous Golden Spiral Quarter-Arc
+          const curEnd = lerp(startAng, endAng, easeOut(stepProg));
+          ctx.beginPath();
+          ctx.strokeStyle = strokeGold;
+          ctx.lineWidth = Math.max(1.8, 3.6 - i * 0.22);
+          ctx.arc(arcCx, arcCy, sqSize, startAng, curEnd, false);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      function drawWrappedSerif(text, x, y, maxW, lineH, font, color, align = 'left') {
+        ctx.save();
+        ctx.font = font;
+        ctx.fillStyle = color;
+        ctx.textAlign = align;
+        const words = text.split(' ');
+        let line = '';
+        let curY = y;
+        for (let i = 0; i < words.length; i++) {
+          const test = line + words[i] + ' ';
+          if (ctx.measureText(test).width > maxW && i > 0) {
+            ctx.fillText(line.trim(), x, curY);
+            line = words[i] + ' ';
+            curY += lineH;
+          } else {
+            line = test;
+          }
+        }
+        if (line.trim()) ctx.fillText(line.trim(), x, curY);
+        ctx.restore();
+        return curY + lineH;
+      }
+
+      function drawEditorialColumn(card, localT, env, isDarkGround = false) {
+        const textCol = isDarkGround ? '#F4F1EA' : '#191815';
+        const subCol = isDarkGround ? 'rgba(244, 241, 234, 0.84)' : '#4F4B43';
+        const accentCol = isDarkGround ? '#F3D478' : '#9C4A2B';
+        const ruleCol = isDarkGround ? 'rgba(243, 212, 120, 0.45)' : 'rgba(156, 74, 43, 0.35)';
+
+        const x = 110;
+        const y = 240 + env.yOffset;
+        const maxW = 730;
+
+        ctx.save();
+        ctx.globalAlpha = env.alpha;
+
+        // Chapter Kicker
+        ctx.font = '600 18px "JetBrains Mono", monospace';
+        ctx.fillStyle = accentCol;
+        ctx.textAlign = 'left';
+        ctx.fillText(card.chapter, x, y);
+
+        // Main Editorial Serif Headline
+        const afterTitle = drawWrappedSerif(
+          card.title,
+          x,
+          y + 72,
+          maxW,
+          76,
+          '500 66px "Newsreader", Georgia, serif',
+          textCol,
+          'left'
+        );
+
+        // Golden Hairline Divider
+        ctx.strokeStyle = ruleCol;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x, afterTitle - 18);
+        ctx.lineTo(x + 120 * env.enter, afterTitle - 18);
+        ctx.stroke();
+
+        // Italic Serif Subtitle
+        const afterSub = drawWrappedSerif(
+          card.subtitle,
+          x,
+          afterTitle + 28,
+          maxW,
+          42,
+          'italic 400 32px "Newsreader", Georgia, serif',
+          accentCol,
+          'left'
+        );
+
+        // 3 Minimalist Staggered Key Points
+        let bulletY = afterSub + 34;
+        card.bullets.forEach((pt, idx) => {
+          const bAppear = easeOut(clamp((localT - (0.9 + idx * 0.65)) / 0.9, 0, 1));
+          ctx.save();
+          ctx.globalAlpha = env.alpha * bAppear;
+          const bx = x + (1 - bAppear) * -18;
+
+          // Golden Bullet Dot
+          ctx.beginPath();
+          ctx.arc(bx + 8, bulletY - 9, 5, 0, Math.PI * 2);
+          ctx.fillStyle = accentCol;
+          ctx.fill();
+
+          bulletY = drawWrappedSerif(
+            pt,
+            bx + 28,
+            bulletY,
+            maxW - 28,
+            36,
+            '400 24px "Inter", sans-serif',
+            subCol,
+            'left'
+          ) + 12;
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 5. BESPOKE 16:9 SCENE RENDERERS FOR ALL 10 CARDS
+      // =========================================================================
+      function renderCardScene(cardIdx, localT) {
+        const card = CARDS[cardIdx];
+        const env = getCardEnvelope(localT);
+
+        ctx.clearRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // ---------------------------------------------------------------------
+        // CARD 01: THE GOLDEN MANDELBROT (Alabaster + Mandelbrot + Phi Spiral)
+        // ---------------------------------------------------------------------
+        if (cardIdx === 0) {
+          ctx.fillStyle = '#F4F1EA';
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+          // Right-Side Mandelbrot Set & Golden Spiral Overlay
+          const zoom = 1 + Math.sin((localT / 30) * Math.PI) * 0.08;
+          ctx.save();
+          ctx.globalAlpha = env.alpha;
+          ctx.translate(1340, 565);
+          ctx.scale(zoom, zoom);
+          ctx.drawImage(fractals.overviewAlabaster, -560, -340, 1120, 680);
+
+          // Nesting Golden Spiral anchored at main cardioid cusp (-0.25, 0)
+          const spiralProg = easeOut(clamp((localT - 0.5) / 4.5, 0, 1));
+          drawGoldenSpiralConstruction(110, 0, 320, spiralProg, '#B8892E', 'rgba(184, 137, 46, 0.25)', false);
+
+          // Subtle Orbital Rings around the Cusp
+          ctx.strokeStyle = 'rgba(156, 74, 43, 0.22)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(30, 0, 330 + Math.sin(localT * 0.8) * 8, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          // Phi Constant Badge bottom-right
+          ctx.save();
+          ctx.globalAlpha = env.alpha;
+          ctx.font = '500 20px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#9C4A2B';
+          ctx.textAlign = 'right';
+          ctx.fillText('φ = (1 + √5) / 2 ≈ 1.6180339887…', 1810, 1015);
+          ctx.restore();
+
+          drawEditorialColumn(card, localT, env, false);
+        }
+
+        // ---------------------------------------------------------------------
+        // CARD 02: WHERE COMPLEXITY HIDES (Boundary of Chaos)
+        // ---------------------------------------------------------------------
+        else if (cardIdx === 1) {
+          ctx.fillStyle = '#F4F1EA';
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+          // Real Axis Line across stage
+          ctx.save();
+          ctx.globalAlpha = env.alpha * 0.35;
+          ctx.strokeStyle = '#B8892E';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(860, 560);
+          ctx.lineTo(1860, 560);
+          ctx.stroke();
+          ctx.restore();
+
+          // Progressive Zoom into the Sea-Horse / Cardioid Shoreline
+          const zoomProgress = easeInOut(clamp(localT / 28, 0, 1));
+          const scale = lerp(1.05, 1.95, zoomProgress);
+          const panX = lerp(1360, 1520, zoomProgress);
+
+          ctx.save();
+          ctx.globalAlpha = env.alpha;
+          ctx.beginPath();
+          ctx.roundRect(880, 195, 930, 770, 24);
+          ctx.clip();
+
+          ctx.translate(panX, 560);
+          ctx.scale(scale, scale);
+          ctx.drawImage(fractals.overviewAlabaster, -520, -320, 1040, 640);
+
+          // Golden Boundary Marker on the Shoreline
+          const pulse = 1 + Math.sin(localT * 3) * 0.12;
+          ctx.strokeStyle = '#9C4A2B';
+          ctx.lineWidth = 2 / scale;
+          ctx.beginPath();
+          ctx.arc(-62, -74, 24 * pulse, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          // Frame Border
+          ctx.save();
+          ctx.globalAlpha = env.alpha;
+          ctx.strokeStyle = 'rgba(25, 24, 21, 0.15)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(880, 195, 930, 770, 24);
+          ctx.stroke();
+
+          ctx.font = '500 18px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#4F4B43';
+          ctx.textAlign = 'left';
+          ctx.fillText('INTERIOR: BOUNDED ORBITS   |   SHORELINE: INFINITE COMPLEXITY', 905, 1005);
+          ctx.restore();
+
+          drawEditorialColumn(card, localT, env, false);
+        }
+
+        // ---------------------------------------------------------------------
+        // CARD 03: THE SIMPLE FORMULA (z_{n+1} = z_n^2 + c Orbit Iteration)
+        // ---------------------------------------------------------------------
+        else if (cardIdx === 2) {
+          ctx.fillStyle = '#F4F1EA';
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+          const cx = 1350;
+          const cy = 580;
+          const unit = 230;
+
+          ctx.save();
+          ctx.globalAlpha = env.alpha;
+
+          // Complex Plane Axes & Unit Circle
+          ctx.strokeStyle = 'rgba(25, 24, 21, 0.16)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(cx - 420, cy); ctx.lineTo(cx + 420, cy);
+          ctx.moveTo(cx, cy - 350); ctx.lineTo(cx, cy + 350);
+          ctx.stroke();
+
+          // Escape Radius Circle (|z| = 2)
+          ctx.strokeStyle = 'rgba(156, 74, 43, 0.35)';
+          ctx.setLineDash([8, 8]);
+          ctx.beginPath();
+          ctx.arc(cx, cy, unit * 1.45, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.font = '500 16px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#9C4A2B';
+          ctx.textAlign = 'center';
+          ctx.fillText('ESCAPE BOUNDARY |z| = 2', cx, cy - unit * 1.45 - 14);
+
+          // Animate 2 alternating orbits over 30s:
+          // 0-15s: Bounded Spiral Orbit inside set (c = -0.35 + 0.42i)
+          // 15-30s: Escaping Orbit outside set (c = 0.36 + 0.48i)
+          const isEscaping = localT >= 15.0;
+          const phaseT = isEscaping ? localT - 15.0 : localT;
+          const cRe = isEscaping ? 0.36 : -0.35;
+          const cIm = isEscaping ? 0.48 : 0.42;
+
+          let zr = 0;
+          let zi = 0;
+          const pts = [{ x: cx, y: cy }];
+          const maxSteps = isEscaping ? 8 : 16;
+
+          for (let k = 0; k < maxSteps; k++) {
+            const nextR = zr * zr - zi * zi + cRe;
+            const nextI = 2 * zr * zi + cIm;
+            zr = nextR;
+            zi = nextI;
+            pts.push({ x: cx + zr * unit, y: cy - zi * unit });
+          }
+
+          const visiblePts = Math.min(pts.length, Math.floor(phaseT * 1.2) + 2);
+
+          // Draw Orbit Trajectory Segments
+          ctx.strokeStyle = isEscaping ? '#9C4A2B' : '#B8892E';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          for (let i = 0; i < visiblePts; i++) {
+            if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+            else ctx.lineTo(pts[i].x, pts[i].y);
+          }
+          ctx.stroke();
+
+          // Draw Iteration Nodes z_0, z_1, z_2...
+          for (let i = 0; i < visiblePts; i++) {
+            ctx.beginPath();
+            ctx.arc(pts[i].x, pts[i].y, i === 0 ? 8 : 6, 0, Math.PI * 2);
+            ctx.fillStyle = i === visiblePts - 1 ? '#9C4A2B' : '#191815';
+            ctx.fill();
+
+            if (i < 5) {
+              ctx.font = '600 16px "JetBrains Mono", monospace';
+              ctx.fillStyle = '#191815';
+              ctx.fillText(`z${i}`, pts[i].x + 18, pts[i].y - 10);
+            }
+          }
+
+          // Status Pill
+          ctx.font = '600 18px "JetBrains Mono", monospace';
+          ctx.fillStyle = isEscaping ? '#9C4A2B' : '#191815';
+          ctx.fillText(
+            isEscaping
+              ? 'c = 0.36 + 0.48i  →  ESCAPES TO INFINITY'
+              : 'c = -0.35 + 0.42i  →  BOUNDED GOLDEN SPIRAL ORBIT',
+            cx,
+            985
+          );
+
+          ctx.restore();
+
+          drawEditorialColumn(card, localT, env, false);
+        }
+
+        // ---------------------------------------------------------------------
+        // CARD 04: THE GOLDEN RATIO (Phi = 1.618... Rectangle & Spiral)
+        // ---------------------------------------------------------------------
+        else if (cardIdx === 3) {
+          ctx.fillStyle = '#F4F1EA';
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+          const spiralProgress = easeInOut(clamp((localT - 0.4) / 14.0, 0, 1));
+          const rot = Math.sin((localT / 30) * Math.PI * 2) * 0.04;
+
+          ctx.save();
+          ctx.globalAlpha = env.alpha;
+          ctx.translate(1355, 575);
+          ctx.rotate(rot);
+
+          // Soft Warm Sand Backing Card
+          ctx.fillStyle = '#EAE4D7';
+          ctx.beginPath();
+          ctx.roundRect(-455, -295, 910, 590, 22);
+          ctx.fill();
+
+          drawGoldenSpiralConstruction(0, 0, 490, spiralProgress, '#9C4A2B', 'rgba(25, 24, 21, 0.24)', true);
+
+          // Proportion Callout Labels
+          ctx.font = '600 20px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#191815';
+          ctx.textAlign = 'center';
+          ctx.fillText('1.000', -245, 272);
+          ctx.fillStyle = '#9C4A2B';
+          ctx.fillText('0.618…', 245, 272);
+          ctx.fillText('TOTAL WIDTH = φ ≈ 1.618', 0, -264);
+
+          ctx.restore();
+
+          drawEditorialColumn(card, localT, env, false);
+        }
+
+        // ---------------------------------------------------------------------
+        // CARD 05: PERIOD-DOUBLING & BIFURCATION (Inspired by Storyboard Panel 4)
+        // ---------------------------------------------------------------------
+        else if (cardIdx === 4) {
+          ctx.fillStyle = '#F4F1EA';
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+          ctx.save();
+          ctx.globalAlpha = env.alpha;
+
+          // Upper Half: Period-Doubling Bifurcation Tree + Golden Ratio Circles
+          const bx = 1120;
+          const by = 430;
+          const grow = easeOut(clamp((localT - 0.5) / 6.0, 0, 1));
+
+          // Golden Ratio Concentric Construction Circles
+          ctx.strokeStyle = 'rgba(184, 137, 46, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(bx + 210, by, 145 * grow, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(bx + 210 + 55 * grow, by - 55 * grow, 90 * grow, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Period-1 -> Period-2 -> Period-4 Branches
+          ctx.strokeStyle = '#191815';
+          ctx.lineWidth = 2.4;
+
+          // Root node (Period 1)
+          ctx.beginPath();
+          ctx.arc(bx + 60, by, 16, 0, Math.PI * 2);
+          ctx.stroke();
+
+          if (grow > 0.2) {
+            const g1 = clamp((grow - 0.2) / 0.4, 0, 1);
+            // Branch to Period 2
+            ctx.beginPath();
+            ctx.moveTo(bx + 76, by);
+            ctx.lineTo(lerp(bx + 76, bx + 185, g1), lerp(by, by - 78, g1));
+            ctx.moveTo(bx + 76, by);
+            ctx.lineTo(lerp(bx + 76, bx + 185, g1), lerp(by, by + 78, g1));
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(bx + 200, by - 78, 13 * g1, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(bx + 200, by + 78, 13 * g1, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          if (grow > 0.55) {
+            const g2 = clamp((grow - 0.55) / 0.45, 0, 1);
+            // Branch to Period 4
+            const subOffsets = [-78, 78];
+            subOffsets.forEach((sy) => {
+              ctx.beginPath();
+              ctx.moveTo(bx + 213, by + sy);
+              ctx.lineTo(lerp(bx + 213, bx + 305, g2), lerp(by + sy, by + sy - 36, g2));
+              ctx.moveTo(bx + 213, by + sy);
+              ctx.lineTo(lerp(bx + 213, bx + 305, g2), lerp(by + sy, by + sy + 36, g2));
+              ctx.stroke();
+            });
+          }
+
+          // Scaling Labels
+          ctx.font = '500 19px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#191815';
+          ctx.textAlign = 'left';
+          ctx.fillText('δ ≈ 4.669… (Feigenbaum)', bx + 260, by - 148);
+          ctx.fillStyle = '#9C4A2B';
+          ctx.fillText('φ ≈ 1.618… (Golden Scaling)', bx + 260, by + 168);
+
+          // Lower Half: Real-Axis Mandelbrot Bulbs
+          ctx.beginPath();
+          ctx.roundRect(920, 650, 880, 320, 20);
+          ctx.clip();
+          ctx.drawImage(fractals.periodDoubling, 920, 540, 880, 500);
+          ctx.restore();
+
+          drawEditorialColumn(card, localT, env, false);
+        }
+
+        // ---------------------------------------------------------------------
+        // CARD 06: FIBONACCI SPIRAL ARMS (Burnt Terracotta & Luminous Gold)
+        // ---------------------------------------------------------------------
+        else if (cardIdx === 5) {
+          // Full Burnt Terracotta Editorial Ground
+          const grad = ctx.createLinearGradient(0, 0, LOGICAL_W, LOGICAL_H);
+          grad.addColorStop(0, '#8A3E22');
+          grad.addColorStop(1, '#A95231');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+          // Seahorse Valley High-Detail Gold Fractal on Right
+          const slowRot = Math.sin(localT * 0.15) * 0.04;
+          ctx.save();
+          ctx.globalAlpha = env.alpha;
+          ctx.beginPath();
+          ctx.roundRect(910, 175, 900, 790, 26);
+          ctx.clip();
+
+          ctx.translate(1360, 570);
+          ctx.rotate(slowRot);
+          ctx.scale(1.12, 1.12);
+          ctx.drawImage(fractals.seahorseTerracotta, -480, -390, 960, 780);
+
+          // Golden Spiral Overlay Tracing the Seahorse Curl
+          const sp = easeOut(clamp((localT - 0.5) / 5.0, 0, 1));
+          drawGoldenSpiralConstruction(20, -10, 290, sp, '#F3D478', 'rgba(243, 212, 120, 0.28)', true);
+          ctx.restore();
+
+          // Fibonacci Sequence Ribbon at Bottom-Right
+          const fibs = ['1', '1', '2', '3', '5', '8', '13', '21', '34 → φ'];
+          ctx.save();
+          ctx.globalAlpha = env.alpha;
+          ctx.font = '600 22px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#F3D478';
+          ctx.textAlign = 'center';
+          ctx.fillText(`SPIRAL ARM COUNTS:  ${fibs.join('  ·  ')}`, 1360, 1012);
+          ctx.restore();
+
+          drawEditorialColumn(card, localT, env, true);
+        }
+
+        // ---------------------------------------------------------------------
+        // CARD 07: SELF-SIMILARITY ACROSS SCALES (Terracotta & Gold Island Zoom)
+        // ---------------------------------------------------------------------
+        else if (cardIdx === 6) {
+          ctx.fillStyle = '#8E4124';
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+          const zoom = lerp(1.0, 1.55, easeInOut(clamp(localT / 29, 0, 1)));
+
+          ctx.save();
+          ctx.globalAlpha = env.alpha;
+          ctx.beginPath();
+          ctx.roundRect(910, 175, 900, 790, 26);
+          ctx.clip();
+
+          ctx.translate(1360, 570);
+          ctx.scale(zoom, zoom);
+          ctx.drawImage(fractals.miniMandelbrot, -480, -360, 960, 720);
+
+          // Golden Ratio Nesting Spiral on the Satellite Mandelbrot
+          const sp = easeOut(clamp((localT - 0.6) / 4.5, 0, 1));
+          drawGoldenSpiralConstruction(15, 0, 240, sp, '#F3D478', 'rgba(243, 212, 120, 0.35)', true);
+          ctx.restore();
+
+          ctx.save();
+          ctx.globalAlpha = env.alpha;
+          ctx.strokeStyle = 'rgba(243, 212, 120, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(910, 175, 900, 790, 26);
+          ctx.stroke();
+
+          ctx.font = '500 18px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#F3D478';
+          ctx.textAlign = 'center';
+          ctx.fillText('EVERY MINI-SET IS A GOLDEN COPY OF THE WHOLE', 1360, 1012);
+          ctx.restore();
+
+          drawEditorialColumn(card, localT, env, true);
+        }
+
+        // ---------------------------------------------------------------------
+        // CARD 08: NATURE & FRACTAL GEOMETRY (Split Alabaster & Terracotta)
+        // ---------------------------------------------------------------------
+        else if (cardIdx === 7) {
+          // Left Alabaster Editorial Half + Right Split Natural Phyllotaxis / Mandelbrot
+          ctx.fillStyle = '#F4F1EA';
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+          ctx.save();
+          ctx.globalAlpha = env.alpha;
+
+          // Top-Right Panel: Golden Angle (137.5°) Botanical Phyllotaxis Spiral
+          ctx.fillStyle = '#EAE4D7';
+          ctx.beginPath();
+          ctx.roundRect(910, 165, 900, 390, 22);
+          ctx.fill();
+
+          const seedCount = Math.min(220, Math.floor(easeOut(clamp(localT / 8.0, 0, 1)) * 220));
+          const goldenAngle = Math.PI * (3 - Math.sqrt(5)); // 137.5077° in radians
+          for (let n = 0; n < seedCount; n++) {
+            const r = 11.2 * Math.sqrt(n);
+            const theta = n * goldenAngle + localT * 0.12;
+            const sx = 1360 + Math.cos(theta) * r;
+            const sy = 360 + Math.sin(theta) * r;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 3.8 + (n / seedCount) * 3.2, 0, Math.PI * 2);
+            ctx.fillStyle = n % 2 === 0 ? '#9C4A2B' : '#B8892E';
+            ctx.fill();
+          }
+
+          ctx.font = '600 17px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#191815';
+          ctx.textAlign = 'left';
+          ctx.fillText('BOTANICAL PHYLLOTAXIS · 137.5° GOLDEN ANGLE', 940, 204);
+
+          // Bottom-Right Panel: Terracotta & Gold Mandelbrot Spiral Match
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(910, 585, 900, 390, 22);
+          ctx.clip();
+          ctx.drawImage(fractals.seahorseTerracotta, 910, 520, 900, 520);
+          drawGoldenSpiralConstruction(1360, 780, 190, 1.0, '#F3D478', 'rgba(243, 212, 120, 0.35)', false);
+          ctx.restore();
+
+          ctx.font = '600 17px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#F3D478';
+          ctx.fillText('MANDELBROT FILAMENTS · FIBONACCI PACKING', 940, 624);
+
+          ctx.restore();
+
+          drawEditorialColumn(card, localT, env, false);
+        }
+
+        // ---------------------------------------------------------------------
+        // CARD 09: SIMPLE RULES, INFINITE DEPTH (Alabaster Minimalist Typographic)
+        // ---------------------------------------------------------------------
+        else if (cardIdx === 8) {
+          ctx.fillStyle = '#F4F1EA';
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+          ctx.save();
+          ctx.globalAlpha = env.alpha;
+
+          // Large Architectural Golden Spiral Watermark behind Right Stage
+          drawGoldenSpiralConstruction(
+            1360,
+            560,
+            460,
+            easeOut(clamp(localT / 6.0, 0, 1)),
+            'rgba(184, 137, 46, 0.55)',
+            'rgba(25, 24, 21, 0.12)',
+            true
+          );
+
+          // Centered Equation Card on Right
+          ctx.fillStyle = 'rgba(244, 241, 234, 0.92)';
+          ctx.strokeStyle = '#9C4A2B';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(1020, 390, 680, 340, 24);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.font = '500 68px "Newsreader", Georgia, serif';
+          ctx.fillStyle = '#191815';
+          ctx.textAlign = 'center';
+          ctx.fillText('zₙ₊₁ = zₙ² + c', 1360, 535);
+
+          ctx.font = 'italic 400 32px "Newsreader", Georgia, serif';
+          ctx.fillStyle = '#9C4A2B';
+          ctx.fillText('scaled by  φ = 1.6180339…', 1360, 605);
+
+          ctx.font = '500 18px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#4F4B43';
+          ctx.fillText('FINITE FORMULA  →  INFINITE STRUCTURE', 1360, 675);
+
+          ctx.restore();
+
+          drawEditorialColumn(card, localT, env, false);
+        }
+
+        // ---------------------------------------------------------------------
+        // CARD 10: NATURE'S GOLDEN FRACTAL (Grand Terracotta & Gold Finale)
+        // ---------------------------------------------------------------------
+        else {
+          // Rich Burnt Terracotta & Luminous Gold Finale (Matching Storyboard Panel 5)
+          const grad = ctx.createRadialGradient(1360, 540, 80, 1100, 540, 1350);
+          grad.addColorStop(0, '#B55936');
+          grad.addColorStop(0.55, '#8F4123');
+          grad.addColorStop(1, '#5D2713');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+          const breathe = 1.0 + Math.sin(localT * 0.4) * 0.035;
+
+          ctx.save();
+          ctx.globalAlpha = env.alpha;
+          ctx.beginPath();
+          ctx.roundRect(900, 165, 920, 810, 28);
+          ctx.clip();
+
+          ctx.translate(1360, 570);
+          ctx.scale(breathe, breathe);
+          ctx.drawImage(fractals.overviewTerracotta, -560, -360, 1120, 720);
+
+          // Full Golden Spiral Lockup Framing the Mandelbrot Set
+          const sp = easeOut(clamp((localT - 0.3) / 4.0, 0, 1));
+          drawGoldenSpiralConstruction(90, 0, 340, sp, '#F3D478', 'rgba(243, 212, 120, 0.3)', true);
+          ctx.restore();
+
+          // Luminous Gold Frame Border
+          ctx.save();
+          ctx.globalAlpha = env.alpha;
+          ctx.strokeStyle = 'rgba(243, 212, 120, 0.55)';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.roundRect(900, 165, 920, 810, 28);
+          ctx.stroke();
+
+          ctx.font = '600 19px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#F3D478';
+          ctx.textAlign = 'center';
+          ctx.fillText('φ ≈ 1.618   •   zₙ₊₁ = zₙ² + c   •   THE GEOMETRY OF INFINITY', 1360, 1020);
+          ctx.restore();
+
+          drawEditorialColumn(card, localT, env, true);
+        }
+      }
+
+      // =========================================================================
+      // 6. SUBTITLE SYNCHRONIZATION & DETERMINISTIC MASTER TIMELINE (GSAP + 24FPS)
+      // =========================================================================
+      function updateSubtitlesAndBar(t) {
+        const clampedT = clamp(t, 0, TOTAL_DURATION);
+        const pct = (clampedT / TOTAL_DURATION) * 100;
+        progressFill.style.width = `${pct}%`;
+
+        const cardIdx = Math.min(TOTAL_CARDS - 1, Math.floor(clampedT / CARD_DURATION));
+        const localT = clampedT - cardIdx * CARD_DURATION;
+        const card = CARDS[cardIdx];
+
+        let activeCue = card.subtitles[0].text;
+        for (let i = card.subtitles.length - 1; i >= 0; i--) {
+          if (localT >= card.subtitles[i].at) {
+            activeCue = card.subtitles[i].text;
+            break;
+          }
+        }
+
+        const tagStr = `[NARRATOR · CARD ${String(card.id).padStart(2, '0')} / 10]`;
+        if (subtitleTag.textContent !== tagStr) {
+          subtitleTag.textContent = tagStr;
+        }
+        if (subtitleText.textContent !== activeCue) {
+          subtitleText.textContent = activeCue;
+        }
+      }
+
+      const playhead = { t: 0 };
+      let masterTimeline = null;
+
+      function buildMasterTimeline() {
+        if (typeof window.gsap === 'undefined') return null;
+        const tl = window.gsap.timeline({
+          paused: true,
+          onUpdate: () => {
+            renderAtTime(playhead.t);
+          }
+        });
+        tl.to(playhead, {
+          t: TOTAL_DURATION,
+          duration: TOTAL_DURATION,
+          ease: 'none'
+        });
+        return tl;
+      }
+
+      function renderAtTime(t) {
+        const clampedT = clamp(t, 0, TOTAL_DURATION);
+        playhead.t = clampedT;
+        const cardIdx = Math.min(TOTAL_CARDS - 1, Math.floor(clampedT / CARD_DURATION));
+        const localT = clampedT - cardIdx * CARD_DURATION;
+
+        updateSubtitlesAndBar(clampedT);
+        renderCardScene(cardIdx, localT);
+      }
+
+      // =========================================================================
+      // 7. STRICT 24FPS CLOCK LOOP, KEYBOARD SHORTCUTS & window.studio.seek(t)
+      // =========================================================================
+      let isPlaying = true;
+      let lastFrameTime = null;
+
+      function frameLoop(now) {
+        if (lastFrameTime === null) {
+          lastFrameTime = now;
+        }
+        const elapsedMs = now - lastFrameTime;
+
+        if (elapsedMs >= FRAME_STEP_MS) {
+          // Lock step to exact 24fps cadence
+          const framesAdvanced = Math.floor(elapsedMs / FRAME_STEP_MS);
+          lastFrameTime = now - (elapsedMs % FRAME_STEP_MS);
+
+          if (isPlaying) {
+            let nextT = playhead.t + (framesAdvanced / FPS);
+            if (nextT >= TOTAL_DURATION) {
+              nextT = 0; // Seamless loop at end of 300s film
+            }
+            if (masterTimeline) {
+              masterTimeline.seek(nextT, false);
+            }
+            renderAtTime(nextT);
+          }
+        }
+
+        requestAnimationFrame(frameLoop);
+      }
+
+      // Expose deterministic seek API for headless capture & external control
+      window.studio = {
+        fps: FPS,
+        duration: TOTAL_DURATION,
+        seek(t) {
+          const targetT = clamp(Number(t) || 0, 0, TOTAL_DURATION);
+          if (masterTimeline) {
+            masterTimeline.seek(targetT, false);
+          }
+          renderAtTime(targetT);
+        },
+        play() {
+          isPlaying = true;
+        },
+        pause() {
+          isPlaying = false;
+        }
+      };
+
+      // Silent keyboard shortcuts (Space = Play/Pause, ArrowLeft/ArrowRight = Prev/Next Card)
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          isPlaying = !isPlaying;
+        } else if (e.code === 'ArrowRight') {
+          e.preventDefault();
+          const curCard = Math.floor(playhead.t / CARD_DURATION);
+          const nextCard = (curCard + 1) % TOTAL_CARDS;
+          window.studio.seek(nextCard * CARD_DURATION);
+        } else if (e.code === 'ArrowLeft') {
+          e.preventDefault();
+          const curCard = Math.floor(playhead.t / CARD_DURATION);
+          const prevCard = (curCard - 1 + TOTAL_CARDS) % TOTAL_CARDS;
+          window.studio.seek(prevCard * CARD_DURATION);
+        }
+      });
+
+      window.addEventListener('load', () => {
+        buildProgressTicks();
+        updateStageScale();
+        initFractals();
+        masterTimeline = buildMasterTimeline();
+        renderAtTime(0);
+        requestAnimationFrame(frameLoop);
+      });
+    })();
+  </script>
+</body>
+</html>

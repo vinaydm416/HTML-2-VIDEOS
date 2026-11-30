@@ -1,0 +1,2901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>50 Space Motion Graphics Styles — 9:16 Reels Showcase</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Playfair+Display:ital,wght@0,700;1,600&family=Oswald:wght@700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #07080c;
+      color: #f8fafc;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+    }
+    /* Crisp 9:16 Stage Sizing */
+    .stage-wrapper {
+      aspect-ratio: 9 / 16;
+      height: min(82vh, 740px);
+      width: auto;
+      max-width: 92vw;
+      box-shadow: 0 28px 80px -15px rgba(0, 0, 0, 0.88), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+    @media (max-aspect-ratio: 9/16) {
+      .stage-wrapper {
+        width: min(88vw, 405px);
+        height: auto;
+      }
+    }
+    .overlay-badge {
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      background: rgba(7, 8, 12, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen w-full p-3 sm:p-5">
+
+  <!-- Main Vertical 9:16 Reels Stage -->
+  <main class="flex flex-col items-center justify-center w-full h-full gap-4">
+    <div id="stageContainer" class="stage-wrapper relative rounded-2xl overflow-hidden bg-black">
+      <!-- High-DPI HTML5 Canvas -->
+      <canvas id="reelCanvas" class="block w-full h-full"></canvas>
+
+      <!-- Top Overlay: Progress Bar + Style Label + Kinetic Caption -->
+      <div class="absolute top-0 left-0 right-0 z-10 pointer-events-none px-3.5 pt-3 pb-6 bg-gradient-to-b from-black/65 via-black/25 to-transparent">
+        <!-- 10-Second Loop Progress Bar -->
+        <div class="w-full h-1 bg-white/20 rounded-full overflow-hidden mb-2.5">
+          <div id="progressBar" class="h-full bg-white rounded-full transition-none" style="width: 0%;"></div>
+        </div>
+
+        <!-- Minimal Top Style Title -->
+        <div class="flex items-center justify-between gap-2">
+          <span id="styleLabel" class="overlay-badge text-[11px] sm:text-xs font-semibold tracking-wide text-white/95 px-2.5 py-1 rounded-full truncate">
+            01 / 50 — 1970s Space-Age Psychedelic
+          </span>
+        </div>
+
+        <!-- Top-Aligned Minimal Kinetic / Subtitle Caption -->
+        <p id="styleCaption" class="mt-2 text-xs sm:text-[13px] font-medium tracking-tight text-white/90 drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)] leading-snug">
+          GROOVY ORBITAL HARMONICS • APOLLO ERA
+        </p>
+      </div>
+    </div>
+
+    <!-- Minimalist Navigation Controls ONLY: Previous & Next -->
+    <nav aria-label="Scene Navigation" class="flex items-center justify-center gap-3">
+      <button
+        id="prevBtn"
+        type="button"
+        class="px-5 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] active:scale-95 text-white/90 text-sm font-medium border border-white/10 transition-all duration-150 cursor-pointer focus:outline-none focus:ring-2 focus:ring-white/25"
+      >
+        Previous
+      </button>
+      <button
+        id="nextBtn"
+        type="button"
+        class="px-6 py-2.5 rounded-xl bg-white/[0.12] hover:bg-white/[0.2] active:scale-95 text-white text-sm font-semibold border border-white/15 transition-all duration-150 cursor-pointer focus:outline-none focus:ring-2 focus:ring-white/30"
+      >
+        Next
+      </button>
+    </nav>
+  </main>
+
+  <script>
+    /**
+     * 50 Space Motion Graphics Styles (9:16 Vertical Canvas Showcase)
+     * Deterministic 10-second loop per style at 60fps.
+     * Zero external image/audio dependencies.
+     */
+    (function () {
+      const canvas = document.getElementById('reelCanvas');
+      const ctx = canvas.getContext('2d');
+      const stageContainer = document.getElementById('stageContainer');
+      const progressBar = document.getElementById('progressBar');
+      const styleLabel = document.getElementById('styleLabel');
+      const styleCaption = document.getElementById('styleCaption');
+      const prevBtn = document.getElementById('prevBtn');
+      const nextBtn = document.getElementById('nextBtn');
+
+      // Logical 9:16 Coordinate Space (360 x 640) scaled sharply to devicePixelRatio
+      const W = 360;
+      const H = 640;
+      const LOOP_DURATION = 10.0; // seconds
+
+      // Offscreen reusable buffers for pixelation, masks, and textures
+      const offCanvas = document.createElement('canvas');
+      const offCtx = offCanvas.getContext('2d');
+
+      // Deterministic PRNG (Mulberry32) so every frame & starfield is rock-solid
+      function mulberry32(seed) {
+        return function () {
+          let t = (seed += 0x6d2b79f5);
+          t = Math.imul(t ^ (t >>> 15), t | 1);
+          t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // Pre-generate deterministic starfields and geometric seeds
+      const STARS = Array.from({ length: 240 }, (_, i) => {
+        const r = mulberry32(1000 + i * 37);
+        return {
+          x: r(),
+          y: r(),
+          size: 0.6 + r() * 2.1,
+          phase: r() * Math.PI * 2,
+          speed: 0.4 + r() * 1.6,
+          hue: r() * 360
+        };
+      });
+
+      // Easing utilities
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const smoothstep = (e0, e1, x) => {
+        const t = clamp((x - e0) / (e1 - e0));
+        return t * t * (3 - 2 * t);
+      };
+      const easeOutCubic = (t) => 1 - Math.pow(1 - clamp(t), 3);
+      const easeInOutCubic = (t) =>
+        t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const easeOutBack = (t) => {
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(clamp(t) - 1, 3) + c1 * Math.pow(clamp(t) - 1, 2);
+      };
+      const easeOutElastic = (t) => {
+        t = clamp(t);
+        if (t === 0 || t === 1) return t;
+        return Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1;
+      };
+
+      // Helper: Draw rounded rectangle
+      function roundRect(c, x, y, w, h, r) {
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.lineTo(x + w - r, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + r);
+        c.lineTo(x + w, y + h - r);
+        c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        c.lineTo(x + r, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - r);
+        c.lineTo(x, y + r);
+        c.quadraticCurveTo(x, y, x + r, y);
+        c.closePath();
+      }
+
+      // Helper: Draw 4-point sparkle star
+      function drawSparkle(c, x, y, radius, innerRatio = 0.22, rot = 0) {
+        c.save();
+        c.translate(x, y);
+        c.rotate(rot);
+        c.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const r = i % 2 === 0 ? radius : radius * innerRatio;
+          const a = (i * Math.PI) / 4;
+          if (i === 0) c.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+          else c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        c.closePath();
+        c.fill();
+        c.restore();
+      }
+
+      // =========================================================================
+      // ALL 50 DISTINCT MOTION GRAPHICS SCENES
+      // Each scene receives (ctx, t, p) where:
+      //   t = elapsed seconds in [0, 10)
+      //   p = normalized loop progress in [0, 1)
+      // =========================================================================
+      const SCENES = [
+        // 01. 1970s Space-Age / NASA Psychedelic
+        {
+          title: '1970s Space-Age Psychedelic',
+          caption: 'GROOVY ORBITAL HARMONICS • APOLLO ERA',
+          render(ctx, t, p) {
+            const enter = easeOutCubic(clamp(t / 1.2));
+            const pulse = Math.sin(p * Math.PI * 2);
+
+            // Warm cream background
+            ctx.fillStyle = '#f6ebd4';
+            ctx.fillRect(0, 0, W, H);
+
+            // Concentric psychedelic ribbon arcs
+            const colors = ['#d94e28', '#e88b23', '#f2b830', '#2c6e63', '#1f2d3d'];
+            const cx = W * 0.5;
+            const cy = H * 0.54;
+
+            for (let i = colors.length - 1; i >= 0; i--) {
+              const baseR = 56 + i * 36;
+              const r = baseR * enter + Math.sin(p * Math.PI * 4 + i) * 5;
+              ctx.save();
+              ctx.translate(cx, cy);
+              ctx.rotate(p * Math.PI * 2 * (i % 2 === 0 ? 1 : -1) * 0.25);
+              ctx.beginPath();
+              ctx.arc(0, 0, Math.max(4, r), 0, Math.PI * 2);
+              ctx.fillStyle = colors[i];
+              ctx.fill();
+
+              // Retro orbital cut-stripe
+              ctx.strokeStyle = '#f6ebd4';
+              ctx.lineWidth = 4;
+              ctx.beginPath();
+              ctx.arc(0, 0, Math.max(4, r - 10), -0.4 + i * 0.5, 1.3 + i * 0.5);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // Central Sunburst Core
+            ctx.fillStyle = '#fff7e6';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 34 * enter + pulse * 3, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Orbiting Retro Satellite Ring
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(-0.35 + Math.sin(p * Math.PI * 2) * 0.12);
+            ctx.strokeStyle = '#1f2d3d';
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 155 * enter, 44 * enter, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            const orbAngle = p * Math.PI * 2;
+            const ox = Math.cos(orbAngle) * 155 * enter;
+            const oy = Math.sin(orbAngle) * 44 * enter;
+            ctx.fillStyle = '#d94e28';
+            ctx.beginPath();
+            ctx.arc(ox, oy, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#f6ebd4';
+            ctx.stroke();
+            ctx.restore();
+
+            // Bold 70s Stacked Typography
+            ctx.save();
+            ctx.fillStyle = '#1f2d3d';
+            ctx.font = '900 42px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            const slide = (1 - enter) * 40;
+            ctx.fillText('SOLARIS', cx, 165 - slide);
+            ctx.fillStyle = '#d94e28';
+            ctx.fillText('1974', cx, 206 - slide * 0.6);
+            ctx.restore();
+          }
+        },
+
+        // 02. 8-Bit / 16-Bit Pixel Cosmos
+        {
+          title: '8-Bit / 16-Bit Pixel Cosmos',
+          caption: 'STAGE 01: DEEP SECTOR • 16-BIT ARCADE',
+          render(ctx, t, p) {
+            // Quantize time to 12fps stepped arcade feel
+            const stepT = Math.floor(t * 12) / 12;
+            const stepP = (stepT % LOOP_DURATION) / LOOP_DURATION;
+
+            const pw = 90;
+            const ph = 160;
+            offCanvas.width = pw;
+            offCanvas.height = ph;
+            offCtx.imageSmoothingEnabled = false;
+
+            // Deep space indigo
+            offCtx.fillStyle = '#0d0b26';
+            offCtx.fillRect(0, 0, pw, ph);
+
+            // Dithered horizontal bands
+            offCtx.fillStyle = '#191445';
+            for (let y = 90; y < ph; y += 2) {
+              for (let x = (y % 4 === 0 ? 0 : 1); x < pw; x += 2) {
+                offCtx.fillRect(x, y, 1, 1);
+              }
+            }
+
+            // Scrolling pixel stars
+            for (let i = 0; i < 45; i++) {
+              const s = STARS[i];
+              const sx = Math.floor(s.x * pw);
+              const sy = Math.floor(((s.y + stepP * (1 + (i % 3))) % 1) * ph);
+              offCtx.fillStyle = i % 3 === 0 ? '#fff59e' : i % 3 === 1 ? '#70e1ff' : '#ffffff';
+              offCtx.fillRect(sx, sy, i % 5 === 0 ? 2 : 1, i % 5 === 0 ? 2 : 1);
+            }
+
+            // Pixel Planet with Ring
+            const px = 45;
+            const py = 66 + Math.round(Math.sin(stepP * Math.PI * 2) * 3);
+            const pr = 18;
+            for (let dy = -pr; dy <= pr; dy++) {
+              for (let dx = -pr; dx <= pr; dx++) {
+                const d = Math.sqrt(dx * dx + dy * dy);
+                if (d <= pr) {
+                  const shade = dx + dy;
+                  offCtx.fillStyle =
+                    shade < -8 ? '#ff9e5e' : shade < 5 ? '#e04f3e' : '#7a1c3b';
+                  offCtx.fillRect(px + dx, py + dy, 1, 1);
+                }
+              }
+            }
+            // Pixel ring
+            offCtx.fillStyle = '#ffd166';
+            for (let rx = -28; rx <= 28; rx++) {
+              const ry = Math.round(rx * 0.25);
+              if (Math.abs(rx) > 16 || ry > 1) {
+                offCtx.fillRect(px + rx, py + ry, 1, 2);
+              }
+            }
+
+            // Pixel Rocket ascending
+            const rocketY = Math.round(126 - Math.sin(stepP * Math.PI) * 26);
+            const rocketX = 45 + Math.round(Math.sin(stepP * Math.PI * 4) * 6);
+            // Flame
+            offCtx.fillStyle = Math.floor(stepT * 24) % 2 === 0 ? '#ffbe0b' : '#fb5607';
+            offCtx.fillRect(rocketX - 1, rocketY + 8, 3, 4);
+            // Body
+            offCtx.fillStyle = '#ffffff';
+            offCtx.fillRect(rocketX - 2, rocketY, 5, 7);
+            offCtx.fillStyle = '#ff0055';
+            offCtx.fillRect(rocketX, rocketY - 2, 1, 2);
+            offCtx.fillRect(rocketX - 4, rocketY + 4, 2, 3);
+            offCtx.fillRect(rocketX + 3, rocketY + 4, 2, 3);
+
+            // Pixel HUD Text
+            offCtx.fillStyle = '#4cc9f0';
+            offCtx.font = 'bold 8px monospace';
+            offCtx.fillText('1UP 09840', 8, 34);
+
+            // Draw scaled onto main canvas crisp
+            ctx.save();
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(offCanvas, 0, 0, W, H);
+
+            // Arcade scanlines
+            ctx.fillStyle = 'rgba(0,0,0,0.22)';
+            for (let y = 0; y < H; y += 4) {
+              ctx.fillRect(0, y, W, 2);
+            }
+            ctx.restore();
+          }
+        },
+
+        // 03. CRT Monitor Telemetry
+        {
+          title: 'CRT Monitor Telemetry',
+          caption: 'SYS.ORBIT // APOGEE LOCKED 408.2 KM',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#020804';
+            ctx.fillRect(0, 0, W, H);
+
+            const green = '#33ff66';
+            const dimGreen = 'rgba(51, 255, 102, 0.22)';
+            ctx.strokeStyle = dimGreen;
+            ctx.lineWidth = 1;
+
+            // Grid
+            for (let x = 24; x < W; x += 28) {
+              ctx.beginPath();
+              ctx.moveTo(x, 90);
+              ctx.lineTo(x, H - 40);
+              ctx.stroke();
+            }
+            for (let y = 90; y < H - 40; y += 28) {
+              ctx.beginPath();
+              ctx.moveTo(24, y);
+              ctx.lineTo(W - 24, y);
+              ctx.stroke();
+            }
+
+            // Radar & Orbital Scope
+            const cx = W * 0.5;
+            const cy = H * 0.46;
+            ctx.save();
+            ctx.shadowColor = green;
+            ctx.shadowBlur = 10;
+            ctx.strokeStyle = green;
+            ctx.lineWidth = 1.6;
+
+            for (let r = 36; r <= 120; r += 42) {
+              ctx.beginPath();
+              ctx.arc(cx, cy, r, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            // Crosshairs
+            ctx.beginPath();
+            ctx.moveTo(cx - 135, cy);
+            ctx.lineTo(cx + 135, cy);
+            ctx.moveTo(cx, cy - 135);
+            ctx.lineTo(cx, cy + 135);
+            ctx.stroke();
+
+            // Rotating Radar Sweep
+            const sweepAngle = p * Math.PI * 4;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(sweepAngle) * 120, cy + Math.sin(sweepAngle) * 120);
+            ctx.stroke();
+
+            // Target Blip
+            const blipX = cx + Math.cos(p * Math.PI * 2) * 78;
+            const blipY = cy + Math.sin(p * Math.PI * 2) * 78;
+            ctx.fillStyle = green;
+            ctx.beginPath();
+            ctx.arc(blipX, blipY, 4 + Math.sin(t * 10) * 1.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Typewriter Telemetry Logs
+            ctx.font = '600 12px "JetBrains Mono", monospace';
+            ctx.fillStyle = green;
+            const lines = [
+              `> INIT ORBITAL SCAN [OK]`,
+              `> VELOCITY : ${(7.66 + Math.sin(p * Math.PI * 2) * 0.14).toFixed(3)} KM/S`,
+              `> INCLIN   : 51.6416 DEG`,
+              `> SIGNAL   : ${(98 + Math.cos(t * 5) * 1.8).toFixed(1)}% LOCK`,
+              `> STATUS   : TRAJECTORY NOMINAL`
+            ];
+            const visibleChars = Math.floor(clamp(t / 3.5) * 140) + 25;
+            let count = 0;
+            lines.forEach((line, idx) => {
+              const sliceLen = clamp(visibleChars - count, 0, line.length);
+              count += line.length;
+              const txt = line.slice(0, sliceLen);
+              ctx.fillText(txt + (sliceLen < line.length && Math.floor(t * 6) % 2 === 0 ? '_' : ''), 28, 455 + idx * 22);
+            });
+            ctx.restore();
+
+            // Scanlines & CRT Vignette
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+            for (let y = 0; y < H; y += 3) {
+              ctx.fillRect(0, y, W, 1.5);
+            }
+            const vig = ctx.createRadialGradient(cx, H * 0.5, 110, cx, H * 0.5, 360);
+            vig.addColorStop(0, 'rgba(0,0,0,0)');
+            vig.addColorStop(1, 'rgba(0,0,0,0.75)');
+            ctx.fillStyle = vig;
+            ctx.fillRect(0, 0, W, H);
+          }
+        },
+
+        // 04. VHS Cosmic Tape
+        {
+          title: 'VHS Cosmic Tape',
+          caption: 'REC ● [00:19:94] • DEEP SPACE ARCHIVE',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#0f0c18';
+            ctx.fillRect(0, 0, W, H);
+
+            // Periodic tracking glitch burst
+            const glitchBurst = Math.sin(t * 3.1) > 0.85 ? Math.sin(t * 47) * 12 : 0;
+
+            const drawCosmicLayer = (offsetX, offsetY, color, alpha) => {
+              ctx.save();
+              ctx.globalAlpha = alpha;
+              ctx.globalCompositeOperation = 'screen';
+              ctx.translate(W * 0.5 + offsetX, H * 0.5 + offsetY);
+
+              // Warped Saturn
+              ctx.strokeStyle = color;
+              ctx.lineWidth = 4;
+              ctx.beginPath();
+              ctx.arc(0, 0, 68, 0, Math.PI * 2);
+              ctx.stroke();
+
+              ctx.beginPath();
+              ctx.ellipse(0, 0, 145, 34, -0.25 + Math.sin(p * Math.PI * 2) * 0.08, 0, Math.PI * 2);
+              ctx.stroke();
+
+              ctx.font = '800 32px "JetBrains Mono", monospace';
+              ctx.textAlign = 'center';
+              ctx.fillStyle = color;
+              ctx.fillText('NEBULA-9', 0, -115);
+              ctx.restore();
+            };
+
+            drawCosmicLayer(-4 + glitchBurst, -1, '#ff1e56', 0.9);
+            drawCosmicLayer(0, 0, '#2de2e6', 0.9);
+            drawCosmicLayer(4 - glitchBurst, 1, '#72efdd', 0.75);
+
+            // VHS Tracking Noise Bar moving vertically
+            const barY = ((t * 95) % (H + 60)) - 30;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+            ctx.fillRect(0, barY, W, 18);
+            for (let i = 0; i < 40; i++) {
+              const nx = ((i * 53 + Math.floor(t * 60) * 17) % W);
+              ctx.fillStyle = 'rgba(255,255,255,0.45)';
+              ctx.fillRect(nx, barY + (i % 16), 14, 2);
+            }
+
+            // Analog OSD Timestamp
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.font = '700 15px "JetBrains Mono", monospace';
+            ctx.fillText('PLAY ▶  SP', 26, H - 56);
+            ctx.fillText(`OCT 24 1994  00:00:0${Math.floor(t)}`, 26, H - 34);
+          }
+        },
+
+        // 05. Halftone Comic / Pulp Sci-Fi
+        {
+          title: 'Halftone Comic / Pulp Sci-Fi',
+          caption: 'ISSUE #42: INVASION FROM ANDROMEDA!',
+          render(ctx, t, p) {
+            const pop = easeOutBack(clamp(t / 0.9));
+
+            // Pulp yellow ground
+            ctx.fillStyle = '#ffd60a';
+            ctx.fillRect(0, 0, W, H);
+
+            // Ben-Day halftone dots
+            ctx.fillStyle = 'rgba(214, 40, 40, 0.25)';
+            for (let y = 0; y < H; y += 12) {
+              for (let x = (y % 24 === 0 ? 0 : 6); x < W; x += 12) {
+                ctx.beginPath();
+                ctx.arc(x, y, 3, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+
+            // Dynamic Comic Speed Lines radiating from center
+            const cx = W * 0.5;
+            const cy = H * 0.54;
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(p * Math.PI * 0.5);
+            ctx.fillStyle = '#001d3d';
+            for (let i = 0; i < 24; i++) {
+              const a = (i / 24) * Math.PI * 2;
+              ctx.save();
+              ctx.rotate(a);
+              ctx.beginPath();
+              ctx.moveTo(75, -2);
+              ctx.lineTo(290, -10);
+              ctx.lineTo(290, 10);
+              ctx.lineTo(75, 2);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+            ctx.restore();
+
+            // Bold Inked Retro Rocket
+            ctx.save();
+            const ry = cy + Math.sin(p * Math.PI * 4) * 10;
+            ctx.translate(cx, ry);
+            ctx.scale(pop, pop);
+            ctx.rotate(-0.22);
+
+            // Fins
+            ctx.fillStyle = '#d62828';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(-26, 25);
+            ctx.lineTo(-52, 58);
+            ctx.lineTo(-14, 52);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(26, 25);
+            ctx.lineTo(52, 58);
+            ctx.lineTo(14, 52);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // Fuselage
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 30, 68, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // Porthole
+            ctx.fillStyle = '#00b4d8';
+            ctx.beginPath();
+            ctx.arc(0, -12, 14, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+
+            // Comic Caption Box
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 4;
+            ctx.fillRect(28, 125, W - 56, 46);
+            ctx.strokeRect(28, 125, W - 56, 46);
+            ctx.fillStyle = '#000000';
+            ctx.font = '900 italic 20px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('WARP THRUSTERS ENGAGED!', cx, 155);
+          }
+        },
+
+        // 06. Risograph Print Space
+        {
+          title: 'Risograph Print Space',
+          caption: 'SOY INK EDITION • FLUORESCENT PINK & TEAL',
+          render(ctx, t, p) {
+            // Warm textured paper
+            ctx.fillStyle = '#f4efe6';
+            ctx.fillRect(0, 0, W, H);
+
+            const drift = Math.sin(p * Math.PI * 2) * 5;
+            const cx = W * 0.5;
+            const cy = H * 0.52;
+
+            ctx.save();
+            ctx.globalCompositeOperation = 'multiply';
+
+            // Fluorescent Teal Layer
+            ctx.fillStyle = 'rgba(0, 168, 150, 0.85)';
+            ctx.beginPath();
+            ctx.arc(cx - 8 + drift, cy - 6, 86, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Fluorescent Pink Layer (misregistered)
+            ctx.fillStyle = 'rgba(255, 72, 126, 0.85)';
+            ctx.beginPath();
+            ctx.arc(cx + 9 - drift, cy + 7, 86, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Yellow Ring Overprint
+            ctx.strokeStyle = 'rgba(255, 195, 0, 0.92)';
+            ctx.lineWidth = 18;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, 142, 36, -0.3 + Math.sin(p * Math.PI * 2) * 0.08, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Riso Bold Stamp Type
+            ctx.font = '900 44px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillStyle = 'rgba(0, 168, 150, 0.85)';
+            ctx.fillText('COSMOS', cx - 3 + drift * 0.4, 175);
+            ctx.fillStyle = 'rgba(255, 72, 126, 0.85)';
+            ctx.fillText('COSMOS', cx + 3 - drift * 0.4, 178);
+            ctx.restore();
+
+            // Paper grain speckles
+            ctx.fillStyle = 'rgba(40, 35, 30, 0.08)';
+            for (let i = 0; i < 180; i++) {
+              const s = STARS[i];
+              ctx.fillRect(s.x * W, s.y * H, 1.5, 1.5);
+            }
+          }
+        },
+
+        // 07. Mid-Century Modern Googie
+        {
+          title: 'Mid-Century Modern Googie',
+          caption: 'TOMORROWLAND SPACEPORT • 1962',
+          render(ctx, t, p) {
+            const spring = easeOutElastic(clamp(t / 1.8));
+            ctx.fillStyle = '#1b3644';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.54;
+
+            // Atomic Starbursts
+            for (let i = 0; i < 6; i++) {
+              const s = STARS[i + 10];
+              const sx = 45 + s.x * (W - 90);
+              const sy = 140 + s.y * (H - 220);
+              const scale = 0.6 + 0.4 * Math.sin(p * Math.PI * 4 + i);
+              drawSparkle(ctx, sx, sy, 16 * scale, 0.14, p * Math.PI);
+              ctx.fillStyle = i % 2 === 0 ? '#ff7b54' : '#7ae582';
+            }
+
+            // Googie Boomerang Arc
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.scale(spring, spring);
+            ctx.fillStyle = '#ff7b54';
+            ctx.beginPath();
+            ctx.moveTo(-125, 65);
+            ctx.quadraticCurveTo(-20, -135, 125, -45);
+            ctx.quadraticCurveTo(0, -65, -75, 85);
+            ctx.closePath();
+            ctx.fill();
+
+            // Turquoise Atomic Orb
+            ctx.fillStyle = '#48cae4';
+            ctx.beginPath();
+            ctx.arc(10, 12, 46, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Crossing Atomic Electron Loops
+            ctx.strokeStyle = '#fff3b0';
+            ctx.lineWidth = 3;
+            for (let k = 0; k < 3; k++) {
+              ctx.save();
+              ctx.rotate((k * Math.PI) / 3 + p * Math.PI * 2 * 0.3);
+              ctx.beginPath();
+              ctx.ellipse(10, 12, 95, 24, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+            ctx.restore();
+          }
+        },
+
+        // 08. Blueprint / Technical Schematic
+        {
+          title: 'Blueprint / Technical Schematic',
+          caption: 'FIG 08.A — ORBITAL TRANSFER TRAJECTORY',
+          render(ctx, t, p) {
+            const drawProg = easeInOutCubic(clamp(t / 2.2));
+
+            // Cyanotype Blueprint Blue
+            ctx.fillStyle = '#0b3d91';
+            ctx.fillRect(0, 0, W, H);
+
+            // Fine Technical Grid
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+            ctx.lineWidth = 1;
+            for (let x = 0; x <= W; x += 20) {
+              ctx.beginPath();
+              ctx.moveTo(x, 0);
+              ctx.lineTo(x, H);
+              ctx.stroke();
+            }
+            for (let y = 0; y <= H; y += 20) {
+              ctx.beginPath();
+              ctx.moveTo(0, y);
+              ctx.lineTo(W, y);
+              ctx.stroke();
+            }
+
+            // Outer Blueprint Border Frame
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(18, 96, W - 36, H - 120);
+
+            const cx = W * 0.5;
+            const cy = H * 0.52;
+
+            // Schematic Planet & Cross-section
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 58 * drawProg, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.arc(cx, cy, 118, 0, Math.PI * 2 * drawProg);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Hohmann Transfer Ellipse
+            ctx.strokeStyle = '#7bdff2';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, 145, 78, 0.4, 0, Math.PI * 2 * drawProg);
+            ctx.stroke();
+
+            // Orbiting Probe Marker
+            const ang = p * Math.PI * 2;
+            const px = cx + Math.cos(ang) * 118;
+            const py = cy + Math.sin(ang) * 118;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(px, py, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Dimension Callouts
+            ctx.font = '600 10px "JetBrains Mono", monospace';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(`R = 6,371 KM`, cx + 64, cy - 42);
+            ctx.fillText(`ΔV = ${(3.92 + Math.sin(p * Math.PI * 2) * 0.1).toFixed(2)} KM/S`, 32, H - 42);
+          }
+        },
+
+        // 09. Super 8 Film Projector
+        {
+          title: 'Super 8 Film Projector',
+          caption: 'KODACHROME REEL • APOLLO ARCHIVE 1969',
+          render(ctx, t, p) {
+            // Subtle gate weave jitter
+            const weaveX = Math.sin(t * 37) * 1.4;
+            const weaveY = Math.cos(t * 29) * 1.6;
+
+            ctx.fillStyle = '#1c140d';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.save();
+            ctx.translate(weaveX, weaveY);
+
+            // Warm sepia frame
+            const grad = ctx.createRadialGradient(W * 0.5, H * 0.5, 20, W * 0.5, H * 0.5, 280);
+            grad.addColorStop(0, '#f3d5a5');
+            grad.addColorStop(0.65, '#9e6b3b');
+            grad.addColorStop(1, '#2b1b0e');
+            ctx.fillStyle = grad;
+            ctx.fillRect(28, 100, W - 56, H - 140);
+
+            // Vintage Moon Silhouette
+            ctx.fillStyle = '#3b2412';
+            ctx.beginPath();
+            ctx.arc(W * 0.5, H * 0.52, 74, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Film Scratches & Dust
+            ctx.strokeStyle = 'rgba(255, 245, 220, 0.28)';
+            ctx.lineWidth = 1;
+            const scratchX = 60 + ((Math.floor(t * 18) * 73) % (W - 120));
+            ctx.beginPath();
+            ctx.moveTo(scratchX, 100);
+            ctx.lineTo(scratchX + 3, H - 40);
+            ctx.stroke();
+
+            // Light-leak flash every ~3.3s
+            const leak = Math.pow(Math.max(0, Math.sin(t * 1.9)), 8);
+            if (leak > 0.01) {
+              ctx.fillStyle = `rgba(255, 130, 30, ${leak * 0.65})`;
+              ctx.fillRect(28, 100, W - 56, H - 140);
+            }
+            ctx.restore();
+
+            // Super 8 Sprocket Holes on Left Edge
+            ctx.fillStyle = '#090705';
+            const sprocketShift = (t * 180) % 48;
+            for (let y = -48 + sprocketShift; y < H + 48; y += 48) {
+              roundRect(ctx, 8, y, 12, 20, 3);
+              ctx.fill();
+            }
+          }
+        },
+
+        // 10. ASCII / Terminal Star-Map
+        {
+          title: 'ASCII / Terminal Star-Map',
+          caption: 'CONSTELLATION MATRIX // NODE_RENDER',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#06080a';
+            ctx.fillRect(0, 0, W, H);
+
+            const cols = 34;
+            const rows = 44;
+            const cellW = W / cols;
+            const cellH = (H - 110) / rows;
+            const chars = ' .:-=+*#%@';
+
+            ctx.font = '700 11px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+
+            const cx = cols * 0.5;
+            const cy = rows * 0.52;
+            const rot = p * Math.PI * 2;
+
+            for (let r = 0; r < rows; r++) {
+              for (let c = 0; c < cols; c++) {
+                const dx = (c - cx) / 10;
+                const dy = (r - cy) / 10;
+                const d2 = dx * dx + dy * dy;
+
+                let ch = ' ';
+                let color = '#1e293b';
+
+                if (d2 < 1.0) {
+                  // Rotating 3D sphere shading in ASCII
+                  const dz = Math.sqrt(1.0 - d2);
+                  const lx = Math.cos(rot) * 0.8;
+                  const lz = Math.sin(rot) * 0.8;
+                  const lum = clamp(dx * lx + dz * lz + 0.35, 0.1, 0.99);
+                  ch = chars[Math.floor(lum * (chars.length - 1))];
+                  color = lum > 0.65 ? '#38bdf8' : '#0284c7';
+                } else {
+                  // Ring check
+                  const ringD = Math.abs(dx * 0.65 + dy * 1.4);
+                  if (ringD < 0.22 && d2 > 1.1 && d2 < 2.6) {
+                    ch = '=';
+                    color = '#94a3b8';
+                  } else if ((r * 31 + c * 17) % 29 === 0) {
+                    ch = Math.sin(t * 4 + r + c) > 0 ? '+' : '.';
+                    color = '#475569';
+                  }
+                }
+
+                if (ch !== ' ') {
+                  ctx.fillStyle = color;
+                  ctx.fillText(ch, (c + 0.5) * cellW, 105 + (r + 0.5) * cellH);
+                }
+              }
+            }
+          }
+        },
+
+        // 11. Cyberpunk Neon Orbit
+        {
+          title: 'Cyberpunk Neon Orbit',
+          caption: 'SECTOR-77 // NEO-ORBITAL EXPRESSWAY',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#070312';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+
+            // Neon Glow Orbits
+            ctx.save();
+            ctx.shadowBlur = 18;
+            ctx.shadowColor = '#ff007f';
+            ctx.strokeStyle = '#ff007f';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, 145, 55, 0.35, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.shadowColor = '#00f5d4';
+            ctx.strokeStyle = '#00f5d4';
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, 145, 55, -0.35, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Dark Neon Core Planet
+            ctx.shadowColor = '#9b5de5';
+            ctx.shadowBlur = 24;
+            ctx.fillStyle = '#14082b';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 54, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#f15bb5';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            // Racing Neon Drones
+            const a1 = p * Math.PI * 4;
+            const x1 = cx + Math.cos(a1) * 145 * Math.cos(0.35) - Math.sin(a1) * 55 * Math.sin(0.35);
+            const y1 = cy + Math.cos(a1) * 145 * Math.sin(0.35) + Math.sin(a1) * 55 * Math.cos(0.35);
+            ctx.fillStyle = '#fee440';
+            ctx.shadowColor = '#fee440';
+            ctx.beginPath();
+            ctx.arc(x1, y1, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Cyberpunk Corner Brackets
+            ctx.strokeStyle = '#00f5d4';
+            ctx.lineWidth = 2;
+            const m = 24;
+            const b = 22;
+            // Bottom-left & Bottom-right brackets
+            ctx.beginPath();
+            ctx.moveTo(m, H - m - b);
+            ctx.lineTo(m, H - m);
+            ctx.lineTo(m + b, H - m);
+            ctx.moveTo(W - m, H - m - b);
+            ctx.lineTo(W - m, H - m);
+            ctx.lineTo(W - m - b, H - m);
+            ctx.stroke();
+          }
+        },
+
+        // 12. Holographic UI / HUD Telemetry
+        {
+          title: 'Holographic UI / HUD Telemetry',
+          caption: 'HOLO-PROJECTION • EXOPLANET KEPLER-186F',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#041019';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.52;
+            const cyan = '#38bdf8';
+
+            ctx.save();
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+            ctx.lineWidth = 1.5;
+
+            // Segmented Rotating HUD Rings
+            for (let i = 0; i < 3; i++) {
+              ctx.save();
+              ctx.translate(cx, cy);
+              ctx.rotate(p * Math.PI * 2 * (i % 2 === 0 ? 1 : -1) * (0.4 + i * 0.2));
+              const r = 78 + i * 24;
+              ctx.beginPath();
+              ctx.arc(0, 0, r, 0, Math.PI * 0.65);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(0, 0, r, Math.PI, Math.PI * 1.65);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // Wireframe Latitude/Longitude Hologram Sphere
+            ctx.strokeStyle = cyan;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 62, 0, Math.PI * 2);
+            ctx.stroke();
+
+            for (let k = -2; k <= 2; k++) {
+              const ry = Math.abs(k) * 14 + 8;
+              ctx.beginPath();
+              ctx.ellipse(cx, cy, 62, ry, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            // Glassmorphic Telemetry Pill
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
+            roundRect(ctx, 32, H - 108, W - 64, 68, 12);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+            ctx.stroke();
+
+            ctx.fillStyle = '#e0f2fe';
+            ctx.font = '600 11px "JetBrains Mono", monospace';
+            ctx.fillText(`MASS   : 1.44 EARTHS`, 48, H - 80);
+            ctx.fillText(`ORBIT  : ${(129.9 + Math.sin(p * Math.PI * 2) * 0.4).toFixed(1)} DAYS`, 48, H - 58);
+            ctx.restore();
+          }
+        },
+
+        // 13. Laser Grid / Synthwave Horizon
+        {
+          title: 'Laser Grid / Synthwave Horizon',
+          caption: 'OUTRUN THE EVENT HORIZON • 1984',
+          render(ctx, t, p) {
+            // Sky gradient
+            const sky = ctx.createLinearGradient(0, 0, 0, H * 0.56);
+            sky.addColorStop(0, '#09021a');
+            sky.addColorStop(0.6, '#2b094c');
+            sky.addColorStop(1, '#ff2a85');
+            ctx.fillStyle = sky;
+            ctx.fillRect(0, 0, W, H * 0.56);
+
+            // Retro Striped Sun
+            const cx = W * 0.5;
+            const horizonY = H * 0.56;
+            const sunY = horizonY - 42;
+            const sunR = 82;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, sunY, sunR, 0, Math.PI * 2);
+            ctx.clip();
+
+            const sunGrad = ctx.createLinearGradient(0, sunY - sunR, 0, sunY + sunR);
+            sunGrad.addColorStop(0, '#fff056');
+            sunGrad.addColorStop(0.5, '#ff6b35');
+            sunGrad.addColorStop(1, '#ff1e56');
+            ctx.fillStyle = sunGrad;
+            ctx.fillRect(cx - sunR, sunY - sunR, sunR * 2, sunR * 2);
+
+            // Horizontal Synthwave Cutouts
+            ctx.fillStyle = '#2b094c';
+            for (let i = 0; i < 6; i++) {
+              const bandY = sunY + 8 + i * 13;
+              ctx.fillRect(cx - sunR, bandY, sunR * 2, 2 + i * 1.1);
+            }
+            ctx.restore();
+
+            // Ground
+            ctx.fillStyle = '#0b031d';
+            ctx.fillRect(0, horizonY, W, H - horizonY);
+
+            // Perspective Neon Laser Grid
+            ctx.strokeStyle = '#00f5d4';
+            ctx.lineWidth = 1.5;
+            // Vertical vanishing lines
+            for (let i = -8; i <= 8; i++) {
+              ctx.beginPath();
+              ctx.moveTo(cx + i * 14, horizonY);
+              ctx.lineTo(cx + i * 68, H);
+              ctx.stroke();
+            }
+            // Horizontal advancing lines
+            const speed = (p * 12) % 1;
+            for (let j = 0; j < 14; j++) {
+              const norm = (j + speed) / 14;
+              const y = horizonY + Math.pow(norm, 2.2) * (H - horizonY);
+              ctx.beginPath();
+              ctx.moveTo(0, y);
+              ctx.lineTo(W, y);
+              ctx.stroke();
+            }
+          }
+        },
+
+        // 14. Glitch & Datamosh Nebula
+        {
+          title: 'Glitch & Datamosh Nebula',
+          caption: 'CORRUPTED TELEMETRY // SECTOR NULL',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#09090d';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.52;
+
+            // Render clean base to offCanvas
+            offCanvas.width = W;
+            offCanvas.height = H;
+            offCtx.fillStyle = '#09090d';
+            offCtx.fillRect(0, 0, W, H);
+
+            const neb = offCtx.createRadialGradient(cx, cy, 10, cx, cy, 140);
+            neb.addColorStop(0, '#ffffff');
+            neb.addColorStop(0.3, '#ff006e');
+            neb.addColorStop(0.7, '#3a86ff');
+            neb.addColorStop(1, 'rgba(9,9,13,0)');
+            offCtx.fillStyle = neb;
+            offCtx.beginPath();
+            offCtx.arc(cx, cy, 140, 0, Math.PI * 2);
+            offCtx.fill();
+
+            offCtx.fillStyle = '#ffffff';
+            offCtx.font = '900 40px Inter, sans-serif';
+            offCtx.textAlign = 'center';
+            offCtx.fillText('SINGULARITY', cx, cy + 12);
+
+            // Slice displacement onto main canvas
+            const intensity = Math.pow(Math.abs(Math.sin(t * 2.5)), 4);
+            const slices = 22;
+            const sh = H / slices;
+            for (let i = 0; i < slices; i++) {
+              const sy = i * sh;
+              const jitter =
+                intensity > 0.2
+                  ? Math.sin(i * 19 + Math.floor(t * 24)) * 34 * intensity
+                  : 0;
+              ctx.drawImage(offCanvas, 0, sy, W, sh, jitter, sy, W, sh);
+            }
+
+            // Digital RGB block artifacts
+            if (intensity > 0.3) {
+              ctx.fillStyle = 'rgba(0, 245, 212, 0.55)';
+              ctx.fillRect(40 + intensity * 80, 260, 90, 10);
+              ctx.fillStyle = 'rgba(255, 0, 110, 0.55)';
+              ctx.fillRect(140 - intensity * 60, 390, 110, 14);
+            }
+          }
+        },
+
+        // 15. Liquid Chrome / Mercury Space
+        {
+          title: 'Liquid Chrome / Mercury Space',
+          caption: 'ZERO-G METALLIC FLUID DYNAMICS',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#0c0e14';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.52;
+
+            // Orbiting chrome droplets with specular horizon gradients
+            const blobs = [
+              { x: cx, y: cy, r: 66 },
+              {
+                x: cx + Math.cos(p * Math.PI * 2) * 86,
+                y: cy + Math.sin(p * Math.PI * 2) * 52,
+                r: 28
+              },
+              {
+                x: cx + Math.cos(p * Math.PI * 2 + 2.1) * 72,
+                y: cy + Math.sin(p * Math.PI * 2 + 2.1) * 90,
+                r: 22
+              },
+              {
+                x: cx + Math.cos(p * Math.PI * 2 + 4.2) * 95,
+                y: cy + Math.sin(p * Math.PI * 2 + 4.2) * 40,
+                r: 18
+              }
+            ];
+
+            blobs.forEach((b) => {
+              const g = ctx.createLinearGradient(b.x, b.y - b.r, b.x, b.y + b.r);
+              g.addColorStop(0, '#ffffff');
+              g.addColorStop(0.42, '#94a3b8');
+              g.addColorStop(0.5, '#0f172a');
+              g.addColorStop(0.75, '#e2e8f0');
+              g.addColorStop(1, '#475569');
+
+              ctx.fillStyle = g;
+              ctx.beginPath();
+              ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Crisp top highlight
+              ctx.fillStyle = 'rgba(255,255,255,0.85)';
+              ctx.beginPath();
+              ctx.ellipse(b.x - b.r * 0.25, b.y - b.r * 0.35, b.r * 0.32, b.r * 0.14, -0.4, 0, Math.PI * 2);
+              ctx.fill();
+            });
+          }
+        },
+
+        // 16. Low-Poly / Faceted Cosmos
+        {
+          title: 'Low-Poly / Faceted Cosmos',
+          caption: 'TRIANGULATED EXOPLANET TOPOGRAPHY',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#111322';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.52;
+            const r = 92;
+            const rot = p * Math.PI * 2;
+
+            // Generate 3D geodesic-style vertices on sphere
+            const rings = 6;
+            const segs = 10;
+            const pts = [];
+            for (let i = 0; i <= rings; i++) {
+              const lat = (i / rings) * Math.PI - Math.PI / 2;
+              const row = [];
+              for (let j = 0; j <= segs; j++) {
+                const lon = (j / segs) * Math.PI * 2 + rot;
+                const x = Math.cos(lat) * Math.cos(lon);
+                const y = Math.sin(lat);
+                const z = Math.cos(lat) * Math.sin(lon);
+                row.push({ x, y, z });
+              }
+              pts.push(row);
+            }
+
+            // Light direction
+            const lx = 0.6, ly = -0.5, lz = 0.7;
+
+            for (let i = 0; i < rings; i++) {
+              for (let j = 0; j < segs; j++) {
+                const p1 = pts[i][j];
+                const p2 = pts[i + 1][j];
+                const p3 = pts[i + 1][j + 1];
+                const p4 = pts[i][j + 1];
+
+                const tris = [
+                  [p1, p2, p3],
+                  [p1, p3, p4]
+                ];
+
+                tris.forEach((tri) => {
+                  const avgZ = (tri[0].z + tri[1].z + tri[2].z) / 3;
+                  if (avgZ > -0.1) {
+                    const nx = (tri[0].x + tri[1].x + tri[2].x) / 3;
+                    const ny = (tri[0].y + tri[1].y + tri[2].y) / 3;
+                    const nz = avgZ;
+                    const shade = clamp(nx * lx + ny * ly + nz * lz, 0.15, 1);
+
+                    const hue = 255 + shade * 45;
+                    const light = 22 + shade * 48;
+                    ctx.fillStyle = `hsl(${hue}, 78%, ${light}%)`;
+                    ctx.strokeStyle = `hsl(${hue}, 78%, ${light + 6}%)`;
+                    ctx.lineWidth = 0.8;
+
+                    ctx.beginPath();
+                    ctx.moveTo(cx + tri[0].x * r, cy + tri[0].y * r);
+                    ctx.lineTo(cx + tri[1].x * r, cy + tri[1].y * r);
+                    ctx.lineTo(cx + tri[2].x * r, cy + tri[2].y * r);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                  }
+                });
+              }
+            }
+          }
+        },
+
+        // 17. Voxel 3D Starscape
+        {
+          title: 'Voxel 3D Starscape',
+          caption: 'ISOMETRIC CUBIC PLANETARY CLUSTER',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.54;
+            const size = 20;
+
+            // Helper to draw an isometric cube
+            const drawIsoCube = (gx, gy, gz, topCol, leftCol, rightCol) => {
+              const sx = cx + (gx - gy) * size * 0.866;
+              const sy = cy + (gx + gy) * size * 0.5 - gz * size;
+
+              // Top face
+              ctx.fillStyle = topCol;
+              ctx.beginPath();
+              ctx.moveTo(sx, sy - size);
+              ctx.lineTo(sx + size * 0.866, sy - size * 0.5);
+              ctx.lineTo(sx, sy);
+              ctx.lineTo(sx - size * 0.866, sy - size * 0.5);
+              ctx.closePath();
+              ctx.fill();
+
+              // Left face
+              ctx.fillStyle = leftCol;
+              ctx.beginPath();
+              ctx.moveTo(sx - size * 0.866, sy - size * 0.5);
+              ctx.lineTo(sx, sy);
+              ctx.lineTo(sx, sy + size);
+              ctx.lineTo(sx - size * 0.866, sy + size * 0.5);
+              ctx.closePath();
+              ctx.fill();
+
+              // Right face
+              ctx.fillStyle = rightCol;
+              ctx.beginPath();
+              ctx.moveTo(sx + size * 0.866, sy - size * 0.5);
+              ctx.lineTo(sx, sy);
+              ctx.lineTo(sx, sy + size);
+              ctx.lineTo(sx + size * 0.866, sy + size * 0.5);
+              ctx.closePath();
+              ctx.fill();
+            };
+
+            const bob = Math.sin(p * Math.PI * 2) * 0.4;
+            // Build 3x3x3 Voxel Planetoid (back to front)
+            for (let x = -1; x <= 1; x++) {
+              for (let y = -1; y <= 1; y++) {
+                for (let z = -1; z <= 1; z++) {
+                  if (Math.abs(x) + Math.abs(y) + Math.abs(z) <= 2) {
+                    const isGrass = z === 1;
+                    drawIsoCube(
+                      x,
+                      y,
+                      z + bob,
+                      isGrass ? '#4ade80' : '#38bdf8',
+                      isGrass ? '#22c55e' : '#0284c7',
+                      isGrass ? '#15803d' : '#0369a1'
+                    );
+                  }
+                }
+              }
+            }
+
+            // Orbiting Voxel Moon
+            const ang = p * Math.PI * 2;
+            drawIsoCube(
+              Math.cos(ang) * 3.2,
+              Math.sin(ang) * 3.2,
+              0.5,
+              '#fde047',
+              '#eab308',
+              '#ca8a04'
+            );
+          }
+        },
+
+        // 18. Wireframe & Point-Cloud Galaxy
+        {
+          title: 'Wireframe & Point-Cloud Galaxy',
+          caption: '100 BILLION STARS • SPIRAL ARM PROJECTION',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#05060b';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+            const rot = p * Math.PI * 2;
+
+            // Spiral Galaxy Point Cloud
+            const arms = 3;
+            const count = 260;
+            for (let i = 0; i < count; i++) {
+              const arm = i % arms;
+              const dist = (i / count) * 145;
+              const angle = (arm * ((Math.PI * 2) / arms)) + dist * 0.032 + rot;
+
+              const x3d = Math.cos(angle) * dist;
+              const z3d = Math.sin(angle) * dist;
+
+              // Tilt galaxy in 3D
+              const screenX = cx + x3d;
+              const screenY = cy + z3d * 0.45;
+              const size = clamp(2.6 - dist / 90, 0.8, 2.8);
+
+              ctx.fillStyle =
+                dist < 35
+                  ? '#fff3b0'
+                  : i % 2 === 0
+                  ? '#60a5fa'
+                  : '#c084fc';
+              ctx.beginPath();
+              ctx.arc(screenX, screenY, size, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        },
+
+        // 19. X-Ray / Thermal Infrared Space
+        {
+          title: 'X-Ray / Thermal Infrared Space',
+          caption: 'SPITZER IR SPECTRUM • CORONAL HEAT MAP',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#070114';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.52;
+            const pulse = 1 + Math.sin(p * Math.PI * 4) * 0.07;
+
+            // Thermal Corona Aura
+            const ir = ctx.createRadialGradient(cx, cy, 18, cx, cy, 155 * pulse);
+            ir.addColorStop(0, '#ffffff');
+            ir.addColorStop(0.22, '#fff056');
+            ir.addColorStop(0.45, '#ff5400');
+            ir.addColorStop(0.7, '#9e0059');
+            ir.addColorStop(1, 'rgba(7, 1, 20, 0)');
+
+            ctx.fillStyle = ir;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 155 * pulse, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Thermal Contour Rings
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.lineWidth = 1.2;
+            for (let r = 35; r <= 125; r += 22) {
+              ctx.beginPath();
+              ctx.arc(cx, cy, r * pulse, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            // Thermal Scale Bar
+            const barG = ctx.createLinearGradient(40, 0, W - 40, 0);
+            barG.addColorStop(0, '#240046');
+            barG.addColorStop(0.33, '#9e0059');
+            barG.addColorStop(0.66, '#ff5400');
+            barG.addColorStop(1, '#ffffff');
+            ctx.fillStyle = barG;
+            roundRect(ctx, 40, H - 55, W - 80, 10, 5);
+            ctx.fill();
+          }
+        },
+
+        // 20. Quantum Particle Wave
+        {
+          title: 'Quantum Particle Wave',
+          caption: 'WAVE-PARTICLE DUALITY • PROBABILITY FIELD',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#050811';
+            ctx.fillRect(0, 0, W, H);
+
+            const cy = H * 0.53;
+            const phase = p * Math.PI * 4;
+
+            for (let w = 0; w < 5; w++) {
+              ctx.beginPath();
+              const hue = 185 + w * 28;
+              ctx.strokeStyle = `hsla(${hue}, 90%, 65%, 0.75)`;
+              ctx.lineWidth = 2;
+
+              for (let x = 20; x <= W - 20; x += 4) {
+                const norm = (x - 20) / (W - 40);
+                const env = Math.sin(norm * Math.PI);
+                const y =
+                  cy +
+                  Math.sin(norm * 10 + phase + w * 0.7) * 75 * env +
+                  Math.cos(norm * 18 - phase) * 18 * env;
+                if (x === 20) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+              }
+              ctx.stroke();
+            }
+
+            // Subatomic Probability Nodes
+            for (let i = 0; i < 12; i++) {
+              const norm = (i + 0.5) / 12;
+              const x = 20 + norm * (W - 40);
+              const env = Math.sin(norm * Math.PI);
+              const y = cy + Math.sin(norm * 10 + phase) * 75 * env;
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        },
+
+        // 21. Swiss International Typographic
+        {
+          title: 'Swiss International Typographic',
+          caption: 'ZÜRICH GRID SYSTEM • HELVETICA COSMOS',
+          render(ctx, t, p) {
+            const slide = easeOutCubic(clamp(t / 1.1));
+            ctx.fillStyle = '#f2f2ee';
+            ctx.fillRect(0, 0, W, H);
+
+            // Swiss Grid Rules
+            ctx.strokeStyle = '#111111';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(24, 130);
+            ctx.lineTo(W - 24, 130);
+            ctx.moveTo(24, 340);
+            ctx.lineTo(W - 24, 340);
+            ctx.moveTo(180, 340);
+            ctx.lineTo(180, H - 30);
+            ctx.stroke();
+
+            // Bold Vermilion Circle Eclipse
+            const rot = p * Math.PI * 2;
+            ctx.fillStyle = '#e63946';
+            ctx.beginPath();
+            ctx.arc(215, 235, 68 * slide, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#111111';
+            ctx.beginPath();
+            ctx.arc(215 + Math.cos(rot) * 28, 235 + Math.sin(rot) * 14, 42 * slide, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Asymmetric Swiss Typography
+            ctx.fillStyle = '#111111';
+            ctx.font = '800 36px Inter, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText('ORBIT', 26, 385);
+            ctx.fillText('SYSTEM', 26, 425);
+
+            ctx.font = '500 11px Inter, sans-serif';
+            ctx.fillText('47.3769° N', 194, 378);
+            ctx.fillText('8.5417° E', 194, 396);
+            ctx.fillText('EPOCH 2026', 194, 414);
+          }
+        },
+
+        // 22. Kinetic Typography Hook
+        {
+          title: 'Kinetic Typography Hook',
+          caption: 'HIGH-RETENTION HOOK • SCALE OF THE UNIVERSE',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#09090b';
+            ctx.fillRect(0, 0, W, H);
+
+            const words = ['YOU ARE', 'MADE OF', 'STARDUST', 'AND TIME'];
+            ctx.font = '900 54px Oswald, Inter, sans-serif';
+            ctx.textAlign = 'center';
+
+            words.forEach((word, i) => {
+              const start = i * 0.45;
+              const prog = easeOutBack(clamp((t - start) / 0.65));
+              const y = 235 + i * 74;
+              const isHighlight = i === 2;
+
+              ctx.save();
+              ctx.translate(W * 0.5, y);
+              ctx.scale(prog, prog);
+
+              if (isHighlight) {
+                ctx.fillStyle = '#facc15';
+                roundRect(ctx, -135, -44, 270, 56, 8);
+                ctx.fill();
+                ctx.fillStyle = '#09090b';
+              } else {
+                ctx.fillStyle = '#ffffff';
+              }
+              ctx.fillText(word, 0, 0);
+              ctx.restore();
+            });
+          }
+        },
+
+        // 23. Monochrome Ink & Void
+        {
+          title: 'Monochrome Ink & Void',
+          caption: 'TOTAL SOLAR ECLIPSE • SILENCE IN VACUUM',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.52;
+
+            // Hairline orbital circles
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 130, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Pure white luminous corona ring
+            ctx.save();
+            ctx.shadowColor = '#ffffff';
+            ctx.shadowBlur = 28;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 66, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Black moon passing smoothly across
+            const offset = Math.sin(p * Math.PI * 2) * 34;
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.arc(cx + offset, cy, 64, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        },
+
+        // 24. Bauhaus Celestial Geometry
+        {
+          title: 'Bauhaus Celestial Geometry',
+          caption: 'FORM FOLLOWS ORBIT • DESSAU 1923',
+          render(ctx, t, p) {
+            const ease = easeInOutCubic(Math.sin(p * Math.PI));
+            ctx.fillStyle = '#f4f1ea';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+
+            // Blue Square
+            ctx.save();
+            ctx.translate(cx - 35, cy - 35);
+            ctx.rotate(ease * Math.PI * 0.5);
+            ctx.fillStyle = '#1d3557';
+            ctx.fillRect(-55, -55, 110, 110);
+            ctx.restore();
+
+            // Red Circle
+            ctx.fillStyle = '#e63946';
+            ctx.beginPath();
+            ctx.arc(cx + 35, cy + 15, 62, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Yellow Triangle
+            ctx.save();
+            ctx.translate(cx, cy + 55);
+            ctx.rotate(-ease * Math.PI * 0.25);
+            ctx.fillStyle = '#ffb703';
+            ctx.beginPath();
+            ctx.moveTo(0, -65);
+            ctx.lineTo(62, 45);
+            ctx.lineTo(-62, 45);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // Black Bauhaus Divider Bar
+            ctx.fillStyle = '#111111';
+            ctx.fillRect(45, cy - 3, W - 90, 6);
+          }
+        },
+
+        // 25. Bento Grid Space Facts
+        {
+          title: 'Bento Grid Space Facts',
+          caption: 'SOLAR SYSTEM DATA • MODULAR BENTO UI',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#090b10';
+            ctx.fillRect(0, 0, W, H);
+
+            const cards = [
+              { x: 24, y: 125, w: 150, h: 155, title: 'LIGHT SPEED', val: '299,792', unit: 'KM/S', col: '#38bdf8' },
+              { x: 186, y: 125, w: 150, h: 155, title: 'AGE OF UNIVERSE', val: '13.8B', unit: 'YEARS', col: '#a855f7' },
+              { x: 24, y: 292, w: 312, h: 145, title: 'SOLAR ORBIT PROGRESS', val: '230M YR', unit: 'GALACTIC YEAR', col: '#f59e0b' },
+              { x: 24, y: 449, w: 312, h: 145, title: 'EXOPLANETS CONFIRMED', val: '5,780+', unit: 'NASA ARCHIVE', col: '#10b981' }
+            ];
+
+            cards.forEach((c, idx) => {
+              const s = easeOutBack(clamp((t - idx * 0.22) / 0.7));
+              ctx.save();
+              ctx.translate(c.x + c.w / 2, c.y + c.h / 2);
+              ctx.scale(s, s);
+              ctx.translate(-(c.x + c.w / 2), -(c.y + c.h / 2));
+
+              ctx.fillStyle = '#131722';
+              roundRect(ctx, c.x, c.y, c.w, c.h, 18);
+              ctx.fill();
+              ctx.strokeStyle = 'rgba(255,255,255,0.09)';
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+
+              ctx.fillStyle = '#94a3b8';
+              ctx.font = '700 10px Inter, sans-serif';
+              ctx.textAlign = 'left';
+              ctx.fillText(c.title, c.x + 16, c.y + 28);
+
+              ctx.fillStyle = '#ffffff';
+              ctx.font = '800 28px Inter, sans-serif';
+              ctx.fillText(c.val, c.x + 16, c.y + 72);
+
+              ctx.fillStyle = c.col;
+              ctx.font = '700 11px Inter, sans-serif';
+              ctx.fillText(c.unit, c.x + 16, c.y + 96);
+
+              // Mini live orbit graphic inside card 3
+              if (idx === 2) {
+                const ox = c.x + 245;
+                const oy = c.y + 72;
+                ctx.strokeStyle = 'rgba(245,158,11,0.35)';
+                ctx.beginPath();
+                ctx.arc(ox, oy, 34, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.fillStyle = '#f59e0b';
+                ctx.beginPath();
+                ctx.arc(ox + Math.cos(p * Math.PI * 2) * 34, oy + Math.sin(p * Math.PI * 2) * 34, 5, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.restore();
+            });
+          }
+        },
+
+        // 26. Line-Art Continuous Stroke
+        {
+          title: 'Line-Art Continuous Stroke',
+          caption: 'UNBROKEN VECTOR CONTOUR • SATURN & STARS',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#0d1117';
+            ctx.fillRect(0, 0, W, H);
+
+            // Ping-pong stroke progress over 10s
+            const drawFrac = easeInOutCubic(Math.sin(p * Math.PI));
+            const cx = W * 0.5;
+            const cy = H * 0.52;
+
+            // Build single continuous polyline path
+            const pts = [];
+            // Lead-in line
+            for (let i = 0; i <= 20; i++) {
+              pts.push({ x: lerp(30, cx - 135, i / 20), y: cy + 35 });
+            }
+            // Saturn Ring loop
+            for (let i = 0; i <= 60; i++) {
+              const a = Math.PI + (i / 60) * Math.PI * 2;
+              pts.push({
+                x: cx + Math.cos(a) * 135,
+                y: cy + Math.sin(a) * 35
+              });
+            }
+            // Planet Sphere loop
+            for (let i = 0; i <= 60; i++) {
+              const a = Math.PI + (i / 60) * Math.PI * 2;
+              pts.push({
+                x: cx + Math.cos(a) * 62,
+                y: cy + Math.sin(a) * 62
+              });
+            }
+            // Exit trail
+            for (let i = 0; i <= 20; i++) {
+              pts.push({ x: lerp(cx + 135, W - 30, i / 20), y: cy - 35 });
+            }
+
+            const maxIdx = Math.max(1, Math.floor(pts.length * drawFrac));
+            ctx.strokeStyle = '#f8fafc';
+            ctx.lineWidth = 2.5;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            for (let i = 0; i < maxIdx; i++) {
+              if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+              else ctx.lineTo(pts[i].x, pts[i].y);
+            }
+            ctx.stroke();
+
+            // Glowing Pen Tip
+            const tip = pts[maxIdx - 1];
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.arc(tip.x, tip.y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        },
+
+        // 27. Editorial Magazine Spread
+        {
+          title: 'Editorial Magazine Spread',
+          caption: 'THE COSMIC REVIEW • AUTUMN ISSUE',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#faf8f5';
+            ctx.fillRect(0, 0, W, H);
+
+            const drift = Math.sin(p * Math.PI * 2) * 8;
+
+            // Fine Editorial Rules
+            ctx.strokeStyle = '#1c1917';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(28, 122);
+            ctx.lineTo(W - 28, 122);
+            ctx.moveTo(28, 465);
+            ctx.lineTo(W - 28, 465);
+            ctx.stroke();
+
+            // Serif Display Headline
+            ctx.fillStyle = '#1c1917';
+            ctx.font = 'italic 600 34px "Playfair Display", Georgia, serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Beyond the', W * 0.5, 165);
+            ctx.font = '700 38px "Playfair Display", Georgia, serif';
+            ctx.fillText('Pale Blue Dot', W * 0.5, 204);
+
+            // Shaded Celestial Sphere with Parallax
+            const cx = W * 0.5;
+            const cy = 335 + drift;
+            const g = ctx.createRadialGradient(cx - 28, cy - 28, 10, cx, cy, 88);
+            g.addColorStop(0, '#e7e5e4');
+            g.addColorStop(0.55, '#57534e');
+            g.addColorStop(1, '#1c1917');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 86, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Editorial Footer Copy
+            ctx.fillStyle = '#44403c';
+            ctx.font = '400 12px "Playfair Display", Georgia, serif';
+            ctx.fillText('“Look again at that dot. That’s here. That’s home.”', W * 0.5, 498);
+          }
+        },
+
+        // 28. Negative-Space Silhouette
+        {
+          title: 'Negative-Space Silhouette',
+          caption: 'PULSAR BEAM SWEEP • HIDDEN WORLDS',
+          render(ctx, t, p) {
+            // Pitch black void
+            ctx.fillStyle = '#030407';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.52;
+            const beamAngle = -Math.PI / 2 + Math.sin(p * Math.PI * 2) * 0.95;
+
+            // Sweeping Pulsar Cone
+            ctx.save();
+            ctx.translate(cx, H + 30);
+            ctx.rotate(beamAngle);
+            const cone = ctx.createLinearGradient(0, 0, 0, -680);
+            cone.addColorStop(0, 'rgba(224, 242, 254, 0.92)');
+            cone.addColorStop(1, 'rgba(56, 189, 248, 0.05)');
+            ctx.fillStyle = cone;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(-145, -680);
+            ctx.lineTo(145, -680);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            // Foreground Pitch-Black Planetary Silhouettes
+            ctx.fillStyle = '#030407';
+            ctx.beginPath();
+            ctx.arc(cx - 35, cy - 10, 68, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(cx + 68, cy + 52, 34, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        },
+
+        // 29. Isometric Flat Vector
+        {
+          title: 'Isometric Flat Vector',
+          caption: 'CLEAN VECTOR LAUNCHPAD • 30° PROJECTION',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#1e1b4b';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.56;
+            const glide = Math.sin(p * Math.PI * 2) * 14;
+
+            // Isometric Platform Diamond
+            ctx.fillStyle = '#4338ca';
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - 55);
+            ctx.lineTo(cx + 115, cy + 10);
+            ctx.lineTo(cx, cy + 75);
+            ctx.lineTo(cx - 115, cy + 10);
+            ctx.closePath();
+            ctx.fill();
+
+            // Platform thickness
+            ctx.fillStyle = '#312e81';
+            ctx.beginPath();
+            ctx.moveTo(cx - 115, cy + 10);
+            ctx.lineTo(cx, cy + 75);
+            ctx.lineTo(cx, cy + 95);
+            ctx.lineTo(cx - 115, cy + 30);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#3730a3';
+            ctx.beginPath();
+            ctx.moveTo(cx + 115, cy + 10);
+            ctx.lineTo(cx, cy + 75);
+            ctx.lineTo(cx, cy + 95);
+            ctx.lineTo(cx + 115, cy + 30);
+            ctx.closePath();
+            ctx.fill();
+
+            // Hovering Vector Shuttle
+            const sy = cy - 45 + glide;
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.moveTo(cx, sy - 48);
+            ctx.lineTo(cx + 26, sy + 12);
+            ctx.lineTo(cx, sy + 24);
+            ctx.lineTo(cx - 26, sy + 12);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath();
+            ctx.moveTo(cx, sy - 48);
+            ctx.lineTo(cx + 26, sy + 12);
+            ctx.lineTo(cx, sy + 24);
+            ctx.closePath();
+            ctx.fill();
+          }
+        },
+
+        // 30. Ultra-Clean Apple-Style Keynote
+        {
+          title: 'Ultra-Clean Apple-Style Keynote',
+          caption: 'PROFOUND DEPTH. EFFORTLESS CLARITY.',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, W, H);
+
+            const ease = easeOutCubic(clamp(t / 1.4));
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+
+            // Subtle Radial Aura
+            const aura = ctx.createRadialGradient(cx, cy, 40, cx, cy, 175);
+            aura.addColorStop(0, 'rgba(96, 165, 250, 0.32)');
+            aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = aura;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 175, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Sleek Illuminated Rim Sphere
+            const sphere = ctx.createRadialGradient(cx - 32, cy - 38, 8, cx, cy, 84);
+            sphere.addColorStop(0, '#93c5fd');
+            sphere.addColorStop(0.35, '#1d4ed8');
+            sphere.addColorStop(0.85, '#090d16');
+            sphere.addColorStop(1, '#02040a');
+
+            ctx.save();
+            ctx.scale(1, 1);
+            ctx.fillStyle = sphere;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 82 * ease, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Crisp Keynote Title
+            ctx.fillStyle = `rgba(255, 255, 255, ${ease})`;
+            ctx.font = '700 32px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('Deep Space.', cx, 175);
+            ctx.fillStyle = `rgba(148, 163, 184, ${ease})`;
+            ctx.font = '500 18px Inter, sans-serif';
+            ctx.fillText('Reimagined.', cx, 202);
+          }
+        },
+
+        // 31. Watercolor Nebula Wash
+        {
+          title: 'Watercolor Nebula Wash',
+          caption: 'HAND-PAINTED PIGMENT BLOOMS • ORION',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#fbf9f5';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.52;
+            const breathe = Math.sin(p * Math.PI * 2) * 10;
+
+            const washes = [
+              { x: cx - 35, y: cy - 30, r: 120 + breathe, col: 'rgba(139, 92, 246, 0.34)' },
+              { x: cx + 40, y: cy + 15, r: 115 - breathe, col: 'rgba(236, 72, 153, 0.32)' },
+              { x: cx - 10, y: cy + 45, r: 110 + breathe * 0.6, col: 'rgba(20, 184, 166, 0.32)' }
+            ];
+
+            ctx.save();
+            ctx.globalCompositeOperation = 'multiply';
+            washes.forEach((w) => {
+              const g = ctx.createRadialGradient(w.x, w.y, 12, w.x, w.y, w.r);
+              g.addColorStop(0, w.col);
+              g.addColorStop(0.7, w.col);
+              g.addColorStop(1, 'rgba(255,255,255,0)');
+              ctx.fillStyle = g;
+              ctx.beginPath();
+              ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+              ctx.fill();
+            });
+            ctx.restore();
+
+            // Gold-leaf star speckles
+            ctx.fillStyle = '#d97706';
+            for (let i = 0; i < 24; i++) {
+              const s = STARS[i + 50];
+              drawSparkle(ctx, 50 + s.x * (W - 100), 150 + s.y * (H - 220), 4.5, 0.25, p * Math.PI);
+            }
+          }
+        },
+
+        // 32. Paper Cutout / Layered Craft
+        {
+          title: 'Paper Cutout / Layered Craft',
+          caption: 'LAYERED CARDSTOCK SHADOWBOX • LUNA',
+          render(ctx, t, p) {
+            const cx = W * 0.5;
+            const cy = H * 0.54;
+            const lightAng = p * Math.PI * 2;
+            const shX = Math.cos(lightAng) * 8;
+            const shY = Math.sin(lightAng) * 8;
+
+            const layers = [
+              { r: 260, col: '#1e293b' },
+              { r: 175, col: '#334155' },
+              { r: 125, col: '#475569' },
+              { r: 82, col: '#cbd5e1' },
+              { r: 44, col: '#f8fafc' }
+            ];
+
+            layers.forEach((l, i) => {
+              ctx.save();
+              ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+              ctx.shadowBlur = 16;
+              ctx.shadowOffsetX = shX;
+              ctx.shadowOffsetY = shY;
+              ctx.fillStyle = l.col;
+              ctx.beginPath();
+              ctx.arc(cx, cy, l.r, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            });
+          }
+        },
+
+        // 33. Claymation / Stop-Motion Orbit
+        {
+          title: 'Claymation / Stop-Motion Orbit',
+          caption: '12 FPS TACTILE SCULPTED STOP-MOTION',
+          render(ctx, t, p) {
+            // 12fps stepped stop-motion timing
+            const stepP = (Math.floor(t * 12) / 12) / LOOP_DURATION;
+
+            ctx.fillStyle = '#1f2438';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+            const squash = 1 + Math.sin(stepP * Math.PI * 8) * 0.06;
+
+            // Tactile Clay Planet with matte subsurface gradient
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.scale(squash, 1 / squash);
+            const clay = ctx.createRadialGradient(-22, -24, 10, 0, 0, 78);
+            clay.addColorStop(0, '#ff9f1c');
+            clay.addColorStop(0.7, '#e76f51');
+            clay.addColorStop(1, '#9b2226');
+            ctx.fillStyle = clay;
+            ctx.beginPath();
+            ctx.arc(0, 0, 74, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Stop-motion Clay Moon
+            const ang = stepP * Math.PI * 2;
+            const mx = cx + Math.cos(ang) * 115;
+            const my = cy + Math.sin(ang) * 45;
+            ctx.fillStyle = '#e9c46a';
+            ctx.beginPath();
+            ctx.arc(mx, my, 20, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        },
+
+        // 34. Gouache / Painterly Brush
+        {
+          title: 'Gouache / Painterly Brush',
+          caption: 'MATTE GOUACHE STROKES • GAS GIANT BANDS',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#181924';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+            const r = 94;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.clip();
+
+            const palette = ['#e07a5f', '#f2cc8f', '#81b29a', '#f4f1de', '#d66853'];
+            for (let b = -5; b <= 5; b++) {
+              const by = cy + b * 18;
+              ctx.strokeStyle = palette[Math.abs(b) % palette.length];
+              ctx.lineWidth = 17;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(cx - r - 10, by + Math.sin(p * Math.PI * 2 + b) * 6);
+              ctx.quadraticCurveTo(
+                cx,
+                by - Math.cos(p * Math.PI * 2 + b) * 10,
+                cx + r + 10,
+                by + Math.sin(p * Math.PI * 2 + b) * 6
+              );
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        },
+
+        // 35. Woodcut / Linocut Engraving
+        {
+          title: 'Woodcut / Linocut Engraving',
+          caption: 'CARVED BLOCK PRINT • CELESTIAL ALMANAC',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#f3ebd9';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+
+            // Carved Sun Rays
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(p * Math.PI * 0.5);
+            ctx.fillStyle = '#171513';
+            for (let i = 0; i < 16; i++) {
+              ctx.rotate((Math.PI * 2) / 16);
+              ctx.beginPath();
+              ctx.moveTo(-6, -82);
+              ctx.lineTo(0, -142);
+              ctx.lineTo(6, -82);
+              ctx.closePath();
+              ctx.fill();
+            }
+            ctx.restore();
+
+            // Linocut Crescent & Hatched Shadow
+            ctx.fillStyle = '#171513';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 74, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#f3ebd9';
+            ctx.beginPath();
+            ctx.arc(cx - 16, cy - 8, 56, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Engraved Parallel Hatch Lines
+            ctx.strokeStyle = '#171513';
+            ctx.lineWidth = 2;
+            for (let y = cy - 55; y <= cy + 55; y += 7) {
+              ctx.beginPath();
+              ctx.moveTo(cx - 55, y);
+              ctx.lineTo(cx + 20, y);
+              ctx.stroke();
+            }
+          }
+        },
+
+        // 36. Embroidery / Stitched Cosmos
+        {
+          title: 'Embroidery / Stitched Cosmos',
+          caption: 'HAND-STITCHED CONSTELLATION TAPESTRY',
+          render(ctx, t, p) {
+            // Woven Indigo Fabric
+            ctx.fillStyle = '#172038';
+            ctx.fillRect(0, 0, W, H);
+
+            ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+            ctx.lineWidth = 1;
+            for (let x = 0; x < W; x += 6) {
+              ctx.beginPath();
+              ctx.moveTo(x, 0);
+              ctx.lineTo(x, H);
+              ctx.stroke();
+            }
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+            const prog = easeInOutCubic(Math.sin(p * Math.PI));
+
+            // Stitched Thread Orbits
+            const threads = [
+              { r: 120, col: '#fb7185' },
+              { r: 88, col: '#fbbf24' },
+              { r: 56, col: '#34d399' }
+            ];
+            threads.forEach((th) => {
+              ctx.save();
+              ctx.strokeStyle = th.col;
+              ctx.lineWidth = 3.5;
+              ctx.setLineDash([8, 6]);
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.arc(cx, cy, th.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
+              ctx.stroke();
+              ctx.restore();
+            });
+
+            // Cross-Stitch Stars
+            ctx.strokeStyle = '#fef08a';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < 14; i++) {
+              const s = STARS[i + 80];
+              const sx = 35 + s.x * (W - 70);
+              const sy = 135 + s.y * (H - 190);
+              ctx.beginPath();
+              ctx.moveTo(sx - 5, sy - 5);
+              ctx.lineTo(sx + 5, sy + 5);
+              ctx.moveTo(sx + 5, sy - 5);
+              ctx.lineTo(sx - 5, sy + 5);
+              ctx.stroke();
+            }
+          }
+        },
+
+        // 37. Origami / Folded Starfield
+        {
+          title: 'Origami / Folded Starfield',
+          caption: 'FOLDED PAPER SPACECRAFT • GEOMETRIC CREASE',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+            const flap = Math.sin(p * Math.PI * 4) * 14;
+
+            // Origami Paper Crane / Dart Ship
+            // Left Wing
+            ctx.fillStyle = '#f8fafc';
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - 95);
+            ctx.lineTo(cx - 105, cy + 55 + flap);
+            ctx.lineTo(cx - 16, cy + 32);
+            ctx.closePath();
+            ctx.fill();
+
+            // Right Wing
+            ctx.fillStyle = '#e2e8f0';
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - 95);
+            ctx.lineTo(cx + 105, cy + 55 + flap);
+            ctx.lineTo(cx + 16, cy + 32);
+            ctx.closePath();
+            ctx.fill();
+
+            // Center Fold Crease Shadow
+            ctx.fillStyle = '#94a3b8';
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - 95);
+            ctx.lineTo(cx - 16, cy + 32);
+            ctx.lineTo(cx, cy + 62);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#cbd5e1';
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - 95);
+            ctx.lineTo(cx + 16, cy + 32);
+            ctx.lineTo(cx, cy + 62);
+            ctx.closePath();
+            ctx.fill();
+          }
+        },
+
+        // 38. Ink-Wash / Sumi-e Void
+        {
+          title: 'Ink-Wash / Sumi-e Void',
+          caption: 'ZEN BRUSH CALLIGRAPHY • ENZO GALAXY',
+          render(ctx, t, p) {
+            // Warm Rice Paper
+            ctx.fillStyle = '#f5f0e6';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.52;
+            const sweep = easeOutCubic(clamp(t / 2.2));
+
+            // Ensō Brush Circle
+            ctx.save();
+            ctx.strokeStyle = 'rgba(24, 24, 27, 0.88)';
+            ctx.lineCap = 'round';
+            for (let k = 0; k < 5; k++) {
+              ctx.lineWidth = 14 - k * 2.2;
+              ctx.beginPath();
+              ctx.arc(
+                cx + (k - 2) * 1.2,
+                cy + (k - 2) * 1.2,
+                92,
+                -Math.PI * 0.4,
+                -Math.PI * 0.4 + Math.PI * 1.85 * sweep
+              );
+              ctx.stroke();
+            }
+            ctx.restore();
+
+            // Red Hanko Artist Stamp
+            ctx.fillStyle = '#dc2626';
+            roundRect(ctx, cx + 68, cy + 78, 28, 28, 3);
+            ctx.fill();
+            ctx.strokeStyle = '#f5f0e6';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(cx + 72, cy + 82, 20, 20);
+          }
+        },
+
+        // 39. Stained Glass / Mosaic Space
+        {
+          title: 'Stained Glass / Mosaic Space',
+          caption: 'CATHEDRAL OF STARS • LEADED GLASS MOSAIC',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#090a0f';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+            const rings = [42, 84, 128, 175, 240];
+            const jewelColors = ['#2563eb', '#7c3aed', '#db2777', '#d97706', '#059669', '#0284c7'];
+
+            for (let r = rings.length - 1; r >= 0; r--) {
+              const outerR = rings[r];
+              const innerR = r === 0 ? 0 : rings[r - 1];
+              const slices = 12;
+              for (let s = 0; s < slices; s++) {
+                const a1 = (s / slices) * Math.PI * 2 + (r % 2) * 0.15;
+                const a2 = ((s + 1) / slices) * Math.PI * 2 + (r % 2) * 0.15;
+                const shimmer = Math.sin(p * Math.PI * 4 + r + s) * 12;
+
+                ctx.fillStyle = jewelColors[(r * 3 + s) % jewelColors.length];
+                ctx.beginPath();
+                ctx.arc(cx, cy, outerR, a1, a2);
+                ctx.arc(cx, cy, innerR, a2, a1, true);
+                ctx.closePath();
+                ctx.fill();
+
+                if (shimmer > 6) {
+                  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+                  ctx.fill();
+                }
+
+                // Dark Lead Came Lines
+                ctx.strokeStyle = '#0a0a0c';
+                ctx.lineWidth = 3.5;
+                ctx.stroke();
+              }
+            }
+          }
+        },
+
+        // 40. Pastel Dreamscape
+        {
+          title: 'Pastel Dreamscape',
+          caption: 'TWILIGHT CLOUD NEBULA • SERENE DRIFT',
+          render(ctx, t, p) {
+            const bg = ctx.createLinearGradient(0, 0, 0, H);
+            bg.addColorStop(0, '#2e294e');
+            bg.addColorStop(0.5, '#8661c1');
+            bg.addColorStop(1, '#ffb5a7');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, W, H);
+
+            const floatY = Math.sin(p * Math.PI * 2) * 14;
+            const cx = W * 0.5;
+            const cy = H * 0.5 + floatY;
+
+            // Soft Pastel Moon
+            const moon = ctx.createRadialGradient(cx - 20, cy - 20, 10, cx, cy, 78);
+            moon.addColorStop(0, '#fff1e6');
+            moon.addColorStop(1, '#fcd5ce');
+            ctx.fillStyle = moon;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 76, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Gentle Bokeh Orbs
+            for (let i = 0; i < 10; i++) {
+              const s = STARS[i + 120];
+              const bx = 40 + s.x * (W - 80);
+              const by = 140 + ((s.y + p * 0.25) % 1) * (H - 180);
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+              ctx.beginPath();
+              ctx.arc(bx, by, 8 + (i % 4) * 5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        },
+
+        // 41. Warp-Speed / Hyperspace Tunnel
+        {
+          title: 'Warp-Speed / Hyperspace Tunnel',
+          caption: 'LIGHTSPEED JUMP • ENGAGING HYPERDRIVE',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#03050a';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.52;
+            const speed = 1 + Math.sin(p * Math.PI) * 2.5;
+
+            for (let i = 0; i < 95; i++) {
+              const s = STARS[i];
+              const angle = s.phase;
+              const dist = ((s.x + p * (1.5 + s.speed) * speed) % 1);
+              const r1 = Math.pow(dist, 2.2) * 340;
+              const r2 = Math.pow(clamp(dist + 0.09 * speed, 0, 1.2), 2.2) * 340;
+
+              ctx.strokeStyle = i % 3 === 0 ? '#7dd3fc' : '#ffffff';
+              ctx.lineWidth = 1 + dist * 2.4;
+              ctx.beginPath();
+              ctx.moveTo(cx + Math.cos(angle) * r1, cy + Math.sin(angle) * r1);
+              ctx.lineTo(cx + Math.cos(angle) * r2, cy + Math.sin(angle) * r2);
+              ctx.stroke();
+            }
+          }
+        },
+
+        // 42. Elastic Spring / Jelly Physics
+        {
+          title: 'Elastic Spring / Jelly Physics',
+          caption: 'BOUNCY GRAVITY • HARMONIC OSCILLATION',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#141124';
+            ctx.fillRect(0, 0, W, H);
+
+            // Repeat elastic bounce twice in 10s
+            const localT = (t % 5.0) / 1.8;
+            const spring = easeOutElastic(clamp(localT));
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            const sx = 0.6 + spring * 0.4;
+            const sy = 1.4 - spring * 0.4;
+            ctx.scale(sx, sy);
+
+            // Jelly Planet
+            ctx.fillStyle = '#ff5964';
+            ctx.beginPath();
+            ctx.arc(0, 0, 74, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Cute Highlight
+            ctx.fillStyle = 'rgba(255,255,255,0.4)';
+            ctx.beginPath();
+            ctx.ellipse(-24, -26, 22, 11, -0.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Springy Orbiting Moon
+            const moonR = 122 * spring;
+            const ang = p * Math.PI * 4;
+            ctx.fillStyle = '#ffe74c';
+            ctx.beginPath();
+            ctx.arc(cx + Math.cos(ang) * moonR, cy + Math.sin(ang) * moonR * 0.5, 18, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        },
+
+        // 43. Parallax Multi-Plane Depth
+        {
+          title: 'Parallax Multi-Plane Depth',
+          caption: '4-PLANE 2.5D DEPTH • ASTEROID BELT',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#080a12';
+            ctx.fillRect(0, 0, W, H);
+
+            const shift = Math.sin(p * Math.PI * 2);
+
+            // Plane 1: Far Stars (slow)
+            ctx.fillStyle = '#94a3b8';
+            for (let i = 0; i < 40; i++) {
+              const s = STARS[i];
+              ctx.fillRect(s.x * W + shift * 8, s.y * H, 1.5, 1.5);
+            }
+
+            // Plane 2: Distant Nebula
+            const neb = ctx.createRadialGradient(W * 0.5 + shift * 22, H * 0.48, 10, W * 0.5, H * 0.48, 160);
+            neb.addColorStop(0, 'rgba(99, 102, 241, 0.35)');
+            neb.addColorStop(1, 'rgba(8, 10, 18, 0)');
+            ctx.fillStyle = neb;
+            ctx.fillRect(0, 0, W, H);
+
+            // Plane 3: Mid-ground Planet
+            ctx.fillStyle = '#3b82f6';
+            ctx.beginPath();
+            ctx.arc(W * 0.5 + shift * 45, H * 0.52, 68, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Plane 4: Foreground Asteroid Silhouettes (fast)
+            ctx.fillStyle = '#020308';
+            ctx.beginPath();
+            ctx.arc(60 + shift * 95, H * 0.68, 44, 0, Math.PI * 2);
+            ctx.arc(W - 50 + shift * 110, H * 0.36, 36, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        },
+
+        // 44. Audio-Reactive Pulse
+        {
+          title: 'Audio-Reactive Pulse',
+          caption: '120 BPM COSMIC BASS • PULSAR WAVEFORM',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#07080f';
+            ctx.fillRect(0, 0, W, H);
+
+            // Simulated 120 BPM (2 beats per second)
+            const beatPhase = (t * 2.0) % 1;
+            const kick = Math.pow(1 - beatPhase, 3);
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+
+            // Expanding Shockwave Ring
+            ctx.strokeStyle = `rgba(244, 63, 94, ${1 - beatPhase})`;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 65 + beatPhase * 110, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Radial Spectrum Bars
+            const bars = 48;
+            for (let i = 0; i < bars; i++) {
+              const a = (i / bars) * Math.PI * 2;
+              const freq = Math.abs(Math.sin(i * 0.45 + t * 7)) * (18 + kick * 36);
+              const rIn = 64 + kick * 10;
+              const rOut = rIn + freq;
+
+              ctx.strokeStyle = i % 2 === 0 ? '#f43f5e' : '#38bdf8';
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
+              ctx.lineTo(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
+              ctx.stroke();
+            }
+
+            // Core Bass Orb
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 48 + kick * 12, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        },
+
+        // 45. Split-Screen / Dual-Frame Contrast
+        {
+          title: 'Split-Screen / Dual-Frame Contrast',
+          caption: 'SCALE COMPARISON • LUNA VS. HYPERGIANT',
+          render(ctx, t, p) {
+            const splitY = H * 0.52 + Math.sin(p * Math.PI * 2) * 35;
+
+            // Top Panel: Tiny Rocky Moon
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, W, splitY);
+            ctx.fillStyle = '#cbd5e1';
+            ctx.beginPath();
+            ctx.arc(W * 0.5, splitY * 0.58, 26, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Bottom Panel: Massive Blazing Star Surface
+            ctx.fillStyle = '#450a0a';
+            ctx.fillRect(0, splitY, W, H - splitY);
+            const star = ctx.createRadialGradient(W * 0.5, H + 40, 20, W * 0.5, H + 40, 260);
+            star.addColorStop(0, '#fef08a');
+            star.addColorStop(0.5, '#f97316');
+            star.addColorStop(1, '#dc2626');
+            ctx.fillStyle = star;
+            ctx.beginPath();
+            ctx.arc(W * 0.5, H + 40, 250, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Crisp Divider Line
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, splitY - 2, W, 4);
+          }
+        },
+
+        // 46. Morphing Shape Sequence
+        {
+          title: 'Morphing Shape Sequence',
+          caption: 'TOPOLOGICAL METAMORPHOSIS • ORBIT TO STAR',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#0b0f19';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+            const N = 64;
+
+            // Smoothly morph between Circle -> 4-Point Star -> Triangle -> Hexagon
+            const stage = p * 4;
+            const idx = Math.floor(stage) % 4;
+            const frac = easeInOutCubic(stage - Math.floor(stage));
+
+            const getRadius = (shapeId, theta) => {
+              if (shapeId === 0) return 85; // Circle
+              if (shapeId === 1) return 62 + Math.cos(theta * 4) * 36; // 4-point star
+              if (shapeId === 2) return 72 + Math.cos(theta * 3) * 28; // Rounded Triangle
+              return 76 + Math.cos(theta * 6) * 16; // Hexagonal crystal
+            };
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(p * Math.PI * 2);
+            ctx.fillStyle = '#38bdf8';
+            ctx.strokeStyle = '#e0f2fe';
+            ctx.lineWidth = 3;
+
+            ctx.beginPath();
+            for (let i = 0; i <= N; i++) {
+              const theta = (i / N) * Math.PI * 2;
+              const r1 = getRadius(idx, theta);
+              const r2 = getRadius((idx + 1) % 4, theta);
+              const r = lerp(r1, r2, frac);
+              const x = Math.cos(theta) * r;
+              const y = Math.sin(theta) * r;
+              if (i === 0) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+        },
+
+        // 47. 3D Flip / Card-Deck Reveal
+        {
+          title: '3D Flip / Card-Deck Reveal',
+          caption: 'CELESTIAL TAROT • ORBITAL PHASE FLIP',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#0c0a18';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+            const angle = p * Math.PI * 2;
+            const scaleX = Math.cos(angle);
+            const isFront = scaleX >= 0;
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.scale(Math.max(0.04, Math.abs(scaleX)), 1);
+
+            ctx.fillStyle = isFront ? '#1e1b4b' : '#311042';
+            roundRect(ctx, -105, -155, 210, 310, 20);
+            ctx.fill();
+            ctx.strokeStyle = isFront ? '#818cf8' : '#f472b6';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            if (isFront) {
+              ctx.fillStyle = '#fde047';
+              ctx.beginPath();
+              ctx.arc(0, -15, 46, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = '#ffffff';
+              ctx.font = '800 18px Inter, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText('SOL INVICTUS', 0, 75);
+            } else {
+              ctx.fillStyle = '#f472b6';
+              drawSparkle(ctx, 0, -15, 52, 0.25, 0);
+              ctx.fillStyle = '#ffffff';
+              ctx.font = '800 18px Inter, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.fillText('ASTRA NOCTIS', 0, 75);
+            }
+            ctx.restore();
+          }
+        },
+
+        // 48. Solar Flare / Light-Leak Transition
+        {
+          title: 'Solar Flare / Light-Leak Transition',
+          caption: 'CORONAL MASS EJECTION • ANAMORPHIC FLARE',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#090402';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+            const flareIntensity = 0.75 + Math.sin(p * Math.PI * 4) * 0.25;
+
+            // Golden Solar Glow
+            const glow = ctx.createRadialGradient(cx, cy, 20, cx, cy, 175 * flareIntensity);
+            glow.addColorStop(0, '#ffffff');
+            glow.addColorStop(0.35, '#fbbf24');
+            glow.addColorStop(0.7, 'rgba(234, 88, 12, 0.45)');
+            glow.addColorStop(1, 'rgba(9, 4, 2, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 175 * flareIntensity, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Anamorphic Horizontal Lens Streak
+            const streak = ctx.createLinearGradient(0, cy, W, cy);
+            streak.addColorStop(0, 'rgba(251, 191, 36, 0)');
+            streak.addColorStop(0.5, `rgba(255, 251, 235, ${0.85 * flareIntensity})`);
+            streak.addColorStop(1, 'rgba(251, 191, 36, 0)');
+            ctx.fillStyle = streak;
+            ctx.fillRect(0, cy - 4, W, 8);
+
+            // Eclipsing Dark Solar Core
+            ctx.fillStyle = '#140802';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 56, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        },
+
+        // 49. Kaleidoscope / Radial Symmetry
+        {
+          title: 'Kaleidoscope / Radial Symmetry',
+          caption: '8-FOLD CELESTIAL MANDALA • HYPNOTIC SYMMETRY',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#090714';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+            const folds = 8;
+            const rot = p * Math.PI * 2;
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            for (let i = 0; i < folds; i++) {
+              ctx.save();
+              ctx.rotate((i / folds) * Math.PI * 2 + rot * 0.25);
+
+              ctx.strokeStyle = i % 2 === 0 ? '#38bdf8' : '#f472b6';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.ellipse(62, 0, 52, 18 + Math.sin(rot * 2) * 8, 0, 0, Math.PI * 2);
+              ctx.stroke();
+
+              ctx.fillStyle = '#fde047';
+              ctx.beginPath();
+              ctx.arc(98 + Math.cos(rot * 2) * 14, 0, 5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+            ctx.restore();
+          }
+        },
+
+        // 50. Gravity-Well / Vortex Pull
+        {
+          title: 'Gravity-Well / Vortex Pull',
+          caption: 'EVENT HORIZON • SPACETIME CURVATURE SINGULARITY',
+          render(ctx, t, p) {
+            ctx.fillStyle = '#030408';
+            ctx.fillRect(0, 0, W, H);
+
+            const cx = W * 0.5;
+            const cy = H * 0.53;
+
+            // Warped Spacetime Concentric Funnel Rings
+            for (let r = 165; r >= 38; r -= 16) {
+              const warp = Math.sin(p * Math.PI * 4 - r * 0.05) * 4;
+              ctx.strokeStyle = `rgba(168, 85, 247, ${clamp(1 - r / 185, 0.15, 0.7)})`;
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.ellipse(cx, cy + (165 - r) * 0.15, r + warp, (r + warp) * 0.52, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+
+            // Spiraling Accretion Disk Particles
+            for (let i = 0; i < 65; i++) {
+              const prog = ((i / 65) + p * 1.5) % 1;
+              const radius = lerp(155, 36, prog);
+              const angle = prog * Math.PI * 6 + i;
+              const px = cx + Math.cos(angle) * radius;
+              const py = cy + Math.sin(angle) * radius * 0.52;
+
+              ctx.fillStyle = prog > 0.7 ? '#ffffff' : '#fb923c';
+              ctx.beginPath();
+              ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Black Hole Event Horizon + Photon Ring
+            ctx.save();
+            ctx.shadowColor = '#f97316';
+            ctx.shadowBlur = 22;
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 38, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#fed7aa';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      ];
+
+      // =========================================================================
+      // STATE, DPI RESIZING & NAVIGATION
+      // =========================================================================
+      let currentIndex = 0;
+      let sceneStartTime = performance.now();
+
+      function updateOverlayMetadata() {
+        const num = String(currentIndex + 1).padStart(2, '0');
+        const scene = SCENES[currentIndex];
+        styleLabel.textContent = `${num} / 50 — ${scene.title}`;
+        styleCaption.textContent = scene.caption;
+      }
+
+      function goToScene(index) {
+        currentIndex = (index + SCENES.length) % SCENES.length;
+        sceneStartTime = performance.now();
+        updateOverlayMetadata();
+      }
+
+      prevBtn.addEventListener('click', () => goToScene(currentIndex - 1));
+      nextBtn.addEventListener('click', () => goToScene(currentIndex + 1));
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          goToScene(currentIndex - 1);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          goToScene(currentIndex + 1);
+        }
+      });
+
+      // High-DPI Responsive Canvas Sizing
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const rect = stageContainer.getBoundingClientRect();
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+
+      // Main 60fps Deterministic Animation Loop
+      function animate(now) {
+        const elapsed = ((now - sceneStartTime) / 1000) % LOOP_DURATION;
+        const progress = elapsed / LOOP_DURATION;
+
+        // Update top 10-second loop progress bar
+        progressBar.style.width = `${(progress * 100).toFixed(2)}%`;
+
+        // Scale logical 360x640 coordinates cleanly onto actual high-DPI canvas
+        ctx.save();
+        ctx.scale(canvas.width / W, canvas.height / H);
+        SCENES[currentIndex].render(ctx, elapsed, progress);
+        ctx.restore();
+
+        requestAnimationFrame(animate);
+      }
+
+      // Initialize on load
+      window.addEventListener('load', () => {
+        resizeCanvas();
+        updateOverlayMetadata();
+        requestAnimationFrame(animate);
+      });
+    })();
+  </script>
+</body>
+</html>
