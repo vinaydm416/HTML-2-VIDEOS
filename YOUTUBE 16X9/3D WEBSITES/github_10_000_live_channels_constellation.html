@@ -4,26 +4,24 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>GitHub 10,000+ Live Channels Constellation</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     * {
       box-sizing: border-box;
       user-select: none;
       -webkit-user-select: none;
+      -webkit-touch-callout: none;
     }
     html, body {
       margin: 0;
       padding: 0;
-      width: 100%;
-      height: 100%;
+      width: 100vw;
+      height: 100vh;
       overflow: hidden;
       background-color: #03060f;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       color: #e2e8f0;
       touch-action: none;
+      overscroll-behavior: none;
     }
     canvas {
       position: fixed;
@@ -31,6 +29,7 @@
       width: 100%;
       height: 100%;
       display: block;
+      touch-action: none;
     }
     #glCanvas {
       z-index: 1;
@@ -46,16 +45,56 @@
     #hudCanvas.pointer {
       cursor: pointer;
     }
+    .micro-pill {
+      position: fixed;
+      bottom: 14px;
+      left: 14px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 11px;
+      border-radius: 9999px;
+      background: rgba(6, 11, 24, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(51, 65, 85, 0.55);
+      pointer-events: none;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.03em;
+      color: #cbd5e1;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 9999px;
+      background: #f59e0b;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.9);
+      animation: pulseLive 2.2s ease-in-out infinite;
+    }
+    .status-dot.live {
+      background: #34d399;
+      box-shadow: 0 0 8px rgba(52, 211, 153, 0.95);
+    }
+    .status-text {
+      font-weight: 600;
+      color: #fbbf24;
+    }
+    .status-text.live {
+      color: #34d399;
+    }
+    .sep {
+      color: rgba(100, 116, 139, 0.75);
+    }
     @keyframes pulseLive {
       0%, 100% { opacity: 1; transform: scale(1); }
-      50% { opacity: 0.4; transform: scale(0.78); }
-    }
-    .live-dot {
-      animation: pulseLive 2s ease-in-out infinite;
+      50% { opacity: 0.42; transform: scale(0.78); }
     }
   </style>
 </head>
-<body class="bg-[#03060f] overflow-hidden">
+<body>
 
   <!-- Layer 1: WebGL High-Performance Renderer (10,000+ Nodes, 15,000+ Edges, Starfield) -->
   <canvas id="glCanvas"></canvas>
@@ -63,501 +102,413 @@
   <!-- Layer 2: 2D Canvas Frustum-Culled LOD Overlay (Avatars, Labels, Ripples, Pulses) -->
   <canvas id="hudCanvas"></canvas>
 
-  <!-- Bottom-Left Ultra-Minimal Live Status Pill -->
-  <div class="fixed bottom-4 left-4 z-20 flex items-center gap-2.5 px-3 py-1.5 rounded-full bg-[#060b18]/75 backdrop-blur-md border border-slate-800/70 pointer-events-none select-none shadow-lg">
-    <span id="liveDot" class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)] live-dot"></span>
-    <span id="channelCountReadout" class="font-mono text-[11px] font-medium tracking-wide text-slate-200">10,120 CHANNELS</span>
-    <span class="text-slate-600 text-[10px]">•</span>
-    <span id="hydratedReadout" class="font-mono text-[11px] text-emerald-400/90">120 live</span>
-    <span class="text-slate-600 text-[10px]">•</span>
-    <span id="zoomReadout" class="font-mono text-[11px] text-slate-300">0.2x</span>
-  </div>
-
-  <!-- Bottom-Right Subtle Token Key Button & Floating Input -->
-  <div class="fixed bottom-4 right-4 z-20 flex flex-col items-end gap-2">
-    <div id="tokenPopover" class="hidden w-72 p-3 rounded-2xl bg-[#060b18]/92 backdrop-blur-xl border border-slate-700/70 shadow-2xl">
-      <div class="flex items-center justify-between mb-2">
-        <span class="text-[11px] font-medium text-slate-300 tracking-wide">GitHub Live Token (Optional)</span>
-        <span id="pollRateLabel" class="font-mono text-[10px] text-emerald-400/90">60s poll</span>
-      </div>
-      <div class="flex items-center gap-1.5">
-        <input
-          id="tokenInput"
-          type="password"
-          placeholder="ghp_... (8s poll + fast hydration)"
-          autocomplete="off"
-          class="w-full px-2.5 py-1.5 text-xs font-mono rounded-xl bg-slate-900/90 border border-slate-700/80 text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500/70"
-        />
-        <button
-          id="saveTokenBtn"
-          class="px-2.5 py-1.5 text-xs font-medium rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition-colors cursor-pointer"
-        >
-          Set
-        </button>
-      </div>
-      <div class="mt-1.5 flex items-center justify-between">
-        <span id="tokenStatus" class="text-[10px] text-slate-500">Session memory only</span>
-        <button id="clearTokenBtn" class="hidden text-[10px] text-rose-400/80 hover:text-rose-300 cursor-pointer">Clear</button>
-      </div>
-    </div>
-
-    <button
-      id="tokenToggleBtn"
-      title="GitHub Personal Access Token for 8s live commits & deeper hydration"
-      class="w-8 h-8 rounded-full bg-[#060b18]/75 hover:bg-slate-800/80 backdrop-blur-md border border-slate-800/70 flex items-center justify-center text-slate-400 hover:text-emerald-300 transition-colors cursor-pointer"
-    >
-      <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="7.5" cy="15.5" r="5.5"/>
-        <path d="m21 2-9.6 9.6"/>
-        <path d="m15.5 7.5 3 3L22 7l-3-3"/>
-      </svg>
-    </button>
+  <!-- Ultra-Minimal Bottom-Left Micro-Pill (LIVE/SIM, Zoom, Rotation) -->
+  <div class="micro-pill" aria-live="polite">
+    <span id="statusDot" class="status-dot"></span>
+    <span id="statusText" class="status-text">SIM</span>
+    <span class="sep">•</span>
+    <span id="zoomReadout">0.2x</span>
+    <span class="sep">•</span>
+    <span id="rotReadout">0°</span>
   </div>
 
   <script>
     /**
      * GitHub 10,000+ Live Channels Constellation
-     * Hybrid WebGL + Frustum-Culled 2D Canvas Engine
-     * Renders 10,120+ interconnected repository channels & 15,000+ ecosystem edges at 60 FPS
-     * with 0.15x -> 100x smooth deep zoom, sharded GitHub Search hydration, and live PushEvent commits.
+     * Standalone, Offline-Ready Hybrid WebGL + 2D Canvas Web Simulation
+     * 60 FPS across 10,100+ nodes & 15,000+ edges with 360° rotation, 100x deep zoom,
+     * unified Pointer Events, adaptive 16:9 / 9:16 framing, and visibility pausing.
      */
 
     // =========================================================================
-    // 1. 9 CONNECTED DOMAIN GALAXIES
-    // =========================================================================
-    const DOMAINS = {
-      C:        { label: 'C',        hex: '#38bdf8', rgb: [0.220, 0.741, 0.973], angle: -Math.PI * 0.85, dist: 2350 },
-      CPP:      { label: 'C++',      hex: '#60a5fa', rgb: [0.376, 0.647, 0.980], angle: -Math.PI * 0.56, dist: 2280 },
-      CSHARP:   { label: 'C#',       hex: '#a78bfa', rgb: [0.655, 0.545, 0.980], angle: -Math.PI * 0.28, dist: 2350 },
-      AI:       { label: 'AI',       hex: '#f472b6', rgb: [0.957, 0.447, 0.714], angle:  Math.PI * 0.02, dist: 2100 },
-      PYTHON:   { label: 'Python',   hex: '#fbbf24', rgb: [0.984, 0.749, 0.141], angle:  Math.PI * 0.30, dist: 2280 },
-      FRONTEND: { label: 'Frontend', hex: '#34d399', rgb: [0.204, 0.827, 0.600], angle:  Math.PI * 0.58, dist: 2320 },
-      BACKEND:  { label: 'Backend',  hex: '#fb7185', rgb: [0.984, 0.443, 0.522], angle:  Math.PI * 0.86, dist: 2220 },
-      SKILLS:   { label: 'Skills',   hex: '#a3e635', rgb: [0.639, 0.902, 0.208], angle: -Math.PI * 1.12, dist: 2650 },
-      PLUGINS:  { label: 'Plugins',  hex: '#fb923c', rgb: [0.984, 0.573, 0.235], angle:  0,              dist: 0    }
-    };
-    const DOMAIN_KEYS = Object.keys(DOMAINS);
-
-    function getDomainCenter(key) {
-      const d = DOMAINS[key] || DOMAINS.BACKEND;
-      return { x: Math.cos(d.angle) * d.dist, y: Math.sin(d.angle) * d.dist };
-    }
-
-    // =========================================================================
-    // 2. TIER 1 — VERIFIED CORE MEGA-HUBS (120+ ICONIC 50K+ STAR REPOS)
-    // =========================================================================
-    const CORE_HUBS = [
-      // C
-      { fullName: 'torvalds/linux', stars: 194000, domain: 'C', lang: 'C' },
-      { fullName: 'Genymobile/scrcpy', stars: 122000, domain: 'C', lang: 'C' },
-      { fullName: 'netdata/netdata', stars: 74500, domain: 'C', lang: 'C' },
-      { fullName: 'redis/redis', stars: 69200, domain: 'C', lang: 'C' },
-      { fullName: 'ventoy/Ventoy', stars: 66400, domain: 'C', lang: 'C' },
-      { fullName: 'obsproject/obs-studio', stars: 64100, domain: 'C', lang: 'C' },
-      { fullName: 'git/git', stars: 55100, domain: 'C', lang: 'C' },
-      { fullName: 'FFmpeg/FFmpeg', stars: 50600, domain: 'C', lang: 'C' },
-      { fullName: 'tmux/tmux', stars: 37400, domain: 'C', lang: 'C' },
-      { fullName: 'curl/curl', stars: 37900, domain: 'C', lang: 'C' },
-      { fullName: 'nginx/nginx', stars: 26400, domain: 'C', lang: 'C' },
-      { fullName: 'sqlite/sqlite', stars: 19800, domain: 'C', lang: 'C' },
-
-      // C++
-      { fullName: 'tensorflow/tensorflow', stars: 190200, domain: 'CPP', lang: 'C++' },
-      { fullName: 'electron/electron', stars: 117000, domain: 'CPP', lang: 'C++' },
-      { fullName: 'microsoft/terminal', stars: 98400, domain: 'CPP', lang: 'C++' },
-      { fullName: 'godotengine/godot', stars: 97100, domain: 'CPP', lang: 'C++' },
-      { fullName: 'bitcoin/bitcoin', stars: 83400, domain: 'CPP', lang: 'C++' },
-      { fullName: 'opencv/opencv', stars: 82100, domain: 'CPP', lang: 'C++' },
-      { fullName: 'ggml-org/llama.cpp', stars: 80200, domain: 'CPP', lang: 'C++' },
-      { fullName: 'protocolbuffers/protobuf', stars: 67600, domain: 'CPP', lang: 'C++' },
-      { fullName: 'tesseract-ocr/tesseract', stars: 66100, domain: 'CPP', lang: 'C++' },
-      { fullName: 'nlohmann/json', stars: 45400, domain: 'CPP', lang: 'C++' },
-      { fullName: 'ClickHouse/ClickHouse', stars: 40200, domain: 'CPP', lang: 'C++' },
-      { fullName: 'llvm/llvm-project', stars: 32100, domain: 'CPP', lang: 'C++' },
-      { fullName: 'duckdb/duckdb', stars: 28400, domain: 'CPP', lang: 'C++' },
-
-      // C#
-      { fullName: 'microsoft/PowerToys', stars: 118500, domain: 'CSHARP', lang: 'C#' },
-      { fullName: 'shadowsocks/shadowsocks-windows', stars: 59100, domain: 'CSHARP', lang: 'C#' },
-      { fullName: 'jellyfin/jellyfin', stars: 40100, domain: 'CSHARP', lang: 'C#' },
-      { fullName: 'dotnet/aspnetcore', stars: 36900, domain: 'CSHARP', lang: 'C#' },
-      { fullName: 'dotnet/runtime', stars: 16400, domain: 'CSHARP', lang: 'C#' },
-      { fullName: 'ShareX/ShareX', stars: 32400, domain: 'CSHARP', lang: 'C#' },
-      { fullName: 'files-community/Files', stars: 36800, domain: 'CSHARP', lang: 'C#' },
-      { fullName: 'AvaloniaUI/Avalonia', stars: 27400, domain: 'CSHARP', lang: 'C#' },
-      { fullName: 'dotnet/efcore', stars: 14100, domain: 'CSHARP', lang: 'C#' },
-      { fullName: 'mono/mono', stars: 12100, domain: 'CSHARP', lang: 'C#' },
-
-      // AI
-      { fullName: 'Significant-Gravitas/AutoGPT', stars: 174800, domain: 'AI', lang: 'Python' },
-      { fullName: 'AUTOMATIC1111/stable-diffusion-webui', stars: 151500, domain: 'AI', lang: 'Python' },
-      { fullName: 'huggingface/transformers', stars: 144000, domain: 'AI', lang: 'Python' },
-      { fullName: 'ollama/ollama', stars: 141000, domain: 'AI', lang: 'Go' },
-      { fullName: 'langchain-ai/langchain', stars: 106800, domain: 'AI', lang: 'Python' },
-      { fullName: 'deepseek-ai/DeepSeek-V3', stars: 97200, domain: 'AI', lang: 'Python' },
-      { fullName: 'langgenius/dify', stars: 94800, domain: 'AI', lang: 'TypeScript' },
-      { fullName: 'open-webui/open-webui', stars: 91800, domain: 'AI', lang: 'Svelte' },
-      { fullName: 'deepseek-ai/DeepSeek-R1', stars: 89100, domain: 'AI', lang: 'Python' },
-      { fullName: 'pytorch/pytorch', stars: 89400, domain: 'AI', lang: 'Python' },
-      { fullName: 'openai/whisper', stars: 81200, domain: 'AI', lang: 'Python' },
-      { fullName: 'n8n-io/n8n', stars: 81500, domain: 'AI', lang: 'TypeScript' },
-      { fullName: 'comfyanonymous/ComfyUI', stars: 76200, domain: 'AI', lang: 'Python' },
-      { fullName: 'browser-use/browser-use', stars: 58200, domain: 'AI', lang: 'Python' },
-      { fullName: 'vllm-project/vllm', stars: 52800, domain: 'AI', lang: 'Python' },
-      { fullName: 'crewAIInc/crewAI', stars: 31200, domain: 'AI', lang: 'Python' },
-
-      // Python
-      { fullName: 'public-apis/public-apis', stars: 336000, domain: 'PYTHON', lang: 'Python' },
-      { fullName: 'vinta/awesome-python', stars: 241000, domain: 'PYTHON', lang: 'Python' },
-      { fullName: 'yt-dlp/yt-dlp', stars: 110400, domain: 'PYTHON', lang: 'Python' },
-      { fullName: 'fastapi/fastapi', stars: 84500, domain: 'PYTHON', lang: 'Python' },
-      { fullName: 'django/django', stars: 83800, domain: 'PYTHON', lang: 'Python' },
-      { fullName: 'home-assistant/core', stars: 78600, domain: 'PYTHON', lang: 'Python' },
-      { fullName: 'pallets/flask', stars: 69600, domain: 'PYTHON', lang: 'Python' },
-      { fullName: 'ansible/ansible', stars: 65100, domain: 'PYTHON', lang: 'Python' },
-      { fullName: 'keras-team/keras', stars: 63200, domain: 'PYTHON', lang: 'Python' },
-      { fullName: 'scikit-learn/scikit-learn', stars: 62200, domain: 'PYTHON', lang: 'Python' },
-      { fullName: 'scrapy/scrapy', stars: 55200, domain: 'PYTHON', lang: 'Python' },
-      { fullName: 'psf/requests', stars: 53000, domain: 'PYTHON', lang: 'Python' },
-      { fullName: 'astral-sh/uv', stars: 51400, domain: 'PYTHON', lang: 'Rust' },
-      { fullName: 'pandas-dev/pandas', stars: 45600, domain: 'PYTHON', lang: 'Python' },
-      { fullName: 'numpy/numpy', stars: 29400, domain: 'PYTHON', lang: 'Python' },
-
-      // Frontend
-      { fullName: 'facebook/react', stars: 235800, domain: 'FRONTEND', lang: 'JavaScript' },
-      { fullName: 'vuejs/vue', stars: 209000, domain: 'FRONTEND', lang: 'TypeScript' },
-      { fullName: 'twbs/bootstrap', stars: 172400, domain: 'FRONTEND', lang: 'JavaScript' },
-      { fullName: 'vercel/next.js', stars: 132100, domain: 'FRONTEND', lang: 'JavaScript' },
-      { fullName: 'd3/d3', stars: 110500, domain: 'FRONTEND', lang: 'JavaScript' },
-      { fullName: 'axios/axios', stars: 107100, domain: 'FRONTEND', lang: 'JavaScript' },
-      { fullName: 'mrdoob/three.js', stars: 106400, domain: 'FRONTEND', lang: 'JavaScript' },
-      { fullName: 'microsoft/TypeScript', stars: 104200, domain: 'FRONTEND', lang: 'TypeScript' },
-      { fullName: 'angular/angular', stars: 97800, domain: 'FRONTEND', lang: 'TypeScript' },
-      { fullName: 'mui/material-ui', stars: 95800, domain: 'FRONTEND', lang: 'TypeScript' },
-      { fullName: 'ant-design/ant-design', stars: 94600, domain: 'FRONTEND', lang: 'TypeScript' },
-      { fullName: 'tailwindlabs/tailwindcss', stars: 87400, domain: 'FRONTEND', lang: 'TypeScript' },
-      { fullName: 'storybookjs/storybook', stars: 86800, domain: 'FRONTEND', lang: 'TypeScript' },
-      { fullName: 'shadcn-ui/ui', stars: 86200, domain: 'FRONTEND', lang: 'TypeScript' },
-      { fullName: 'sveltejs/svelte', stars: 82900, domain: 'FRONTEND', lang: 'JavaScript' },
-      { fullName: 'vitejs/vite', stars: 73100, domain: 'FRONTEND', lang: 'TypeScript' },
-      { fullName: 'chartjs/Chart.js', stars: 65900, domain: 'FRONTEND', lang: 'JavaScript' },
-      { fullName: 'vuejs/core', stars: 50600, domain: 'FRONTEND', lang: 'TypeScript' },
-
-      // Backend
-      { fullName: 'golang/go', stars: 128000, domain: 'BACKEND', lang: 'Go' },
-      { fullName: 'kubernetes/kubernetes', stars: 115000, domain: 'BACKEND', lang: 'Go' },
-      { fullName: 'nodejs/node', stars: 111200, domain: 'BACKEND', lang: 'JavaScript' },
-      { fullName: 'rust-lang/rust', stars: 103400, domain: 'BACKEND', lang: 'Rust' },
-      { fullName: 'denoland/deno', stars: 102800, domain: 'BACKEND', lang: 'Rust' },
-      { fullName: 'supabase/supabase', stars: 81600, domain: 'BACKEND', lang: 'TypeScript' },
-      { fullName: 'oven-sh/bun', stars: 78100, domain: 'BACKEND', lang: 'Zig' },
-      { fullName: 'elastic/elasticsearch', stars: 72400, domain: 'BACKEND', lang: 'Java' },
-      { fullName: 'nestjs/nest', stars: 70600, domain: 'BACKEND', lang: 'TypeScript' },
-      { fullName: 'moby/moby', stars: 69900, domain: 'BACKEND', lang: 'Go' },
-      { fullName: 'grafana/grafana', stars: 67600, domain: 'BACKEND', lang: 'TypeScript' },
-      { fullName: 'expressjs/express', stars: 67100, domain: 'BACKEND', lang: 'JavaScript' },
-      { fullName: 'strapi/strapi', stars: 66300, domain: 'BACKEND', lang: 'TypeScript' },
-      { fullName: 'prometheus/prometheus', stars: 58300, domain: 'BACKEND', lang: 'Go' },
-      { fullName: 'traefik/traefik', stars: 54500, domain: 'BACKEND', lang: 'Go' },
-      { fullName: 'docker/compose', stars: 35400, domain: 'BACKEND', lang: 'Go' },
-
-      // Plugins & DevTools (Central Core Hub)
-      { fullName: 'ohmyzsh/ohmyzsh', stars: 178200, domain: 'PLUGINS', lang: 'Shell' },
-      { fullName: 'microsoft/vscode', stars: 170800, domain: 'PLUGINS', lang: 'TypeScript' },
-      { fullName: 'neovim/neovim', stars: 88900, domain: 'PLUGINS', lang: 'Vim Script' },
-      { fullName: 'junegunn/fzf', stars: 69900, domain: 'PLUGINS', lang: 'Go' },
-      { fullName: 'webpack/webpack', stars: 65300, domain: 'PLUGINS', lang: 'JavaScript' },
-      { fullName: 'caddyserver/caddy', stars: 63600, domain: 'PLUGINS', lang: 'Go' },
-      { fullName: 'BurntSushi/ripgrep', stars: 52500, domain: 'PLUGINS', lang: 'Rust' },
-      { fullName: 'sharkdp/bat', stars: 52100, domain: 'PLUGINS', lang: 'Rust' },
-      { fullName: 'prettier/prettier', stars: 50500, domain: 'PLUGINS', lang: 'JavaScript' },
-      { fullName: 'starship/starship', stars: 48400, domain: 'PLUGINS', lang: 'Rust' },
-      { fullName: 'ajeetdsouza/zoxide', stars: 26800, domain: 'PLUGINS', lang: 'Rust' },
-
-      // Skills & Roadmaps
-      { fullName: 'freeCodeCamp/freeCodeCamp', stars: 416500, domain: 'SKILLS', lang: 'TypeScript' },
-      { fullName: 'codecrafters-io/build-your-own-x', stars: 368000, domain: 'SKILLS', lang: 'Markdown' },
-      { fullName: 'sindresorhus/awesome', stars: 358000, domain: 'SKILLS', lang: 'Markdown' },
-      { fullName: 'EbookFoundation/free-programming-books', stars: 356500, domain: 'SKILLS', lang: 'Markdown' },
-      { fullName: 'jwasham/coding-interview-university', stars: 316200, domain: 'SKILLS', lang: 'Markdown' },
-      { fullName: 'kamranahmedse/developer-roadmap', stars: 315800, domain: 'SKILLS', lang: 'TypeScript' },
-      { fullName: 'donnemartin/system-design-primer', stars: 294500, domain: 'SKILLS', lang: 'Python' },
-      { fullName: 'practical-tutorials/project-based-learning', stars: 225500, domain: 'SKILLS', lang: 'Markdown' },
-      { fullName: 'trekhleb/javascript-algorithms', stars: 191800, domain: 'SKILLS', lang: 'JavaScript' },
-      { fullName: 'ossu/computer-science', stars: 181200, domain: 'SKILLS', lang: 'Markdown' },
-      { fullName: 'jlevy/the-art-of-command-line', stars: 155900, domain: 'SKILLS', lang: 'Markdown' },
-      { fullName: 'goldbergyoni/nodebestpractices', stars: 102600, domain: 'SKILLS', lang: 'JavaScript' }
-    ];
-
-    const CORE_LINKS = [
-      ['facebook/react', 'vercel/next.js'], ['facebook/react', 'vitejs/vite'],
-      ['facebook/react', 'mui/material-ui'], ['facebook/react', 'shadcn-ui/ui'],
-      ['vercel/next.js', 'tailwindlabs/tailwindcss'], ['shadcn-ui/ui', 'tailwindlabs/tailwindcss'],
-      ['vuejs/vue', 'vuejs/core'], ['vuejs/core', 'vitejs/vite'],
-      ['sveltejs/svelte', 'vitejs/vite'], ['sveltejs/svelte', 'open-webui/open-webui'],
-      ['microsoft/TypeScript', 'facebook/react'], ['microsoft/TypeScript', 'angular/angular'],
-      ['microsoft/TypeScript', 'microsoft/vscode'], ['microsoft/TypeScript', 'nestjs/nest'],
-      ['torvalds/linux', 'git/git'], ['torvalds/linux', 'moby/moby'],
-      ['torvalds/linux', 'redis/redis'], ['moby/moby', 'kubernetes/kubernetes'],
-      ['moby/moby', 'docker/compose'], ['golang/go', 'kubernetes/kubernetes'],
-      ['golang/go', 'prometheus/prometheus'], ['golang/go', 'ollama/ollama'],
-      ['prometheus/prometheus', 'grafana/grafana'], ['nodejs/node', 'expressjs/express'],
-      ['nodejs/node', 'nestjs/nest'], ['nodejs/node', 'electron/electron'],
-      ['nodejs/node', 'oven-sh/bun'], ['rust-lang/rust', 'denoland/deno'],
-      ['rust-lang/rust', 'BurntSushi/ripgrep'], ['rust-lang/rust', 'astral-sh/uv'],
-      ['pytorch/pytorch', 'huggingface/transformers'], ['pytorch/pytorch', 'vllm-project/vllm'],
-      ['pytorch/pytorch', 'comfyanonymous/ComfyUI'], ['huggingface/transformers', 'langchain-ai/langchain'],
-      ['huggingface/transformers', 'deepseek-ai/DeepSeek-V3'], ['deepseek-ai/DeepSeek-V3', 'deepseek-ai/DeepSeek-R1'],
-      ['ggml-org/llama.cpp', 'ollama/ollama'], ['ollama/ollama', 'open-webui/open-webui'],
-      ['langchain-ai/langchain', 'langgenius/dify'], ['langchain-ai/langchain', 'browser-use/browser-use'],
-      ['langgenius/dify', 'n8n-io/n8n'], ['tensorflow/tensorflow', 'keras-team/keras'],
-      ['django/django', 'pallets/flask'], ['pallets/flask', 'fastapi/fastapi'],
-      ['microsoft/vscode', 'electron/electron'], ['microsoft/vscode', 'microsoft/terminal'],
-      ['microsoft/vscode', 'neovim/neovim'], ['neovim/neovim', 'ohmyzsh/ohmyzsh'],
-      ['ohmyzsh/ohmyzsh', 'junegunn/fzf'], ['microsoft/PowerToys', 'dotnet/aspnetcore'],
-      ['dotnet/aspnetcore', 'dotnet/runtime'], ['opencv/opencv', 'FFmpeg/FFmpeg'],
-      ['freeCodeCamp/freeCodeCamp', 'kamranahmedse/developer-roadmap'],
-      ['donnemartin/system-design-primer', 'kamranahmedse/developer-roadmap'],
-      ['sindresorhus/awesome', 'vinta/awesome-python'],
-      ['EbookFoundation/free-programming-books', 'ossu/computer-science']
-    ];
-
-    // =========================================================================
-    // 3. STATE, DATA STRUCTURES & SPATIAL GRID INDEX
+    // 1. CORE REFERENCES & CAMERA STATE
     // =========================================================================
     const glCanvas = document.getElementById('glCanvas');
     const hudCanvas = document.getElementById('hudCanvas');
     const ctx = hudCanvas.getContext('2d');
 
-    const channelCountReadout = document.getElementById('channelCountReadout');
-    const hydratedReadout = document.getElementById('hydratedReadout');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
     const zoomReadout = document.getElementById('zoomReadout');
-    const tokenToggleBtn = document.getElementById('tokenToggleBtn');
-    const tokenPopover = document.getElementById('tokenPopover');
-    const tokenInput = document.getElementById('tokenInput');
-    const saveTokenBtn = document.getElementById('saveTokenBtn');
-    const clearTokenBtn = document.getElementById('clearTokenBtn');
-    const tokenStatus = document.getElementById('tokenStatus');
-    const pollRateLabel = document.getElementById('pollRateLabel');
+    const rotReadout = document.getElementById('rotReadout');
 
     let width = window.innerWidth;
     let height = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let baseOverviewZoom = 0.19;
 
     const camera = {
       x: 0,
       y: 0,
       zoom: 0.19,
+      rotation: 0,
       targetX: 0,
       targetY: 0,
       targetZoom: 0.19,
+      targetRotation: 0,
       minZoom: 0.15,
       maxZoom: 100.0
     };
 
-    const nodes = [];
-    const nodeMap = new Map(); // lowercase fullName -> node
-    const edges = [];          // { aIdx, bIdx, cross }
-    const adjacency = [];      // adjacency[nodeIdx] = [neighborIdx, ...]
-    const ripples = [];        // { x, y, radius, maxRadius, alpha, color, isLive }
-    const pulses = [];         // { aIdx, bIdx, progress, speed, color, isLive }
-    const activeGlowIndices = new Set();
-
-    // Spatial Grid for O(1) viewport queries & hit testing across 10,000+ nodes
-    const GRID_CELL = 240;
-    const spatialGrid = new Map();
-
-    function addToGrid(node) {
-      const gx = Math.floor(node.x / GRID_CELL);
-      const gy = Math.floor(node.y / GRID_CELL);
-      const key = `${gx},${gy}`;
-      let cell = spatialGrid.get(key);
-      if (!cell) {
-        cell = [];
-        spatialGrid.set(key, cell);
-      }
-      cell.push(node);
+    function computeAdaptiveOverviewZoom(w, h) {
+      const minDim = Math.min(w, h);
+      const fit = (minDim / 7400) * 0.92;
+      return Math.max(0.15, Math.min(0.42, fit));
     }
 
-    function queryViewportNodes(minX, maxX, minY, maxY) {
-      const gx0 = Math.floor(minX / GRID_CELL);
-      const gx1 = Math.floor(maxX / GRID_CELL);
-      const gy0 = Math.floor(minY / GRID_CELL);
-      const gy1 = Math.floor(maxY / GRID_CELL);
-      const result = [];
-      for (let gx = gx0; gx <= gx1; gx++) {
-        for (let gy = gy0; gy <= gy1; gy++) {
-          const cell = spatialGrid.get(`${gx},${gy}`);
-          if (!cell) continue;
-          for (let i = 0; i < cell.length; i++) {
-            const n = cell[i];
-            if (n.x >= minX && n.x <= maxX && n.y >= minY && n.y <= maxY) {
-              result.push(n);
-            }
-          }
-        }
-      }
-      return result;
+    function normalizeAngle(rad) {
+      let a = rad;
+      while (a > Math.PI) a -= Math.PI * 2;
+      while (a < -Math.PI) a += Math.PI * 2;
+      return a;
     }
 
-    // Lazy Avatar Cache (loaded on demand when visible at deep zoom)
-    const avatarCache = new Map(); // owner -> { img, loaded, failed }
-    function requestAvatar(owner) {
-      let entry = avatarCache.get(owner);
-      if (entry) return entry;
-      entry = { img: new Image(), loaded: false, failed: false };
-      entry.img.crossOrigin = 'anonymous';
-      entry.img.onload = () => { entry.loaded = true; };
-      entry.img.onerror = () => { entry.failed = true; };
-      entry.img.src = `https://avatars.githubusercontent.com/${owner}?s=96`;
-      avatarCache.set(owner, entry);
-      return entry;
+    function updateStatusPill(isLive) {
+      statusDot.classList.toggle('live', isLive);
+      statusText.classList.toggle('live', isLive);
+      statusText.textContent = isLive ? 'LIVE' : 'SIM';
     }
 
     // =========================================================================
-    // 4. PROCEDURAL 10,000+ CHANNEL UNIVERSE GENERATOR
+    // 2. DOMAIN GALAXIES & VERIFIED 50k+ STAR CORE HUBS
     // =========================================================================
-    const DOMAIN_PREFIXES = {
-      C:        ['lib', 'sys', 'kern', 'net', 'mem', 'io', 'posix', 'pico', 'tiny', 'fast', 'zero', 'core', 'embedded', 'rtos'],
-      CPP:      ['cpp', 'boost', 'eigen', 'simd', 'vulkan', 'gl', 'engine', 'quant', 'tensor', 'chrono', 'fmt', 'asio', 'mesh', 'ray'],
-      CSHARP:   ['dotnet', 'blazor', 'maui', 'unity', 'avalonia', 'linq', 'ef', 'signalr', 'orleans', 'wpf', 'sharp', 'clr', 'nuget'],
-      AI:       ['llm', 'agent', 'rag', 'diffusion', 'vision', 'neural', 'torch', 'onnx', 'lora', 'vlm', 'embed', 'vector', 'eval', 'synth'],
-      PYTHON:   ['py', 'async', 'data', 'ml', 'auto', 'scrape', 'flow', 'pydantic', 'cli', 'sci', 'quant', 'bio', 'geo', 'viz'],
-      FRONTEND: ['ui', 'react', 'vue', 'svelte', 'css', 'motion', 'canvas', 'webgl', 'grid', 'chart', 'form', 'router', 'design', 'kit'],
-      BACKEND:  ['api', 'mesh', 'proxy', 'queue', 'stream', 'db', 'cache', 'auth', 'grpc', 'kube', 'cloud', 'edge', 'trace', 'rpc'],
-      SKILLS:   ['awesome', 'roadmap', 'guide', 'algo', 'patterns', 'handbook', 'cheatsheet', 'prep', 'course', 'cookbook', 'notes', 'lab'],
-      PLUGINS:  ['nvim', 'vscode', 'zsh', 'tmux', 'vite', 'webpack', 'eslint', 'babel', 'lsp', 'cli', 'ext', 'theme', 'plugin', 'hook']
+    const DOMAINS = {
+      ai:       { label: 'AI & ML',  hex: '#f43f5e', rgb: [0.957, 0.247, 0.369], angle: 0,                radius: 0 },
+      python:   { label: 'Python',   hex: '#38bdf8', rgb: [0.220, 0.741, 0.973], angle: 0,                radius: 2350 },
+      frontend: { label: 'Frontend', hex: '#a78bfa', rgb: [0.655, 0.545, 0.980], angle: Math.PI * 0.25,   radius: 2350 },
+      backend:  { label: 'Backend',  hex: '#34d399', rgb: [0.204, 0.827, 0.600], angle: Math.PI * 0.50,   radius: 2350 },
+      cpp:      { label: 'C++',      hex: '#fb7185', rgb: [0.984, 0.443, 0.522], angle: Math.PI * 0.75,   radius: 2350 },
+      c:        { label: 'C',        hex: '#60a5fa', rgb: [0.376, 0.647, 0.980], angle: Math.PI * 1.00,   radius: 2350 },
+      csharp:   { label: 'C#',       hex: '#c084fc', rgb: [0.753, 0.518, 0.988], angle: Math.PI * 1.25,   radius: 2350 },
+      skills:   { label: 'Skills',   hex: '#fbbf24', rgb: [0.984, 0.749, 0.141], angle: Math.PI * 1.50,   radius: 2350 },
+      plugins:  { label: 'Plugins',  hex: '#2dd4bf', rgb: [0.176, 0.831, 0.749], angle: Math.PI * 1.75,   radius: 2350 }
     };
+    const DOMAIN_KEYS = Object.keys(DOMAINS);
 
-    const DOMAIN_SUFFIXES = [
-      'core', 'engine', 'kit', 'hub', 'studio', 'flow', 'lab', 'forge', 'pulse', 'spark',
-      'bridge', 'sync', 'mesh', 'stack', 'runtime', 'sdk', 'cli', 'pro', 'next', 'x',
-      'io', 'js', 'rs', 'go', 'py', 'cpp', 'net', 'ops', 'ai', 'dev', 'craft', 'wave'
+    function getDomainCenter(key) {
+      const d = DOMAINS[key];
+      return {
+        x: Math.cos(d.angle) * d.radius,
+        y: Math.sin(d.angle) * d.radius
+      };
+    }
+
+    const CORE_REPOS = [
+      // AI & ML
+      { fullName: 'AUTOMATIC1111/stable-diffusion-webui', stars: 152000, domain: 'ai', lang: 'Python' },
+      { fullName: 'huggingface/transformers', stars: 145000, domain: 'ai', lang: 'Python' },
+      { fullName: 'ollama/ollama', stars: 142000, domain: 'ai', lang: 'Go' },
+      { fullName: 'langchain-ai/langchain', stars: 108000, domain: 'ai', lang: 'Python' },
+      { fullName: 'pytorch/pytorch', stars: 90000, domain: 'ai', lang: 'Python' },
+      { fullName: 'ggml-org/llama.cpp', stars: 81000, domain: 'ai', lang: 'C++' },
+      { fullName: 'openai/whisper', stars: 82000, domain: 'ai', lang: 'Python' },
+      { fullName: 'comfyanonymous/ComfyUI', stars: 78000, domain: 'ai', lang: 'Python' },
+      { fullName: 'Significant-Gravitas/AutoGPT', stars: 175000, domain: 'ai', lang: 'Python' },
+      { fullName: 'deepseek-ai/DeepSeek-V3', stars: 96000, domain: 'ai', lang: 'Python' },
+      { fullName: 'vllm-project/vllm', stars: 52000, domain: 'ai', lang: 'Python' },
+      { fullName: 'open-webui/open-webui', stars: 94000, domain: 'ai', lang: 'Svelte' },
+
+      // Python
+      { fullName: 'yt-dlp/yt-dlp', stars: 112000, domain: 'python', lang: 'Python' },
+      { fullName: 'fastapi/fastapi', stars: 86000, domain: 'python', lang: 'Python' },
+      { fullName: 'django/django', stars: 84000, domain: 'python', lang: 'Python' },
+      { fullName: 'pallets/flask', stars: 69000, domain: 'python', lang: 'Python' },
+      { fullName: 'python/cpython', stars: 67000, domain: 'python', lang: 'Python' },
+      { fullName: 'scikit-learn/scikit-learn', stars: 62000, domain: 'python', lang: 'Python' },
+      { fullName: 'ansible/ansible', stars: 65000, domain: 'python', lang: 'Python' },
+      { fullName: 'psf/requests', stars: 53000, domain: 'python', lang: 'Python' },
+      { fullName: 'scrapy/scrapy', stars: 55000, domain: 'python', lang: 'Python' },
+      { fullName: 'home-assistant/core', stars: 79000, domain: 'python', lang: 'Python' },
+      { fullName: 'astral-sh/uv', stars: 56000, domain: 'python', lang: 'Rust' },
+      { fullName: 'pandas-dev/pandas', stars: 46000, domain: 'python', lang: 'Python' },
+
+      // Frontend
+      { fullName: 'facebook/react', stars: 236000, domain: 'frontend', lang: 'JavaScript' },
+      { fullName: 'vuejs/vue', stars: 209000, domain: 'frontend', lang: 'TypeScript' },
+      { fullName: 'twbs/bootstrap', stars: 172000, domain: 'frontend', lang: 'JavaScript' },
+      { fullName: 'vercel/next.js', stars: 132000, domain: 'frontend', lang: 'JavaScript' },
+      { fullName: 'mrdoob/three.js', stars: 107000, domain: 'frontend', lang: 'JavaScript' },
+      { fullName: 'angular/angular', stars: 98000, domain: 'frontend', lang: 'TypeScript' },
+      { fullName: 'tailwindlabs/tailwindcss', stars: 88000, domain: 'frontend', lang: 'TypeScript' },
+      { fullName: 'sveltejs/svelte', stars: 83000, domain: 'frontend', lang: 'JavaScript' },
+      { fullName: 'shadcn-ui/ui', stars: 87000, domain: 'frontend', lang: 'TypeScript' },
+      { fullName: 'd3/d3', stars: 110000, domain: 'frontend', lang: 'JavaScript' },
+      { fullName: 'mui/material-ui', stars: 95000, domain: 'frontend', lang: 'TypeScript' },
+      { fullName: 'ant-design/ant-design', stars: 94000, domain: 'frontend', lang: 'TypeScript' },
+
+      // Backend
+      { fullName: 'golang/go', stars: 128000, domain: 'backend', lang: 'Go' },
+      { fullName: 'kubernetes/kubernetes', stars: 115000, domain: 'backend', lang: 'Go' },
+      { fullName: 'nodejs/node', stars: 111000, domain: 'backend', lang: 'JavaScript' },
+      { fullName: 'rust-lang/rust', stars: 104000, domain: 'backend', lang: 'Rust' },
+      { fullName: 'denoland/deno', stars: 103000, domain: 'backend', lang: 'Rust' },
+      { fullName: 'supabase/supabase', stars: 83000, domain: 'backend', lang: 'TypeScript' },
+      { fullName: 'oven-sh/bun', stars: 78000, domain: 'backend', lang: 'Zig' },
+      { fullName: 'spring-projects/spring-boot', stars: 77000, domain: 'backend', lang: 'Java' },
+      { fullName: 'laravel/laravel', stars: 81000, domain: 'backend', lang: 'PHP' },
+      { fullName: 'gin-gonic/gin', stars: 82000, domain: 'backend', lang: 'Go' },
+      { fullName: 'nestjs/nest', stars: 71000, domain: 'backend', lang: 'TypeScript' },
+      { fullName: 'expressjs/express', stars: 67000, domain: 'backend', lang: 'JavaScript' },
+
+      // C++
+      { fullName: 'tensorflow/tensorflow', stars: 190000, domain: 'cpp', lang: 'C++' },
+      { fullName: 'electron/electron', stars: 117000, domain: 'cpp', lang: 'C++' },
+      { fullName: 'microsoft/terminal', stars: 98000, domain: 'cpp', lang: 'C++' },
+      { fullName: 'godotengine/godot', stars: 97000, domain: 'cpp', lang: 'C++' },
+      { fullName: 'opencv/opencv', stars: 82000, domain: 'cpp', lang: 'C++' },
+      { fullName: 'bitcoin/bitcoin', stars: 83000, domain: 'cpp', lang: 'C++' },
+      { fullName: 'apple/swift', stars: 68000, domain: 'cpp', lang: 'C++' },
+      { fullName: 'protocolbuffers/protobuf', stars: 68000, domain: 'cpp', lang: 'C++' },
+      { fullName: 'tesseract-ocr/tesseract', stars: 66000, domain: 'cpp', lang: 'C++' },
+      { fullName: 'ocornut/imgui', stars: 65000, domain: 'cpp', lang: 'C++' },
+      { fullName: 'ClickHouse/ClickHouse', stars: 41000, domain: 'cpp', lang: 'C++' },
+      { fullName: 'nlohmann/json', stars: 46000, domain: 'cpp', lang: 'C++' },
+
+      // C
+      { fullName: 'torvalds/linux', stars: 195000, domain: 'c', lang: 'C' },
+      { fullName: 'scrcpy/scrcpy', stars: 122000, domain: 'c', lang: 'C' },
+      { fullName: 'netdata/netdata', stars: 74000, domain: 'c', lang: 'C' },
+      { fullName: 'redis/redis', stars: 69000, domain: 'c', lang: 'C' },
+      { fullName: 'obsproject/obs-studio', stars: 64000, domain: 'c', lang: 'C' },
+      { fullName: 'git/git', stars: 55000, domain: 'c', lang: 'C' },
+      { fullName: 'FFmpeg/FFmpeg', stars: 50000, domain: 'c', lang: 'C' },
+      { fullName: 'curl/curl', stars: 38000, domain: 'c', lang: 'C' },
+      { fullName: 'nginx/nginx', stars: 27000, domain: 'c', lang: 'C' },
+      { fullName: 'tmux/tmux', stars: 37000, domain: 'c', lang: 'C' },
+      { fullName: 'jq/jq', stars: 32000, domain: 'c', lang: 'C' },
+      { fullName: 'ventoy/Ventoy', stars: 67000, domain: 'c', lang: 'C' },
+
+      // C#
+      { fullName: 'microsoft/PowerToys', stars: 118000, domain: 'csharp', lang: 'C#' },
+      { fullName: 'PowerShell/PowerShell', stars: 47000, domain: 'csharp', lang: 'C#' },
+      { fullName: 'jellyfin/jellyfin', stars: 40000, domain: 'csharp', lang: 'C#' },
+      { fullName: 'dotnet/aspnetcore', stars: 36000, domain: 'csharp', lang: 'C#' },
+      { fullName: 'Files-Community/Files', stars: 37000, domain: 'csharp', lang: 'C#' },
+      { fullName: 'dotnet/runtime', stars: 16500, domain: 'csharp', lang: 'C#' },
+      { fullName: 'ShareX/ShareX', stars: 32000, domain: 'csharp', lang: 'C#' },
+      { fullName: 'AvaloniaUI/Avalonia', stars: 27500, domain: 'csharp', lang: 'C#' },
+      { fullName: 'icsharpcode/ILSpy', stars: 23000, domain: 'csharp', lang: 'C#' },
+      { fullName: 'dotnet/maui', stars: 23000, domain: 'csharp', lang: 'C#' },
+      { fullName: 'bitwarden/server', stars: 16000, domain: 'csharp', lang: 'C#' },
+      { fullName: 'umbraco/Umbraco-CMS', stars: 4600, domain: 'csharp', lang: 'C#' },
+
+      // Skills & Roadmaps
+      { fullName: 'freeCodeCamp/freeCodeCamp', stars: 418000, domain: 'skills', lang: 'TypeScript' },
+      { fullName: 'EbookFoundation/free-programming-books', stars: 356000, domain: 'skills', lang: 'Markdown' },
+      { fullName: 'sindresorhus/awesome', stars: 362000, domain: 'skills', lang: 'Markdown' },
+      { fullName: 'public-apis/public-apis', stars: 342000, domain: 'skills', lang: 'Python' },
+      { fullName: 'kamranahmedse/developer-roadmap', stars: 321000, domain: 'skills', lang: 'TypeScript' },
+      { fullName: 'jwasham/coding-interview-university', stars: 316000, domain: 'skills', lang: 'Markdown' },
+      { fullName: 'codecrafters-io/build-your-own-x', stars: 380000, domain: 'skills', lang: 'Markdown' },
+      { fullName: 'donnemartin/system-design-primer', stars: 298000, domain: 'skills', lang: 'Python' },
+      { fullName: 'TheAlgorithms/Python', stars: 201000, domain: 'skills', lang: 'Python' },
+      { fullName: 'trekhleb/javascript-algorithms', stars: 191000, domain: 'skills', lang: 'JavaScript' },
+      { fullName: 'ossu/computer-science', stars: 184000, domain: 'skills', lang: 'Markdown' },
+      { fullName: '30-seconds/30-seconds-of-code', stars: 124000, domain: 'skills', lang: 'JavaScript' },
+
+      // Plugins & Tooling
+      { fullName: 'ohmyzsh/ohmyzsh', stars: 178000, domain: 'plugins', lang: 'Shell' },
+      { fullName: 'microsoft/vscode', stars: 171000, domain: 'plugins', lang: 'TypeScript' },
+      { fullName: 'neovim/neovim', stars: 89000, domain: 'plugins', lang: 'Vim Script' },
+      { fullName: 'vitejs/vite', stars: 73000, domain: 'plugins', lang: 'TypeScript' },
+      { fullName: 'webpack/webpack', stars: 65000, domain: 'plugins', lang: 'JavaScript' },
+      { fullName: 'prettier/prettier', stars: 50500, domain: 'plugins', lang: 'JavaScript' },
+      { fullName: 'eslint/eslint', stars: 26000, domain: 'plugins', lang: 'JavaScript' },
+      { fullName: 'starship/starship', stars: 49000, domain: 'plugins', lang: 'Rust' },
+      { fullName: 'junegunn/fzf', stars: 70000, domain: 'plugins', lang: 'Go' },
+      { fullName: 'BurntSushi/ripgrep', stars: 53000, domain: 'plugins', lang: 'Rust' },
+      { fullName: 'sharkdp/bat', stars: 52500, domain: 'plugins', lang: 'Rust' },
+      { fullName: 'LazyVim/LazyVim', stars: 21000, domain: 'plugins', lang: 'Lua' }
     ];
 
-    const DOMAIN_LANGS = {
-      C: 'C', CPP: 'C++', CSHARP: 'C#', AI: 'Python', PYTHON: 'Python',
-      FRONTEND: 'TypeScript', BACKEND: 'Go', SKILLS: 'Markdown', PLUGINS: 'TypeScript'
-    };
+    // =========================================================================
+    // 3. CONSTELLATION DATA, SPATIAL GRID & 10,100+ NODES / 15,000+ EDGES
+    // =========================================================================
+    const nodes = [];
+    const nodeMap = new Map();
+    const adjacency = [];
+    const edges = [];
+    const unhydratedByDomain = {};
+    const activeGlowIndices = new Set();
+    const ripples = [];
+    const pulses = [];
 
-    // Deterministic fast PRNG (Mulberry32)
-    function createRng(seed) {
-      let s = seed >>> 0;
-      return () => {
-        s += 0x6D2B79F5;
-        let t = Math.imul(s ^ (s >>> 15), 1 | s);
-        t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    const CELL_SIZE = 180;
+    const spatialGrid = new Map();
+
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
       };
     }
 
-    function computeRadius(stars, isCore) {
-      if (isCore) {
-        return 10 + Math.log10(Math.max(stars, 15000) / 10000) * 11;
+    function insertSpatialNode(node) {
+      const cx = Math.floor(node.x / CELL_SIZE);
+      const cy = Math.floor(node.y / CELL_SIZE);
+      const key = `${cx},${cy}`;
+      let bucket = spatialGrid.get(key);
+      if (!bucket) {
+        bucket = [];
+        spatialGrid.set(key, bucket);
       }
-      return 2.6 + Math.log10(Math.max(stars, 5000) / 4000) * 3.8;
+      bucket.push(node);
     }
 
-    let hydratedCount = 0;
-    const unhydratedByDomain = {};
-    DOMAIN_KEYS.forEach(k => { unhydratedByDomain[k] = []; });
+    function queryViewportNodes(minX, maxX, minY, maxY) {
+      const cMinX = Math.floor(minX / CELL_SIZE);
+      const cMaxX = Math.floor(maxX / CELL_SIZE);
+      const cMinY = Math.floor(minY / CELL_SIZE);
+      const cMaxY = Math.floor(maxY / CELL_SIZE);
+      const out = [];
+      for (let cx = cMinX; cx <= cMaxX; cx++) {
+        for (let cy = cMinY; cy <= cMaxY; cy++) {
+          const bucket = spatialGrid.get(`${cx},${cy}`);
+          if (!bucket) continue;
+          for (let i = 0; i < bucket.length; i++) {
+            const n = bucket[i];
+            if (n.x >= minX && n.x <= maxX && n.y >= minY && n.y <= maxY) {
+              out.push(n);
+            }
+          }
+        }
+      }
+      return out;
+    }
+
+    function linkNodes(aIdx, bIdx) {
+      if (aIdx === bIdx) return;
+      adjacency[aIdx].push(bIdx);
+      adjacency[bIdx].push(aIdx);
+      edges.push(aIdx, bIdx);
+    }
+
+    const PREFIXES = {
+      ai: ['neural', 'tensor', 'agent', 'llm', 'vision', 'diffuser', 'prompt', 'vector', 'rag', 'cuda'],
+      python: ['py', 'async', 'fast', 'data', 'ml', 'auto', 'quant', 'graph', 'pipe', 'cli'],
+      frontend: ['ui', 'react', 'vue', 'web', 'css', 'canvas', 'motion', 'state', 'dom', 'kit'],
+      backend: ['go', 'rust', 'cloud', 'kube', 'edge', 'rpc', 'mesh', 'db', 'cache', 'stream'],
+      cpp: ['cpp', 'engine', 'gfx', 'simd', 'rt', 'vulkan', 'core', 'math', 'audio', 'phys'],
+      c: ['lib', 'sys', 'kern', 'net', 'io', 'micro', 'embed', 'crypto', 'vm', 'posix'],
+      csharp: ['net', 'sharp', 'blazor', 'unity', 'maui', 'wpf', 'roslyn', 'ef', 'grpc', 'asp'],
+      skills: ['awesome', 'roadmap', 'guide', 'algo', 'design', 'prep', 'book', 'lab', 'course', 'cheatsheet'],
+      plugins: ['nvim', 'vscode', 'zsh', 'vite', 'babel', 'lint', 'fmt', 'ext', 'theme', 'mod']
+    };
+
+    const SUFFIXES = ['core', 'hub', 'kit', 'flow', 'lab', 'studio', 'engine', 'cli', 'sdk', 'x', 'pro', 'ops', 'io', 'box', 'craft', 'forge'];
+
+    const DEFAULT_LANG = {
+      ai: 'Python',
+      python: 'Python',
+      frontend: 'TypeScript',
+      backend: 'Go',
+      cpp: 'C++',
+      c: 'C',
+      csharp: 'C#',
+      skills: 'Markdown',
+      plugins: 'TypeScript'
+    };
 
     function buildConstellation() {
-      const rng = createRng(20261202);
+      const rng = mulberry32(20261202);
+      const coreIndicesByDomain = {};
+      for (const k of DOMAIN_KEYS) {
+        coreIndicesByDomain[k] = [];
+        unhydratedByDomain[k] = [];
+      }
 
-      // 1. Place Tier 1 Core Mega-Hubs
-      const coreByDomain = {};
-      DOMAIN_KEYS.forEach(k => { coreByDomain[k] = []; });
-      CORE_HUBS.forEach(h => coreByDomain[h.domain].push(h));
+      // 1. Place Verified 50k+ Core Hubs in inner ring of each domain galaxy
+      for (let i = 0; i < CORE_REPOS.length; i++) {
+        const r = CORE_REPOS[i];
+        const center = getDomainCenter(r.domain);
+        const list = coreIndicesByDomain[r.domain];
+        const slot = list.length;
+        const angle = (slot / 12) * Math.PI * 2 + (rng() - 0.5) * 0.22;
+        const dist = 120 + (slot % 3) * 95 + rng() * 65;
+        const [owner, name] = r.fullName.split('/');
 
-      for (const domainKey of DOMAIN_KEYS) {
-        const list = coreByDomain[domainKey].sort((a, b) => b.stars - a.stars);
-        const center = getDomainCenter(domainKey);
-        const goldenAngle = 2.399963229728653;
+        const node = {
+          idx: nodes.length,
+          fullName: r.fullName,
+          owner,
+          name,
+          stars: r.stars,
+          domain: r.domain,
+          lang: r.lang,
+          x: center.x + Math.cos(angle) * dist,
+          y: center.y + Math.sin(angle) * dist,
+          radius: 12 + Math.min(18, Math.log10(Math.max(1000, r.stars)) * 3.1),
+          isCore: true,
+          isHydrated: true,
+          glow: 0,
+          isLiveHit: false,
+          lastCommit: null,
+          toastAlpha: 0
+        };
 
-        list.forEach((h, i) => {
-          const spread = i === 0 ? 0 : 120 * Math.sqrt(i);
-          const theta = i * goldenAngle;
-          const idx = nodes.length;
-          const [owner, name] = h.fullName.split('/');
+        nodes.push(node);
+        adjacency.push([]);
+        nodeMap.set(r.fullName.toLowerCase(), node);
+        insertSpatialNode(node);
+        list.push(node.idx);
+      }
+
+      // Connect core hubs within each domain & to central AI hub
+      const aiHubs = coreIndicesByDomain.ai;
+      for (const domKey of DOMAIN_KEYS) {
+        const hubs = coreIndicesByDomain[domKey];
+        for (let i = 0; i < hubs.length; i++) {
+          linkNodes(hubs[i], hubs[(i + 1) % hubs.length]);
+          if (i + 3 < hubs.length) linkNodes(hubs[i], hubs[i + 3]);
+        }
+        if (domKey !== 'ai' && hubs.length > 0 && aiHubs.length > 0) {
+          linkNodes(hubs[0], aiHubs[DOMAIN_KEYS.indexOf(domKey) % aiHubs.length]);
+          if (hubs.length > 1) {
+            linkNodes(hubs[1], aiHubs[(DOMAIN_KEYS.indexOf(domKey) + 3) % aiHubs.length]);
+          }
+        }
+      }
+
+      // 2. Generate 10,008 Spiral Satellite Channels (1,112 per domain, zero 0-star repos)
+      const SATELLITES_PER_DOMAIN = 1112;
+      for (let d = 0; d < DOMAIN_KEYS.length; d++) {
+        const domKey = DOMAIN_KEYS[d];
+        const center = getDomainCenter(domKey);
+        const hubs = coreIndicesByDomain[domKey];
+        const pfxList = PREFIXES[domKey];
+        const arms = 4;
+
+        for (let s = 0; s < SATELLITES_PER_DOMAIN; s++) {
+          const t = Math.pow(rng(), 0.62);
+          const arm = s % arms;
+          const baseArmAngle = (arm / arms) * Math.PI * 2;
+          const spiralTwist = t * 4.4;
+          const scatter = (rng() - 0.5) * (0.55 + t * 0.65);
+          const dist = 240 + t * 960;
+          const angle = baseArmAngle + spiralTwist + scatter;
+
+          const pfx = pfxList[s % pfxList.length];
+          const sfx = SUFFIXES[(s * 7 + d * 3) % SUFFIXES.length];
+          const owner = `${pfx}-org`;
+          const name = `${pfx}-${sfx}-${s + 1}`;
+          const fullName = `${owner}/${name}`;
+          const stars = Math.floor(1400 + Math.pow(1 - t, 2.2) * 38000 + rng() * 2400);
+
           const node = {
-            idx,
-            fullName: h.fullName,
+            idx: nodes.length,
+            fullName,
             owner,
             name,
-            stars: h.stars,
-            domain: domainKey,
-            lang: h.lang,
-            x: center.x + Math.cos(theta) * spread,
-            y: center.y + Math.sin(theta) * spread,
-            radius: computeRadius(h.stars, true),
-            isCore: true,
-            isHydrated: true,
-            glow: 0,
-            isLiveHit: false,
-            lastCommit: null,
-            toastAlpha: 0
-          };
-          nodes.push(node);
-          adjacency.push([]);
-          nodeMap.set(h.fullName.toLowerCase(), node);
-          addToGrid(node);
-          hydratedCount++;
-        });
-      }
-
-      // Connect Core Mega-Hubs
-      for (const [aName, bName] of CORE_LINKS) {
-        const a = nodeMap.get(aName.toLowerCase());
-        const b = nodeMap.get(bName.toLowerCase());
-        if (a && b) linkNodes(a.idx, b.idx);
-      }
-
-      // 2. Generate 10,000 Connected Active Satellite Channels across the 9 Galaxies
-      const SATELLITES_TOTAL = 10000;
-      const perDomain = Math.floor(SATELLITES_TOTAL / DOMAIN_KEYS.length);
-
-      for (let dIdx = 0; dIdx < DOMAIN_KEYS.length; dIdx++) {
-        const domainKey = DOMAIN_KEYS[dIdx];
-        const center = getDomainCenter(domainKey);
-        const domainHubs = nodes.filter(n => n.domain === domainKey && n.isCore);
-        const prefixes = DOMAIN_PREFIXES[domainKey];
-        const count = dIdx === DOMAIN_KEYS.length - 1
-          ? SATELLITES_TOTAL - perDomain * (DOMAIN_KEYS.length - 1)
-          : perDomain;
-
-        const armCount = 4;
-        const domainStartIdx = nodes.length;
-
-        for (let i = 0; i < count; i++) {
-          const t = (i + 1) / count;
-          const arm = i % armCount;
-          const baseAngle = (arm / armCount) * Math.PI * 2 + t * 5.2;
-          const dist = 260 + Math.pow(t, 0.72) * 1120 + (rng() - 0.5) * 180;
-          const jitterAngle = (rng() - 0.5) * 0.42;
-          const x = center.x + Math.cos(baseAngle + jitterAngle) * dist;
-          const y = center.y + Math.sin(baseAngle + jitterAngle) * dist;
-
-          // Power-law star count between 5,000 and 49,500 (zero 0-star repos)
-          const stars = Math.floor(5000 + Math.pow(1 - t * 0.85, 2.2) * 44000 * (0.65 + rng() * 0.55));
-          const p1 = prefixes[Math.floor(rng() * prefixes.length)];
-          const s1 = DOMAIN_SUFFIXES[Math.floor(rng() * DOMAIN_SUFFIXES.length)];
-          const orgName = `${p1}-${s1}-org`;
-          const repoName = `${p1}-${s1}-${100 + i}`;
-          const fullName = `${orgName}/${repoName}`;
-
-          const idx = nodes.length;
-          const node = {
-            idx,
-            fullName,
-            owner: orgName,
-            name: repoName,
             stars,
-            domain: domainKey,
-            lang: DOMAIN_LANGS[domainKey],
-            x,
-            y,
-            radius: computeRadius(stars, false),
+            domain: domKey,
+            lang: DEFAULT_LANG[domKey],
+            x: center.x + Math.cos(angle) * dist,
+            y: center.y + Math.sin(angle) * dist,
+            radius: 3.4 + (1 - t) * 4.8,
             isCore: false,
             isHydrated: false,
             glow: 0,
@@ -565,26 +516,20 @@
             lastCommit: null,
             toastAlpha: 0
           };
+
           nodes.push(node);
           adjacency.push([]);
-          nodeMap.set(fullName.toLowerCase(), node);
-          addToGrid(node);
-          unhydratedByDomain[domainKey].push(node);
+          insertSpatialNode(node);
+          unhydratedByDomain[domKey].push(node);
 
-          // Filament connection: connect along spiral arm or to a nearby hub
-          if (i < armCount * 4 && domainHubs.length > 0) {
-            const hub = domainHubs[i % domainHubs.length];
-            linkNodes(idx, hub.idx);
+          // Connect along spiral arm or to domain hub (~1.5 edges per satellite -> ~15,000+ edges total)
+          if (s < arms) {
+            linkNodes(node.idx, hubs[s % hubs.length]);
           } else {
-            // Link to previous node on same spiral arm
-            const prevIdx = idx - armCount;
-            if (prevIdx >= domainStartIdx) {
-              linkNodes(idx, prevIdx);
-            }
-            // Add secondary cross-filament link (~48% chance -> ~15,000+ total edges)
-            if (rng() < 0.48) {
-              const offset = 1 + Math.floor(rng() * Math.min(28, i));
-              linkNodes(idx, idx - offset);
+            linkNodes(node.idx, node.idx - arms);
+            if (rng() < 0.45) {
+              const hubPick = hubs[Math.floor(rng() * hubs.length)];
+              linkNodes(node.idx, hubPick);
             }
           }
         }
@@ -602,45 +547,50 @@
           if (aNode && bNode) linkNodes(aNode.idx, bNode.idx);
         }
       }
-
-      channelCountReadout.textContent = `${nodes.length.toLocaleString('en-US')} CHANNELS`;
-      hydratedReadout.textContent = `${hydratedCount.toLocaleString('en-US')} live`;
-    }
-
-    function linkNodes(aIdx, bIdx) {
-      if (aIdx === bIdx) return;
-      edges.push({ aIdx, bIdx, cross: nodes[aIdx].domain !== nodes[bIdx].domain });
-      adjacency[aIdx].push(bIdx);
-      adjacency[bIdx].push(aIdx);
     }
 
     // =========================================================================
-    // 5. WEBGL HIGH-PERFORMANCE RENDERING ENGINE (60 FPS FOR 10K+ NODES)
+    // 4. LAZY AVATAR LOADER (ONLINE ENHANCEMENT WITH OFFLINE FALLBACK)
+    // =========================================================================
+    const avatarCache = new Map();
+
+    function requestAvatar(owner) {
+      let entry = avatarCache.get(owner);
+      if (entry) return entry;
+      entry = { img: new Image(), loaded: false, failed: false };
+      entry.img.crossOrigin = 'anonymous';
+      entry.img.onload = () => { entry.loaded = true; };
+      entry.img.onerror = () => { entry.failed = true; };
+      entry.img.src = `https://avatars.githubusercontent.com/${encodeURIComponent(owner)}?s=96`;
+      avatarCache.set(owner, entry);
+      return entry;
+    }
+
+    // =========================================================================
+    // 5. WEBGL HIGH-PERFORMANCE RENDERER (10,100+ NODES & 15,000+ EDGES)
     // =========================================================================
     let gl = null;
+    let starProgram = null;
     let edgeProgram = null;
     let nodeProgram = null;
-    let starProgram = null;
-
+    let starBuffer = null;
     let edgeBuffer = null;
-    let edgeVertexCount = 0;
-
     let nodePosBuffer = null;
-    let nodeColorBuffer = null;
+    let nodeColBuffer = null;
     let nodeSizeBuffer = null;
     let nodeGlowBuffer = null;
     let nodeGlowArray = null;
     let glowBufferDirty = false;
-
-    let starBuffer = null;
     let starCount = 1200;
+    let edgeVertexCount = 0;
 
     function compileShader(type, source) {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, source);
       gl.compileShader(shader);
       if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-        console.error(gl.getShaderInfoLog(shader));
+        console.error('Shader compile error:', gl.getShaderInfoLog(shader));
+        gl.deleteShader(shader);
         return null;
       }
       return shader;
@@ -649,27 +599,39 @@
     function createProgram(vsSource, fsSource) {
       const vs = compileShader(gl.VERTEX_SHADER, vsSource);
       const fs = compileShader(gl.FRAGMENT_SHADER, fsSource);
+      if (!vs || !fs) return null;
       const prog = gl.createProgram();
       gl.attachShader(prog, vs);
       gl.attachShader(prog, fs);
       gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        console.error('Program link error:', gl.getProgramInfoLog(prog));
+        return null;
+      }
       return prog;
     }
 
     function initWebGL() {
-      gl = glCanvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'high-performance' });
+      try {
+        gl = glCanvas.getContext('webgl', { alpha: false, antialias: true, powerPreference: 'high-performance' });
+      } catch (_) {
+        gl = null;
+      }
       if (!gl) return;
 
-      // 1. Edge Program (15,000+ lines in 1 draw call)
+      // 1. Edge Program (15,000+ lines in 1 draw call with 360° rotation)
       const edgeVS = `
         attribute vec2 a_pos;
         attribute vec4 a_color;
         uniform vec2 u_cam;
         uniform float u_zoom;
+        uniform vec2 u_rot;
         uniform vec2 u_res;
         varying vec4 v_color;
         void main() {
-          vec2 screen = (a_pos - u_cam) * u_zoom;
+          vec2 d = a_pos - u_cam;
+          vec2 r = vec2(d.x * u_rot.x - d.y * u_rot.y, d.x * u_rot.y + d.y * u_rot.x);
+          vec2 screen = r * u_zoom;
           vec2 clip = (screen / (u_res * 0.5)) * vec2(1.0, -1.0);
           gl_Position = vec4(clip, 0.0, 1.0);
           v_color = a_color;
@@ -684,7 +646,7 @@
       `;
       edgeProgram = createProgram(edgeVS, edgeFS);
 
-      // 2. Node Program (10,120+ glowing circular nodes in 1 draw call)
+      // 2. Node Program (10,100+ glowing circular nodes in 1 draw call with 360° rotation)
       const nodeVS = `
         attribute vec2 a_pos;
         attribute vec3 a_color;
@@ -692,12 +654,15 @@
         attribute float a_glow;
         uniform vec2 u_cam;
         uniform float u_zoom;
+        uniform vec2 u_rot;
         uniform vec2 u_res;
         uniform float u_dpr;
         varying vec3 v_color;
         varying float v_glow;
         void main() {
-          vec2 screen = (a_pos - u_cam) * u_zoom;
+          vec2 d = a_pos - u_cam;
+          vec2 r = vec2(d.x * u_rot.x - d.y * u_rot.y, d.x * u_rot.y + d.y * u_rot.x);
+          vec2 screen = r * u_zoom;
           vec2 clip = (screen / (u_res * 0.5)) * vec2(1.0, -1.0);
           gl_Position = vec4(clip, 0.0, 1.0);
           float pxSize = max(2.2, a_size * 2.4 * u_zoom) * u_dpr;
@@ -725,16 +690,19 @@
       `;
       nodeProgram = createProgram(nodeVS, nodeFS);
 
-      // 3. Background Starfield Program
+      // 3. Background Starfield Program (with subtle parallax rotation)
       const starVS = `
         attribute vec3 a_star;
         uniform vec2 u_cam;
         uniform float u_zoom;
+        uniform vec2 u_rot;
         uniform vec2 u_res;
         uniform float u_dpr;
         varying float v_alpha;
         void main() {
-          vec2 screen = (a_star.xy - u_cam * 0.08) * min(u_zoom * 1.4, 1.2);
+          vec2 d = a_star.xy - u_cam * 0.08;
+          vec2 r = vec2(d.x * u_rot.x - d.y * u_rot.y, d.x * u_rot.y + d.y * u_rot.x);
+          vec2 screen = r * min(u_zoom * 1.4, 1.2);
           vec2 clip = (screen / (u_res * 0.5)) * vec2(1.0, -1.0);
           gl_Position = vec4(clip, 0.0, 1.0);
           gl_PointSize = (1.0 + a_star.z * 1.6) * u_dpr;
@@ -745,64 +713,79 @@
         precision mediump float;
         varying float v_alpha;
         void main() {
-          float d = length(gl_PointCoord - vec2(0.5));
-          if (d > 0.5) discard;
-          gl_FragColor = vec4(0.65, 0.76, 0.92, v_alpha * (1.0 - d * 2.0));
+          vec2 c = gl_PointCoord - vec2(0.5);
+          if (length(c) > 0.5) discard;
+          gl_FragColor = vec4(0.75, 0.85, 1.0, v_alpha);
         }
       `;
       starProgram = createProgram(starVS, starFS);
 
-      uploadStaticWebGLBuffers();
-    }
+      // Upload Starfield Buffer
+      const starRng = mulberry32(991122);
+      const starData = new Float32Array(starCount * 3);
+      for (let i = 0; i < starCount; i++) {
+        starData[i * 3]     = (starRng() - 0.5) * 9000;
+        starData[i * 3 + 1] = (starRng() - 0.5) * 9000;
+        starData[i * 3 + 2] = starRng();
+      }
+      starBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, starBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, starData, gl.STATIC_DRAW);
 
-    function uploadStaticWebGLBuffers() {
-      // Upload 15,000+ Edges
-      edgeVertexCount = edges.length * 2;
-      const edgeData = new Float32Array(edgeVertexCount * 6); // x, y, r, g, b, a
-      let ptr = 0;
-      for (let i = 0; i < edges.length; i++) {
-        const e = edges[i];
-        const a = nodes[e.aIdx];
-        const b = nodes[e.bIdx];
-        const colA = DOMAINS[a.domain].rgb;
-        const colB = DOMAINS[b.domain].rgb;
-        const alpha = e.cross ? 0.08 : (a.isCore || b.isCore ? 0.22 : 0.12);
+      // Upload Edge Buffer (interleaved x, y, r, g, b, a)
+      edgeVertexCount = edges.length;
+      const edgeData = new Float32Array(edgeVertexCount * 6);
+      for (let i = 0; i < edges.length; i += 2) {
+        const nA = nodes[edges[i]];
+        const nB = nodes[edges[i + 1]];
+        const rgbA = DOMAINS[nA.domain].rgb;
+        const rgbB = DOMAINS[nB.domain].rgb;
+        const alpha = (nA.isCore && nB.isCore) ? 0.24 : (nA.domain !== nB.domain ? 0.11 : 0.085);
 
-        edgeData[ptr++] = a.x; edgeData[ptr++] = a.y;
-        edgeData[ptr++] = colA[0]; edgeData[ptr++] = colA[1]; edgeData[ptr++] = colA[2]; edgeData[ptr++] = alpha;
+        const baseA = i * 6;
+        edgeData[baseA]     = nA.x;
+        edgeData[baseA + 1] = nA.y;
+        edgeData[baseA + 2] = rgbA[0];
+        edgeData[baseA + 3] = rgbA[1];
+        edgeData[baseA + 4] = rgbA[2];
+        edgeData[baseA + 5] = alpha;
 
-        edgeData[ptr++] = b.x; edgeData[ptr++] = b.y;
-        edgeData[ptr++] = colB[0]; edgeData[ptr++] = colB[1]; edgeData[ptr++] = colB[2]; edgeData[ptr++] = alpha;
+        const baseB = (i + 1) * 6;
+        edgeData[baseB]     = nB.x;
+        edgeData[baseB + 1] = nB.y;
+        edgeData[baseB + 2] = rgbB[0];
+        edgeData[baseB + 3] = rgbB[1];
+        edgeData[baseB + 4] = rgbB[2];
+        edgeData[baseB + 5] = alpha;
       }
       edgeBuffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, edgeBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, edgeData, gl.STATIC_DRAW);
 
-      // Upload 10,120+ Nodes
-      const nCount = nodes.length;
-      const posArr = new Float32Array(nCount * 2);
-      const colArr = new Float32Array(nCount * 3);
-      const sizeArr = new Float32Array(nCount);
-      nodeGlowArray = new Float32Array(nCount);
+      // Upload Node Attribute Buffers
+      const posArr = new Float32Array(nodes.length * 2);
+      const colArr = new Float32Array(nodes.length * 3);
+      const sizeArr = new Float32Array(nodes.length);
+      nodeGlowArray = new Float32Array(nodes.length);
 
-      for (let i = 0; i < nCount; i++) {
+      for (let i = 0; i < nodes.length; i++) {
         const n = nodes[i];
         const rgb = DOMAINS[n.domain].rgb;
-        posArr[i * 2] = n.x;
+        posArr[i * 2]     = n.x;
         posArr[i * 2 + 1] = n.y;
-        colArr[i * 3] = rgb[0];
+        colArr[i * 3]     = rgb[0];
         colArr[i * 3 + 1] = rgb[1];
         colArr[i * 3 + 2] = rgb[2];
-        sizeArr[i] = n.radius;
-        nodeGlowArray[i] = 0;
+        sizeArr[i]        = n.radius;
+        nodeGlowArray[i]  = 0;
       }
 
       nodePosBuffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, nodePosBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, posArr, gl.STATIC_DRAW);
 
-      nodeColorBuffer = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, nodeColorBuffer);
+      nodeColBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, nodeColBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, colArr, gl.STATIC_DRAW);
 
       nodeSizeBuffer = gl.createBuffer();
@@ -812,24 +795,15 @@
       nodeGlowBuffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, nodeGlowBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, nodeGlowArray, gl.DYNAMIC_DRAW);
-
-      // Upload Starfield
-      const starData = new Float32Array(starCount * 3);
-      const rng = createRng(99911);
-      for (let i = 0; i < starCount; i++) {
-        starData[i * 3] = (rng() - 0.5) * 16000;
-        starData[i * 3 + 1] = (rng() - 0.5) * 16000;
-        starData[i * 3 + 2] = rng();
-      }
-      starBuffer = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, starBuffer);
-      gl.bufferData(gl.ARRAY_BUFFER, starData, gl.STATIC_DRAW);
     }
 
     function renderWebGL() {
-      if (!gl) return;
+      if (!gl || !starProgram || !edgeProgram || !nodeProgram) return;
+      const cosR = Math.cos(camera.rotation);
+      const sinR = Math.sin(camera.rotation);
+
       gl.viewport(0, 0, glCanvas.width, glCanvas.height);
-      gl.clearColor(0.012, 0.024, 0.059, 1.0); // #03060f
+      gl.clearColor(0.012, 0.024, 0.059, 1.0);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -838,6 +812,7 @@
       gl.useProgram(starProgram);
       gl.uniform2f(gl.getUniformLocation(starProgram, 'u_cam'), camera.x, camera.y);
       gl.uniform1f(gl.getUniformLocation(starProgram, 'u_zoom'), camera.zoom);
+      gl.uniform2f(gl.getUniformLocation(starProgram, 'u_rot'), cosR, sinR);
       gl.uniform2f(gl.getUniformLocation(starProgram, 'u_res'), width, height);
       gl.uniform1f(gl.getUniformLocation(starProgram, 'u_dpr'), dpr);
       gl.bindBuffer(gl.ARRAY_BUFFER, starBuffer);
@@ -851,6 +826,7 @@
       gl.useProgram(edgeProgram);
       gl.uniform2f(gl.getUniformLocation(edgeProgram, 'u_cam'), camera.x, camera.y);
       gl.uniform1f(gl.getUniformLocation(edgeProgram, 'u_zoom'), camera.zoom);
+      gl.uniform2f(gl.getUniformLocation(edgeProgram, 'u_rot'), cosR, sinR);
       gl.uniform2f(gl.getUniformLocation(edgeProgram, 'u_res'), width, height);
       gl.bindBuffer(gl.ARRAY_BUFFER, edgeBuffer);
       const ePosLoc = gl.getAttribLocation(edgeProgram, 'a_pos');
@@ -863,7 +839,7 @@
       gl.disableVertexAttribArray(ePosLoc);
       gl.disableVertexAttribArray(eColLoc);
 
-      // 3. Draw 10,120+ Nodes with Additive Glow
+      // 3. Draw 10,100+ Nodes with Additive Glow
       if (glowBufferDirty) {
         gl.bindBuffer(gl.ARRAY_BUFFER, nodeGlowBuffer);
         gl.bufferSubData(gl.ARRAY_BUFFER, 0, nodeGlowArray);
@@ -874,6 +850,7 @@
       gl.useProgram(nodeProgram);
       gl.uniform2f(gl.getUniformLocation(nodeProgram, 'u_cam'), camera.x, camera.y);
       gl.uniform1f(gl.getUniformLocation(nodeProgram, 'u_zoom'), camera.zoom);
+      gl.uniform2f(gl.getUniformLocation(nodeProgram, 'u_rot'), cosR, sinR);
       gl.uniform2f(gl.getUniformLocation(nodeProgram, 'u_res'), width, height);
       gl.uniform1f(gl.getUniformLocation(nodeProgram, 'u_dpr'), dpr);
 
@@ -886,7 +863,7 @@
       gl.enableVertexAttribArray(nPosLoc);
       gl.vertexAttribPointer(nPosLoc, 2, gl.FLOAT, false, 0, 0);
 
-      gl.bindBuffer(gl.ARRAY_BUFFER, nodeColorBuffer);
+      gl.bindBuffer(gl.ARRAY_BUFFER, nodeColBuffer);
       gl.enableVertexAttribArray(nColLoc);
       gl.vertexAttribPointer(nColLoc, 3, gl.FLOAT, false, 0, 0);
 
@@ -907,11 +884,11 @@
     }
 
     // =========================================================================
-    // 6. SHARDED GITHUB SEARCH HYDRATION & LIVE PUSHEVENT STREAM
+    // 6. FREE PUBLIC GITHUB API HYDRATION, LIVE PUSHEVENTS & OFFLINE SIM FALLBACK
     // =========================================================================
-    let githubToken = sessionStorage.getItem('gh_constellation_token') || '';
     let pollTimer = null;
     let hydrateTimer = null;
+    let ambientTimer = null;
     const seenEventIds = new Set();
 
     const SEARCH_SHARDS = [
@@ -924,50 +901,47 @@
     let shardIndex = 0;
 
     function getAuthHeaders() {
-      const h = { 'Accept': 'application/vnd.github+json' };
-      if (githubToken) h['Authorization'] = `Bearer ${githubToken}`;
-      return h;
+      return { 'Accept': 'application/vnd.github+json' };
     }
 
     function inferDomain(lang, fullName) {
       const l = (lang || '').toLowerCase();
-      const fn = (fullName || '').toLowerCase();
-      if (fn.includes('awesome') || fn.includes('roadmap') || fn.includes('interview') || fn.includes('book') || fn.includes('learn')) return 'SKILLS';
-      if (fn.includes('llm') || fn.includes('gpt') || fn.includes('ai') || fn.includes('diffusion') || fn.includes('agent') || fn.includes('rag')) return 'AI';
-      if (l === 'c') return 'C';
-      if (l === 'c++') return 'CPP';
-      if (l === 'c#') return 'CSHARP';
-      if (l === 'python') return 'PYTHON';
-      if (l === 'typescript' || l === 'javascript' || l === 'vue' || l === 'svelte' || l === 'css' || l === 'html') return 'FRONTEND';
-      if (l === 'vim script' || l === 'shell' || l === 'lua') return 'PLUGINS';
-      return 'BACKEND';
+      const f = (fullName || '').toLowerCase();
+      if (/llm|gpt|ai|ml|torch|tensor|diffus|whisper|agent|langchain|ollama|llama|hugging/.test(f)) return 'ai';
+      if (/awesome|roadmap|interview|book|learn|course|algorithm|tutorial|guide/.test(f)) return 'skills';
+      if (/plugin|nvim|vim|vscode|zsh|eslint|prettier|vite|webpack|theme|extension/.test(f)) return 'plugins';
+      if (l === 'c') return 'c';
+      if (l === 'c++') return 'cpp';
+      if (l === 'c#') return 'csharp';
+      if (l === 'python') return 'python';
+      if (l === 'css' || l === 'html' || l === 'vue' || l === 'svelte' || /react|vue|next|tailwind|svelte|ui/.test(f)) return 'frontend';
+      if (l === 'go' || l === 'rust' || l === 'java' || l === 'php' || l === 'ruby') return 'backend';
+      return 'frontend';
     }
 
-    function hydrateSatelliteNode(domain, repoData) {
-      const key = repoData.full_name.toLowerCase();
+    function hydrateSatelliteNode(domain, item) {
+      const key = item.full_name.toLowerCase();
       if (nodeMap.has(key)) {
         const existing = nodeMap.get(key);
-        if (repoData.stargazers_count) existing.stars = repoData.stargazers_count;
+        if (item.stargazers_count) existing.stars = item.stargazers_count;
         return existing;
       }
       const pool = unhydratedByDomain[domain];
       if (!pool || pool.length === 0) return null;
-
-      const target = pool.shift();
-      nodeMap.delete(target.fullName.toLowerCase());
-      const [owner, name] = repoData.full_name.split('/');
-      target.fullName = repoData.full_name;
-      target.owner = owner;
-      target.name = name;
-      target.stars = repoData.stargazers_count || target.stars;
-      target.lang = repoData.language || target.lang;
-      target.isHydrated = true;
-      nodeMap.set(key, target);
-      hydratedCount++;
-      return target;
+      const slot = pool.pop();
+      const parts = item.full_name.split('/');
+      slot.fullName = item.full_name;
+      slot.owner = parts[0] || 'github';
+      slot.name = parts[1] || item.full_name;
+      slot.stars = item.stargazers_count || slot.stars;
+      slot.lang = item.language || slot.lang;
+      slot.isHydrated = true;
+      nodeMap.set(key, slot);
+      return slot;
     }
 
     async function runHydrationShard() {
+      if (document.hidden || !navigator.onLine) return;
       const shard = SEARCH_SHARDS[shardIndex % SEARCH_SHARDS.length];
       shardIndex++;
       try {
@@ -982,32 +956,34 @@
           const dom = inferDomain(item.language, item.full_name);
           hydrateSatelliteNode(dom, item);
         }
-        hydratedReadout.textContent = `${hydratedCount.toLocaleString('en-US')} live`;
       } catch (_) {
-        // Silent rate-limit handling
+        // Offline or rate-limited — continue seamlessly
       }
     }
 
     function igniteNode(node, commitInfo, isLiveHit) {
       node.glow = 1.0;
       node.isLiveHit = isLiveHit;
-      nodeGlowArray[node.idx] = 1.0;
+      if (nodeGlowArray) {
+        nodeGlowArray[node.idx] = 1.0;
+        glowBufferDirty = true;
+      }
       activeGlowIndices.add(node.idx);
-      glowBufferDirty = true;
 
       if (commitInfo) {
         node.lastCommit = commitInfo;
         node.toastAlpha = isLiveHit ? 1.0 : 0;
       }
 
-      const domHex = DOMAINS[node.domain].hex;
+      const simColor = Math.random() < 0.5 ? '#fbbf24' : '#a78bfa';
+      const pulseColor = isLiveHit ? '#34d399' : simColor;
       ripples.push({
         x: node.x,
         y: node.y,
         radius: node.radius,
-        maxRadius: node.radius * (isLiveHit ? 8.0 : 4.2),
-        alpha: isLiveHit ? 0.95 : 0.45,
-        color: isLiveHit ? '#34d399' : domHex,
+        maxRadius: node.radius * (isLiveHit ? 8.0 : 4.6),
+        alpha: isLiveHit ? 0.95 : 0.48,
+        color: pulseColor,
         isLive: isLiveHit
       });
 
@@ -1019,89 +995,116 @@
           bIdx: neighbors[i],
           progress: 0,
           speed: (isLiveHit ? 0.016 : 0.011) + Math.random() * 0.008,
-          color: isLiveHit ? '#34d399' : domHex,
+          color: pulseColor,
           isLive: isLiveHit
         });
       }
     }
 
     async function pollLivePushEvents() {
+      if (document.hidden) return;
+      if (!navigator.onLine) {
+        updateStatusPill(false);
+        return;
+      }
       try {
         const res = await fetch('https://api.github.com/events?per_page=100', { headers: getAuthHeaders() });
-        if (!res.ok) return;
+        if (!res.ok) {
+          updateStatusPill(false);
+          return;
+        }
         const events = await res.json();
         if (!Array.isArray(events)) return;
+
+        updateStatusPill(true);
 
         let ignited = 0;
         for (const ev of events) {
           if (ev.type !== 'PushEvent' || seenEventIds.has(ev.id)) continue;
           seenEventIds.add(ev.id);
-          const repoName = ev.repo?.name;
+          const repoName = ev.repo && ev.repo.name;
           if (!repoName) continue;
 
           const key = repoName.toLowerCase();
           let node = nodeMap.get(key);
           if (!node && ignited < 6) {
-            // Dynamically bind active public repo onto a live channel in matching domain
             const dom = inferDomain('', repoName);
             node = hydrateSatelliteNode(dom, { full_name: repoName, stargazers_count: 5200 + Math.floor(Math.random() * 8000) });
-            if (node) hydratedReadout.textContent = `${hydratedCount.toLocaleString('en-US')} live`;
           }
 
           if (node) {
-            const commits = ev.payload?.commits || [];
+            const commits = (ev.payload && ev.payload.commits) || [];
             const latest = commits[commits.length - 1];
             igniteNode(node, {
-              sha: (latest?.sha || ev.payload?.head || '').slice(0, 7),
-              message: (latest?.message || 'PushEvent commit').split('\n')[0].slice(0, 52),
-              author: ev.actor?.login || 'dev',
+              sha: ((latest && latest.sha) || (ev.payload && ev.payload.head) || '').slice(0, 7),
+              message: ((latest && latest.message) || 'PushEvent commit').split('\n')[0].slice(0, 52),
+              author: (ev.actor && ev.actor.login) || 'dev',
               time: new Date(ev.created_at || Date.now())
             }, true);
             ignited++;
           }
         }
       } catch (_) {
-        // Silent fallback
+        updateStatusPill(false);
       }
     }
 
-    function startLiveFeeds() {
-      if (pollTimer) clearInterval(pollTimer);
-      if (hydrateTimer) clearInterval(hydrateTimer);
+    function stopFeeds() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (hydrateTimer) { clearInterval(hydrateTimer); hydrateTimer = null; }
+      if (ambientTimer) { clearInterval(ambientTimer); ambientTimer = null; }
+    }
 
-      const pollMs = githubToken ? 8000 : 60000;
-      const hydrateMs = githubToken ? 6000 : 35000;
-      pollRateLabel.textContent = githubToken ? '8s live poll' : '60s poll';
+    function startLiveFeeds() {
+      stopFeeds();
+      if (document.hidden) return;
 
       pollLivePushEvents();
       runHydrationShard();
 
-      pollTimer = setInterval(pollLivePushEvents, pollMs);
-      hydrateTimer = setInterval(runHydrationShard, hydrateMs);
+      pollTimer = setInterval(pollLivePushEvents, 60000);
+      hydrateTimer = setInterval(runHydrationShard, 45000);
+      ambientTimer = setInterval(() => {
+        if (document.hidden || nodes.length === 0) return;
+        const pick = nodes[Math.floor(Math.random() * nodes.length)];
+        igniteNode(pick, null, false);
+      }, 600);
     }
 
-    // Subtle ambient pulse cadence between API polls
-    setInterval(() => {
-      if (nodes.length === 0) return;
-      const pick = nodes[Math.floor(Math.random() * nodes.length)];
-      igniteNode(pick, null, false);
-    }, 650);
-
     // =========================================================================
-    // 7. INTERACTION (0.15x -> 100x ZOOM, PAN, PINCH, HOVER, DOUBLE-CLICK)
+    // 7. UNIFIED POINTER EVENTS (360° ROTATION, PAN, 100x ZOOM, TOUCH + DESKTOP)
     // =========================================================================
     let hoveredNode = null;
-    let isDragging = false;
+    const activePointers = new Map();
+    let dragMode = 'none';
     let dragStartX = 0, dragStartY = 0;
-    let lastPointerX = 0, lastPointerY = 0;
     let pointerDownTime = 0;
-    let lastPinchDist = 0;
+    let lastTapTime = 0;
+    let lastTapX = 0, lastTapY = 0;
+    let prevPinchDist = 0;
+    let prevPinchAngle = 0;
+    let prevPinchMidX = 0, prevPinchMidY = 0;
 
-    function screenToWorld(sx, sy) {
+    function screenToWorld(sx, sy, camX = camera.x, camY = camera.y, zoom = camera.zoom, rot = camera.rotation) {
+      const rx = (sx - width / 2) / zoom;
+      const ry = (sy - height / 2) / zoom;
+      const cosR = Math.cos(rot);
+      const sinR = Math.sin(rot);
       return {
-        x: (sx - width / 2) / camera.zoom + camera.x,
-        y: (sy - height / 2) / camera.zoom + camera.y
+        x: camX + rx * cosR + ry * sinR,
+        y: camY - rx * sinR + ry * cosR
       };
+    }
+
+    function panCameraByScreenDelta(dsx, dsy) {
+      const cosR = Math.cos(camera.rotation);
+      const sinR = Math.sin(camera.rotation);
+      const dwx = (dsx * cosR + dsy * sinR) / camera.zoom;
+      const dwy = (-dsx * sinR + dsy * cosR) / camera.zoom;
+      camera.x -= dwx;
+      camera.y -= dwy;
+      camera.targetX = camera.x;
+      camera.targetY = camera.y;
     }
 
     function findNodeAtScreen(sx, sy) {
@@ -1114,7 +1117,7 @@
         const n = candidates[i];
         const dx = w.x - n.x;
         const dy = w.y - n.y;
-        const hitR = Math.max(n.radius * 1.4, 12 / camera.zoom);
+        const hitR = Math.max(n.radius * 1.4, 14 / camera.zoom);
         const dSq = dx * dx + dy * dy;
         if (dSq <= hitR * hitR && dSq < bestDistSq) {
           bestDistSq = dSq;
@@ -1125,151 +1128,177 @@
     }
 
     function zoomAtPoint(factor, sx, sy) {
-      const before = screenToWorld(sx, sy);
+      const before = screenToWorld(sx, sy, camera.targetX, camera.targetY, camera.targetZoom, camera.targetRotation);
       const nextZoom = Math.min(camera.maxZoom, Math.max(camera.minZoom, camera.targetZoom * factor));
-      const ratio = nextZoom / camera.targetZoom;
       camera.targetZoom = nextZoom;
-      camera.targetX = before.x - (before.x - camera.targetX) / ratio;
-      camera.targetY = before.y - (before.y - camera.targetY) / ratio;
+      const after = screenToWorld(sx, sy, camera.targetX, camera.targetY, camera.targetZoom, camera.targetRotation);
+      camera.targetX += before.x - after.x;
+      camera.targetY += before.y - after.y;
     }
 
-    hudCanvas.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      const factor = Math.exp(-e.deltaY * 0.0018);
-      zoomAtPoint(factor, e.clientX, e.clientY);
-    }, { passive: false });
+    function rotateAtPoint(deltaRad, sx, sy) {
+      const d = normalizeAngle(deltaRad);
+      const before = screenToWorld(sx, sy, camera.targetX, camera.targetY, camera.targetZoom, camera.targetRotation);
+      camera.targetRotation += d;
+      const after = screenToWorld(sx, sy, camera.targetX, camera.targetY, camera.targetZoom, camera.targetRotation);
+      camera.targetX += before.x - after.x;
+      camera.targetY += before.y - after.y;
+    }
 
-    hudCanvas.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return;
-      isDragging = true;
-      dragStartX = lastPointerX = e.clientX;
-      dragStartY = lastPointerY = e.clientY;
-      pointerDownTime = performance.now();
-      hudCanvas.classList.add('dragging');
-    });
+    function resetCameraView() {
+      camera.targetX = 0;
+      camera.targetY = 0;
+      camera.targetZoom = baseOverviewZoom;
+      camera.targetRotation = 0;
+    }
 
-    window.addEventListener('mousemove', (e) => {
-      if (isDragging) {
-        const dx = (e.clientX - lastPointerX) / camera.zoom;
-        const dy = (e.clientY - lastPointerY) / camera.zoom;
-        camera.x -= dx;
-        camera.y -= dy;
-        camera.targetX = camera.x;
-        camera.targetY = camera.y;
-        lastPointerX = e.clientX;
-        lastPointerY = e.clientY;
-      } else {
-        hoveredNode = findNodeAtScreen(e.clientX, e.clientY);
-        hudCanvas.classList.toggle('pointer', !!hoveredNode);
-      }
-    });
-
-    window.addEventListener('mouseup', (e) => {
-      if (!isDragging) return;
-      isDragging = false;
-      hudCanvas.classList.remove('dragging');
-      const moved = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
-      if (moved < 6 && performance.now() - pointerDownTime < 300) {
-        const clicked = findNodeAtScreen(e.clientX, e.clientY);
-        if (clicked && (e.ctrlKey || e.metaKey || camera.zoom >= 8)) {
-          window.open(`https://github.com/${clicked.fullName}`, '_blank', 'noopener,noreferrer');
-        }
-      }
-    });
-
-    hudCanvas.addEventListener('dblclick', (e) => {
-      const target = findNodeAtScreen(e.clientX, e.clientY);
+    function handleDoubleActivate(sx, sy) {
+      const target = findNodeAtScreen(sx, sy);
       if (target) {
         camera.targetX = target.x;
         camera.targetY = target.y;
         camera.targetZoom = camera.zoom < 12 ? 22.0 : 75.0;
       } else {
-        camera.targetX = 0;
-        camera.targetY = 0;
-        camera.targetZoom = 0.19;
-      }
-    });
-
-    // Touch Pan & Pinch Zoom
-    hudCanvas.addEventListener('touchstart', (e) => {
-      if (e.touches.length === 1) {
-        isDragging = true;
-        lastPointerX = e.touches[0].clientX;
-        lastPointerY = e.touches[0].clientY;
-      } else if (e.touches.length === 2) {
-        isDragging = false;
-        lastPinchDist = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
-      }
-    }, { passive: false });
-
-    hudCanvas.addEventListener('touchmove', (e) => {
-      e.preventDefault();
-      if (e.touches.length === 1 && isDragging) {
-        const dx = (e.touches[0].clientX - lastPointerX) / camera.zoom;
-        const dy = (e.touches[0].clientY - lastPointerY) / camera.zoom;
-        camera.x -= dx;
-        camera.y -= dy;
-        camera.targetX = camera.x;
-        camera.targetY = camera.y;
-        lastPointerX = e.touches[0].clientX;
-        lastPointerY = e.touches[0].clientY;
-      } else if (e.touches.length === 2) {
-        const dist = Math.hypot(
-          e.touches[0].clientX - e.touches[1].clientX,
-          e.touches[0].clientY - e.touches[1].clientY
-        );
-        if (lastPinchDist > 0) {
-          const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-          const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-          zoomAtPoint(dist / lastPinchDist, midX, midY);
-        }
-        lastPinchDist = dist;
-      }
-    }, { passive: false });
-
-    hudCanvas.addEventListener('touchend', () => {
-      isDragging = false;
-      lastPinchDist = 0;
-    });
-
-    // =========================================================================
-    // 8. TOKEN UI CONTROLS
-    // =========================================================================
-    function updateTokenUI() {
-      if (githubToken) {
-        tokenInput.value = githubToken;
-        clearTokenBtn.classList.remove('hidden');
-        tokenStatus.textContent = 'Token active (8s live poll)';
-        tokenStatus.className = 'text-[10px] text-emerald-400/90';
-      } else {
-        tokenInput.value = '';
-        clearTokenBtn.classList.add('hidden');
-        tokenStatus.textContent = 'Session memory only';
-        tokenStatus.className = 'text-[10px] text-slate-500';
+        resetCameraView();
       }
     }
 
-    tokenToggleBtn.addEventListener('click', () => tokenPopover.classList.toggle('hidden'));
-    saveTokenBtn.addEventListener('click', () => {
-      githubToken = tokenInput.value.trim();
-      if (githubToken) sessionStorage.setItem('gh_constellation_token', githubToken);
-      else sessionStorage.removeItem('gh_constellation_token');
-      updateTokenUI();
-      startLiveFeeds();
-      tokenPopover.classList.add('hidden');
+    hudCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    hudCanvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (e.altKey) {
+        rotateAtPoint(e.deltaY * 0.0025, e.clientX, e.clientY);
+      } else {
+        const scale = e.ctrlKey ? 0.006 : 0.0018;
+        const factor = Math.exp(-e.deltaY * scale);
+        zoomAtPoint(factor, e.clientX, e.clientY);
+      }
+    }, { passive: false });
+
+    hudCanvas.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      hudCanvas.setPointerCapture(e.pointerId);
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, button: e.button });
+
+      if (activePointers.size === 1) {
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        pointerDownTime = performance.now();
+        dragMode = (e.button === 2 || e.shiftKey) ? 'rotate' : 'pan';
+        hudCanvas.classList.add('dragging');
+      } else if (activePointers.size === 2) {
+        const pts = Array.from(activePointers.values());
+        prevPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        prevPinchAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+        prevPinchMidX = (pts[0].x + pts[1].x) / 2;
+        prevPinchMidY = (pts[0].y + pts[1].y) / 2;
+        dragMode = 'pinch';
+      }
     });
-    clearTokenBtn.addEventListener('click', () => {
-      githubToken = '';
-      sessionStorage.removeItem('gh_constellation_token');
-      updateTokenUI();
-      startLiveFeeds();
+
+    hudCanvas.addEventListener('pointermove', (e) => {
+      const prev = activePointers.get(e.pointerId);
+      if (!prev) {
+        if (e.pointerType === 'mouse') {
+          hoveredNode = findNodeAtScreen(e.clientX, e.clientY);
+          hudCanvas.classList.toggle('pointer', !!hoveredNode);
+        }
+        return;
+      }
+
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      prev.x = e.clientX;
+      prev.y = e.clientY;
+
+      if (activePointers.size === 1) {
+        if (dragMode === 'pan') {
+          panCameraByScreenDelta(dx, dy);
+        } else if (dragMode === 'rotate') {
+          const cx = width / 2;
+          const cy = height / 2;
+          const a0 = Math.atan2(e.clientY - dy - cy, e.clientX - dx - cx);
+          const a1 = Math.atan2(e.clientY - cy, e.clientX - cx);
+          const dAngle = normalizeAngle(a1 - a0);
+          camera.rotation += dAngle;
+          camera.targetRotation = camera.rotation;
+        }
+      } else if (activePointers.size === 2 && dragMode === 'pinch') {
+        const pts = Array.from(activePointers.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        const angle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+
+        panCameraByScreenDelta(midX - prevPinchMidX, midY - prevPinchMidY);
+
+        if (prevPinchDist > 4) {
+          const factor = dist / prevPinchDist;
+          zoomAtPoint(factor, midX, midY);
+        }
+
+        const dAngle = normalizeAngle(angle - prevPinchAngle);
+        rotateAtPoint(dAngle, midX, midY);
+
+        prevPinchDist = dist;
+        prevPinchAngle = angle;
+        prevPinchMidX = midX;
+        prevPinchMidY = midY;
+      }
+    });
+
+    function endPointer(e) {
+      if (!activePointers.has(e.pointerId)) return;
+      const wasSingle = activePointers.size === 1;
+      activePointers.delete(e.pointerId);
+
+      if (wasSingle && dragMode === 'pan') {
+        const moved = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
+        const now = performance.now();
+        if (moved < 8 && now - pointerDownTime < 300) {
+          if (now - lastTapTime < 320 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 28) {
+            handleDoubleActivate(e.clientX, e.clientY);
+            lastTapTime = 0;
+          } else {
+            lastTapTime = now;
+            lastTapX = e.clientX;
+            lastTapY = e.clientY;
+            const clicked = findNodeAtScreen(e.clientX, e.clientY);
+            if (clicked && clicked.isHydrated && (e.ctrlKey || e.metaKey || camera.zoom > 12)) {
+              window.open(`https://github.com/${clicked.fullName}`, '_blank', 'noopener,noreferrer');
+            }
+          }
+        }
+      }
+
+      if (activePointers.size === 0) {
+        dragMode = 'none';
+        hudCanvas.classList.remove('dragging');
+      } else if (activePointers.size === 1) {
+        dragMode = 'pan';
+      }
+    }
+
+    hudCanvas.addEventListener('pointerup', endPointer);
+    hudCanvas.addEventListener('pointercancel', endPointer);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === '+' || e.key === '=') {
+        zoomAtPoint(1.25, width / 2, height / 2);
+      } else if (e.key === '-' || e.key === '_') {
+        zoomAtPoint(0.8, width / 2, height / 2);
+      } else if (e.key === 'q' || e.key === 'Q') {
+        rotateAtPoint(-Math.PI / 12, width / 2, height / 2);
+      } else if (e.key === 'e' || e.key === 'E') {
+        rotateAtPoint(Math.PI / 12, width / 2, height / 2);
+      } else if (e.key === 'r' || e.key === 'R') {
+        resetCameraView();
+      }
     });
 
     // =========================================================================
-    // 9. 2D CANVAS FRUSTUM-CULLED LOD OVERLAY RENDERER
+    // 8. 2D CANVAS FRUSTUM-CULLED LOD OVERLAY RENDERER
     // =========================================================================
     function formatStarsShort(num) {
       return num >= 1000 ? `${(num / 1000).toFixed(num >= 100000 ? 0 : 1)}k` : String(num);
@@ -1282,42 +1311,48 @@
       ctx.save();
       ctx.translate(width / 2, height / 2);
       ctx.scale(camera.zoom, camera.zoom);
+      ctx.rotate(camera.rotation);
       ctx.translate(-camera.x, -camera.y);
 
-      // 1. Domain Galaxy Watermarks (visible at overview zoom)
+      // 1. Domain Galaxy Watermarks (upright at any rotation, visible at overview zoom)
       if (camera.zoom < 1.6) {
         const alpha = Math.max(0, Math.min(0.24, (1.6 - camera.zoom) * 0.22));
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.font = '700 175px Inter, sans-serif';
+        ctx.font = '700 175px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
         for (const key of DOMAIN_KEYS) {
           const dom = DOMAINS[key];
           const c = getDomainCenter(key);
+          ctx.save();
+          ctx.translate(c.x, c.y);
+          ctx.rotate(-camera.rotation);
           ctx.fillStyle = dom.hex;
           ctx.globalAlpha = alpha;
-          ctx.fillText(dom.label.toUpperCase(), c.x, c.y);
+          ctx.fillText(dom.label.toUpperCase(), 0, 0);
+          ctx.restore();
         }
         ctx.globalAlpha = 1;
       }
 
-      // 2. Highlight Hovered Node's Connected Channels
-      if (hoveredNode) {
-        const neighbors = adjacency[hoveredNode.idx];
-        const domHex = DOMAINS[hoveredNode.domain].hex;
-        ctx.strokeStyle = domHex;
-        ctx.lineWidth = Math.max(0.6, 1.8 / Math.sqrt(camera.zoom));
-        ctx.globalAlpha = 0.72;
+      // 2. Expanding Shockwave Ripples
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rp = ripples[i];
+        rp.radius += (rp.maxRadius - rp.radius) * 0.08 + 0.6;
+        rp.alpha *= 0.94;
+        if (rp.alpha < 0.02 || rp.radius >= rp.maxRadius) {
+          ripples.splice(i, 1);
+          continue;
+        }
         ctx.beginPath();
-        for (let i = 0; i < neighbors.length; i++) {
-          const nb = nodes[neighbors[i]];
-          ctx.moveTo(hoveredNode.x, hoveredNode.y);
-          ctx.lineTo(nb.x, nb.y);
-        }
+        ctx.arc(rp.x, rp.y, rp.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = rp.color;
+        ctx.globalAlpha = rp.alpha;
+        ctx.lineWidth = (rp.isLive ? 2.2 : 1.3) / camera.zoom;
         ctx.stroke();
-        ctx.globalAlpha = 1;
       }
+      ctx.globalAlpha = 1;
 
-      // 3. Traveling Commit Light-Packets
+      // 3. Traveling Ecosystem Edge Pulses
       for (let i = pulses.length - 1; i >= 0; i--) {
         const p = pulses[i];
         p.progress += p.speed;
@@ -1329,45 +1364,39 @@
         const b = nodes[p.bIdx];
         const px = a.x + (b.x - a.x) * p.progress;
         const py = a.y + (b.y - a.y) * p.progress;
-        const pr = Math.max(1.8, (p.isLive ? 6.5 : 3.5) / Math.sqrt(camera.zoom));
-
-        const g = ctx.createRadialGradient(px, py, 0, px, py, pr * 3);
-        g.addColorStop(0, p.isLive ? 'rgba(52, 211, 153, 1)' : p.color);
-        g.addColorStop(1, 'rgba(3, 6, 15, 0)');
-        ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(px, py, pr * 3, 0, Math.PI * 2);
+        ctx.arc(px, py, (p.isLive ? 3.4 : 2.1) / Math.max(0.25, camera.zoom * 0.8), 0, Math.PI * 2);
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = Math.sin(p.progress * Math.PI);
         ctx.fill();
-      }
-
-      // 4. Expanding Shockwave Ripples
-      for (let i = ripples.length - 1; i >= 0; i--) {
-        const r = ripples[i];
-        r.radius += (r.maxRadius - r.radius) * 0.05;
-        r.alpha *= 0.96;
-        if (r.alpha < 0.02) {
-          ripples.splice(i, 1);
-          continue;
-        }
-        ctx.beginPath();
-        ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
-        ctx.strokeStyle = r.color;
-        ctx.globalAlpha = r.alpha;
-        ctx.lineWidth = Math.max(0.5, (r.isLive ? 2.4 : 1.2) / Math.sqrt(camera.zoom));
-        ctx.stroke();
       }
       ctx.globalAlpha = 1;
 
-      // 5. Frustum-Culled LOD Node Details (Labels, Stars, Avatars, Live Commit Pills)
-      const pad = 120 / camera.zoom;
-      const minX = camera.x - (width / 2) / camera.zoom - pad;
-      const maxX = camera.x + (width / 2) / camera.zoom + pad;
-      const minY = camera.y - (height / 2) / camera.zoom - pad;
-      const maxY = camera.y + (height / 2) / camera.zoom + pad;
+      // 4. Hovered Node Highlighted Edges
+      if (hoveredNode) {
+        const nbrs = adjacency[hoveredNode.idx];
+        ctx.beginPath();
+        for (let i = 0; i < nbrs.length; i++) {
+          const nb = nodes[nbrs[i]];
+          ctx.moveTo(hoveredNode.x, hoveredNode.y);
+          ctx.lineTo(nb.x, nb.y);
+        }
+        ctx.strokeStyle = DOMAINS[hoveredNode.domain].hex;
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = 1.4 / camera.zoom;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
 
-      const visible = queryViewportNodes(minX, maxX, minY, maxY);
+      // 5. Frustum-Culled LOD Node Details (rotation-safe circumscribed bounding box)
+      const halfDiag = (Math.hypot(width, height) * 0.5) / camera.zoom + 120 / camera.zoom;
+      const visible = queryViewportNodes(
+        camera.x - halfDiag,
+        camera.x + halfDiag,
+        camera.y - halfDiag,
+        camera.y + halfDiag
+      );
 
-      // Prioritize highest-star & core nodes so labels stay ultra-clean at 60 FPS
       if (visible.length > 160) {
         visible.sort((a, b) => b.stars - a.stars);
       }
@@ -1379,21 +1408,27 @@
         const isHovered = n === hoveredNode;
         const domHex = DOMAINS[n.domain].hex;
 
-        // Floating Live PushEvent Commit Pill
+        // Floating Live PushEvent Commit Pill (upright)
         if (n.toastAlpha > 0.03 && n.lastCommit && camera.zoom < 8) {
           const pf = 11 / camera.zoom;
           ctx.save();
+          ctx.translate(n.x, n.y);
+          ctx.rotate(-camera.rotation);
           ctx.globalAlpha = Math.min(1, n.toastAlpha * 1.4);
-          ctx.font = `500 ${pf}px "JetBrains Mono", monospace`;
+          ctx.font = `500 ${pf}px ui-monospace, SFMono-Regular, Menlo, monospace`;
           const txt = `● ${n.name} · ${n.lastCommit.message.slice(0, 34)}`;
           const tw = ctx.measureText(txt).width;
-          const bx = n.x + n.radius + pf * 0.6;
-          const by = n.y - pf;
+          const bx = n.radius + pf * 0.6;
+          const by = -pf;
           ctx.fillStyle = 'rgba(4, 24, 18, 0.9)';
           ctx.strokeStyle = 'rgba(52, 211, 153, 0.75)';
           ctx.lineWidth = 1 / camera.zoom;
           ctx.beginPath();
-          ctx.roundRect(bx, by, tw + pf * 1.4, pf * 2.0, pf * 0.6);
+          if (typeof ctx.roundRect === 'function') {
+            ctx.roundRect(bx, by, tw + pf * 1.4, pf * 2.0, pf * 0.6);
+          } else {
+            ctx.rect(bx, by, tw + pf * 1.4, pf * 2.0);
+          }
           ctx.fill();
           ctx.stroke();
           ctx.fillStyle = '#6ee7b7';
@@ -1403,41 +1438,43 @@
           ctx.restore();
         }
 
-        // Deep Zoom (8x -> 100x): Crisp Circular Avatars + Exact Inspection Card
+        // Deep Zoom (8x -> 100x): Crisp Upright Circular Avatars + Honest Inspection Card
         if (camera.zoom >= 8) {
           const r = n.radius;
-          const av = n.isHydrated ? requestAvatar(n.owner) : null;
+          const av = n.isHydrated && navigator.onLine ? requestAvatar(n.owner) : null;
 
-          // Dark backing circle
+          ctx.save();
+          ctx.translate(n.x, n.y);
+          ctx.rotate(-camera.rotation);
+
           ctx.beginPath();
-          ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
           ctx.fillStyle = '#091122';
           ctx.fill();
 
           if (av && av.loaded && !av.failed) {
             ctx.save();
             ctx.beginPath();
-            ctx.arc(n.x, n.y, r * 0.92, 0, Math.PI * 2);
+            ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2);
             ctx.clip();
-            ctx.drawImage(av.img, n.x - r * 0.92, n.y - r * 0.92, r * 1.84, r * 1.84);
+            ctx.drawImage(av.img, -r * 0.92, -r * 0.92, r * 1.84, r * 1.84);
             ctx.restore();
           } else {
             ctx.fillStyle = domHex;
             ctx.globalAlpha = 0.25;
             ctx.beginPath();
-            ctx.arc(n.x, n.y, r * 0.88, 0, Math.PI * 2);
+            ctx.arc(0, 0, r * 0.88, 0, Math.PI * 2);
             ctx.fill();
             ctx.globalAlpha = 1;
             ctx.fillStyle = '#f8fafc';
-            ctx.font = `700 ${r * 0.78}px Inter, sans-serif`;
+            ctx.font = `700 ${r * 0.78}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(n.name.slice(0, 2).toUpperCase(), n.x, n.y);
+            ctx.fillText(n.name.slice(0, 2).toUpperCase(), 0, 0);
           }
 
-          // Ring border
           ctx.beginPath();
-          ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
           ctx.strokeStyle = n.glow > 0.1 && n.isLiveHit ? '#34d399' : (isHovered ? '#ffffff' : domHex);
           ctx.lineWidth = r * 0.08;
           ctx.stroke();
@@ -1446,41 +1483,47 @@
             drawnLabels++;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'top';
-            ctx.font = `700 ${r * 0.28}px Inter, sans-serif`;
+            ctx.font = `700 ${r * 0.28}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
             ctx.fillStyle = '#ffffff';
-            ctx.fillText(n.fullName, n.x, n.y + r * 1.18);
+            ctx.fillText(n.fullName, 0, r * 1.18);
 
-            ctx.font = `500 ${r * 0.19}px "JetBrains Mono", monospace`;
+            ctx.font = `500 ${r * 0.19}px ui-monospace, SFMono-Regular, Menlo, monospace`;
             ctx.fillStyle = '#fbbf24';
-            ctx.fillText(`★ ${n.stars.toLocaleString('en-US')}  •  ${n.lang}  •  ${DOMAINS[n.domain].label}`, n.x, n.y + r * 1.54);
+            const badge = n.isHydrated ? (n.isCore ? '★ 50k+ HUB' : 'LIVE') : 'GEN';
+            ctx.fillText(`★ ${n.stars.toLocaleString('en-US')}  •  ${n.lang}  •  ${badge}`, 0, r * 1.54);
 
             if (n.lastCommit) {
-              ctx.font = `500 ${r * 0.16}px "JetBrains Mono", monospace`;
+              ctx.font = `500 ${r * 0.16}px ui-monospace, SFMono-Regular, Menlo, monospace`;
               ctx.fillStyle = '#34d399';
-              ctx.fillText(`● ${n.lastCommit.sha} ${n.lastCommit.author}: "${n.lastCommit.message}"`, n.x, n.y + r * 1.84);
-            } else {
-              ctx.font = `400 ${r * 0.15}px Inter, sans-serif`;
+              ctx.fillText(`● ${n.lastCommit.sha} ${n.lastCommit.author}: "${n.lastCommit.message}"`, 0, r * 1.84);
+            } else if (n.isHydrated && camera.zoom > 12) {
+              ctx.font = `400 ${r * 0.15}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
               ctx.fillStyle = '#64748b';
-              ctx.fillText('Click to open on GitHub ↗', n.x, n.y + r * 1.84);
+              ctx.fillText('Click to open on GitHub ↗', 0, r * 1.84);
             }
           }
+          ctx.restore();
           continue;
         }
 
-        // Overview & Mid Zoom Labels (0.15x -> 8x)
+        // Overview & Mid Zoom Labels (0.15x -> 8x, upright at any rotation)
         const shouldShowLabel = isHovered || (drawnLabels < maxLabels && (camera.zoom >= 1.2 || n.isCore));
         if (shouldShowLabel) {
           drawnLabels++;
           const fontSize = (isHovered ? 12.5 : (n.isCore ? 11 : 10)) / camera.zoom;
-          ctx.font = `600 ${fontSize}px Inter, sans-serif`;
+          ctx.save();
+          ctx.translate(n.x, n.y);
+          ctx.rotate(-camera.rotation);
+          ctx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'top';
           ctx.fillStyle = isHovered ? '#ffffff' : '#e2e8f0';
-          ctx.fillText(n.name, n.x, n.y + n.radius + fontSize * 0.35);
+          ctx.fillText(n.name, 0, n.radius + fontSize * 0.35);
 
-          ctx.font = `500 ${fontSize * 0.84}px "JetBrains Mono", monospace`;
+          ctx.font = `500 ${fontSize * 0.84}px ui-monospace, SFMono-Regular, Menlo, monospace`;
           ctx.fillStyle = '#fbbf24';
-          ctx.fillText(`★ ${formatStarsShort(n.stars)}`, n.x, n.y + n.radius + fontSize * 1.5);
+          ctx.fillText(`★ ${formatStarsShort(n.stars)}`, 0, n.radius + fontSize * 1.5);
+          ctx.restore();
         }
       }
 
@@ -1488,9 +1531,11 @@
     }
 
     // =========================================================================
-    // 10. MAIN 60 FPS ANIMATION LOOP & RESIZE
+    // 9. MAIN 60 FPS ANIMATION LOOP, ADAPTIVE RESIZE & VISIBILITY PAUSE
     // =========================================================================
-    function resize() {
+    let rafId = null;
+
+    function resize(isInitial = false) {
       width = window.innerWidth;
       height = window.innerHeight;
       dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1498,23 +1543,37 @@
       glCanvas.height = hudCanvas.height = Math.floor(height * dpr);
       glCanvas.style.width = hudCanvas.style.width = `${width}px`;
       glCanvas.style.height = hudCanvas.style.height = `${height}px`;
+
+      const prevBase = baseOverviewZoom;
+      baseOverviewZoom = computeAdaptiveOverviewZoom(width, height);
+      if (isInitial || Math.abs(camera.targetZoom - prevBase) < 0.025) {
+        camera.zoom = camera.targetZoom = baseOverviewZoom;
+      }
     }
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', () => resize(false));
+    window.addEventListener('orientationchange', () => setTimeout(() => resize(false), 120));
 
     function tick() {
-      // Smooth inertial camera interpolation
+      if (document.hidden) {
+        rafId = null;
+        return;
+      }
+
       camera.x += (camera.targetX - camera.x) * 0.14;
       camera.y += (camera.targetY - camera.y) * 0.14;
       camera.zoom += (camera.targetZoom - camera.zoom) * 0.14;
-      zoomReadout.textContent = `${camera.zoom.toFixed(camera.zoom >= 10 ? 0 : 1)}x`;
+      camera.rotation += normalizeAngle(camera.targetRotation - camera.rotation) * 0.16;
 
-      // Decay active WebGL node glows & live commit toasts
+      zoomReadout.textContent = `${camera.zoom.toFixed(camera.zoom >= 10 ? 0 : 1)}x`;
+      const deg = ((Math.round((camera.rotation * 180) / Math.PI) % 360) + 360) % 360;
+      rotReadout.textContent = `${deg}°`;
+
       if (activeGlowIndices.size > 0) {
         for (const idx of activeGlowIndices) {
           const n = nodes[idx];
           n.glow = Math.max(0, n.glow - (n.isLiveHit ? 0.005 : 0.014));
           if (n.toastAlpha > 0) n.toastAlpha = Math.max(0, n.toastAlpha - 0.0025);
-          nodeGlowArray[idx] = n.glow;
+          if (nodeGlowArray) nodeGlowArray[idx] = n.glow;
           if (n.glow <= 0 && n.toastAlpha <= 0) {
             activeGlowIndices.delete(idx);
           }
@@ -1524,16 +1583,30 @@
 
       renderWebGL();
       renderHUD();
-      requestAnimationFrame(tick);
+      rafId = requestAnimationFrame(tick);
     }
 
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        stopFeeds();
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      } else {
+        startLiveFeeds();
+        if (rafId === null) {
+          rafId = requestAnimationFrame(tick);
+        }
+      }
+    });
+
     window.onload = function () {
-      resize();
+      resize(true);
       buildConstellation();
       initWebGL();
-      updateTokenUI();
       startLiveFeeds();
-      requestAnimationFrame(tick);
+      rafId = requestAnimationFrame(tick);
     };
   </script>
 </body>
