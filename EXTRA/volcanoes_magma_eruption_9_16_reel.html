@@ -1,0 +1,1254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Viewport configuration for responsive 9:16 vertical stage scaling -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Volcanoes &amp; Magma Eruption Reel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Reset & Obsidian Backdrop */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #0A0B0E;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* 9:16 Vertical Stage Container */
+    #reel-stage {
+      position: relative;
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+      background-color: #0A0B0E;
+      overflow: hidden;
+      cursor: pointer;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.05);
+    }
+
+    /* Full-bleed Canvas inside 9:16 Stage */
+    #reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Hairline 2px Top Progress Bar Only (No Text) */
+    #progress-track {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.12);
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    #progress-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #FF6B2B 0%, #FFB84D 55%, #FF3B1F 100%);
+      box-shadow: 0 0 10px rgba(255, 120, 45, 0.85);
+      transform-origin: left center;
+      will-change: width;
+    }
+  </style>
+</head>
+<body>
+  <!-- Zero-UI, Zero-Text 9:16 Vertical Stage -->
+  <div id="reel-stage" role="application" aria-label="Animated Visual Reel">
+    <div id="progress-track">
+      <div id="progress-fill"></div>
+    </div>
+    <canvas id="reel-canvas"></canvas>
+  </div>
+
+  <script>
+    /**
+     * Seamless 9:16 Vertical Motion Graphics Reel:
+     * Rotating Earth -> Tectonic Plate & Mantle Convection / Melting ->
+     * Conduit Surge & Stratovolcano Lava Eruption -> Smooth Return & Loop.
+     * Reference coordinates: 1080 x 1920 scaled responsively to stage.
+     * Strictly zero on-screen text, zero UI buttons, hairline 2px progress bar only.
+     */
+    (function () {
+      "use strict";
+
+      const REF_W = 1080;
+      const REF_H = 1920;
+      const LOOP_DURATION = 26.0; // seconds per seamless cycle
+
+      const stage = document.getElementById("reel-stage");
+      const canvas = document.getElementById("reel-canvas");
+      const ctx = canvas.getContext("2d");
+      const progressFill = document.getElementById("progress-fill");
+
+      // Offscreen buffers for fast, rich procedural layers (Earth sphere & starfield)
+      const earthTexCanvas = document.createElement("canvas");
+      earthTexCanvas.width = 1024;
+      earthTexCanvas.height = 512;
+      const earthTexCtx = earthTexCanvas.getContext("2d");
+
+      const cloudTexCanvas = document.createElement("canvas");
+      cloudTexCanvas.width = 1024;
+      cloudTexCanvas.height = 512;
+      const cloudTexCtx = cloudTexCanvas.getContext("2d");
+
+      // Playback & Audio State
+      let isPlaying = true;
+      let audioUnlocked = false;
+      let elapsedTime = 0;
+      let lastTimestamp = null;
+      let lastSpokenBeat = -1;
+
+      // Spring physics state for eruption impulses & tectonic shifts
+      const eruptionSpring = {
+        pos: 0,
+        vel: 0,
+        stiffness: 155,
+        damping: 11.5
+      };
+
+      const cameraShake = {
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        stiffness: 220,
+        damping: 14
+      };
+
+      const plateSpring = {
+        pos: 0,
+        vel: 0,
+        stiffness: 68,
+        damping: 13
+      };
+
+      // Deterministic PRNG for repeatable motion & particle layout
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      const rng = mulberry32(420192);
+
+      // Starfield particles in deep space
+      const stars = Array.from({ length: 240 }, () => ({
+        x: rng() * REF_W,
+        y: rng() * REF_H,
+        r: 0.7 + rng() * 2.1,
+        alpha: 0.2 + rng() * 0.75,
+        twinkleSpeed: 0.8 + rng() * 2.4,
+        phase: rng() * Math.PI * 2,
+        parallax: 0.12 + rng() * 0.35
+      }));
+
+      // Rising magma plumes & convection heat orbs in mantle cross-section
+      const mantlePlumes = Array.from({ length: 14 }, (_, i) => ({
+        offsetX: (rng() - 0.5) * 420,
+        phase: i / 14,
+        speed: 0.14 + rng() * 0.08,
+        radius: 26 + rng() * 34,
+        wobbleFreq: 2.0 + rng() * 2.2,
+        wobbleAmp: 18 + rng() * 24
+      }));
+
+      // Convection loop tracers in left & right mantle cells
+      const convectionLoops = Array.from({ length: 18 }, (_, i) => ({
+        side: i % 2 === 0 ? -1 : 1,
+        t: rng(),
+        speed: 0.09 + rng() * 0.06,
+        scale: 0.55 + rng() * 0.65,
+        heat: 0.4 + rng() * 0.6
+      }));
+
+      // Eruption embers, sparks, and volcanic ash particles
+      const MAX_PARTICLES = 260;
+      const particles = Array.from({ length: MAX_PARTICLES }, () => ({
+        active: false,
+        x: 0,
+        y: 0,
+        vx: 0,
+        vy: 0,
+        size: 3,
+        life: 0,
+        maxLife: 1,
+        type: "ember", // "ember" | "ash" | "spark"
+        rotation: 0,
+        vRot: 0
+      }));
+
+      let particleCursor = 0;
+
+      function spawnParticle(x, y, vx, vy, size, maxLife, type) {
+        const p = particles[particleCursor];
+        particleCursor = (particleCursor + 1) % MAX_PARTICLES;
+        p.active = true;
+        p.x = x;
+        p.y = y;
+        p.vx = vx;
+        p.vy = vy;
+        p.size = size;
+        p.life = 0;
+        p.maxLife = maxLife;
+        p.type = type;
+        p.rotation = rng() * Math.PI * 2;
+        p.vRot = (rng() - 0.5) * 7;
+      }
+
+      // Procedural Web Audio Synthesizer for volcano rumble, magma hiss & eruption bursts
+      const AudioEngine = {
+        ctx: null,
+        masterGain: null,
+        rumbleGain: null,
+        rumbleFilter: null,
+        initialized: false,
+
+        init() {
+          if (this.initialized) return;
+          try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            this.ctx = new AudioCtx();
+
+            this.masterGain = this.ctx.createGain();
+            this.masterGain.gain.setValueAtTime(0.42, this.ctx.currentTime);
+            this.masterGain.connect(this.ctx.destination);
+
+            // Continuous low-frequency magma/tectonic rumble generator
+            const bufferSize = this.ctx.sampleRate * 3;
+            const noiseBuffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+            const data = noiseBuffer.getChannelData(0);
+            let lastOut = 0;
+            for (let i = 0; i < bufferSize; i++) {
+              const white = Math.random() * 2 - 1;
+              // Pink/brownish noise integration for deep geological rumble
+              data[i] = (lastOut + 0.035 * white) / 1.035;
+              lastOut = data[i];
+              data[i] *= 2.8;
+            }
+
+            const rumbleSource = this.ctx.createBufferSource();
+            rumbleSource.buffer = noiseBuffer;
+            rumbleSource.loop = true;
+
+            this.rumbleFilter = this.ctx.createBiquadFilter();
+            this.rumbleFilter.type = "lowpass";
+            this.rumbleFilter.frequency.setValueAtTime(95, this.ctx.currentTime);
+            this.rumbleFilter.Q.setValueAtTime(2.2, this.ctx.currentTime);
+
+            this.rumbleGain = this.ctx.createGain();
+            this.rumbleGain.gain.setValueAtTime(0.08, this.ctx.currentTime);
+
+            rumbleSource.connect(this.rumbleFilter);
+            this.rumbleFilter.connect(this.rumbleGain);
+            this.rumbleGain.connect(this.masterGain);
+            rumbleSource.start();
+
+            this.initialized = true;
+          } catch (err) {
+            // Audio context unavailable or blocked
+          }
+        },
+
+        unlock() {
+          this.init();
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+          audioUnlocked = true;
+        },
+
+        updateRumble(intensity) {
+          if (!this.initialized || !this.ctx || this.ctx.state !== "running") return;
+          const now = this.ctx.currentTime;
+          const clamped = Math.max(0, Math.min(1, intensity));
+          const targetFreq = 75 + clamped * 175;
+          const targetGain = 0.05 + clamped * 0.45;
+          this.rumbleFilter.frequency.setTargetAtTime(targetFreq, now, 0.08);
+          this.rumbleGain.gain.setTargetAtTime(targetGain, now, 0.08);
+        },
+
+        triggerBurst(power = 1.0) {
+          if (!this.initialized || !this.ctx || this.ctx.state !== "running") return;
+          const now = this.ctx.currentTime;
+
+          // Deep sub-bass boom
+          const osc = this.ctx.createOscillator();
+          const oscGain = this.ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(115 * Math.min(1.3, 0.8 + power * 0.4), now);
+          osc.frequency.exponentialRampToValueAtTime(32, now + 0.75);
+
+          oscGain.gain.setValueAtTime(0.001, now);
+          oscGain.gain.linearRampToValueAtTime(0.48 * Math.min(1, power), now + 0.02);
+          oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.8);
+
+          osc.connect(oscGain);
+          oscGain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 0.82);
+
+          // Filtered crackle/steam burst
+          const burstLen = Math.floor(this.ctx.sampleRate * 0.65);
+          const burstBuf = this.ctx.createBuffer(1, burstLen, this.ctx.sampleRate);
+          const ch = burstBuf.getChannelData(0);
+          for (let i = 0; i < burstLen; i++) {
+            ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (burstLen * 0.35));
+          }
+
+          const src = this.ctx.createBufferSource();
+          src.buffer = burstBuf;
+
+          const bandpass = this.ctx.createBiquadFilter();
+          bandpass.type = "bandpass";
+          bandpass.frequency.setValueAtTime(620, now);
+          bandpass.Q.setValueAtTime(0.9, now);
+
+          const bGain = this.ctx.createGain();
+          bGain.gain.setValueAtTime(0.24 * Math.min(1, power), now);
+          bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+
+          src.connect(bandpass);
+          bandpass.connect(bGain);
+          bGain.connect(this.masterGain);
+          src.start(now);
+        },
+
+        speakNarration(line) {
+          if (!audioUnlocked || !("speechSynthesis" in window)) return;
+          try {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(line);
+            utter.rate = 1.02;
+            utter.pitch = 0.92;
+            utter.volume = 0.85;
+            window.speechSynthesis.speak(utter);
+          } catch (e) {
+            // Speech synthesis optional fallback
+          }
+        }
+      };
+
+      // Build procedural Earth continents & swirling cloud maps once
+      function buildEarthTextures() {
+        const w = earthTexCanvas.width;
+        const h = earthTexCanvas.height;
+        const pRng = mulberry32(88421);
+
+        // Deep ocean base gradient
+        const oceanGrad = earthTexCtx.createLinearGradient(0, 0, 0, h);
+        oceanGrad.addColorStop(0, "#123456");
+        oceanGrad.addColorStop(0.5, "#0B2545");
+        oceanGrad.addColorStop(1, "#13315C");
+        earthTexCtx.fillStyle = oceanGrad;
+        earthTexCtx.fillRect(0, 0, w, h);
+
+        // Subtle latitude/longitude bathymetry rings
+        earthTexCtx.strokeStyle = "rgba(96, 165, 250, 0.06)";
+        earthTexCtx.lineWidth = 1;
+        for (let y = 32; y < h; y += 32) {
+          earthTexCtx.beginPath();
+          earthTexCtx.moveTo(0, y);
+          earthTexCtx.lineTo(w, y);
+          earthTexCtx.stroke();
+        }
+
+        // Stylized continental landmasses (wrapped horizontally for seamless rotation)
+        const continents = [
+          { cx: 190, cy: 175, rx: 105, ry: 72, rot: -0.25, color: "#2D6A4F", rim: "#52B788" },
+          { cx: 255, cy: 310, rx: 68, ry: 96, rot: 0.18, color: "#1B4332", rim: "#40916C" },
+          { cx: 520, cy: 155, rx: 95, ry: 55, rot: 0.08, color: "#386641", rim: "#6A994E" },
+          { cx: 545, cy: 275, rx: 78, ry: 92, rot: -0.1, color: "#7F5539", rim: "#B08968" },
+          { cx: 745, cy: 185, rx: 135, ry: 78, rot: 0.12, color: "#2D6A4F", rim: "#74C69D" },
+          { cx: 830, cy: 335, rx: 66, ry: 44, rot: -0.2, color: "#9C6644", rim: "#DDB892" },
+          // Wrapped edge landmass for seamless seam
+          { cx: w + 190, cy: 175, rx: 105, ry: 72, rot: -0.25, color: "#2D6A4F", rim: "#52B788" },
+          { cx: -834, cy: 185, rx: 135, ry: 78, rot: 0.12, color: "#2D6A4F", rim: "#74C69D" }
+        ];
+
+        for (const c of continents) {
+          earthTexCtx.save();
+          earthTexCtx.translate(c.cx, c.cy);
+          earthTexCtx.rotate(c.rot);
+
+          earthTexCtx.beginPath();
+          const pts = 28;
+          for (let i = 0; i <= pts; i++) {
+            const a = (i / pts) * Math.PI * 2;
+            const jag = 0.78 + 0.32 * Math.sin(a * 5 + c.cx) * Math.cos(a * 3);
+            const px = Math.cos(a) * c.rx * jag;
+            const py = Math.sin(a) * c.ry * jag;
+            if (i === 0) earthTexCtx.moveTo(px, py);
+            else earthTexCtx.lineTo(px, py);
+          }
+          earthTexCtx.closePath();
+
+          earthTexCtx.fillStyle = c.color;
+          earthTexCtx.fill();
+          earthTexCtx.lineWidth = 3;
+          earthTexCtx.strokeStyle = c.rim;
+          earthTexCtx.stroke();
+          earthTexCtx.restore();
+        }
+
+        // Polar ice caps
+        earthTexCtx.fillStyle = "rgba(226, 241, 255, 0.85)";
+        earthTexCtx.fillRect(0, 0, w, 24);
+        earthTexCtx.fillRect(0, h - 22, w, 22);
+
+        // Swirling cloud bands on separate canvas
+        cloudTexCtx.clearRect(0, 0, w, h);
+        for (let i = 0; i < 42; i++) {
+          const cx = pRng() * w;
+          const cy = 36 + pRng() * (h - 72);
+          const cw = 55 + pRng() * 145;
+          const ch = 10 + pRng() * 22;
+
+          for (const wrapOffset of [-w, 0, w]) {
+            const grad = cloudTexCtx.createRadialGradient(
+              cx + wrapOffset,
+              cy,
+              2,
+              cx + wrapOffset,
+              cy,
+              cw * 0.6
+            );
+            grad.addColorStop(0, "rgba(255, 255, 255, 0.34)");
+            grad.addColorStop(0.6, "rgba(224, 242, 254, 0.14)");
+            grad.addColorStop(1, "rgba(255, 255, 255, 0)");
+
+            cloudTexCtx.save();
+            cloudTexCtx.translate(cx + wrapOffset, cy);
+            cloudTexCtx.scale(1, ch / (cw * 0.5));
+            cloudTexCtx.beginPath();
+            cloudTexCtx.arc(0, 0, cw * 0.5, 0, Math.PI * 2);
+            cloudTexCtx.fillStyle = grad;
+            cloudTexCtx.fill();
+            cloudTexCtx.restore();
+          }
+        }
+      }
+
+      // Easing utilities
+      function clamp01(x) {
+        return Math.max(0, Math.min(1, x));
+      }
+
+      function smoothstep(edge0, edge1, x) {
+        const t = clamp01((x - edge0) / (edge1 - edge0));
+        return t * t * (3 - 2 * t);
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      // Resize canvas to match 9:16 stage pixel density cleanly
+      function resizeCanvas() {
+        const rect = stage.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.round(rect.width * dpr));
+        canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      }
+
+      // Update spring physics
+      function stepSpring(spring, target, dt) {
+        const force = (target - spring.pos) * spring.stiffness;
+        const dampingForce = -spring.vel * spring.damping;
+        spring.vel += (force + dampingForce) * dt;
+        spring.pos += spring.vel * dt;
+      }
+
+      // Draw deep space backdrop and parallax stars
+      function drawSpaceAndStars(t, camX, camY, zoom, darkFactor) {
+        const bgGrad = ctx.createRadialGradient(
+          REF_W * 0.5,
+          REF_H * 0.38,
+          60,
+          REF_W * 0.5,
+          REF_H * 0.5,
+          REF_H * 0.85
+        );
+        bgGrad.addColorStop(0, "#121622");
+        bgGrad.addColorStop(0.55, "#0A0B0E");
+        bgGrad.addColorStop(1, "#060709");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, REF_W, REF_H);
+
+        // Subtle nebula glow shifted by magma heat during eruption phases
+        const heatGlow = clamp01(darkFactor);
+        const nebGrad = ctx.createRadialGradient(
+          REF_W * 0.5,
+          REF_H * 0.45,
+          40,
+          REF_W * 0.5,
+          REF_H * 0.45,
+          680
+        );
+        nebGrad.addColorStop(0, `rgba(255, 88, 28, ${0.06 + heatGlow * 0.14})`);
+        nebGrad.addColorStop(0.5, `rgba(56, 97, 168, ${0.08 * (1 - heatGlow * 0.5)})`);
+        nebGrad.addColorStop(1, "rgba(10, 11, 14, 0)");
+        ctx.fillStyle = nebGrad;
+        ctx.fillRect(0, 0, REF_W, REF_H);
+
+        for (const s of stars) {
+          const px = ((s.x - (camX - REF_W * 0.5) * s.parallax) % REF_W + REF_W) % REF_W;
+          const py = ((s.y - (camY - REF_H * 0.5) * s.parallax) % REF_H + REF_H) % REF_H;
+          const twinkle = 0.55 + 0.45 * Math.sin(t * s.twinkleSpeed + s.phase);
+          ctx.beginPath();
+          ctx.arc(px, py, s.r * Math.max(0.6, 1 / Math.sqrt(zoom)), 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(226, 238, 255, ${s.alpha * twinkle * (1 - heatGlow * 0.55)})`;
+          ctx.fill();
+        }
+      }
+
+      // Draw 3D-shaded rotating Earth with atmospheric rim and glowing volcanic fault rings
+      function drawRotatingEarth(t, cx, cy, radius, rotationAngle, tectonicFocus) {
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Outer atmospheric aura
+        const atmoGrad = ctx.createRadialGradient(0, 0, radius * 0.94, 0, 0, radius * 1.24);
+        atmoGrad.addColorStop(0, "rgba(56, 189, 248, 0.34)");
+        atmoGrad.addColorStop(0.55, "rgba(37, 99, 235, 0.12)");
+        atmoGrad.addColorStop(1, "rgba(10, 11, 14, 0)");
+        ctx.fillStyle = atmoGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 1.24, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Clip to spherical Earth limb
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.clip();
+
+        // Scroll continental texture horizontally for rotation
+        const texW = earthTexCanvas.width;
+        const texH = earthTexCanvas.height;
+        const scrollX = ((rotationAngle / (Math.PI * 2)) * texW) % texW;
+
+        ctx.save();
+        ctx.rotate(-0.18); // Axial tilt ~10.3 deg aesthetic
+        const drawW = radius * 2.25;
+        const drawH = radius * 2.05;
+        const normScroll = ((scrollX / texW) % 1 + 1) % 1;
+
+        for (let k = -1; k <= 1; k++) {
+          const dx = -drawW * 0.5 + (k - normScroll) * drawW;
+          ctx.drawImage(earthTexCanvas, dx, -drawH * 0.5, drawW, drawH);
+        }
+
+        // Swirling cloud layer moving slightly faster than surface
+        const cloudScroll = (((rotationAngle * 1.28) / (Math.PI * 2)) % 1 + 1) % 1;
+        for (let k = -1; k <= 1; k++) {
+          const dx = -drawW * 0.5 + (k - cloudScroll) * drawW;
+          ctx.drawImage(cloudTexCanvas, dx, -drawH * 0.5, drawW, drawH);
+        }
+
+        // Glowing volcanic fault / tectonic ring belt wrapped across the globe
+        const ringPulse = 0.65 + 0.35 * Math.sin(t * 3.4);
+        ctx.save();
+        ctx.rotate(0.42);
+        const faultGrad = ctx.createLinearGradient(-radius, 0, radius, 0);
+        faultGrad.addColorStop(0, "rgba(255, 90, 31, 0)");
+        faultGrad.addColorStop(0.25, `rgba(255, 107, 43, ${0.45 + tectonicFocus * 0.4})`);
+        faultGrad.addColorStop(0.5, `rgba(255, 200, 92, ${0.85 * ringPulse})`);
+        faultGrad.addColorStop(0.75, `rgba(255, 72, 24, ${0.45 + tectonicFocus * 0.4})`);
+        faultGrad.addColorStop(1, "rgba(255, 90, 31, 0)");
+
+        ctx.strokeStyle = faultGrad;
+        ctx.lineWidth = 7 + tectonicFocus * 8;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, radius * 0.92, radius * 0.28, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Pulsing volcanic hotspot nodes along the tectonic fault ring
+        for (let i = 0; i < 7; i++) {
+          const ang = (i / 7) * Math.PI * 2 + rotationAngle * 0.6;
+          const nx = Math.cos(ang) * radius * 0.85;
+          const ny = Math.sin(ang) * radius * 0.25;
+          if (Math.sin(ang) > -0.25) {
+            const nodeR = (6 + 4 * Math.sin(t * 5 + i)) * (1 + tectonicFocus * 0.5);
+            const nGrad = ctx.createRadialGradient(nx, ny, 1, nx, ny, nodeR * 2.6);
+            nGrad.addColorStop(0, "rgba(255, 245, 190, 0.95)");
+            nGrad.addColorStop(0.4, "rgba(255, 107, 43, 0.75)");
+            nGrad.addColorStop(1, "rgba(255, 59, 31, 0)");
+            ctx.fillStyle = nGrad;
+            ctx.beginPath();
+            ctx.arc(nx, ny, nodeR * 2.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+        ctx.restore();
+
+        // 3D spherical shading (sunlit upper-left, deep terminator shadow on lower-right)
+        const sphereShade = ctx.createRadialGradient(
+          -radius * 0.36,
+          -radius * 0.36,
+          radius * 0.12,
+          radius * 0.1,
+          radius * 0.1,
+          radius * 1.15
+        );
+        sphereShade.addColorStop(0, "rgba(255, 255, 255, 0.22)");
+        sphereShade.addColorStop(0.45, "rgba(10, 15, 30, 0.08)");
+        sphereShade.addColorStop(0.78, "rgba(5, 7, 14, 0.62)");
+        sphereShade.addColorStop(1, "rgba(3, 4, 8, 0.92)");
+        ctx.fillStyle = sphereShade;
+        ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+
+        // Crisp limb highlight
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.45)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius - 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.restore(); // end sphere clip
+        ctx.restore(); // end translate
+      }
+
+      // Draw Tectonic Plate & Mantle Cross-Section (shifting plates, convection currents, magma plumes)
+      function drawTectonicMantle(t, alpha, plateOffset) {
+        if (alpha <= 0.005) return;
+
+        ctx.save();
+        ctx.globalAlpha = clamp01(alpha);
+
+        const topY = 540;
+        const crustBottomY = 790;
+        const mantleBottomY = 1660;
+
+        // Deep mantle background
+        const mantleGrad = ctx.createLinearGradient(0, crustBottomY, 0, mantleBottomY);
+        mantleGrad.addColorStop(0, "#3A130C");
+        mantleGrad.addColorStop(0.45, "#6E1D0E");
+        mantleGrad.addColorStop(0.85, "#A82810");
+        mantleGrad.addColorStop(1, "#FF6B2B");
+        ctx.fillStyle = mantleGrad;
+        ctx.fillRect(-200, crustBottomY, REF_W + 400, mantleBottomY - crustBottomY);
+
+        // Heat convection currents circulating inside mantle
+        for (const loop of convectionLoops) {
+          const cellCenterX = REF_W * 0.5 + loop.side * 285;
+          const cellCenterY = 1190;
+          const rx = 155 * loop.scale;
+          const ry = 260 * loop.scale;
+
+          ctx.strokeStyle = `rgba(255, ${Math.round(115 + loop.heat * 95)}, 45, 0.24)`;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.ellipse(cellCenterX, cellCenterY, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Moving thermal pulse bead along convection loop
+          const ang = loop.t * Math.PI * 2 * loop.side;
+          const bx = cellCenterX + Math.cos(ang) * rx;
+          const by = cellCenterY + Math.sin(ang) * ry;
+          const bGrad = ctx.createRadialGradient(bx, by, 1, bx, by, 26 * loop.scale);
+          bGrad.addColorStop(0, "rgba(255, 235, 150, 0.95)");
+          bGrad.addColorStop(0.5, "rgba(255, 107, 43, 0.5)");
+          bGrad.addColorStop(1, "rgba(255, 59, 31, 0)");
+          ctx.fillStyle = bGrad;
+          ctx.beginPath();
+          ctx.arc(bx, by, 26 * loop.scale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Rising buoyant magma plumes & decompression melting chamber
+        const chamberPulse = 0.88 + 0.12 * Math.sin(t * 5.2);
+        const chamberGrad = ctx.createRadialGradient(
+          REF_W * 0.5,
+          930,
+          18,
+          REF_W * 0.5,
+          960,
+          250 * chamberPulse
+        );
+        chamberGrad.addColorStop(0, "rgba(255, 240, 175, 0.95)");
+        chamberGrad.addColorStop(0.38, "rgba(255, 122, 36, 0.85)");
+        chamberGrad.addColorStop(0.75, "rgba(217, 43, 18, 0.35)");
+        chamberGrad.addColorStop(1, "rgba(217, 43, 18, 0)");
+        ctx.fillStyle = chamberGrad;
+        ctx.beginPath();
+        ctx.ellipse(REF_W * 0.5, 955, 195 * chamberPulse, 130 * chamberPulse, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        for (const plume of mantlePlumes) {
+          const progress = (plume.phase + t * plume.speed) % 1;
+          const py = lerp(1560, 820, progress);
+          const wobble = Math.sin(t * plume.wobbleFreq + plume.phase * 12) * plume.wobbleAmp * (1 - progress * 0.5);
+          const px = REF_W * 0.5 + plume.offsetX * (1 - progress * 0.65) + wobble;
+          const r = plume.radius * (0.7 + 0.55 * Math.sin(progress * Math.PI));
+          const fade = Math.sin(progress * Math.PI);
+
+          const pGrad = ctx.createRadialGradient(px, py, 2, px, py, r * 1.9);
+          pGrad.addColorStop(0, `rgba(255, 232, 140, ${0.9 * fade})`);
+          pGrad.addColorStop(0.45, `rgba(255, 107, 43, ${0.72 * fade})`);
+          pGrad.addColorStop(1, `rgba(239, 68, 68, 0)`);
+
+          ctx.fillStyle = pGrad;
+          ctx.beginPath();
+          ctx.arc(px, py, r * 1.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Left & Right Shifting Tectonic Plates converging/subducting toward central rift/vent
+        const leftShift = plateOffset * 48;
+        const rightShift = -plateOffset * 48;
+
+        // Left tectonic plate
+        ctx.save();
+        ctx.translate(leftShift, 0);
+        const leftPlateGrad = ctx.createLinearGradient(0, topY, 0, crustBottomY + 80);
+        leftPlateGrad.addColorStop(0, "#334155");
+        leftPlateGrad.addColorStop(0.6, "#1E293B");
+        leftPlateGrad.addColorStop(1, "#0F172A");
+        ctx.fillStyle = leftPlateGrad;
+        ctx.beginPath();
+        ctx.moveTo(-220, topY);
+        ctx.lineTo(REF_W * 0.5 - 32, topY);
+        // Subducting edge sloping downward
+        ctx.lineTo(REF_W * 0.5 - 12, crustBottomY + 75);
+        ctx.lineTo(-220, crustBottomY + 25);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Directional motion chevrons along left plate
+        for (let i = 0; i < 3; i++) {
+          const cx = 140 + i * 115 + ((t * 45) % 45);
+          const cy = topY + 115;
+          ctx.strokeStyle = "rgba(251, 146, 60, 0.65)";
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(cx - 18, cy - 18);
+          ctx.lineTo(cx + 8, cy);
+          ctx.lineTo(cx - 18, cy + 18);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Right tectonic plate
+        ctx.save();
+        ctx.translate(rightShift, 0);
+        const rightPlateGrad = ctx.createLinearGradient(0, topY, 0, crustBottomY + 80);
+        rightPlateGrad.addColorStop(0, "#334155");
+        rightPlateGrad.addColorStop(0.6, "#1E293B");
+        rightPlateGrad.addColorStop(1, "#0F172A");
+        ctx.fillStyle = rightPlateGrad;
+        ctx.beginPath();
+        ctx.moveTo(REF_W * 0.5 + 32, topY);
+        ctx.lineTo(REF_W + 220, topY);
+        ctx.lineTo(REF_W + 220, crustBottomY + 25);
+        ctx.lineTo(REF_W * 0.5 + 12, crustBottomY + 75);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Directional motion chevrons along right plate
+        for (let i = 0; i < 3; i++) {
+          const cx = REF_W - 140 - i * 115 - ((t * 45) % 45);
+          const cy = topY + 115;
+          ctx.strokeStyle = "rgba(251, 146, 60, 0.65)";
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(cx + 18, cy - 18);
+          ctx.lineTo(cx - 8, cy);
+          ctx.lineTo(cx + 18, cy + 18);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Glowing magma fissure between shifting plates feeding upward
+        const fissureGrad = ctx.createLinearGradient(0, crustBottomY + 70, 0, topY - 40);
+        fissureGrad.addColorStop(0, "rgba(255, 224, 120, 0.95)");
+        fissureGrad.addColorStop(0.55, "rgba(255, 107, 43, 0.9)");
+        fissureGrad.addColorStop(1, "rgba(255, 59, 31, 0.2)");
+        ctx.fillStyle = fissureGrad;
+        ctx.beginPath();
+        ctx.moveTo(REF_W * 0.5 - 26, crustBottomY + 75);
+        ctx.lineTo(REF_W * 0.5 - 12, topY - 30);
+        ctx.lineTo(REF_W * 0.5 + 12, topY - 30);
+        ctx.lineTo(REF_W * 0.5 + 26, crustBottomY + 75);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // Draw Stratovolcano cone, glowing conduit, molten lava rivers & eruption burst
+      function drawVolcanoAndLava(t, alpha, eruptionPulse) {
+        if (alpha <= 0.005) return;
+
+        ctx.save();
+        ctx.globalAlpha = clamp01(alpha);
+
+        const summitY = 670 - eruptionPulse * 24;
+        const baseY = 1580;
+
+        // Distant atmospheric horizon & cooling volcanic ridge
+        const ridgeGrad = ctx.createLinearGradient(0, summitY + 180, 0, baseY);
+        ridgeGrad.addColorStop(0, "#1C1921");
+        ridgeGrad.addColorStop(1, "#0D0E12");
+        ctx.fillStyle = ridgeGrad;
+        ctx.beginPath();
+        ctx.moveTo(-250, baseY);
+        ctx.lineTo(-250, summitY + 340);
+        ctx.lineTo(190, summitY + 240);
+        ctx.lineTo(REF_W * 0.5 - 160, summitY + 140);
+        ctx.lineTo(REF_W * 0.5 + 160, summitY + 140);
+        ctx.lineTo(REF_W - 180, summitY + 250);
+        ctx.lineTo(REF_W + 250, summitY + 350);
+        ctx.lineTo(REF_W + 250, baseY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Main stratovolcano symmetrical/layered cone
+        const coneGrad = ctx.createLinearGradient(REF_W * 0.5, summitY, REF_W * 0.5, baseY);
+        coneGrad.addColorStop(0, "#27222B");
+        coneGrad.addColorStop(0.35, "#1B1820");
+        coneGrad.addColorStop(1, "#0E0F14");
+        ctx.fillStyle = coneGrad;
+        ctx.beginPath();
+        ctx.moveTo(-320, baseY);
+        ctx.lineTo(REF_W * 0.5 - 105, summitY);
+        ctx.lineTo(REF_W * 0.5 - 65, summitY + 42);
+        ctx.lineTo(REF_W * 0.5 + 65, summitY + 42);
+        ctx.lineTo(REF_W * 0.5 + 105, summitY);
+        ctx.lineTo(REF_W + 320, baseY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Crater rim glow
+        const craterGlow = ctx.createRadialGradient(
+          REF_W * 0.5,
+          summitY + 15,
+          10,
+          REF_W * 0.5,
+          summitY + 15,
+          240 + eruptionPulse * 140
+        );
+        craterGlow.addColorStop(0, "rgba(255, 244, 185, 0.98)");
+        craterGlow.addColorStop(0.32, "rgba(255, 115, 36, 0.85)");
+        craterGlow.addColorStop(0.7, "rgba(239, 68, 68, 0.3)");
+        craterGlow.addColorStop(1, "rgba(239, 68, 68, 0)");
+        ctx.fillStyle = craterGlow;
+        ctx.beginPath();
+        ctx.arc(REF_W * 0.5, summitY + 15, 240 + eruptionPulse * 140, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Central magma conduit & flowing molten lava rivers down flanks
+        const lavaRivers = [
+          // Left main river
+          [
+            [REF_W * 0.5 - 24, summitY + 25],
+            [REF_W * 0.5 - 95, summitY + 240],
+            [REF_W * 0.5 - 210, summitY + 510],
+            [REF_W * 0.5 - 340, baseY - 40]
+          ],
+          // Right main river
+          [
+            [REF_W * 0.5 + 24, summitY + 25],
+            [REF_W * 0.5 + 105, summitY + 250],
+            [REF_W * 0.5 + 235, summitY + 520],
+            [REF_W * 0.5 + 370, baseY - 30]
+          ],
+          // Center-left secondary lava stream
+          [
+            [REF_W * 0.5 - 10, summitY + 28],
+            [REF_W * 0.5 - 38, summitY + 290],
+            [REF_W * 0.5 - 88, summitY + 580],
+            [REF_W * 0.5 - 125, baseY - 20]
+          ]
+        ];
+
+        for (let rIdx = 0; rIdx < lavaRivers.length; rIdx++) {
+          const pts = lavaRivers[rIdx];
+          const flowShift = ((t * 140 + rIdx * 55) % 110);
+
+          // Outer molten red-orange glow
+          ctx.save();
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.strokeStyle = "rgba(255, 82, 24, 0.65)";
+          ctx.lineWidth = 34 + eruptionPulse * 12;
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0], pts[0][1]);
+          ctx.bezierCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1], pts[3][0], pts[3][1]);
+          ctx.stroke();
+
+          // Bright golden-white lava core
+          ctx.strokeStyle = "rgba(255, 224, 128, 0.92)";
+          ctx.lineWidth = 12 + eruptionPulse * 6;
+          ctx.setLineDash([42, 28]);
+          ctx.lineDashOffset = -flowShift;
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0], pts[0][1]);
+          ctx.bezierCurveTo(pts[1][0], pts[1][1], pts[2][0], pts[2][1], pts[3][0], pts[3][1]);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Eruption plume column & incandescent fountain jet above crater
+        const plumeHeight = 420 + eruptionPulse * 310;
+        const plumeWidth = 110 + eruptionPulse * 145;
+        const jetGrad = ctx.createLinearGradient(REF_W * 0.5, summitY + 15, REF_W * 0.5, summitY - plumeHeight);
+        jetGrad.addColorStop(0, "rgba(255, 248, 210, 0.95)");
+        jetGrad.addColorStop(0.22, "rgba(255, 138, 43, 0.85)");
+        jetGrad.addColorStop(0.58, "rgba(180, 48, 22, 0.45)");
+        jetGrad.addColorStop(1, "rgba(38, 36, 44, 0)");
+
+        ctx.fillStyle = jetGrad;
+        ctx.beginPath();
+        ctx.moveTo(REF_W * 0.5 - 48, summitY + 20);
+        ctx.quadraticCurveTo(
+          REF_W * 0.5 - plumeWidth * 0.85,
+          summitY - plumeHeight * 0.55,
+          REF_W * 0.5 - plumeWidth * 1.25,
+          summitY - plumeHeight
+        );
+        ctx.lineTo(REF_W * 0.5 + plumeWidth * 1.25, summitY - plumeHeight);
+        ctx.quadraticCurveTo(
+          REF_W * 0.5 + plumeWidth * 0.85,
+          summitY - plumeHeight * 0.55,
+          REF_W * 0.5 + 48,
+          summitY + 20
+        );
+        ctx.closePath();
+        ctx.fill();
+
+        // Foreground cooling basalt & glowing lava pool at base
+        const poolGrad = ctx.createLinearGradient(0, baseY - 90, 0, REF_H + 120);
+        poolGrad.addColorStop(0, "#121318");
+        poolGrad.addColorStop(0.35, "#26120E");
+        poolGrad.addColorStop(1, "#0A0B0E");
+        ctx.fillStyle = poolGrad;
+        ctx.fillRect(-250, baseY - 40, REF_W + 500, REF_H - baseY + 200);
+
+        // Glowing cracks across foreground lava crust
+        ctx.strokeStyle = `rgba(255, 128, 42, ${0.45 + eruptionPulse * 0.45})`;
+        ctx.lineWidth = 5;
+        for (let i = 0; i < 6; i++) {
+          const sx = 140 + i * 160;
+          const sy = baseY + 25 + (i % 2) * 35;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + 48, sy + 28);
+          ctx.lineTo(sx + 92, sy + 14);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      // Update and render embers, sparks, and volcanic ash particles
+      function updateAndDrawParticles(dt, eruptionIntensity, summitX, summitY) {
+        // Emit new eruption particles continuously when active
+        const spawnCount = Math.floor(2 + eruptionIntensity * 9);
+        for (let i = 0; i < spawnCount; i++) {
+          const spreadAngle = -Math.PI * 0.5 + (rng() - 0.5) * (0.65 + eruptionIntensity * 0.7);
+          const speed = (260 + rng() * 540) * (0.55 + eruptionIntensity * 0.75);
+          const isAsh = rng() < 0.35;
+          spawnParticle(
+            summitX + (rng() - 0.5) * 60,
+            summitY + 10,
+            Math.cos(spreadAngle) * speed,
+            Math.sin(spreadAngle) * speed,
+            isAsh ? 5 + rng() * 9 : 2.5 + rng() * 5,
+            0.9 + rng() * 1.4,
+            isAsh ? "ash" : rng() < 0.5 ? "ember" : "spark"
+          );
+        }
+
+        for (const p of particles) {
+          if (!p.active) continue;
+          p.life += dt;
+          if (p.life >= p.maxLife) {
+            p.active = false;
+            continue;
+          }
+
+          const ratio = p.life / p.maxLife;
+          const alpha = 1 - ratio;
+
+          // Gravity & wind drift
+          if (p.type === "ash") {
+            p.vy += 120 * dt;
+            p.vx += Math.sin(p.life * 4 + p.rotation) * 35 * dt;
+          } else {
+            p.vy += 580 * dt;
+          }
+
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.rotation += p.vRot * dt;
+
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rotation);
+
+          if (p.type === "ash") {
+            ctx.fillStyle = `rgba(148, 152, 166, ${alpha * 0.55})`;
+            ctx.beginPath();
+            ctx.arc(0, 0, p.size * (1 + ratio * 0.6), 0, Math.PI * 2);
+            ctx.fill();
+          } else if (p.type === "ember") {
+            const eGrad = ctx.createRadialGradient(0, 0, 0.5, 0, 0, p.size * 2.2);
+            eGrad.addColorStop(0, `rgba(255, 245, 180, ${alpha})`);
+            eGrad.addColorStop(0.5, `rgba(255, 110, 32, ${alpha * 0.85})`);
+            eGrad.addColorStop(1, `rgba(255, 59, 31, 0)`);
+            ctx.fillStyle = eGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, p.size * 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.strokeStyle = `rgba(255, 210, 110, ${alpha})`;
+            ctx.lineWidth = Math.max(1.5, p.size * 0.55);
+            ctx.beginPath();
+            ctx.moveTo(-p.size * 1.4, 0);
+            ctx.lineTo(p.size * 1.4, 0);
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+      }
+
+      // Heat shimmer & vignette framing overlay
+      function drawHeatAndVignette(t, heatAmount) {
+        if (heatAmount > 0.01) {
+          const shimmerGrad = ctx.createLinearGradient(0, REF_H * 0.25, 0, REF_H * 0.85);
+          shimmerGrad.addColorStop(0, "rgba(255, 95, 25, 0)");
+          shimmerGrad.addColorStop(0.5, `rgba(255, 95, 25, ${heatAmount * 0.09})`);
+          shimmerGrad.addColorStop(1, `rgba(255, 65, 15, ${heatAmount * 0.16})`);
+          ctx.fillStyle = shimmerGrad;
+          ctx.fillRect(0, 0, REF_W, REF_H);
+        }
+
+        const vig = ctx.createRadialGradient(
+          REF_W * 0.5,
+          REF_H * 0.5,
+          REF_W * 0.42,
+          REF_W * 0.5,
+          REF_H * 0.5,
+          REF_H * 0.65
+        );
+        vig.addColorStop(0, "rgba(10, 11, 14, 0)");
+        vig.addColorStop(1, "rgba(10, 11, 14, 0.52)");
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, REF_W, REF_H);
+      }
+
+      // Main animation loop
+      function render(timestamp) {
+        if (lastTimestamp === null) {
+          lastTimestamp = timestamp;
+        }
+        const rawDt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+        lastTimestamp = timestamp;
+
+        const dt = isPlaying ? rawDt : 0;
+        if (isPlaying) {
+          elapsedTime = (elapsedTime + dt) % LOOP_DURATION;
+        }
+
+        const loopT = elapsedTime / LOOP_DURATION; // 0.0 -> 1.0 seamless loop
+        progressFill.style.width = `${(loopT * 100).toFixed(2)}%`;
+
+        // Update convection loop tracers
+        for (const loop of convectionLoops) {
+          loop.t = (loop.t + loop.speed * dt) % 1;
+        }
+
+        // Seamless 4-beat continuous camera journey across [0..1] loopT:
+        // Beat 0 (0.00 - 0.26): Rotating 3D Earth in deep space with volcanic fault ring
+        // Beat 1 (0.26 - 0.54): Smooth zoom/morph into tectonic plate & mantle cross-section
+        // Beat 2 (0.54 - 0.82): Camera surge into stratovolcano conduit & erupting molten lava
+        // Beat 3 (0.82 - 1.00): Smooth pull-back & wrap seamlessly back to rotating Earth
+
+        const earthVisibility = 1 - smoothstep(0.24, 0.38, loopT) + smoothstep(0.84, 0.97, loopT);
+        const mantleVisibility = smoothstep(0.22, 0.34, loopT) * (1 - smoothstep(0.53, 0.65, loopT));
+        const volcanoVisibility = smoothstep(0.51, 0.63, loopT) * (1 - smoothstep(0.84, 0.96, loopT));
+
+        // Determine current beat for optional Web Speech narration when unlocked
+        const currentBeat = loopT < 0.26 ? 0 : loopT < 0.54 ? 1 : loopT < 0.82 ? 2 : 3;
+        if (isPlaying && currentBeat !== lastSpokenBeat) {
+          lastSpokenBeat = currentBeat;
+          const lines = [
+            "Earth rotates through space as tectonic fault lines glow along shifting boundaries.",
+            "Deep mantle heat drives convection currents, buoyant magma plumes, and rising pressure.",
+            "Molten magma surges upward through the volcanic conduit, erupting in glowing lava flows.",
+            "Cooling lava and shifting plates return in a continuous planetary cycle."
+          ];
+          AudioEngine.speakNarration(lines[currentBeat]);
+        }
+
+        // Camera zoom & pan trajectory
+        let targetZoom = 1.0;
+        let targetCamX = REF_W * 0.5;
+        let targetCamY = REF_H * 0.46;
+
+        if (loopT < 0.26) {
+          const p = smoothstep(0.05, 0.26, loopT);
+          targetZoom = lerp(1.0, 2.25, p);
+          targetCamY = lerp(REF_H * 0.44, REF_H * 0.52, p);
+        } else if (loopT < 0.54) {
+          const p = smoothstep(0.26, 0.54, loopT);
+          targetZoom = lerp(1.15, 0.95, p);
+          targetCamY = lerp(REF_H * 0.52, REF_H * 0.54, p);
+        } else if (loopT < 0.82) {
+          const p = smoothstep(0.54, 0.72, loopT);
+          targetZoom = lerp(0.95, 1.24, p);
+          targetCamY = lerp(REF_H * 0.54, REF_H * 0.48, p);
+        } else {
+          const p = smoothstep(0.82, 1.0, loopT);
+          targetZoom = lerp(1.24, 1.0, p);
+          targetCamY = lerp(REF_H * 0.48, REF_H * 0.44, p);
+        }
+
+        // Periodic eruption impulses during active volcanic phase
+        const eruptionActive = loopT > 0.56 && loopT < 0.85;
+        const burstWave = Math.sin(elapsedTime * 3.1);
+        const isBurstMoment = eruptionActive && burstWave > 0.92;
+
+        if (isPlaying && isBurstMoment && eruptionSpring.vel < 2.2) {
+          eruptionSpring.vel += 14.5;
+          cameraShake.vx += (rng() - 0.5) * 420;
+          cameraShake.vy += (-260 - rng() * 240);
+          AudioEngine.triggerBurst(0.85 + Math.max(0, Math.sin(elapsedTime * 1.7)) * 0.35);
+        }
+
+        // Tectonic plate shift target
+        const plateTarget = mantleVisibility > 0.2 ? 0.5 + 0.5 * Math.sin(elapsedTime * 2.1) : 0;
+
+        if (dt > 0) {
+          stepSpring(eruptionSpring, eruptionActive ? 0.55 : 0, dt);
+          stepSpring(plateSpring, plateTarget, dt);
+          stepSpring(cameraShake, 0, dt);
+        }
+
+        const eruptionPulse = Math.max(0, eruptionSpring.pos + (eruptionActive ? 0.25 * Math.sin(elapsedTime * 7) : 0));
+        const rumbleIntensity = clamp01(
+          mantleVisibility * 0.55 + volcanoVisibility * (0.55 + eruptionPulse * 0.65)
+        );
+        AudioEngine.updateRumble(rumbleIntensity);
+
+        // Apply responsive stage-to-reference scaling + camera transform + micro-shake
+        const scaleX = canvas.width / REF_W;
+        const scaleY = canvas.height / REF_H;
+
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const shakeMag = volcanoVisibility * (4 + eruptionPulse * 14);
+        const shakeX = Math.max(-24, Math.min(24, cameraShake.x)) + (rng() - 0.5) * shakeMag * (isPlaying ? 1 : 0);
+        const shakeY = Math.max(-24, Math.min(24, cameraShake.y)) + (rng() - 0.5) * shakeMag * (isPlaying ? 1 : 0);
+
+        // 1. Deep space & parallax stars
+        drawSpaceAndStars(elapsedTime, targetCamX + shakeX, targetCamY + shakeY, targetZoom, 1 - earthVisibility * 0.65);
+
+        // Apply unified camera zoom & center framing
+        ctx.save();
+        ctx.translate(REF_W * 0.5 + shakeX, REF_H * 0.5 + shakeY);
+        ctx.scale(targetZoom, targetZoom);
+        ctx.translate(-targetCamX, -targetCamY);
+
+        // 2. Rotating Earth sphere
+        if (earthVisibility > 0.005) {
+          ctx.save();
+          ctx.globalAlpha = clamp01(earthVisibility);
+          const earthRotation = loopT * Math.PI * 4 + elapsedTime * 0.22;
+          drawRotatingEarth(
+            elapsedTime,
+            REF_W * 0.5,
+            REF_H * 0.44,
+            355,
+            earthRotation,
+            smoothstep(0.12, 0.28, loopT)
+          );
+          ctx.restore();
+        }
+
+        // 3. Tectonic Plates & Mantle Cross-Section
+        drawTectonicMantle(elapsedTime, mantleVisibility, plateSpring.pos);
+
+        // 4. Stratovolcano, Molten Lava Rivers & Eruption
+        drawVolcanoAndLava(elapsedTime, volcanoVisibility, eruptionPulse);
+
+        // 5. Rising Embers, Sparks & Ash Particles
+        if (volcanoVisibility > 0.05) {
+          ctx.save();
+          ctx.globalAlpha = clamp01(volcanoVisibility);
+          updateAndDrawParticles(
+            dt,
+            eruptionActive ? 0.55 + eruptionPulse * 0.9 : 0.15,
+            REF_W * 0.5,
+            670 - eruptionPulse * 24
+          );
+          ctx.restore();
+        }
+
+        ctx.restore(); // end camera transform
+
+        // 6. Subtle heat shimmer & edge vignette
+        drawHeatAndVignette(elapsedTime, volcanoVisibility * (0.45 + eruptionPulse * 0.55));
+
+        ctx.restore(); // end canvas scale
+
+        requestAnimationFrame(render);
+      }
+
+      // Full-stage tap/click toggles play/pause & unlocks Web Audio + Speech
+      stage.addEventListener("click", function () {
+        AudioEngine.unlock();
+        isPlaying = !isPlaying;
+        lastTimestamp = performance.now();
+        if (isPlaying) {
+          lastSpokenBeat = -1;
+        } else if ("speechSynthesis" in window) {
+          try {
+            window.speechSynthesis.cancel();
+          } catch (e) {}
+        }
+      });
+
+      window.addEventListener("resize", resizeCanvas);
+
+      // Initialize textures, canvas size, and start loop immediately
+      buildEarthTextures();
+      resizeCanvas();
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>

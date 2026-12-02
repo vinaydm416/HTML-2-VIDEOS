@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Volcanic Earth 9:16 Motion Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Reset and lock viewport to obsidian stage with zero scrollbars */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0A0B0E;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Outer responsive container */
+    #stage-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0A0B0E;
+    }
+
+    /* Strict 9:16 aspect ratio frame scaled to fit viewport cleanly */
+    #reel-frame {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+      background: #0A0B0E;
+      overflow: hidden;
+      cursor: pointer;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.04);
+    }
+
+    /* Full-bleed canvas inside 9:16 frame */
+    #reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Ultra-minimal 2px top progress bar */
+    #progress-track {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.08);
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    #progress-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #FF5A1F 0%, #FFB347 100%);
+      box-shadow: 0 0 8px rgba(255, 90, 31, 0.8);
+      transform-origin: left center;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-shell">
+    <div id="reel-frame">
+      <div id="progress-track">
+        <div id="progress-fill"></div>
+      </div>
+      <canvas id="reel-canvas"></canvas>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // =========================================================================
+      // CENTRAL CONFIGURATION OBJECT (CFG)
+      // =========================================================================
+      const CFG = {
+        refWidth: 1080,
+        refHeight: 1920,
+        duration: 34.0, // Total continuous loop duration in seconds (~34s)
+        colors: {
+          obsidian: '#0A0B0E',
+          deepSpace: '#0E1118',
+          oceanDeep: '#0B1D3A',
+          oceanMid: '#123566',
+          crustTop: '#242933',
+          crustMid: '#181B22',
+          mantleDeep: '#3A0D08',
+          mantleHot: '#9E1B0B',
+          magmaCore: '#FF3B00',
+          magmaBright: '#FF7A1A',
+          lavaGold: '#FFB347',
+          lavaWhite: '#FFF0C2',
+          faultGlow: '#FF5A1F',
+          rimBlue: '#4EA8FF',
+          smokeDark: '#1A1C22',
+          smokeLight: '#3B3F4B'
+        },
+        // Timeline beat boundaries (normalized 0..1)
+        beats: {
+          earthStart: 0.00,
+          earthEnd: 0.25,     // 0.0s - 8.5s: 3D Rotating Earth & Tectonic Plates
+          mantleStart: 0.22,
+          mantleEnd: 0.50,    // 7.5s - 17.0s: Zoom & Crustal Slice / Mantle Plumes
+          chamberStart: 0.47,
+          chamberEnd: 0.72,   // 16.0s - 24.5s: Magma Chamber & Gas Expansion
+          eruptionStart: 0.69,
+          eruptionEnd: 1.00   // 23.5s - 34.0s: Eruption, Lava Flows & Return Loop
+        },
+        earth: {
+          baseRadius: 345,
+          rotationSpeed: 0.24, // radians/sec
+          tilt: 0.28,
+          starCount: 150,
+          hotspotCount: 14
+        },
+        particles: {
+          emberCount: 130,
+          bubbleCount: 65,
+          smokeCount: 48,
+          bombCount: 22
+        },
+        audio: {
+          masterGain: 0.32,
+          subFreq: 42,
+          crackleIntervalMs: 85
+        },
+        narration: {
+          rate: 0.96,
+          pitch: 0.95,
+          volume: 0.9,
+          lines: [
+            {
+              at: 0.8,
+              text: "Across Earth's surface, massive tectonic plates drift slowly above a restless interior, tracing fault lines and volcanic belts."
+            },
+            {
+              at: 8.8,
+              text: "Deep beneath the crust, intense heat drives convecting mantle plumes upward, softening rock and feeding rising thermal columns."
+            },
+            {
+              at: 16.8,
+              text: "Buoyant molten magma collects in subterranean chambers, while expanding volcanic gases build immense pressure against confining rock."
+            },
+            {
+              at: 24.4,
+              text: "When pressure overcomes strength, magma surges upward, erupting in glowing lava fountains, ash plumes, and rivers of molten rock."
+            }
+          ]
+        }
+      };
+
+      // =========================================================================
+      // EASING, SPRING & GEOMETRY UTILITIES
+      // =========================================================================
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const smoothstep = (edge0, edge1, x) => {
+        const t = clamp((x - edge0) / (edge1 - edge0 || 1e-6));
+        return t * t * (3 - 2 * t);
+      };
+      const easeInOutCubic = (t) => {
+        const c = clamp(t);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      };
+      const easeOutQuint = (t) => {
+        const c = clamp(t);
+        return 1 - Math.pow(1 - c, 5);
+      };
+      const pulseWindow = (t, start, fadeIn, holdEnd, fadeOut) => {
+        if (t <= start || t >= fadeOut) return 0;
+        if (t < fadeIn) return smoothstep(start, fadeIn, t);
+        if (t <= holdEnd) return 1;
+        return 1 - smoothstep(holdEnd, fadeOut, t);
+      };
+
+      // Deterministic pseudo-random generator for consistent procedural continents/stars
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // Harmonic spring state helper for organic physics
+      class Spring1D {
+        constructor(value = 0, stiffness = 95, damping = 12) {
+          this.value = value;
+          this.target = value;
+          this.velocity = 0;
+          this.stiffness = stiffness;
+          this.damping = damping;
+        }
+        step(dt) {
+          const force = (this.target - this.value) * this.stiffness;
+          this.velocity = (this.velocity + force * dt) * Math.exp(-this.damping * dt);
+          this.value += this.velocity * dt;
+          return this.value;
+        }
+      }
+
+      // =========================================================================
+      // PROCEDURAL WEB AUDIO ENGINE (SFX + VOICEOVER)
+      // =========================================================================
+      class ReelAudioEngine {
+        constructor() {
+          this.ctx = null;
+          this.master = null;
+          this.subOsc = null;
+          this.subGain = null;
+          this.noiseBuffer = null;
+          this.rumbleFilter = null;
+          this.rumbleGain = null;
+          this.hissFilter = null;
+          this.hissGain = null;
+          this.unlocked = false;
+          this.lastCrackleTime = 0;
+          this.lastBoomPhase = -1;
+          this.spokenIndices = new Set();
+        }
+
+        unlock() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (!AudioCtx) return;
+              this.ctx = new AudioCtx();
+              this.master = this.ctx.createGain();
+              this.master.gain.value = CFG.audio.masterGain;
+              this.master.connect(this.ctx.destination);
+
+              // Create shared white noise buffer (2 seconds)
+              const sampleRate = this.ctx.sampleRate;
+              const length = sampleRate * 2;
+              this.noiseBuffer = this.ctx.createBuffer(1, length, sampleRate);
+              const data = this.noiseBuffer.getChannelData(0);
+              for (let i = 0; i < length; i++) {
+                data[i] = Math.random() * 2 - 1;
+              }
+
+              // Deep tectonic / magma sub-bass drone
+              this.subOsc = this.ctx.createOscillator();
+              this.subOsc.type = 'sine';
+              this.subOsc.frequency.value = CFG.audio.subFreq;
+              this.subGain = this.ctx.createGain();
+              this.subGain.gain.value = 0.0;
+              this.subOsc.connect(this.subGain);
+              this.subGain.connect(this.master);
+              this.subOsc.start();
+
+              // Continuous filtered rumble loop
+              const rumbleSrc = this.ctx.createBufferSource();
+              rumbleSrc.buffer = this.noiseBuffer;
+              rumbleSrc.loop = true;
+              this.rumbleFilter = this.ctx.createBiquadFilter();
+              this.rumbleFilter.type = 'lowpass';
+              this.rumbleFilter.frequency.value = 110;
+              this.rumbleGain = this.ctx.createGain();
+              this.rumbleGain.gain.value = 0.0;
+              rumbleSrc.connect(this.rumbleFilter);
+              this.rumbleFilter.connect(this.rumbleGain);
+              this.rumbleGain.connect(this.master);
+              rumbleSrc.start();
+
+              // Pressure / gas release bandpass hiss loop
+              const hissSrc = this.ctx.createBufferSource();
+              hissSrc.buffer = this.noiseBuffer;
+              hissSrc.loop = true;
+              this.hissFilter = this.ctx.createBiquadFilter();
+              this.hissFilter.type = 'bandpass';
+              this.hissFilter.frequency.value = 1400;
+              this.hissFilter.Q.value = 2.4;
+              this.hissGain = this.ctx.createGain();
+              this.hissGain.gain.value = 0.0;
+              hissSrc.connect(this.hissFilter);
+              this.hissFilter.connect(this.hissGain);
+              this.hissGain.connect(this.master);
+              hissSrc.start();
+            }
+
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume();
+            }
+            this.unlocked = true;
+          } catch (err) {
+            // Audio failure should never block visuals
+          }
+        }
+
+        triggerBoom(intensity = 1.0) {
+          if (!this.unlocked || !this.ctx || this.ctx.state !== 'running') return;
+          try {
+            const now = this.ctx.currentTime;
+            // Pitch-dropping low impact
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(115, now);
+            osc.frequency.exponentialRampToValueAtTime(28, now + 1.35);
+
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.65 * intensity, now + 0.04);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 1.45);
+
+            osc.connect(gain);
+            gain.connect(this.master);
+            osc.start(now);
+            osc.stop(now + 1.5);
+
+            // Filtered explosion burst
+            const burst = this.ctx.createBufferSource();
+            burst.buffer = this.noiseBuffer;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(620, now);
+            filter.frequency.exponentialRampToValueAtTime(75, now + 1.8);
+
+            const bGain = this.ctx.createGain();
+            bGain.gain.setValueAtTime(0.001, now);
+            bGain.gain.linearRampToValueAtTime(0.5 * intensity, now + 0.05);
+            bGain.gain.exponentialRampToValueAtTime(0.001, now + 1.9);
+
+            burst.connect(filter);
+            filter.connect(bGain);
+            bGain.connect(this.master);
+            burst.start(now);
+            burst.stop(now + 2.0);
+          } catch (_) {}
+        }
+
+        triggerCrackle(lavaIntensity) {
+          if (!this.unlocked || !this.ctx || this.ctx.state !== 'running') return;
+          const nowMs = performance.now();
+          if (nowMs - this.lastCrackleTime < CFG.audio.crackleIntervalMs) return;
+          if (Math.random() > lavaIntensity * 0.75) return;
+          this.lastCrackleTime = nowMs;
+
+          try {
+            const now = this.ctx.currentTime;
+            const src = this.ctx.createBufferSource();
+            src.buffer = this.noiseBuffer;
+            const hp = this.ctx.createBiquadFilter();
+            hp.type = 'bandpass';
+            hp.frequency.value = 1800 + Math.random() * 2400;
+            hp.Q.value = 4.0;
+
+            const g = this.ctx.createGain();
+            const dur = 0.025 + Math.random() * 0.04;
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.linearRampToValueAtTime(0.08 * lavaIntensity, now + 0.006);
+            g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+            src.connect(hp);
+            hp.connect(g);
+            g.connect(this.master);
+            src.start(now, Math.random() * 1.4, dur + 0.02);
+          } catch (_) {}
+        }
+
+        updateContinuous(t, isPlaying, pressureLevel, eruptionLevel, lavaLevel) {
+          if (!this.unlocked || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            if (!isPlaying) {
+              this.subGain.gain.setTargetAtTime(0.0, now, 0.08);
+              this.rumbleGain.gain.setTargetAtTime(0.0, now, 0.08);
+              this.hissGain.gain.setTargetAtTime(0.0, now, 0.08);
+              return;
+            }
+
+            // Sub-bass swells with mantle & magma chamber phases
+            const subAmt = clamp(0.12 + pressureLevel * 0.28 + eruptionLevel * 0.25, 0, 0.65);
+            this.subOsc.frequency.setTargetAtTime(CFG.audio.subFreq + pressureLevel * 14, now, 0.15);
+            this.subGain.gain.setTargetAtTime(subAmt, now, 0.12);
+
+            // Rumble filter opens up during eruption
+            const rumbleAmt = clamp(0.08 + pressureLevel * 0.22 + eruptionLevel * 0.45, 0, 0.7);
+            this.rumbleFilter.frequency.setTargetAtTime(95 + eruptionLevel * 280 + pressureLevel * 90, now, 0.12);
+            this.rumbleGain.gain.setTargetAtTime(rumbleAmt, now, 0.12);
+
+            // Gas pressure hiss peaks right before and during eruption
+            const hissAmt = clamp(pressureLevel * 0.16 + eruptionLevel * 0.12, 0, 0.28);
+            this.hissFilter.frequency.setTargetAtTime(1100 + pressureLevel * 1900, now, 0.1);
+            this.hissGain.gain.setTargetAtTime(hissAmt, now, 0.1);
+
+            // Trigger eruption boom once per cycle around t = 24.2s
+            const cycleId = Math.floor(t / CFG.duration);
+            const localT = t % CFG.duration;
+            if (localT >= 24.1 && localT <= 24.8 && this.lastBoomPhase !== cycleId) {
+              this.lastBoomPhase = cycleId;
+              this.triggerBoom(1.0);
+            }
+
+            // Lava crackle during active lava flows
+            if (lavaLevel > 0.15) {
+              this.triggerCrackle(lavaLevel);
+            }
+          } catch (_) {}
+        }
+
+        syncNarration(t, isPlaying, loopReset) {
+          if (!('speechSynthesis' in window)) return;
+          if (loopReset) {
+            this.spokenIndices.clear();
+          }
+          if (!isPlaying || !this.unlocked) return;
+
+          try {
+            for (let i = 0; i < CFG.narration.lines.length; i++) {
+              const line = CFG.narration.lines[i];
+              if (t >= line.at && !this.spokenIndices.has(i)) {
+                this.spokenIndices.add(i);
+                window.speechSynthesis.cancel();
+                const utter = new SpeechSynthesisUtterance(line.text);
+                utter.lang = 'en-US';
+                utter.rate = CFG.narration.rate;
+                utter.pitch = CFG.narration.pitch;
+                utter.volume = CFG.narration.volume;
+                window.speechSynthesis.speak(utter);
+              }
+            }
+          } catch (_) {}
+        }
+
+        stopNarration() {
+          try {
+            if ('speechSynthesis' in window) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (_) {}
+        }
+      }
+
+      // =========================================================================
+      // PROCEDURAL WORLD & PARTICLE ENTITIES
+      // =========================================================================
+      class VolcanoReelWorld {
+        constructor() {
+          const rng = mulberry32(20261202);
+
+          // Starfield in background
+          this.stars = Array.from({ length: CFG.earth.starCount }, () => ({
+            x: rng(),
+            y: rng(),
+            r: 0.8 + rng() * 2.2,
+            alpha: 0.15 + rng() * 0.65,
+            twinkleSpeed: 0.8 + rng() * 2.4,
+            phase: rng() * Math.PI * 2,
+            warm: rng() > 0.82
+          }));
+
+          // Procedural continent blobs in spherical coordinates (lat, lon, radius, elongation)
+          this.continents = [
+            { lat: 0.45, lon: -1.6, rad: 0.58, rot: 0.3, scaleY: 1.25 },
+            { lat: -0.25, lon: -1.15, rad: 0.48, rot: -0.2, scaleY: 1.45 },
+            { lat: 0.62, lon: 0.25, rad: 0.46, rot: 0.1, scaleY: 0.75 },
+            { lat: 0.05, lon: 0.35, rad: 0.54, rot: 0.15, scaleY: 1.3 },
+            { lat: 0.42, lon: 1.45, rad: 0.66, rot: -0.25, scaleY: 0.85 },
+            { lat: -0.42, lon: 2.1, rad: 0.38, rot: 0.4, scaleY: 0.8 },
+            { lat: -1.25, lon: 0.0, rad: 0.75, rot: 0.0, scaleY: 0.45 }
+          ];
+
+          // Tectonic fault arcs & Ring of Fire hotspots on sphere
+          this.hotspots = Array.from({ length: CFG.earth.hotspotCount }, (_, idx) => ({
+            lat: -0.65 + (idx / (CFG.earth.hotspotCount - 1)) * 1.3 + (rng() - 0.5) * 0.2,
+            lon: -Math.PI + (idx / CFG.earth.hotspotCount) * Math.PI * 2 + (rng() - 0.5) * 0.35,
+            pulseOffset: rng() * Math.PI * 2,
+            size: 5 + rng() * 6
+          }));
+
+          // Rising mantle plume blobs
+          this.plumes = Array.from({ length: 14 }, (_, i) => ({
+            offset: i / 14,
+            lane: (i % 5) - 2,
+            phase: rng() * Math.PI * 2,
+            baseSize: 22 + rng() * 26,
+            wobbleFreq: 1.4 + rng() * 1.2
+          }));
+
+          // Dissolved gas bubbles inside magma chamber & conduit
+          this.bubbles = Array.from({ length: CFG.particles.bubbleCount }, () => ({
+            xNorm: (rng() - 0.5) * 2,
+            yNorm: rng(),
+            r: 3 + rng() * 9,
+            speed: 0.22 + rng() * 0.45,
+            phase: rng() * Math.PI * 2
+          }));
+
+          // Glowing embers & sparks
+          this.embers = Array.from({ length: CFG.particles.emberCount }, () => ({
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            size: 2 + rng() * 5,
+            life: 0,
+            maxLife: 1 + rng() * 2.2,
+            trail: [],
+            gold: rng() > 0.45
+          }));
+
+          // Volcanic bombs (ballistic glowing rocks)
+          this.bombs = Array.from({ length: CFG.particles.bombCount }, () => ({
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            r: 6 + rng() * 10,
+            rot: rng() * Math.PI * 2,
+            vRot: (rng() - 0.5) * 9,
+            active: false
+          }));
+
+          // Ash & smoke clouds
+          this.smoke = Array.from({ length: CFG.particles.smokeCount }, (_, i) => ({
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            r: 28 + rng() * 52,
+            alpha: 0,
+            seed: i * 1.7 + rng()
+          }));
+
+          // Spring-driven volcano ridge & lava flow deformation
+          this.eruptionSpring = new Spring1D(0, 75, 11);
+          this.shakeSpringX = new Spring1D(0, 260, 14);
+          this.shakeSpringY = new Spring1D(0, 260, 14);
+          this.rng = rng;
+        }
+
+        // Convert spherical (lat, lon, r) to 3D point rotated by yaw & tilt
+        sphereTo3D(lat, lon, r, yaw, tilt) {
+          const cosLat = Math.cos(lat);
+          let x = r * cosLat * Math.cos(lon + yaw);
+          let y = r * Math.sin(lat);
+          let z = r * cosLat * Math.sin(lon + yaw);
+
+          // Tilt around X axis
+          const cosT = Math.cos(tilt);
+          const sinT = Math.sin(tilt);
+          const y2 = y * cosT - z * sinT;
+          const z2 = y * sinT + z * cosT;
+
+          return { x, y: y2, z: z2 };
+        }
+
+        // Angular distance on unit sphere
+        angularDist(lat1, lon1, lat2, lon2) {
+          const dLat = lat2 - lat1;
+          const dLon = Math.atan2(Math.sin(lon2 - lon1), Math.cos(lon2 - lon1));
+          const a =
+            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+          return 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+        }
+
+        resetEmber(e, ventX, ventY, intensity, spreadX = 240) {
+          e.x = ventX + (Math.random() - 0.5) * 56;
+          e.y = ventY + (Math.random() - 0.5) * 18;
+          const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.25;
+          const speed = (280 + Math.random() * 680) * (0.4 + intensity * 0.85);
+          e.vx = Math.cos(angle) * speed + (Math.random() - 0.5) * spreadX * 0.4;
+          e.vy = Math.sin(angle) * speed;
+          e.maxLife = 0.9 + Math.random() * 1.9;
+          e.life = e.maxLife;
+          e.trail = [{ x: e.x, y: e.y }];
+        }
+
+        resetBomb(b, ventX, ventY, intensity) {
+          b.active = true;
+          b.x = ventX + (Math.random() - 0.5) * 44;
+          b.y = ventY - 8;
+          const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.95;
+          const speed = (420 + Math.random() * 520) * (0.5 + intensity * 0.75);
+          b.vx = Math.cos(angle) * speed;
+          b.vy = Math.sin(angle) * speed;
+          b.rot = Math.random() * Math.PI * 2;
+          b.vRot = (Math.random() - 0.5) * 11;
+        }
+
+        stepParticles(dt, elapsed, ventX, ventY, eruptionLevel, lavaLevel) {
+          // Update eruption spring & micro-shake
+          this.eruptionSpring.target = eruptionLevel;
+          this.eruptionSpring.step(dt);
+
+          if (eruptionLevel > 0.15) {
+            const shakeMag = eruptionLevel * 12;
+            this.shakeSpringX.target = (Math.random() - 0.5) * 2 * shakeMag;
+            this.shakeSpringY.target = (Math.random() - 0.5) * 2 * shakeMag;
+          } else {
+            this.shakeSpringX.target = 0;
+            this.shakeSpringY.target = 0;
+          }
+          this.shakeSpringX.step(dt);
+          this.shakeSpringY.step(dt);
+
+          // Update embers
+          const gravity = 520;
+          for (const e of this.embers) {
+            if (e.life <= 0) {
+              if (eruptionLevel > 0.12 && Math.random() < eruptionLevel * 0.65) {
+                this.resetEmber(e, ventX, ventY, eruptionLevel);
+              }
+              continue;
+            }
+            e.life -= dt;
+            e.vy += gravity * dt;
+            e.vx += Math.sin(elapsed * 3.5 + e.y * 0.01) * 45 * dt;
+            e.x += e.vx * dt;
+            e.y += e.vy * dt;
+            e.trail.push({ x: e.x, y: e.y });
+            if (e.trail.length > 7) e.trail.shift();
+          }
+
+          // Update ballistic lava bombs
+          for (const b of this.bombs) {
+            if (!b.active) {
+              if (eruptionLevel > 0.35 && Math.random() < eruptionLevel * 0.14) {
+                this.resetBomb(b, ventX, ventY, eruptionLevel);
+              }
+              continue;
+            }
+            b.vy += 680 * dt;
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+            b.rot += b.vRot * dt;
+            if (b.y > ventY + 520) {
+              b.active = false;
+            }
+          }
+
+          // Update ash/smoke clouds
+          for (const s of this.smoke) {
+            if (s.alpha <= 0.01 && (eruptionLevel > 0.2 || lavaLevel > 0.2)) {
+              s.x = ventX + (Math.random() - 0.5) * 90;
+              s.y = ventY - 20;
+              s.vx = (Math.random() - 0.5) * 55;
+              s.vy = -85 - Math.random() * 110 * (0.4 + eruptionLevel);
+              s.r = 26 + Math.random() * 34;
+              s.alpha = 0.02;
+            } else if (s.alpha > 0) {
+              s.vx += Math.sin(elapsed * 0.9 + s.seed) * 18 * dt;
+              s.vy *= Math.pow(0.75, dt);
+              s.x += s.vx * dt;
+              s.y += s.vy * dt;
+              s.r += 34 * dt;
+
+              const targetAlpha = eruptionLevel > 0.15 ? 0.38 : 0.0;
+              if (s.y < ventY - 680 || s.alpha < targetAlpha) {
+                s.alpha += (targetAlpha - s.alpha) * Math.min(1, dt * 1.8);
+              }
+              if (s.y < ventY - 760) {
+                s.alpha -= dt * 0.35;
+              }
+              if (s.alpha <= 0.01) s.alpha = 0;
+            }
+          }
+        }
+      }
+
+      // =========================================================================
+      // MAIN RENDERER & CONTINUOUS 4-BEAT TIMELINE ENGINE
+      // =========================================================================
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+      const progressFill = document.getElementById('progress-fill');
+      const reelFrame = document.getElementById('reel-frame');
+
+      const world = new VolcanoReelWorld();
+      const audio = new ReelAudioEngine();
+
+      let isPlaying = true;
+      let elapsed = 0;
+      let lastTimestamp = null;
+      let dpr = 1;
+      let viewW = CFG.refWidth;
+      let viewH = CFG.refHeight;
+      let scale = 1;
+
+      function resizeCanvas() {
+        const rect = reelFrame.getBoundingClientRect();
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        viewW = Math.max(1, rect.width);
+        viewH = Math.max(1, rect.height);
+        canvas.width = Math.round(viewW * dpr);
+        canvas.height = Math.round(viewH * dpr);
+        // Uniform scale mapping 1080x1920 reference coordinates cleanly into 9:16 stage
+        scale = viewW / CFG.refWidth;
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Toggle play/pause on click or tap, unlocking Web Audio & Speech Synthesis
+      reelFrame.addEventListener('click', () => {
+        audio.unlock();
+        isPlaying = !isPlaying;
+        if (!isPlaying) {
+          audio.stopNarration();
+          audio.updateContinuous(elapsed, false, 0, 0, 0);
+        } else {
+          lastTimestamp = performance.now();
+          // Re-allow current beat narration if resumed
+          audio.syncNarration(elapsed % CFG.duration, true, false);
+        }
+      });
+
+      // Helper to apply reference-space coordinates (1080x1920)
+      function toRef(x, y) {
+        return { x: x * scale, y: y * scale };
+      }
+
+      // -----------------------------------------------------------------------
+      // LAYER 0: DEEP SPACE BACKGROUND, STARFIELD & SUBTLE DEPTH GRID
+      // -----------------------------------------------------------------------
+      function drawBackground(t, heatGlow) {
+        ctx.save();
+        ctx.scale(scale, scale);
+
+        const bgGrad = ctx.createRadialGradient(
+          540, 760, 80,
+          540, 960, 1280
+        );
+        bgGrad.addColorStop(0, heatGlow > 0.05 ? '#1B1112' : '#111520');
+        bgGrad.addColorStop(0.55, CFG.colors.obsidian);
+        bgGrad.addColorStop(1, '#06070A');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, CFG.refWidth, CFG.refHeight);
+
+        // Twinkling starfield
+        for (const st of world.stars) {
+          const twinkle = 0.55 + 0.45 * Math.sin(t * st.twinkleSpeed + st.phase);
+          const alpha = st.alpha * twinkle * (1 - heatGlow * 0.45);
+          if (alpha <= 0.02) continue;
+          ctx.fillStyle = st.warm
+            ? `rgba(255, 196, 130, ${alpha.toFixed(3)})`
+            : `rgba(195, 218, 255, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(st.x * CFG.refWidth, st.y * CFG.refHeight * 0.78, st.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Subtle architectural depth grid lines
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.022)';
+        ctx.lineWidth = 1;
+        const gridSpacing = 120;
+        for (let gx = gridSpacing; gx < CFG.refWidth; gx += gridSpacing) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 0);
+          ctx.lineTo(gx, CFG.refHeight);
+          ctx.stroke();
+        }
+        for (let gy = gridSpacing; gy < CFG.refHeight; gy += gridSpacing) {
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(CFG.refWidth, gy);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      // -----------------------------------------------------------------------
+      // BEAT 1: 3D ROTATING EARTH WITH CONTINENTS, FAULTS & RING OF FIRE
+      // -----------------------------------------------------------------------
+      function drawRotatingEarth(t, visibility, zoomScale, centerY) {
+        if (visibility <= 0.005) return;
+
+        ctx.save();
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = visibility;
+
+        const cx = 540;
+        const cy = centerY;
+        const R = CFG.earth.baseRadius * zoomScale;
+        const yaw = t * CFG.earth.rotationSpeed;
+        const tilt = CFG.earth.tilt;
+
+        // Outer atmospheric halo
+        const atmoGrad = ctx.createRadialGradient(cx, cy, R * 0.92, cx, cy, R * 1.28);
+        atmoGrad.addColorStop(0, 'rgba(78, 168, 255, 0.28)');
+        atmoGrad.addColorStop(0.55, 'rgba(56, 128, 224, 0.09)');
+        atmoGrad.addColorStop(1, 'rgba(10, 11, 14, 0)');
+        ctx.fillStyle = atmoGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * 1.28, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Clip to Earth sphere
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.clip();
+
+        // Base ocean sphere with 3D directional lighting (top-left key light)
+        const lightOffsetX = -R * 0.34;
+        const lightOffsetY = -R * 0.32;
+        const oceanGrad = ctx.createRadialGradient(
+          cx + lightOffsetX,
+          cy + lightOffsetY,
+          R * 0.08,
+          cx,
+          cy,
+          R * 1.12
+        );
+        oceanGrad.addColorStop(0, '#235B9E');
+        oceanGrad.addColorStop(0.45, '#123566');
+        oceanGrad.addColorStop(0.82, '#091933');
+        oceanGrad.addColorStop(1, '#050B17');
+        ctx.fillStyle = oceanGrad;
+        ctx.fillRect(cx - R * 1.2, cy - R * 1.2, R * 2.4, R * 2.4);
+
+        // Latitude & longitude 3D depth lines
+        ctx.strokeStyle = 'rgba(140, 200, 255, 0.11)';
+        ctx.lineWidth = 1.3;
+        for (let latIdx = -2; latIdx <= 2; latIdx++) {
+          const lat = (latIdx / 3) * (Math.PI * 0.42);
+          ctx.beginPath();
+          let started = false;
+          for (let step = 0; step <= 48; step++) {
+            const lon = (step / 48) * Math.PI * 2;
+            const p = world.sphereTo3D(lat, lon, R, yaw, tilt);
+            if (p.z > -R * 0.15) {
+              const sx = cx + p.x;
+              const sy = cy + p.y;
+              if (!started) {
+                ctx.moveTo(sx, sy);
+                started = true;
+              } else {
+                ctx.lineTo(sx, sy);
+              }
+            } else {
+              started = false;
+            }
+          }
+          ctx.stroke();
+        }
+
+        // Procedural continents projected onto visible hemisphere
+        for (const cont of world.continents) {
+          const center3D = world.sphereTo3D(cont.lat, cont.lon, R, yaw, tilt);
+          if (center3D.z < -R * 0.25) continue;
+
+          const depthFactor = clamp((center3D.z + R * 0.25) / (R * 1.25));
+          const sx = cx + center3D.x;
+          const sy = cy + center3D.y;
+          const cr = R * cont.rad * (0.65 + 0.35 * depthFactor);
+
+          const landGrad = ctx.createRadialGradient(
+            sx - cr * 0.2,
+            sy - cr * 0.2,
+            cr * 0.1,
+            sx,
+            sy,
+            cr * 1.15
+          );
+          landGrad.addColorStop(0, `rgba(62, 118, 86, ${(0.88 * depthFactor).toFixed(3)})`);
+          landGrad.addColorStop(0.65, `rgba(34, 74, 56, ${(0.82 * depthFactor).toFixed(3)})`);
+          landGrad.addColorStop(1, `rgba(22, 46, 38, ${(0.45 * depthFactor).toFixed(3)})`);
+
+          ctx.fillStyle = landGrad;
+          ctx.beginPath();
+          const lobes = 9;
+          for (let i = 0; i <= lobes; i++) {
+            const a = (i / lobes) * Math.PI * 2 + cont.rot;
+            const wobble = 0.78 + 0.28 * Math.sin(a * 3 + cont.lat * 7);
+            const lx = sx + Math.cos(a) * cr * wobble;
+            const ly = sy + Math.sin(a) * cr * cont.scaleY * wobble;
+            if (i === 0) ctx.moveTo(lx, ly);
+            else ctx.lineTo(lx, ly);
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Glowing tectonic fault belt & Ring of Fire hotspots
+        ctx.strokeStyle = 'rgba(255, 90, 31, 0.68)';
+        ctx.lineWidth = 3.2 * zoomScale;
+        ctx.shadowColor = '#FF5A1F';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        let beltStarted = false;
+        for (let i = 0; i <= 64; i++) {
+          const u = (i / 64) * Math.PI * 2;
+          const fLat = Math.sin(u * 2 + 0.6) * 0.62;
+          const fLon = u - Math.PI;
+          const p = world.sphereTo3D(fLat, fLon, R * 1.004, yaw, tilt);
+          if (p.z > 0) {
+            const sx = cx + p.x;
+            const sy = cy + p.y;
+            if (!beltStarted) {
+              ctx.moveTo(sx, sy);
+              beltStarted = true;
+            } else {
+              ctx.lineTo(sx, sy);
+            }
+          } else {
+            beltStarted = false;
+          }
+        }
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Volcanic hotspot beacons on front hemisphere
+        for (const hs of world.hotspots) {
+          const p = world.sphereTo3D(hs.lat, hs.lon, R * 1.008, yaw, tilt);
+          if (p.z <= 4) continue;
+          const sx = cx + p.x;
+          const sy = cy + p.y;
+          const pulse = 0.65 + 0.35 * Math.sin(t * 4.2 + hs.pulseOffset);
+          const rad = hs.size * zoomScale * pulse;
+
+          const glow = ctx.createRadialGradient(sx, sy, 1, sx, sy, rad * 2.8);
+          glow.addColorStop(0, 'rgba(255, 240, 194, 0.95)');
+          glow.addColorStop(0.35, 'rgba(255, 122, 26, 0.8)');
+          glow.addColorStop(1, 'rgba(255, 59, 0, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(sx, sy, rad * 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Terminator shadow on right/bottom side for 3D depth
+        const shadowGrad = ctx.createRadialGradient(
+          cx - R * 0.45,
+          cy - R * 0.45,
+          R * 0.35,
+          cx,
+          cy,
+          R * 1.05
+        );
+        shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        shadowGrad.addColorStop(0.7, 'rgba(5, 7, 12, 0.25)');
+        shadowGrad.addColorStop(1, 'rgba(4, 5, 10, 0.78)');
+        ctx.fillStyle = shadowGrad;
+        ctx.fillRect(cx - R * 1.2, cy - R * 1.2, R * 2.4, R * 2.4);
+
+        ctx.restore(); // End sphere clip
+
+        // Crisp rim highlight arc
+        ctx.strokeStyle = 'rgba(115, 190, 255, 0.34)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, -Math.PI * 0.95, Math.PI * 0.35);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // -----------------------------------------------------------------------
+      // BEAT 2 & 3 & 4: GEOLOGICAL CROSS-SECTION, MANTLE PLUMES, MAGMA
+      // CHAMBER & VOLCANIC ERUPTION WITH FLOWING LAVA RIVERS
+      // -----------------------------------------------------------------------
+      function drawGeologicalAndEruptionScene(
+        t,
+        sceneAlpha,
+        mantleHeat,
+        chamberPressure,
+        eruptionLevel,
+        lavaLevel,
+        shakeX,
+        shakeY
+      ) {
+        if (sceneAlpha <= 0.005) return;
+
+        ctx.save();
+        ctx.scale(scale, scale);
+        ctx.translate(shakeX, shakeY);
+        ctx.globalAlpha = sceneAlpha;
+
+        const cx = 540;
+        const crustTopY = 760;
+        const crustBottomY = 1040;
+        const chamberCenterY = 1290;
+        const ventTopY = 630 - eruptionLevel * 25;
+
+        // Crustal slice parting organically as mantle heat & pressure build
+        const riftSpread = (18 + mantleHeat * 42 + chamberPressure * 34 + eruptionLevel * 28);
+
+        // 1. DEEP MANTLE CONVECTING PLUMES (midground)
+        const mantleGrad = ctx.createLinearGradient(0, crustBottomY - 40, 0, CFG.refHeight);
+        mantleGrad.addColorStop(0, '#5A1107');
+        mantleGrad.addColorStop(0.55, '#2C0805');
+        mantleGrad.addColorStop(1, '#120404');
+        ctx.fillStyle = mantleGrad;
+        ctx.fillRect(0, crustBottomY - 20, CFG.refWidth, CFG.refHeight - crustBottomY + 20);
+
+        // Rising thermal plume columns & buoyancy blobs
+        for (const p of world.plumes) {
+          const cycle = (p.offset + t * (0.14 + mantleHeat * 0.16)) % 1;
+          const py = lerp(1860, crustTopY + 60, cycle);
+          const sway = Math.sin(t * p.wobbleFreq + p.phase) * (35 + p.lane * 55);
+          const px = cx + p.lane * 125 + sway;
+          const rad = p.baseSize * (0.7 + 0.55 * Math.sin(cycle * Math.PI)) * (0.85 + mantleHeat * 0.45);
+
+          const blobGrad = ctx.createRadialGradient(px, py, rad * 0.1, px, py, rad * 1.9);
+          blobGrad.addColorStop(0, 'rgba(255, 179, 71, 0.85)');
+          blobGrad.addColorStop(0.45, 'rgba(255, 68, 12, 0.52)');
+          blobGrad.addColorStop(1, 'rgba(130, 18, 6, 0)');
+          ctx.fillStyle = blobGrad;
+          ctx.beginPath();
+          ctx.arc(px, py, rad * 1.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 2. SUBTERRANEAN MAGMA CHAMBER & GAS EXPANSION
+        const swell = 1 + chamberPressure * 0.24 + eruptionLevel * 0.12;
+        const chamRx = 235 * swell;
+        const chamRy = 145 * swell;
+
+        // Pressure stress fractures radiating from magma chamber
+        if (chamberPressure > 0.05 || eruptionLevel > 0.05) {
+          const crackAlpha = clamp((chamberPressure + eruptionLevel) * 0.85);
+          ctx.strokeStyle = `rgba(255, 138, 36, ${crackAlpha.toFixed(3)})`;
+          ctx.lineWidth = 2.5 + chamberPressure * 3.5;
+          ctx.shadowColor = '#FF5A1F';
+          ctx.shadowBlur = 14 * crackAlpha;
+
+          const cracks = [
+            [[cx - 120, chamberCenterY - 80], [cx - 240, chamberCenterY - 190], [cx - 330, chamberCenterY - 260]],
+            [[cx + 120, chamberCenterY - 80], [cx + 250, chamberCenterY - 185], [cx + 350, chamberCenterY - 275]],
+            [[cx - 60, chamberCenterY - 120], [cx - 85, chamberCenterY - 240], [cx - 55, crustBottomY]]
+          ];
+          for (const path of cracks) {
+            ctx.beginPath();
+            ctx.moveTo(path[0][0], path[0][1]);
+            for (let i = 1; i < path.length; i++) {
+              ctx.lineTo(path[i][0], path[i][1]);
+            }
+            ctx.stroke();
+          }
+          ctx.shadowBlur = 0;
+        }
+
+        // Central volcanic conduit connecting magma chamber to volcano summit
+        const conduitHalfW = 36 + chamberPressure * 18 + eruptionLevel * 26;
+        const conduitGrad = ctx.createLinearGradient(cx, chamberCenterY, cx, ventTopY);
+        conduitGrad.addColorStop(0, '#FF3B00');
+        conduitGrad.addColorStop(0.55, '#FF7A1A');
+        conduitGrad.addColorStop(1, '#FFB347');
+
+        ctx.fillStyle = conduitGrad;
+        ctx.beginPath();
+        ctx.moveTo(cx - conduitHalfW * 1.4, chamberCenterY - 40);
+        ctx.quadraticCurveTo(cx - conduitHalfW, (chamberCenterY + ventTopY) * 0.5, cx - conduitHalfW * 0.85, ventTopY);
+        ctx.lineTo(cx + conduitHalfW * 0.85, ventTopY);
+        ctx.quadraticCurveTo(cx + conduitHalfW, (chamberCenterY + ventTopY) * 0.5, cx + conduitHalfW * 1.4, chamberCenterY - 40);
+        ctx.closePath();
+        ctx.fill();
+
+        // Magma reservoir body
+        const chamGrad = ctx.createRadialGradient(
+          cx,
+          chamberCenterY - 25,
+          chamRy * 0.15,
+          cx,
+          chamberCenterY,
+          chamRx * 1.15
+        );
+        chamGrad.addColorStop(0, '#FFF0C2');
+        chamGrad.addColorStop(0.32, '#FF9E2C');
+        chamGrad.addColorStop(0.72, '#FF3B00');
+        chamGrad.addColorStop(1, '#7A1105');
+
+        ctx.fillStyle = chamGrad;
+        ctx.beginPath();
+        ctx.ellipse(cx, chamberCenterY, chamRx, chamRy, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rising dissolved gas bubbles inside magma chamber & conduit
+        const bubbleActivity = clamp(0.25 + chamberPressure * 0.9 + eruptionLevel * 0.6);
+        for (const b of world.bubbles) {
+          const prog = (b.yNorm + t * b.speed * (0.7 + chamberPressure * 1.4)) % 1;
+          const by = lerp(chamberCenterY + chamRy * 0.65, ventTopY + 20, prog);
+          const inConduit = by < chamberCenterY - chamRy * 0.55;
+          const spread = inConduit
+            ? conduitHalfW * 0.65 * Math.sin(b.phase + t * 4)
+            : b.xNorm * chamRx * 0.72 + Math.sin(b.phase + t * 2.5) * 14;
+          const bx = cx + spread;
+          const br = b.r * (0.7 + prog * 0.95) * bubbleActivity;
+
+          ctx.strokeStyle = 'rgba(255, 240, 194, 0.78)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(bx, by, br, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(255, 240, 194, 0.22)';
+          ctx.fill();
+        }
+
+        // 3. LEFT & RIGHT CRUSTAL BLOCKS + VOLCANO CONE SLOPES
+        // Left tectonic crust & volcano flank
+        ctx.fillStyle = CFG.colors.crustMid;
+        ctx.beginPath();
+        ctx.moveTo(0, crustTopY + 120);
+        ctx.lineTo(cx - 250 - riftSpread * 0.4, crustTopY + 25);
+        ctx.lineTo(cx - 72 - riftSpread * 0.35, ventTopY);
+        ctx.lineTo(cx - conduitHalfW * 0.85, ventTopY);
+        ctx.lineTo(cx - conduitHalfW * 1.35, crustBottomY);
+        ctx.lineTo(cx - 320 - riftSpread, crustBottomY);
+        ctx.lineTo(0, crustBottomY + 80);
+        ctx.closePath();
+        ctx.fill();
+
+        // Right tectonic crust & volcano flank
+        ctx.fillStyle = CFG.colors.crustTop;
+        ctx.beginPath();
+        ctx.moveTo(CFG.refWidth, crustTopY + 120);
+        ctx.lineTo(cx + 250 + riftSpread * 0.4, crustTopY + 25);
+        ctx.lineTo(cx + 72 + riftSpread * 0.35, ventTopY);
+        ctx.lineTo(cx + conduitHalfW * 0.85, ventTopY);
+        ctx.lineTo(cx + conduitHalfW * 1.35, crustBottomY);
+        ctx.lineTo(cx + 320 + riftSpread, crustBottomY);
+        ctx.lineTo(CFG.refWidth, crustBottomY + 80);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle strata lines across crustal blocks
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, crustTopY + 165);
+        ctx.lineTo(cx - 340 - riftSpread, crustBottomY - 25);
+        ctx.moveTo(CFG.refWidth, crustTopY + 165);
+        ctx.lineTo(cx + 340 + riftSpread, crustBottomY - 25);
+        ctx.stroke();
+
+        // 4. VISCOUS FLOWING LAVA RIVERS DOWN VOLCANO FLANKS
+        if (lavaLevel > 0.02) {
+          const flowProgress = clamp(lavaLevel);
+          const springWave = Math.sin(t * 5.2) * 5 * flowProgress;
+
+          // Left lava stream
+          const leftEndX = lerp(cx - conduitHalfW * 0.85, 130, flowProgress);
+          const leftEndY = lerp(ventTopY, crustTopY + 105, flowProgress);
+          const leftGrad = ctx.createLinearGradient(cx, ventTopY, leftEndX, leftEndY);
+          leftGrad.addColorStop(0, '#FFF0C2');
+          leftGrad.addColorStop(0.25, '#FFB347');
+          leftGrad.addColorStop(0.75, '#FF5A1F');
+          leftGrad.addColorStop(1, '#B81D06');
+
+          ctx.strokeStyle = leftGrad;
+          ctx.lineWidth = (10 + flowProgress * 18) + springWave * 0.3;
+          ctx.lineCap = 'round';
+          ctx.shadowColor = '#FF5A1F';
+          ctx.shadowBlur = 18 * flowProgress;
+          ctx.beginPath();
+          ctx.moveTo(cx - conduitHalfW * 0.65, ventTopY + 6);
+          ctx.quadraticCurveTo(
+            lerp(cx - 80, 260, flowProgress * 0.55),
+            lerp(ventTopY + 30, crustTopY + 55, flowProgress * 0.55) + springWave,
+            leftEndX,
+            leftEndY
+          );
+          ctx.stroke();
+
+          // Right lava stream
+          const rightEndX = lerp(cx + conduitHalfW * 0.85, 950, flowProgress);
+          const rightEndY = lerp(ventTopY, crustTopY + 105, flowProgress);
+          const rightGrad = ctx.createLinearGradient(cx, ventTopY, rightEndX, rightEndY);
+          rightGrad.addColorStop(0, '#FFF0C2');
+          rightGrad.addColorStop(0.25, '#FFB347');
+          rightGrad.addColorStop(0.75, '#FF5A1F');
+          rightGrad.addColorStop(1, '#B81D06');
+
+          ctx.strokeStyle = rightGrad;
+          ctx.beginPath();
+          ctx.moveTo(cx + conduitHalfW * 0.65, ventTopY + 6);
+          ctx.quadraticCurveTo(
+            lerp(cx + 80, 820, flowProgress * 0.55),
+            lerp(ventTopY + 30, crustTopY + 55, flowProgress * 0.55) - springWave,
+            rightEndX,
+            rightEndY
+          );
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        }
+
+        // 5. ERUPTION PLUME, LAVA FOUNTAIN, BALLISTIC BOMBS & EMBERS
+        if (eruptionLevel > 0.02) {
+          const fHeight = (140 + eruptionLevel * 380) * (0.88 + 0.12 * Math.sin(t * 18));
+          const fWidth = 42 + eruptionLevel * 85;
+          const fountainGrad = ctx.createRadialGradient(
+            cx,
+            ventTopY - fHeight * 0.35,
+            10,
+            cx,
+            ventTopY - fHeight * 0.2,
+            fHeight * 0.85
+          );
+          fountainGrad.addColorStop(0, `rgba(255, 240, 194, ${(0.95 * eruptionLevel).toFixed(3)})`);
+          fountainGrad.addColorStop(0.35, `rgba(255, 179, 71, ${(0.82 * eruptionLevel).toFixed(3)})`);
+          fountainGrad.addColorStop(0.7, `rgba(255, 59, 0, ${(0.45 * eruptionLevel).toFixed(3)})`);
+          fountainGrad.addColorStop(1, 'rgba(255, 59, 0, 0)');
+
+          ctx.fillStyle = fountainGrad;
+          ctx.beginPath();
+          ctx.ellipse(cx, ventTopY - fHeight * 0.35, fWidth, fHeight * 0.65, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Ash & smoke clouds
+        for (const s of world.smoke) {
+          if (s.alpha <= 0.01) continue;
+          const sGrad = ctx.createRadialGradient(s.x, s.y, s.r * 0.15, s.x, s.y, s.r);
+          sGrad.addColorStop(0, `rgba(68, 72, 84, ${s.alpha.toFixed(3)})`);
+          sGrad.addColorStop(0.65, `rgba(34, 37, 46, ${(s.alpha * 0.65).toFixed(3)})`);
+          sGrad.addColorStop(1, 'rgba(20, 22, 28, 0)');
+          ctx.fillStyle = sGrad;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Ballistic glowing lava bombs
+        for (const b of world.bombs) {
+          if (!b.active) continue;
+          ctx.save();
+          ctx.translate(b.x, b.y);
+          ctx.rotate(b.rot);
+          ctx.fillStyle = '#FF5A1F';
+          ctx.shadowColor = '#FFB347';
+          ctx.shadowBlur = 12;
+          ctx.beginPath();
+          ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFF0C2';
+          ctx.beginPath();
+          ctx.arc(-b.r * 0.25, -b.r * 0.25, b.r * 0.4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Glowing embers with motion trails
+        for (const e of world.embers) {
+          if (e.life <= 0) continue;
+          const lifeRatio = clamp(e.life / e.maxLife);
+          if (e.trail.length > 1) {
+            ctx.strokeStyle = e.gold
+              ? `rgba(255, 179, 71, ${(lifeRatio * 0.7).toFixed(3)})`
+              : `rgba(255, 90, 31, ${(lifeRatio * 0.75).toFixed(3)})`;
+            ctx.lineWidth = e.size * 0.75 * lifeRatio;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(e.trail[0].x, e.trail[0].y);
+            for (let i = 1; i < e.trail.length; i++) {
+              ctx.lineTo(e.trail[i].x, e.trail[i].y);
+            }
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = e.gold
+            ? `rgba(255, 240, 194, ${lifeRatio.toFixed(3)})`
+            : `rgba(255, 122, 26, ${lifeRatio.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.size * (0.4 + 0.6 * lifeRatio), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      // -----------------------------------------------------------------------
+      // FOREGROUND ATMOSPHERIC VIGNETTE & WARM RADIANCE
+      // -----------------------------------------------------------------------
+      function drawForegroundAtmosphere(heatGlow) {
+        ctx.save();
+        ctx.scale(scale, scale);
+
+        if (heatGlow > 0.01) {
+          const radGlow = ctx.createRadialGradient(540, 1180, 60, 540, 1180, 950);
+          radGlow.addColorStop(0, `rgba(255, 110, 25, ${(heatGlow * 0.18).toFixed(3)})`);
+          radGlow.addColorStop(1, 'rgba(255, 59, 0, 0)');
+          ctx.fillStyle = radGlow;
+          ctx.fillRect(0, 0, CFG.refWidth, CFG.refHeight);
+        }
+
+        // Subtle cinematic vignette frame
+        const vig = ctx.createRadialGradient(540, 960, 420, 540, 960, 1180);
+        vig.addColorStop(0, 'rgba(10, 11, 14, 0)');
+        vig.addColorStop(1, 'rgba(6, 7, 10, 0.58)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, CFG.refWidth, CFG.refHeight);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // MAIN ANIMATION LOOP
+      // =========================================================================
+      function renderFrame(timestamp) {
+        if (lastTimestamp === null) lastTimestamp = timestamp;
+        const rawDt = Math.min((timestamp - lastTimestamp) / 1000, 0.05);
+        lastTimestamp = timestamp;
+
+        let loopReset = false;
+        if (isPlaying) {
+          elapsed += rawDt;
+          if (elapsed >= CFG.duration) {
+            elapsed %= CFG.duration;
+            loopReset = true;
+          }
+        }
+
+        const u = elapsed / CFG.duration; // Normalized 0..1 timeline
+        progressFill.style.width = `${(u * 100).toFixed(2)}%`;
+
+        // Continuous 4-beat weight & camera curves
+        // Beat 1: 3D Earth dominates 0.00..0.25, scales/zooms into fault zone, and returns smoothly at 0.92..1.00
+        const earthExit = smoothstep(0.18, 0.28, u);
+        const earthReturn = smoothstep(0.90, 0.99, u);
+        const earthVisibility = clamp(1 - earthExit + earthReturn);
+        const earthZoom = lerp(1.0, 2.35, easeInOutCubic(earthExit)) * lerp(1.0, 0.42, earthReturn);
+        const earthCenterY = lerp(860, 1080, easeInOutCubic(earthExit));
+
+        // Geological scene fades in as Earth zooms into tectonic crust & returns cleanly at loop end
+        const geoEnter = smoothstep(0.16, 0.27, u);
+        const geoExit = smoothstep(0.91, 0.99, u);
+        const sceneAlpha = clamp(geoEnter * (1 - geoExit));
+
+        // Beat 2: Mantle plumes rise & intensify (0.20..0.52)
+        const mantleHeat = pulseWindow(u, 0.16, 0.26, 0.54, 0.94);
+
+        // Beat 3: Magma chamber swells & gas pressure builds (0.44..0.74)
+        const chamberPressure = pulseWindow(u, 0.42, 0.54, 0.70, 0.88);
+
+        // Beat 4: Volcanic eruption & lava flow surge (0.68..0.93)
+        const eruptionLevel = pulseWindow(u, 0.67, 0.73, 0.84, 0.93);
+        const lavaLevel = pulseWindow(u, 0.70, 0.77, 0.87, 0.95);
+
+        const heatGlow = clamp(mantleHeat * 0.45 + chamberPressure * 0.65 + eruptionLevel * 0.95);
+
+        // Step physics & particles
+        const ventX = 540;
+        const ventY = 630 - eruptionLevel * 25;
+        if (isPlaying) {
+          world.stepParticles(rawDt, elapsed, ventX, ventY, eruptionLevel, lavaLevel);
+        }
+
+        // Clear and render layered scene
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, viewW, viewH);
+
+        drawBackground(elapsed, heatGlow);
+        drawRotatingEarth(elapsed, earthVisibility, earthZoom, earthCenterY);
+        drawGeologicalAndEruptionScene(
+          elapsed,
+          sceneAlpha,
+          mantleHeat,
+          chamberPressure,
+          eruptionLevel,
+          lavaLevel,
+          world.shakeSpringX.value,
+          world.shakeSpringY.value
+        );
+        drawForegroundAtmosphere(heatGlow);
+
+        // Sync Web Audio SFX & English voiceover
+        audio.updateContinuous(elapsed, isPlaying, chamberPressure, eruptionLevel, lavaLevel);
+        audio.syncNarration(elapsed, isPlaying, loopReset);
+
+        requestAnimationFrame(renderFrame);
+      }
+
+      // Start animation loop immediately
+      requestAnimationFrame(renderFrame);
+    })();
+  </script>
+</body>
+</html>
