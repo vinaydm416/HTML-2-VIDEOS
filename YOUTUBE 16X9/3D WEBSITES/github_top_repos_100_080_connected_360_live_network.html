@@ -1,0 +1,1952 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GitHub Top Repos — 100,080 Connected 360° Live Network</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090d13;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;
+      touch-action: none;
+      color: #e6edf3;
+    }
+
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+    }
+
+    #gl-canvas {
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    #fg-canvas {
+      z-index: 2;
+      cursor: grab;
+    }
+
+    #fg-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Whisper-quiet bottom-right telemetry readout */
+    #telemetry {
+      position: fixed;
+      right: 16px;
+      bottom: 14px;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: rgba(13, 17, 23, 0.72);
+      border: 1px solid rgba(139, 148, 158, 0.18);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      color: rgba(201, 209, 217, 0.78);
+      pointer-events: auto;
+    }
+
+    .tel-sep {
+      opacity: 0.3;
+    }
+
+    /* Tiny clickable 20px compass ring for 360° auto-orbit / reset */
+    #compass-btn {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 1px solid rgba(139, 148, 158, 0.4);
+      background: rgba(22, 27, 34, 0.85);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      padding: 0;
+      outline: none;
+    }
+
+    #compass-btn:hover {
+      border-color: rgba(88, 166, 255, 0.85);
+    }
+
+    #compass-btn.orbiting {
+      border-color: #34d399;
+      box-shadow: 0 0 8px rgba(52, 211, 153, 0.55);
+    }
+
+    #compass-needle {
+      width: 100%;
+      height: 100%;
+      display: block;
+      transform-origin: center center;
+    }
+
+    /* Auto-fading minimal gesture cheat-sheet overlay */
+    #gesture-sheet {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      z-index: 12;
+      background: rgba(13, 17, 23, 0.84);
+      border: 1px solid rgba(139, 148, 158, 0.22);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-radius: 12px;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px 16px;
+      max-width: min(92vw, 760px);
+      font-size: 11.5px;
+      color: rgba(201, 209, 217, 0.86);
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity 0.65s ease, transform 0.65s ease;
+    }
+
+    #gesture-sheet.hidden {
+      opacity: 0;
+      transform: translateX(-50%) translateY(8px);
+    }
+
+    .g-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .g-key {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(110, 118, 129, 0.22);
+      border: 1px solid rgba(139, 148, 158, 0.28);
+      color: #f0f6fc;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gl-canvas"></canvas>
+  <canvas id="fg-canvas"></canvas>
+
+  <!-- Minimal bottom-right telemetry readout -->
+  <div id="telemetry" title="Click compass to toggle 360° auto-orbit · Double-click compass to reset">
+    <span id="tel-zoom">1.0x</span>
+    <span class="tel-sep">·</span>
+    <button id="compass-btn" aria-label="Toggle 360° Auto-Orbit">
+      <svg id="compass-needle" viewBox="0 0 20 20" fill="none">
+        <polygon points="10,2.5 12.2,10 10,8.6 7.8,10" fill="#58a6ff" />
+        <polygon points="10,17.5 12.2,10 10,11.4 7.8,10" fill="rgba(139,148,158,0.55)" />
+      </svg>
+    </button>
+    <span id="tel-rot">0°</span>
+    <span class="tel-sep">·</span>
+    <span id="tel-tilt">0°</span>
+  </div>
+
+  <!-- Auto-fading gesture cheat-sheet (press ? anytime to peek) -->
+  <div id="gesture-sheet">
+    <span class="g-item"><span class="g-key">Drag</span> Pan</span>
+    <span class="g-item"><span class="g-key">Right-Drag</span> / <span class="g-key">Shift+Drag</span> / <span class="g-key">2-Finger Twist</span> 360° Rotate &amp; Tilt</span>
+    <span class="g-item"><span class="g-key">Scroll</span> / <span class="g-key">Pinch</span> 100x Zoom</span>
+    <span class="g-item"><span class="g-key">Space</span> Auto-Orbit</span>
+    <span class="g-item"><span class="g-key">R</span> / <span class="g-key">Dbl-Click</span> Reset</span>
+    <span class="g-item"><span class="g-key">?</span> Help</span>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. CANVAS & VIEWPORT INITIALIZATION
+      // =========================================================================
+      const glCanvas = document.getElementById('gl-canvas');
+      const fgCanvas = document.getElementById('fg-canvas');
+      const ctx = fgCanvas.getContext('2d');
+
+      const telZoom = document.getElementById('tel-zoom');
+      const telRot = document.getElementById('tel-rot');
+      const telTilt = document.getElementById('tel-tilt');
+      const compassBtn = document.getElementById('compass-btn');
+      const compassNeedle = document.getElementById('compass-needle');
+      const gestureSheet = document.getElementById('gesture-sheet');
+
+      let W = window.innerWidth;
+      let H = window.innerHeight;
+      let DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+      const gl = glCanvas.getContext('webgl', {
+        alpha: false,
+        antialias: true,
+        depth: false,
+        powerPreference: 'high-performance'
+      });
+
+      function resizeCanvases() {
+        W = window.innerWidth;
+        H = window.innerHeight;
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        glCanvas.width = Math.floor(W * DPR);
+        glCanvas.height = Math.floor(H * DPR);
+        fgCanvas.width = Math.floor(W * DPR);
+        fgCanvas.height = Math.floor(H * DPR);
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        if (gl) gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+      }
+      window.addEventListener('resize', resizeCanvases);
+      resizeCanvases();
+
+      // Auto-fade gesture cheat-sheet after 6s or first interaction
+      let sheetLockedOpen = false;
+      let sheetTimer = setTimeout(() => {
+        if (!sheetLockedOpen) gestureSheet.classList.add('hidden');
+      }, 6000);
+
+      function hideGestureSheetOnInteract() {
+        if (!sheetLockedOpen && !gestureSheet.classList.contains('hidden')) {
+          gestureSheet.classList.add('hidden');
+        }
+      }
+
+      // =========================================================================
+      // 2. 9 HEXAGONAL TERRITORIES (3x3 LATTICE) & 80 CURATED FLAGSHIP REPOS
+      // =========================================================================
+      const HEX_RADIUS = 720;       // Radius of each hexagonal territory in world units
+      const TERR_DX = 1620;         // Horizontal spacing between territories (strictly > 2*HEX_RADIUS)
+      const TERR_DY = 1440;         // Vertical spacing between territories
+
+      const DOMAINS = [
+        { id: 0, label: 'C',        lang: 'C',          hex: '#38bdf8', rgb: [0.220, 0.741, 0.973], cx: -TERR_DX, cy: -TERR_DY },
+        { id: 1, label: 'C++',      lang: 'C++',        hex: '#f472b6', rgb: [0.957, 0.447, 0.714], cx: 0,        cy: -TERR_DY },
+        { id: 2, label: 'PYTHON',   lang: 'Python',     hex: '#fbbf24', rgb: [0.984, 0.749, 0.141], cx:  TERR_DX, cy: -TERR_DY },
+        { id: 3, label: 'C#',       lang: 'C#',         hex: '#a78bfa', rgb: [0.655, 0.545, 0.980], cx: -TERR_DX, cy: 0 },
+        { id: 4, label: 'BACKEND',  lang: 'Go / Rust',  hex: '#fb923c', rgb: [0.984, 0.573, 0.235], cx: 0,        cy: 0 },
+        { id: 5, label: 'AI',       lang: 'AI / ML',    hex: '#818cf8', rgb: [0.506, 0.549, 0.973], cx:  TERR_DX, cy: 0 },
+        { id: 6, label: 'FRONTEND', lang: 'TypeScript', hex: '#34d399', rgb: [0.204, 0.827, 0.600], cx: -TERR_DX, cy:  TERR_DY },
+        { id: 7, label: 'PLUGINS',  lang: 'Plugins',    hex: '#2dd4bf', rgb: [0.176, 0.831, 0.749], cx: 0,        cy:  TERR_DY },
+        { id: 8, label: 'SKILLS',   lang: 'Skills',     hex: '#a3e635', rgb: [0.639, 0.902, 0.208], cx:  TERR_DX, cy:  TERR_DY }
+      ];
+
+      // 8 distinct commit types & glowing colors
+      const COMMIT_TYPES = [
+        { key: 'feat',     hex: '#34d399', rgb: [0.204, 0.827, 0.600] }, // emerald
+        { key: 'fix',      hex: '#fbbf24', rgb: [0.984, 0.749, 0.141] }, // amber
+        { key: 'perf',     hex: '#22d3ee', rgb: [0.133, 0.827, 0.933] }, // cyan
+        { key: 'ui',       hex: '#e879f9', rgb: [0.910, 0.475, 0.976] }, // magenta
+        { key: 'core',     hex: '#60a5fa', rgb: [0.376, 0.647, 0.980] }, // blue
+        { key: 'release',  hex: '#a78bfa', rgb: [0.655, 0.545, 0.980] }, // violet
+        { key: 'security', hex: '#fb7185', rgb: [0.984, 0.443, 0.522] }, // coral red
+        { key: 'plugin',   hex: '#a3e635', rgb: [0.639, 0.902, 0.208] }  // lime
+      ];
+
+      // 80 curated flagship top public repositories across the 9 domains
+      const FLAGSHIPS = [
+        // 0: C (9)
+        { d: 0, owner: 'torvalds',    name: 'linux',      stars: 257400, desc: 'Linux kernel source tree powering global infrastructure.' },
+        { d: 0, owner: 'Genymobile',  name: 'scrcpy',     stars: 156200, desc: 'Display and control Android devices over USB or TCP/IP.' },
+        { d: 0, owner: 'obsproject',  name: 'obs-studio', stars: 80400,  desc: 'Free and open source software for live streaming and recording.' },
+        { d: 0, owner: 'redis',       name: 'redis',      stars: 78100,  desc: 'In-memory data structure store, cache, and message broker.' },
+        { d: 0, owner: 'FFmpeg',      name: 'FFmpeg',     stars: 69300,  desc: 'Cross-platform solution to record, convert and stream audio/video.' },
+        { d: 0, owner: 'git',         name: 'git',        stars: 56400,  desc: 'Fast, scalable, distributed version control system.' },
+        { d: 0, owner: 'curl',        name: 'curl',       stars: 39200,  desc: 'Command line tool and library for transferring data with URLs.' },
+        { d: 0, owner: 'nginx',       name: 'nginx',      stars: 34200,  desc: 'High-performance HTTP server, reverse proxy, and load balancer.' },
+        { d: 0, owner: 'sqlite',      name: 'sqlite',     stars: 14800,  desc: 'Self-contained, serverless, zero-configuration SQL database engine.' },
+
+        // 1: C++ (9)
+        { d: 1, owner: 'tensorflow',      name: 'tensorflow',   stars: 192300, desc: 'End-to-end open source machine learning platform.' },
+        { d: 1, owner: 'electron',        name: 'electron',     stars: 118500, desc: 'Build cross-platform desktop apps with JS, HTML, and CSS.' },
+        { d: 1, owner: 'godotengine',     name: 'godot',        stars: 104600, desc: 'Multi-platform 2D and 3D open source game engine.' },
+        { d: 1, owner: 'microsoft',       name: 'terminal',     stars: 102400, desc: 'Modern, fast, productive terminal application for Windows.' },
+        { d: 1, owner: 'opencv',          name: 'opencv',       stars: 85400,  desc: 'Open source computer vision and machine learning library.' },
+        { d: 1, owner: 'ggerganov',       name: 'llama.cpp',    stars: 84200,  desc: 'LLM inference in C/C++ with minimal setup and high performance.' },
+        { d: 1, owner: 'llvm',            name: 'llvm-project', stars: 36400,  desc: 'Modular and reusable compiler and toolchain technologies.' },
+        { d: 1, owner: 'blender',         name: 'blender',      stars: 18400,  desc: 'Free and open source 3D creation suite.' },
+        { d: 1, owner: 'openvinotoolkit', name: 'openvino',     stars: 14200,  desc: 'Open-source toolkit for optimizing and deploying AI inference.' },
+
+        // 2: Python (10)
+        { d: 2, owner: 'vinta',         name: 'awesome-python', stars: 338500, desc: 'Curated list of awesome Python frameworks, libraries, and software.' },
+        { d: 2, owner: 'TheAlgorithms', name: 'Python',         stars: 227400, desc: 'All algorithms implemented in Python for education.' },
+        { d: 2, owner: 'pytorch',       name: 'pytorch',        stars: 95600,  desc: 'Tensors and dynamic neural networks with strong GPU acceleration.' },
+        { d: 2, owner: 'fastapi',       name: 'fastapi',        stars: 88200,  desc: 'Modern, fast web framework for building APIs with Python.' },
+        { d: 2, owner: 'django',        name: 'django',         stars: 86400,  desc: 'The Web framework for perfectionists with deadlines.' },
+        { d: 2, owner: 'jingyaogong',   name: 'minimind',       stars: 75100,  desc: 'Train a compact LLM from scratch rapidly on consumer GPUs.' },
+        { d: 2, owner: 'HKUDS',         name: 'CLI-Anything',   stars: 70200,  desc: 'Universal autonomous CLI execution and tool orchestration.' },
+        { d: 2, owner: 'python',        name: 'cpython',        stars: 69100,  desc: 'The reference implementation of the Python programming language.' },
+        { d: 2, owner: 'astral-sh',     name: 'uv',             stars: 65300,  desc: 'Extremely fast Python package and project manager written in Rust.' },
+        { d: 2, owner: 'astral-sh',     name: 'ruff',           stars: 44200,  desc: 'Extremely fast Python linter and code formatter.' },
+
+        // 3: C# (8)
+        { d: 3, owner: 'microsoft',       name: 'PowerToys',  stars: 142300, desc: 'Windows system utilities to maximize productivity.' },
+        { d: 3, owner: 'jellyfin',        name: 'jellyfin',   stars: 42500,  desc: 'Free Software Media System putting you in control of your media.' },
+        { d: 3, owner: 'Files-Community', name: 'Files',      stars: 38400,  desc: 'Modern file manager that helps users organize files and folders.' },
+        { d: 3, owner: 'dotnet',          name: 'aspnetcore', stars: 37400,  desc: 'Cross-platform .NET framework for building cloud-based web apps.' },
+        { d: 3, owner: 'AvaloniaUI',      name: 'Avalonia',   stars: 29200,  desc: 'Cross-platform XAML-based UI framework for .NET.' },
+        { d: 3, owner: 'dotnet',          name: 'roslyn',     stars: 20400,  desc: 'The .NET Compiler Platform for C# and Visual Basic.' },
+        { d: 3, owner: 'dotnet',          name: 'runtime',    stars: 18600,  desc: '.NET is a cross-platform runtime for cloud, mobile, and desktop.' },
+        { d: 3, owner: 'MonoGame',        name: 'MonoGame',   stars: 12400,  desc: 'One framework for creating powerful cross-platform games.' },
+
+        // 4: Backend (9)
+        { d: 4, owner: 'golang',     name: 'go',         stars: 130400, desc: 'The Go programming language for simple, reliable, efficient software.' },
+        { d: 4, owner: 'kubernetes', name: 'kubernetes', stars: 118400, desc: 'Production-grade container scheduling and management.' },
+        { d: 4, owner: 'rust-lang',  name: 'rust',       stars: 106200, desc: 'Empowering everyone to build reliable and efficient software.' },
+        { d: 4, owner: 'denoland',   name: 'deno',       stars: 104300, desc: 'Modern runtime for JavaScript and TypeScript.' },
+        { d: 4, owner: 'supabase',   name: 'supabase',   stars: 86300,  desc: 'The open source Postgres development platform.' },
+        { d: 4, owner: 'oven-sh',    name: 'bun',        stars: 82400,  desc: 'Incredibly fast JavaScript runtime, bundler, test runner, and package manager.' },
+        { d: 4, owner: 'nestjs',     name: 'nest',       stars: 73100,  desc: 'Progressive Node.js framework for scalable server-side apps.' },
+        { d: 4, owner: 'moby',       name: 'moby',       stars: 71200,  desc: 'Collaborative project for the container ecosystem.' },
+        { d: 4, owner: 'postgres',   name: 'postgres',   stars: 18400,  desc: 'The world’s most advanced open source relational database.' },
+
+        // 5: AI (11)
+        { d: 5, owner: 'morluto',        name: 'rea',           stars: 486200, desc: 'Autonomous reasoning engine and multi-agent orchestration core.' },
+        { d: 5, owner: 'openclaw',       name: 'openclaw',      stars: 396400, desc: 'Open agentic desktop and workspace automation framework.' },
+        { d: 5, owner: 'hermes-ai',      name: 'hermes-agent',  stars: 268100, desc: 'High-speed tool-calling autonomous agent architecture.' },
+        { d: 5, owner: 'opencode-ai',    name: 'opencode',      stars: 231400, desc: 'Open source AI coding agent built for the terminal.' },
+        { d: 5, owner: 'firecrawl',      name: 'firecrawl',     stars: 215200, desc: 'Turn entire websites into LLM-ready markdown or structured data.' },
+        { d: 5, owner: 'huggingface',    name: 'transformers',  stars: 152400, desc: 'State-of-the-art Machine Learning for PyTorch, TensorFlow, and JAX.' },
+        { d: 5, owner: 'ollama',         name: 'ollama',        stars: 148300, desc: 'Get up and running with large language models locally.' },
+        { d: 5, owner: 'langchain-ai',   name: 'langchain',     stars: 112600, desc: 'Build context-aware reasoning applications.' },
+        { d: 5, owner: 'comfyanonymous', name: 'ComfyUI',       stars: 82300,  desc: 'Powerful and modular diffusion model GUI and backend.' },
+        { d: 5, owner: 'vllm-project',   name: 'vllm',          stars: 56400,  desc: 'High-throughput and memory-efficient inference engine for LLMs.' },
+        { d: 5, owner: 'NVIDIA',         name: 'auto-ontology', stars: 18400,  desc: 'Automated knowledge-graph and ontology synthesis for AI.' },
+
+        // 6: Frontend (9)
+        { d: 6, owner: 'freeCodeCamp', name: 'freeCodeCamp', stars: 460200, desc: 'Open-source codebase and curriculum for learning to code.' },
+        { d: 6, owner: 'facebook',     name: 'react',        stars: 253400, desc: 'The library for web and native user interfaces.' },
+        { d: 6, owner: 'vercel',       name: 'next.js',      stars: 135400, desc: 'The React Framework for the Web.' },
+        { d: 6, owner: 'microsoft',    name: 'TypeScript',   stars: 106400, desc: 'Typed superset of JavaScript that compiles to plain JavaScript.' },
+        { d: 6, owner: 'tailwindlabs', name: 'tailwindcss',  stars: 90400,  desc: 'A utility-first CSS framework for rapid UI development.' },
+        { d: 6, owner: 'sveltejs',     name: 'svelte',       stars: 85400,  desc: 'Web development for the rest of us.' },
+        { d: 6, owner: 'toeverything', name: 'AFFiNE',       stars: 82100,  desc: 'Next-gen knowledge base bringing planning, sorting, and creating together.' },
+        { d: 6, owner: 'vitejs',       name: 'vite',         stars: 76200,  desc: 'Next generation frontend tooling. It’s fast!' },
+        { d: 6, owner: 'vuejs',        name: 'core',         stars: 51200,  desc: 'Approachable, performant, and versatile progressive JS framework.' },
+
+        // 7: Plugins (7)
+        { d: 7, owner: 'deepseek-ai', name: 'deepseek-harness',  stars: 290400, desc: 'Extensible model harness and tool-plugin bridge.' },
+        { d: 7, owner: 'neovim',      name: 'neovim',            stars: 92400,  desc: 'Vim-fork focused on extensibility and usability.' },
+        { d: 7, owner: 'webpack',     name: 'webpack',           stars: 65200,  desc: 'A bundler for javascript and friends.' },
+        { d: 7, owner: 'eslint',      name: 'eslint',            stars: 26400,  desc: 'Find and fix problems in your JavaScript code.' },
+        { d: 7, owner: 'cursor',      name: 'plugins',           stars: 21400,  desc: 'Official ecosystem extensions and MCP plugins for Cursor.' },
+        { d: 7, owner: 'folke',       name: 'lazy.nvim',         stars: 19200,  desc: 'A modern plugin manager for Neovim.' },
+        { d: 7, owner: 'obsidianmd',  name: 'obsidian-releases', stars: 11400,  desc: 'Community plugins and releases registry for Obsidian.' },
+
+        // 8: Skills (8)
+        { d: 8, owner: 'mattpocock',           name: 'skills',               stars: 337200, desc: 'Composable engineering skills and TypeScript agent workflows.' },
+        { d: 8, owner: 'obra',                 name: 'superpowers',          stars: 331400, desc: 'Core agentic development skills for structured engineering.' },
+        { d: 8, owner: 'ECC',                  name: 'agent-harness',        stars: 315200, desc: 'High-reliability agent evaluation and skill execution harness.' },
+        { d: 8, owner: 'cloudflare',           name: 'security-audit-skill', stars: 80400,  desc: 'Automated edge security auditing and threat-model skill.' },
+        { d: 8, owner: 'mvanhorn',             name: 'last30days-skill',     stars: 79200,  desc: 'Real-time research synthesis skill across recent technical activity.' },
+        { d: 8, owner: 'modelcontextprotocol', name: 'servers',              stars: 62400,  desc: 'Model Context Protocol reference servers and integrations.' },
+        { d: 8, owner: 'elementalsouls',       name: 'Claude-BugHunter',     stars: 32400,  desc: 'Autonomous root-cause analysis and bug-hunting skill.' },
+        { d: 8, owner: 'google-labs-code',     name: 'stitch-skills',        stars: 15400,  desc: 'Design-to-code synthesis and UI architecture skills.' }
+      ];
+
+      const FLAGSHIP_COUNT = FLAGSHIPS.length; // 80
+      const TOTAL_REPOS = FLAGSHIP_COUNT + 100000; // 100,080
+
+      // =========================================================================
+      // 3. DETERMINISTIC ZERO-OVERLAP HEXAGONAL LATTICE GENERATOR (100,080 REPOS)
+      // =========================================================================
+      const repoX = new Float32Array(TOTAL_REPOS);
+      const repoY = new Float32Array(TOTAL_REPOS);
+      const repoR = new Float32Array(TOTAL_REPOS);         // World radius (strictly non-overlapping)
+      const repoDomain = new Uint8Array(TOTAL_REPOS);
+      const repoStars = new Uint32Array(TOTAL_REPOS);
+      const repoSeed = new Uint32Array(TOTAL_REPOS);
+      const repoHeat = new Float32Array(TOTAL_REPOS);      // 0..1 live commit glow
+      const repoCommitType = new Uint8Array(TOTAL_REPOS);  // 0..7 active commit color index
+
+      // Fast Mulberry32 PRNG
+      let rng = 0x2026a1b2;
+      function rand() {
+        rng |= 0;
+        rng = (rng + 0x6D2B79F5) | 0;
+        let t = Math.imul(rng ^ (rng >>> 15), 1 | rng);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      }
+
+      // Hexagonal lattice spacing S inside each territory:
+      // Territory area of regular hexagon with radius R=680 is (3*sqrt(3)/2)*R^2 ≈ 1,201,350
+      // Each domain holds ~11,120 repos -> area per repo ≈ 108 -> hex cell area = (sqrt(3)/2)*S^2 => S ≈ 11.16
+      // Using S = 11.0 gives ~11,450 lattice slots inside R=685 with guaranteed minimum center-to-center distance = 11.0!
+      const LATTICE_S = 11.0;
+      const ROW_H = LATTICE_S * 0.8660254; // sqrt(3)/2 * S
+      const HEX_INNER_R = 686;
+
+      // Helper: point inside regular flat-top hexagon of radius R
+      function insideHex(lx, ly, R) {
+        const ax = Math.abs(lx);
+        const ay = Math.abs(ly);
+        if (ay > R * 0.8660254) return false;
+        if (ax > R) return false;
+        return (ax * 0.5 + ay * 0.8660254) <= R * 0.8660254;
+      }
+
+      // Generate sorted hexagonal lattice slots once (relative to territory center)
+      const baseSlots = [];
+      const maxCols = Math.ceil(HEX_INNER_R / LATTICE_S) + 2;
+      const maxRows = Math.ceil(HEX_INNER_R / ROW_H) + 2;
+      for (let r = -maxRows; r <= maxRows; r++) {
+        const ly = r * ROW_H;
+        const xOff = (r & 1) ? LATTICE_S * 0.5 : 0;
+        for (let c = -maxCols; c <= maxCols; c++) {
+          const lx = c * LATTICE_S + xOff;
+          if (insideHex(lx, ly, HEX_INNER_R)) {
+            baseSlots.push({ lx, ly, d2: lx * lx + ly * ly });
+          }
+        }
+      }
+      // Sort slots from center outward so territories fill cleanly from inside out
+      baseSlots.sort((a, b) => a.d2 - b.d2);
+
+      // Group flagships by domain
+      const domainFlagships = Array.from({ length: 9 }, () => []);
+      for (let i = 0; i < FLAGSHIP_COUNT; i++) {
+        domainFlagships[FLAGSHIPS[i].d].push(i);
+      }
+
+      // Place all 100,080 repos with strict clearance around flagships -> ZERO OVERLAP guaranteed
+      const perDomainProcedural = Math.floor(100000 / 9);
+      const remainderProcedural = 100000 - perDomainProcedural * 9;
+      let procCursor = FLAGSHIP_COUNT;
+
+      // Keep track of domain flagship rings for cross-domain bridges
+      const domainNodesRange = [];
+
+      for (let d = 0; d < 9; d++) {
+        const dom = DOMAINS[d];
+        const fList = domainFlagships[d];
+        const fCount = fList.length;
+
+        // Place flagships on a clean inner hexagonal ring with large clearance (radius 2.4 * S = 26.4)
+        const fCoords = [];
+        for (let k = 0; k < fCount; k++) {
+          const idx = fList[k];
+          const ang = (k / fCount) * Math.PI * 2 - Math.PI / 6;
+          const dist = k === 0 ? 0 : 145 + (k % 2) * 95;
+          const fx = dom.cx + Math.cos(ang) * dist;
+          const fy = dom.cy + Math.sin(ang) * dist;
+          fCoords.push({ x: fx, y: fy });
+
+          repoX[idx] = fx;
+          repoY[idx] = fy;
+          repoR[idx] = 6.2; // World radius for flagship (strictly < clearance)
+          repoDomain[idx] = d;
+          repoStars[idx] = FLAGSHIPS[idx].stars;
+          repoSeed[idx] = ((idx + 1) * 2654435761) >>> 0;
+          repoCommitType[idx] = idx % COMMIT_TYPES.length;
+        }
+
+        // Fill procedural repos on lattice slots that clear every flagship by >= 28 world units
+        const targetCount = perDomainProcedural + (d < remainderProcedural ? 1 : 0);
+        const startIdx = procCursor;
+        let placed = 0;
+        const clearR2 = 28.0 * 28.0;
+
+        for (let s = 0; s < baseSlots.length && placed < targetCount; s++) {
+          const sl = baseSlots[s];
+          const wx = dom.cx + sl.lx;
+          const wy = dom.cy + sl.ly;
+
+          let blocked = false;
+          for (let k = 0; k < fCoords.length; k++) {
+            const dx = wx - fCoords[k].x;
+            const dy = wy - fCoords[k].y;
+            if (dx * dx + dy * dy < clearR2) {
+              blocked = true;
+              break;
+            }
+          }
+          if (blocked) continue;
+
+          // Bounded micro-jitter <= 0.10 * S (max 1.1 units) -> minimum distance >= 11 - 2.2 = 8.8 units
+          // Max procedural radius = 3.2 units -> 2 * 3.2 = 6.4 < 8.8 => mathematically ZERO overlap!
+          const jx = (rand() - 0.5) * 2.0;
+          const jy = (rand() - 0.5) * 2.0;
+          const idx = procCursor++;
+          const stars = Math.floor(1500 + Math.pow(rand(), 4.2) * 118500);
+
+          repoX[idx] = wx + jx;
+          repoY[idx] = wy + jy;
+          repoR[idx] = 1.65 + Math.min(1.55, Math.log10(stars / 1200) * 0.78);
+          repoDomain[idx] = d;
+          repoStars[idx] = stars;
+          repoSeed[idx] = (Math.floor(rand() * 0xffffffff) ^ (idx * 2246822519)) >>> 0;
+          repoCommitType[idx] = Math.floor(rand() * COMMIT_TYPES.length);
+          placed++;
+        }
+        domainNodesRange.push({ start: startIdx, end: procCursor });
+      }
+
+      // =========================================================================
+      // 4. O(1) SPATIAL HASH GRID FOR ALL 100,080 REPOS
+      // =========================================================================
+      const GRID_MIN_X = -2600;
+      const GRID_MIN_Y = -2400;
+      const GRID_CELL = 44;
+      const GRID_COLS = 120;
+      const GRID_ROWS = 110;
+      const GRID_TOTAL = GRID_COLS * GRID_ROWS;
+
+      const cellHead = new Int32Array(GRID_TOTAL).fill(-1);
+      const nextNode = new Int32Array(TOTAL_REPOS).fill(-1);
+
+      for (let i = 0; i < TOTAL_REPOS; i++) {
+        const gx = Math.max(0, Math.min(GRID_COLS - 1, Math.floor((repoX[i] - GRID_MIN_X) / GRID_CELL)));
+        const gy = Math.max(0, Math.min(GRID_ROWS - 1, Math.floor((repoY[i] - GRID_MIN_Y) / GRID_CELL)));
+        const cIdx = gy * GRID_COLS + gx;
+        nextNode[i] = cellHead[cIdx];
+        cellHead[cIdx] = i;
+      }
+
+      // =========================================================================
+      // 5. O(1) CSR ADJACENCY GRAPH (LATTICE NEIGHBORS + CROSS-DOMAIN BRIDGES)
+      // =========================================================================
+      // Each repo connects to 2 nearest neighbors + cross-domain bridges for flagships
+      const MAX_EDGES = TOTAL_REPOS * 2 + 120;
+      const edgeU = new Int32Array(MAX_EDGES);
+      const edgeV = new Int32Array(MAX_EDGES);
+      let edgeCount = 0;
+
+      // Connect each repo to 2 nearby lattice neighbors in its spatial neighborhood
+      for (let i = 0; i < TOTAL_REPOS; i++) {
+        const gx = Math.max(0, Math.min(GRID_COLS - 1, Math.floor((repoX[i] - GRID_MIN_X) / GRID_CELL)));
+        const gy = Math.max(0, Math.min(GRID_ROWS - 1, Math.floor((repoY[i] - GRID_MIN_Y) / GRID_CELL)));
+        let best1 = -1, bestD1 = Infinity;
+        let best2 = -1, bestD2 = Infinity;
+
+        const x0 = repoX[i], y0 = repoY[i], d0 = repoDomain[i];
+        const rCell = i < FLAGSHIP_COUNT ? 2 : 1;
+        for (let ny = Math.max(0, gy - rCell); ny <= Math.min(GRID_ROWS - 1, gy + rCell); ny++) {
+          for (let nx = Math.max(0, gx - rCell); nx <= Math.min(GRID_COLS - 1, gx + rCell); nx++) {
+            let j = cellHead[ny * GRID_COLS + nx];
+            while (j !== -1) {
+              if (j > i && repoDomain[j] === d0) {
+                const dx = repoX[j] - x0;
+                const dy = repoY[j] - y0;
+                const d2 = dx * dx + dy * dy;
+                if (d2 < bestD1) {
+                  bestD2 = bestD1; best2 = best1;
+                  bestD1 = d2; best1 = j;
+                } else if (d2 < bestD2) {
+                  bestD2 = d2; best2 = j;
+                }
+              }
+              j = nextNode[j];
+            }
+          }
+        }
+        if (best1 !== -1 && edgeCount < MAX_EDGES) { edgeU[edgeCount] = i; edgeV[edgeCount] = best1; edgeCount++; }
+        if (best2 !== -1 && edgeCount < MAX_EDGES) { edgeU[edgeCount] = i; edgeV[edgeCount] = best2; edgeCount++; }
+      }
+
+      // Cross-domain ecosystem bridges (3x3 adjacent + diagonal domain pairs)
+      const DOMAIN_BRIDGES = [
+        [0, 1], [1, 2], [3, 4], [4, 5], [6, 7], [7, 8],
+        [0, 3], [1, 4], [2, 5], [3, 6], [4, 7], [5, 8],
+        [0, 4], [1, 5], [3, 7], [4, 8], [2, 4], [4, 6]
+      ];
+      const bridgeEdges = [];
+      for (let b = 0; b < DOMAIN_BRIDGES.length; b++) {
+        const [dA, dB] = DOMAIN_BRIDGES[b];
+        const fA = domainFlagships[dA];
+        const fB = domainFlagships[dB];
+        for (let k = 0; k < 3; k++) {
+          const u = fA[k % fA.length];
+          const v = fB[(k + 1) % fB.length];
+          if (edgeCount < MAX_EDGES) {
+            edgeU[edgeCount] = u;
+            edgeV[edgeCount] = v;
+            edgeCount++;
+            bridgeEdges.push([u, v]);
+          }
+        }
+      }
+
+      // Build CSR (Compressed Sparse Row) undirected adjacency list for instant O(1) chain reactions
+      const deg = new Int32Array(TOTAL_REPOS);
+      for (let e = 0; e < edgeCount; e++) {
+        deg[edgeU[e]]++;
+        deg[edgeV[e]]++;
+      }
+      const csrOffset = new Int32Array(TOTAL_REPOS + 1);
+      for (let i = 0; i < TOTAL_REPOS; i++) {
+        csrOffset[i + 1] = csrOffset[i] + deg[i];
+      }
+      const csrAdj = new Int32Array(csrOffset[TOTAL_REPOS]);
+      const csrCursor = new Int32Array(csrOffset);
+      for (let e = 0; e < edgeCount; e++) {
+        const u = edgeU[e], v = edgeV[e];
+        csrAdj[csrCursor[u]++] = v;
+        csrAdj[csrCursor[v]++] = u;
+      }
+
+      // =========================================================================
+      // 6. DETERMINISTIC METADATA GENERATOR (ZERO STRING MEMORY BLOAT)
+      // =========================================================================
+      const ORGS = [
+        ['sys-core', 'kernel-labs', 'netstack', 'embedded-io', 'libc-dev', 'posix-org'],
+        ['cpp-engine', 'vulkan-dev', 'tensor-cpp', 'simd-labs', 'llvm-tools', 'gpu-core'],
+        ['py-labs', 'dataflow-ai', 'async-py', 'fast-ml', 'sci-compute', 'py-core'],
+        ['dotnet-labs', 'avalon-dev', 'blazor-io', 'clr-tools', 'csharp-kit', 'winui-dev'],
+        ['cloud-mesh', 'k8s-tools', 'rust-infra', 'go-micro', 'edge-proxy', 'db-engine'],
+        ['neural-ops', 'agent-core', 'llm-engine', 'inference-io', 'rag-stack', 'eval-labs'],
+        ['ui-forge', 'react-labs', 'vite-eco', 'webgpu-dev', 'design-sys', 'svelte-io'],
+        ['mcp-plugins', 'nvim-eco', 'editor-ext', 'cli-bridge', 'hook-kit', 'ast-tools'],
+        ['agent-skills', 'prompt-ops', 'mcp-skills', 'code-craft', 'audit-kit', 'dev-skills']
+      ];
+      const ROOTS = [
+        ['kernel', 'ringbuf', 'epoll', 'malloc', 'socket', 'codec', 'parser', 'sched'],
+        ['engine', 'shader', 'quant', 'matrix', 'mesh', 'compiler', 'runtime', 'voxel'],
+        ['pipeline', 'worker', 'vector', 'crawler', 'schema', 'runner', 'tensor', 'graph'],
+        ['service', 'gateway', 'studio', 'toolkit', 'analyzer', 'host', 'shell', 'vault'],
+        ['broker', 'raft', 'proxy', 'store', 'queue', 'router', 'cluster', 'cache'],
+        ['agent', 'router', 'memory', 'reasoner', 'embed', 'trainer', 'serve', 'eval'],
+        ['motion', 'grid', 'router', 'state', 'tokens', 'charts', 'editor', 'canvas'],
+        ['lsp', 'formatter', 'linter', 'bundler', 'adapter', 'loader', 'inspector', 'bridge'],
+        ['review', 'refactor', 'architect', 'debug', 'security', 'perf', 'spec', 'verify']
+      ];
+      const SUFFIXES = [
+        ['-c', '-core', '-rt', '-sys'],
+        ['-cpp', '-gpu', '-simd', '-vk'],
+        ['-py', '-flow', '-kit', '-fast'],
+        ['.Net', 'Sharp', 'Core', 'Kit'],
+        ['-go', '-rs', '-db', '-mesh'],
+        ['-ai', '-llm', '-v2', '-os'],
+        ['-ui', '-ts', '-web', '-kit'],
+        ['.nvim', '-plugin', '-mcp', '-ext'],
+        ['-skill', '-ops', '-flow', '-mcp']
+      ];
+      const DESCS = [
+        'Low-overhead systems library with zero-copy ring buffers.',
+        'High-throughput native C++ compute and rendering kernel.',
+        'Fast async Python workflow engine for production pipelines.',
+        'Cross-platform .NET service toolkit with AOT compilation.',
+        'Distributed cloud-native infrastructure and consensus engine.',
+        'Autonomous AI inference and multi-agent orchestration layer.',
+        'Reactive zero-runtime-overhead frontend component architecture.',
+        'Extensible editor and MCP plugin bridge with hot-reload.',
+        'Composable engineering skill for automated verification & audits.'
+      ];
+
+      function getRepoInfo(idx) {
+        if (idx < FLAGSHIP_COUNT) {
+          const f = FLAGSHIPS[idx];
+          return { owner: f.owner, name: f.name, full: `${f.owner}/${f.name}`, desc: f.desc };
+        }
+        const s = repoSeed[idx];
+        const d = repoDomain[idx];
+        const owner = ORGS[d][s % ORGS[d].length];
+        const name = ROOTS[d][(s >>> 4) % ROOTS[d].length] + SUFFIXES[d][(s >>> 9) % SUFFIXES[d].length];
+        return { owner, name, full: `${owner}/${name}`, desc: DESCS[d] };
+      }
+
+      function formatStars(n) {
+        if (n >= 1000) return (n / 1000).toFixed(n >= 100000 ? 0 : 1) + 'k';
+        return String(n);
+      }
+
+      // =========================================================================
+      // 7. UNIFIED 3D PERSPECTIVE PLANAR CAMERA (360° ROTATE + 0°–68° TILT + 100x ZOOM)
+      // =========================================================================
+      const BASE_ZOOM = Math.min(W / 5400, H / 4800); // Display 1.0x fits all 9 territories cleanly
+      const MIN_DISPLAY_ZOOM = 1.0;
+      const MAX_DISPLAY_ZOOM = 100.0;
+      const MAX_TILT = (68 * Math.PI) / 180;
+
+      const cam = {
+        x: 0, y: 0,
+        tx: 0, ty: 0,
+        vx: 0, vy: 0,
+
+        zoom: BASE_ZOOM,
+        tZoom: BASE_ZOOM,
+
+        angle: 0,
+        tAngle: 0,
+        vAngle: 0,
+
+        tilt: 0,
+        tTilt: 0,
+        vTilt: 0,
+
+        autoOrbit: false
+      };
+
+      function getFocal() {
+        return Math.max(W, H) * 1.15;
+      }
+
+      // Exact 3D planar projection: world (wx, wy, z=0) -> screen (sx, sy, persp, visible)
+      function worldToScreen(wx, wy) {
+        const F = getFocal();
+        const dx = (wx - cam.x) * cam.zoom;
+        const dy = (wy - cam.y) * cam.zoom;
+        const ca = Math.cos(cam.angle), sa = Math.sin(cam.angle);
+        const rx = dx * ca - dy * sa;
+        const ry = dx * sa + dy * ca;
+        const ct = Math.cos(cam.tilt), st = Math.sin(cam.tilt);
+        const py = ry * ct;
+        const pz = ry * st;
+        const denom = F - pz;
+        if (denom < F * 0.08) {
+          return { x: -99999, y: -99999, persp: 0, visible: false };
+        }
+        const persp = F / denom;
+        return {
+          x: W * 0.5 + rx * persp,
+          y: H * 0.5 + py * persp,
+          persp,
+          visible: true
+        };
+      }
+
+      // Exact inverse ray-plane intersection: screen (sx, sy) -> world (wx, wy) on z=0
+      function screenToWorld(sx, sy, useTarget = false) {
+        const F = getFocal();
+        const ux = sx - W * 0.5;
+        const uy = sy - H * 0.5;
+        const ang = useTarget ? cam.tAngle : cam.angle;
+        const tlt = useTarget ? cam.tTilt : cam.tilt;
+        const zm = useTarget ? cam.tZoom : cam.zoom;
+        const cx = useTarget ? cam.tx : cam.x;
+        const cy = useTarget ? cam.ty : cam.y;
+
+        const ct = Math.cos(tlt), st = Math.sin(tlt);
+        const denom = ct * F + uy * st;
+        // Clamp horizon so rays above horizon don't explode
+        const safeDenom = Math.max(F * 0.08, denom);
+        const ry = (uy * F) / safeDenom;
+        const rx = (ux * (F - ry * st)) / F;
+
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const dx = rx * ca + ry * sa;
+        const dy = -rx * sa + ry * ca;
+
+        return {
+          x: cx + dx / zm,
+          y: cy + dy / zm
+        };
+      }
+
+      // =========================================================================
+      // 8. WEBGL SHADERS & GPU BUFFERS (100,080 CRISP CIRCLES + BRIDGES + PULSES)
+      // =========================================================================
+      let ptProg = null, lineProg = null;
+      let posBuf, radBuf, colBuf, heatBuf, heatColBuf;
+      let bridgePosBuf, bridgeColBuf, bridgeVertCount = 0;
+      let pulsePosBuf, pulseColBuf;
+
+      const MAX_PULSES = 240;
+      const pulsePosData = new Float32Array(MAX_PULSES * 4); // 2 vertices per pulse segment
+      const pulseColData = new Float32Array(MAX_PULSES * 6); // 2 RGB colors per pulse segment
+
+      const repoHeatCol = new Float32Array(TOTAL_REPOS * 3);
+
+      function compileShader(type, src) {
+        const sh = gl.createShader(type);
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+          console.error(gl.getShaderInfoLog(sh));
+          return null;
+        }
+        return sh;
+      }
+
+      if (gl) {
+        // --- 8a. 100,080 Crisp Anti-Aliased Solid Circles (Zero Star Spikes) ---
+        const ptVS = `
+          attribute vec2 aPos;
+          attribute float aRad;
+          attribute vec3 aBaseCol;
+          attribute float aHeat;
+          attribute vec3 aHeatCol;
+
+          uniform vec2 uCam;
+          uniform float uZoom;
+          uniform float uCosA;
+          uniform float uSinA;
+          uniform float uCosT;
+          uniform float uSinT;
+          uniform float uFocal;
+          uniform vec2 uRes;
+          uniform float uDPR;
+
+          varying vec3 vCol;
+          varying float vHeat;
+
+          void main() {
+            vec2 d = (aPos - uCam) * uZoom;
+            vec2 r = vec2(d.x * uCosA - d.y * uSinA, d.x * uSinA + d.y * uCosA);
+            float py = r.y * uCosT;
+            float pz = r.y * uSinT;
+            float denom = uFocal - pz;
+
+            if (denom < uFocal * 0.08) {
+              gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+              gl_PointSize = 0.0;
+              return;
+            }
+
+            float persp = uFocal / denom;
+            vec2 screen = vec2(r.x, py) * persp;
+            vec2 clip = (screen / (uRes * 0.5)) * vec2(1.0, -1.0);
+            gl_Position = vec4(clip, 0.0, 1.0);
+
+            // Strictly proportional to world radius * zoom * persp -> ZERO OVERLAP at any zoom/tilt
+            float pxDiam = aRad * 2.0 * uZoom * persp;
+            // Subtle glow expansion only when heated, bounded so nodes stay crisp
+            float heatBoost = aHeat * min(3.2, pxDiam * 0.35 + 1.8);
+            gl_PointSize = clamp((pxDiam + heatBoost) * uDPR, 1.6 * uDPR, 64.0 * uDPR);
+
+            vCol = mix(aBaseCol, aHeatCol, clamp(aHeat * 1.15, 0.0, 1.0));
+            vHeat = aHeat;
+          }
+        `;
+
+        const ptFS = `
+          precision mediump float;
+          varying vec3 vCol;
+          varying float vHeat;
+
+          void main() {
+            vec2 p = gl_PointCoord * 2.0 - 1.0;
+            float d = length(p);
+            if (d > 1.0) discard;
+
+            // Crisp anti-aliased solid circle (no star spikes, no soft nebula blur)
+            float edge = 1.0 - smoothstep(0.76, 1.0, d);
+            vec3 col = mix(vCol, vec3(1.0, 1.0, 1.0), vHeat * 0.45 * (1.0 - d * 0.6));
+            float alpha = edge * (0.86 + vHeat * 0.14);
+            gl_FragColor = vec4(col, alpha);
+          }
+        `;
+
+        ptProg = gl.createProgram();
+        gl.attachShader(ptProg, compileShader(gl.VERTEX_SHADER, ptVS));
+        gl.attachShader(ptProg, compileShader(gl.FRAGMENT_SHADER, ptFS));
+        gl.linkProgram(ptProg);
+
+        const posArr = new Float32Array(TOTAL_REPOS * 2);
+        const colArr = new Float32Array(TOTAL_REPOS * 3);
+        for (let i = 0; i < TOTAL_REPOS; i++) {
+          posArr[i * 2] = repoX[i];
+          posArr[i * 2 + 1] = repoY[i];
+          const rgb = DOMAINS[repoDomain[i]].rgb;
+          const dim = i < FLAGSHIP_COUNT ? 1.0 : 0.72;
+          colArr[i * 3] = rgb[0] * dim;
+          colArr[i * 3 + 1] = rgb[1] * dim;
+          colArr[i * 3 + 2] = rgb[2] * dim;
+          repoHeatCol[i * 3] = rgb[0];
+          repoHeatCol[i * 3 + 1] = rgb[1];
+          repoHeatCol[i * 3 + 2] = rgb[2];
+        }
+
+        posBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, posArr, gl.STATIC_DRAW);
+
+        radBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, radBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, repoR, gl.STATIC_DRAW);
+
+        colBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, colArr, gl.STATIC_DRAW);
+
+        heatBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, heatBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, repoHeat, gl.DYNAMIC_DRAW);
+
+        heatColBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, heatColBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, repoHeatCol, gl.DYNAMIC_DRAW);
+
+        // --- 8b. 3D Planar Line Shader (Cross-Domain Bridges & Live Pulses) ---
+        const lineVS = `
+          attribute vec2 aPos;
+          attribute vec3 aCol;
+
+          uniform vec2 uCam;
+          uniform float uZoom;
+          uniform float uCosA;
+          uniform float uSinA;
+          uniform float uCosT;
+          uniform float uSinT;
+          uniform float uFocal;
+          uniform vec2 uRes;
+
+          varying vec3 vCol;
+
+          void main() {
+            vec2 d = (aPos - uCam) * uZoom;
+            vec2 r = vec2(d.x * uCosA - d.y * uSinA, d.x * uSinA + d.y * uCosA);
+            float py = r.y * uCosT;
+            float pz = r.y * uSinT;
+            float denom = max(uFocal - pz, uFocal * 0.08);
+            float persp = uFocal / denom;
+            vec2 screen = vec2(r.x, py) * persp;
+            vec2 clip = (screen / (uRes * 0.5)) * vec2(1.0, -1.0);
+            gl_Position = vec4(clip, 0.0, 1.0);
+            vCol = aCol;
+          }
+        `;
+
+        const lineFS = `
+          precision mediump float;
+          varying vec3 vCol;
+          uniform float uAlpha;
+          void main() {
+            gl_FragColor = vec4(vCol, uAlpha);
+          }
+        `;
+
+        lineProg = gl.createProgram();
+        gl.attachShader(lineProg, compileShader(gl.VERTEX_SHADER, lineVS));
+        gl.attachShader(lineProg, compileShader(gl.FRAGMENT_SHADER, lineFS));
+        gl.linkProgram(lineProg);
+
+        // Static cross-domain bridge geometry
+        const bVerts = [];
+        const bCols = [];
+        for (let i = 0; i < bridgeEdges.length; i++) {
+          const [u, v] = bridgeEdges[i];
+          const cA = DOMAINS[repoDomain[u]].rgb;
+          const cB = DOMAINS[repoDomain[v]].rgb;
+          bVerts.push(repoX[u], repoY[u], repoX[v], repoY[v]);
+          bCols.push(cA[0], cA[1], cA[2], cB[0], cB[1], cB[2]);
+        }
+        bridgeVertCount = bVerts.length / 2;
+
+        bridgePosBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, bridgePosBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(bVerts), gl.STATIC_DRAW);
+
+        bridgeColBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, bridgeColBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(bCols), gl.STATIC_DRAW);
+
+        pulsePosBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, pulsePosBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, pulsePosData, gl.DYNAMIC_DRAW);
+
+        pulseColBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, pulseColBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, pulseColData, gl.DYNAMIC_DRAW);
+      }
+
+      // =========================================================================
+      // 9. LIVE MULTI-COLOR COMMITS & CASCADING 2nd/3rd-HOP CHAIN REACTIONS
+      // =========================================================================
+      const heatedList = [];
+      const isHeated = new Uint8Array(TOTAL_REPOS);
+      const pulses = [];   // { u, v, t, speed, typeIdx, hop }
+      const ripples = [];  // { x, y, r0, progress, hex }
+
+      function triggerCommit(idx, typeIdx, hop = 0) {
+        const ct = COMMIT_TYPES[typeIdx];
+        repoHeat[idx] = 1.0;
+        repoCommitType[idx] = typeIdx;
+        repoHeatCol[idx * 3] = ct.rgb[0];
+        repoHeatCol[idx * 3 + 1] = ct.rgb[1];
+        repoHeatCol[idx * 3 + 2] = ct.rgb[2];
+
+        if (!isHeated[idx]) {
+          isHeated[idx] = 1;
+          heatedList.push(idx);
+        }
+
+        // Emit projected circular ripple ring on ground plane
+        if (ripples.length < 32 && (hop === 0 || Math.random() < 0.4)) {
+          ripples.push({
+            x: repoX[idx],
+            y: repoY[idx],
+            r0: repoR[idx] * 1.4,
+            progress: 0,
+            hex: ct.hex
+          });
+        }
+
+        // Launch cascading signal pulses along CSR adjacency edges (up to 3 hops)
+        if (hop < 3 && pulses.length < MAX_PULSES) {
+          const start = csrOffset[idx];
+          const end = csrOffset[idx + 1];
+          const degCount = end - start;
+          if (degCount > 0) {
+            const branches = hop === 0 ? Math.min(2, degCount) : 1;
+            for (let b = 0; b < branches; b++) {
+              if (pulses.length >= MAX_PULSES) break;
+              const nbr = csrAdj[start + Math.floor(Math.random() * degCount)];
+              const dist = Math.hypot(repoX[nbr] - repoX[idx], repoY[nbr] - repoY[idx]);
+              pulses.push({
+                u: idx,
+                v: nbr,
+                t: 0,
+                speed: dist > 300 ? 0.95 : 2.1, // Cross-domain bridges glide majestically
+                typeIdx,
+                hop
+              });
+            }
+          }
+        }
+      }
+
+      // Silent background polling of GitHub Public Events API (blended gracefully)
+      async function pollGitHubEvents() {
+        try {
+          const res = await fetch('https://api.github.com/events?per_page=15', {
+            headers: { 'Accept': 'application/vnd.github+json' }
+          });
+          if (!res.ok) return;
+          const events = await res.json();
+          if (!Array.isArray(events)) return;
+          events.forEach((ev, i) => {
+            if (ev.type === 'PushEvent' || ev.type === 'ReleaseEvent' || ev.type === 'PullRequestEvent') {
+              setTimeout(() => {
+                // Hash repo name deterministically to one of our 100,080 nodes
+                const name = (ev.repo && ev.repo.name) ? ev.repo.name : 'repo';
+                let h = 2166136261;
+                for (let c = 0; c < name.length; c++) {
+                  h ^= name.charCodeAt(c);
+                  h = Math.imul(h, 16777619);
+                }
+                const idx = (h >>> 0) % TOTAL_REPOS;
+                const tIdx = ev.type === 'ReleaseEvent' ? 5 : ((h >>> 4) % COMMIT_TYPES.length);
+                triggerCommit(idx, tIdx, 0);
+              }, i * 320);
+            }
+          });
+        } catch (_) {
+          // Silently fall back to simulated ecosystem activity
+        }
+      }
+      pollGitHubEvents();
+      setInterval(pollGitHubEvents, 65000);
+
+      // =========================================================================
+      // 10. O(1) PICKING & FULL GESTURE SUITE (MOUSE, TRACKPAD, TOUCH, KEYBOARD)
+      // =========================================================================
+      let focusedIdx = -1;
+      let hoveredIdx = -1;
+
+      function pickRepoAtScreen(sx, sy) {
+        const w = screenToWorld(sx, sy, false);
+        const searchR = Math.max(16 / cam.zoom, 5);
+        const gx0 = Math.max(0, Math.floor((w.x - searchR - GRID_MIN_X) / GRID_CELL));
+        const gx1 = Math.min(GRID_COLS - 1, Math.floor((w.x + searchR - GRID_MIN_X) / GRID_CELL));
+        const gy0 = Math.max(0, Math.floor((w.y - searchR - GRID_MIN_Y) / GRID_CELL));
+        const gy1 = Math.min(GRID_ROWS - 1, Math.floor((w.y + searchR - GRID_MIN_Y) / GRID_CELL));
+
+        let bestIdx = -1, bestDist = Infinity;
+        for (let gy = gy0; gy <= gy1; gy++) {
+          for (let gx = gx0; gx <= gx1; gx++) {
+            let idx = cellHead[gy * GRID_COLS + gx];
+            while (idx !== -1) {
+              const d = Math.hypot(w.x - repoX[idx], w.y - repoY[idx]);
+              const hitR = Math.max(repoR[idx] * 1.5, searchR * 0.65);
+              if (d <= hitR && d < bestDist) {
+                bestDist = d;
+                bestIdx = idx;
+              }
+              idx = nextNode[idx];
+            }
+          }
+        }
+        return bestIdx;
+      }
+
+      function resetView() {
+        focusedIdx = -1;
+        cam.autoOrbit = false;
+        compassBtn.classList.remove('orbiting');
+        cam.tx = 0;
+        cam.ty = 0;
+        cam.tZoom = BASE_ZOOM;
+        cam.tAngle = 0;
+        cam.tTilt = 0;
+        cam.vx = cam.vy = cam.vAngle = cam.vTilt = 0;
+      }
+
+      function toggleAutoOrbit() {
+        cam.autoOrbit = !cam.autoOrbit;
+        compassBtn.classList.toggle('orbiting', cam.autoOrbit);
+        if (cam.autoOrbit && cam.tTilt < 0.35) {
+          cam.tTilt = (38 * Math.PI) / 180; // Dramatic 38° tilt when starting 360° orbit
+        }
+      }
+
+      function focusRepo(idx) {
+        focusedIdx = idx;
+        cam.autoOrbit = false;
+        compassBtn.classList.remove('orbiting');
+        cam.tx = repoX[idx];
+        cam.ty = repoY[idx];
+        const dispZoom = cam.tZoom / BASE_ZOOM;
+        const nextDisp = dispZoom < 8 ? 14 : dispZoom < 30 ? 42 : 85;
+        cam.tZoom = Math.min(MAX_DISPLAY_ZOOM, nextDisp) * BASE_ZOOM;
+      }
+
+      // Compass click (toggle orbit) & double-click (reset)
+      compassBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        hideGestureSheetOnInteract();
+        toggleAutoOrbit();
+      });
+      compassBtn.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        resetView();
+      });
+
+      // Disable right-click context menu on canvas so right-drag rotates/tilts cleanly
+      fgCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // Mouse drag state
+      let dragMode = null; // 'pan' | 'orbit' | 'tilt'
+      let dragMoved = false;
+      let lastMX = 0, lastMY = 0;
+      let panAnchorWorld = null;
+
+      fgCanvas.addEventListener('mousedown', (e) => {
+        hideGestureSheetOnInteract();
+        cam.autoOrbit = false;
+        compassBtn.classList.remove('orbiting');
+        cam.vx = cam.vy = cam.vAngle = cam.vTilt = 0;
+
+        dragMoved = false;
+        lastMX = e.clientX;
+        lastMY = e.clientY;
+
+        if (e.button === 2 || (e.button === 0 && e.shiftKey)) {
+          dragMode = 'orbit';
+        } else if (e.button === 0 && (e.altKey || e.ctrlKey)) {
+          dragMode = 'tilt';
+        } else if (e.button === 0) {
+          dragMode = 'pan';
+          panAnchorWorld = screenToWorld(e.clientX, e.clientY, true);
+        }
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!dragMode) {
+          hoveredIdx = pickRepoAtScreen(e.clientX, e.clientY);
+          fgCanvas.style.cursor = hoveredIdx !== -1 ? 'pointer' : 'grab';
+          return;
+        }
+
+        const dx = e.clientX - lastMX;
+        const dy = e.clientY - lastMY;
+        if (Math.hypot(dx, dy) > 2) dragMoved = true;
+
+        if (dragMode === 'pan') {
+          const curWorld = screenToWorld(e.clientX, e.clientY, true);
+          const wxDelta = panAnchorWorld.x - curWorld.x;
+          const wyDelta = panAnchorWorld.y - curWorld.y;
+          cam.tx += wxDelta;
+          cam.ty += wyDelta;
+          cam.vx = wxDelta * 0.45;
+          cam.vy = wyDelta * 0.45;
+          panAnchorWorld = screenToWorld(e.clientX, e.clientY, true);
+        } else if (dragMode === 'orbit') {
+          const dAng = dx * 0.0065;
+          const dTilt = -dy * 0.0045;
+          cam.tAngle += dAng;
+          cam.vAngle = dAng * 0.65;
+          cam.tTilt = Math.max(0, Math.min(MAX_TILT, cam.tTilt + dTilt));
+          cam.vTilt = dTilt * 0.4;
+        } else if (dragMode === 'tilt') {
+          const dTilt = -dy * 0.0055;
+          cam.tTilt = Math.max(0, Math.min(MAX_TILT, cam.tTilt + dTilt));
+          cam.vTilt = dTilt * 0.4;
+        }
+
+        lastMX = e.clientX;
+        lastMY = e.clientY;
+      });
+
+      window.addEventListener('mouseup', (e) => {
+        if (!dragMode) return;
+        const wasPan = dragMode === 'pan';
+        dragMode = null;
+        if (wasPan && !dragMoved) {
+          const hit = pickRepoAtScreen(e.clientX, e.clientY);
+          if (hit !== -1) focusRepo(hit);
+        }
+      });
+
+      fgCanvas.addEventListener('dblclick', (e) => {
+        const hit = pickRepoAtScreen(e.clientX, e.clientY);
+        if (hit === -1) resetView();
+      });
+
+      // Mouse wheel & Trackpad pinch-to-zoom (anchored accurately to cursor on 3D plane)
+      fgCanvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        hideGestureSheetOnInteract();
+        const before = screenToWorld(e.clientX, e.clientY, true);
+        const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.008 : 0.00145));
+        const minZ = BASE_ZOOM * MIN_DISPLAY_ZOOM;
+        const maxZ = BASE_ZOOM * MAX_DISPLAY_ZOOM;
+        cam.tZoom = Math.max(minZ, Math.min(maxZ, cam.tZoom * factor));
+        const after = screenToWorld(e.clientX, e.clientY, true);
+        cam.tx += before.x - after.x;
+        cam.ty += before.y - after.y;
+      }, { passive: false });
+
+      // Multi-Touch Gestures: 1-finger pan/flick, 2-finger pinch + twist + vertical tilt, 2-finger dbl-tap reset, triple-tap orbit
+      let touchState = null;
+      let lastTapTime = 0, tapCount = 0, lastTwoTapTime = 0;
+
+      fgCanvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        hideGestureSheetOnInteract();
+        cam.autoOrbit = false;
+        compassBtn.classList.remove('orbiting');
+        cam.vx = cam.vy = cam.vAngle = cam.vTilt = 0;
+
+        if (e.touches.length === 1) {
+          const t = e.touches[0];
+          touchState = {
+            mode: 'pan',
+            moved: false,
+            x: t.clientX, y: t.clientY,
+            anchor: screenToWorld(t.clientX, t.clientY, true)
+          };
+        } else if (e.touches.length === 2) {
+          const t0 = e.touches[0], t1 = e.touches[1];
+          const mx = (t0.clientX + t1.clientX) * 0.5;
+          const my = (t0.clientY + t1.clientY) * 0.5;
+          touchState = {
+            mode: 'pinch',
+            moved: false,
+            mx, my,
+            dist: Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY),
+            ang: Math.atan2(t1.clientY - t0.clientY, t1.clientX - t0.clientX)
+          };
+        }
+      }, { passive: false });
+
+      fgCanvas.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (!touchState) return;
+
+        if (e.touches.length === 1 && touchState.mode === 'pan') {
+          const t = e.touches[0];
+          if (Math.hypot(t.clientX - touchState.x, t.clientY - touchState.y) > 4) touchState.moved = true;
+          const cur = screenToWorld(t.clientX, t.clientY, true);
+          const dx = touchState.anchor.x - cur.x;
+          const dy = touchState.anchor.y - cur.y;
+          cam.tx += dx;
+          cam.ty += dy;
+          cam.vx = dx * 0.45;
+          cam.vy = dy * 0.45;
+          touchState.anchor = screenToWorld(t.clientX, t.clientY, true);
+          touchState.x = t.clientX;
+          touchState.y = t.clientY;
+        } else if (e.touches.length === 2 && touchState.mode === 'pinch') {
+          const t0 = e.touches[0], t1 = e.touches[1];
+          const mx = (t0.clientX + t1.clientX) * 0.5;
+          const my = (t0.clientY + t1.clientY) * 0.5;
+          const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          const ang = Math.atan2(t1.clientY - t0.clientY, t1.clientX - t0.clientX);
+          touchState.moved = true;
+
+          // 1. Pinch zoom toward midpoint
+          if (touchState.dist > 10) {
+            const before = screenToWorld(mx, my, true);
+            const scale = dist / touchState.dist;
+            cam.tZoom = Math.max(BASE_ZOOM * MIN_DISPLAY_ZOOM, Math.min(BASE_ZOOM * MAX_DISPLAY_ZOOM, cam.tZoom * scale));
+            const after = screenToWorld(mx, my, true);
+            cam.tx += before.x - after.x;
+            cam.ty += before.y - after.y;
+          }
+
+          // 2. Two-finger twist -> 360° rotation
+          let dAng = ang - touchState.ang;
+          if (dAng > Math.PI) dAng -= Math.PI * 2;
+          if (dAng < -Math.PI) dAng += Math.PI * 2;
+          cam.tAngle += dAng;
+          cam.vAngle = dAng * 0.5;
+
+          // 3. Two-finger vertical drag -> 3D tilt (0°–68°)
+          const dTilt = -(my - touchState.my) * 0.005;
+          cam.tTilt = Math.max(0, Math.min(MAX_TILT, cam.tTilt + dTilt));
+
+          touchState.mx = mx;
+          touchState.my = my;
+          touchState.dist = dist;
+          touchState.ang = ang;
+        }
+      }, { passive: false });
+
+      fgCanvas.addEventListener('touchend', (e) => {
+        if (!touchState) return;
+        const now = performance.now();
+        if (touchState.mode === 'pan' && !touchState.moved && e.touches.length === 0) {
+          if (now - lastTapTime < 340) tapCount++;
+          else tapCount = 1;
+          lastTapTime = now;
+
+          if (tapCount === 3) {
+            toggleAutoOrbit();
+            tapCount = 0;
+          } else {
+            const hit = pickRepoAtScreen(touchState.x, touchState.y);
+            if (hit !== -1) focusRepo(hit);
+          }
+        } else if (touchState.mode === 'pinch' && !touchState.moved && e.touches.length === 0) {
+          if (now - lastTwoTapTime < 380) {
+            resetView();
+            lastTwoTapTime = 0;
+          } else {
+            lastTwoTapTime = now;
+          }
+        }
+        if (e.touches.length === 0) touchState = null;
+      });
+
+      // Keyboard controls: Q/E rotate, W/S tilt, R reset, Space auto-orbit, ? help
+      const keysDown = new Set();
+      window.addEventListener('keydown', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === ' ') {
+          e.preventDefault();
+          hideGestureSheetOnInteract();
+          toggleAutoOrbit();
+        } else if (k === 'r') {
+          resetView();
+        } else if (e.key === '?') {
+          sheetLockedOpen = !sheetLockedOpen;
+          clearTimeout(sheetTimer);
+          gestureSheet.classList.toggle('hidden', !sheetLockedOpen);
+        } else if (k === 'q' || k === 'e' || k === 'w' || k === 's') {
+          hideGestureSheetOnInteract();
+          cam.autoOrbit = false;
+          compassBtn.classList.remove('orbiting');
+          keysDown.add(k);
+        }
+      });
+      window.addEventListener('keyup', (e) => keysDown.delete(e.key.toLowerCase()));
+
+      // =========================================================================
+      // 11. CRISP BILLBOARDED DOMAIN VECTOR ICONS (INCLUDING 3-NODE NEURAL AI ICON)
+      // =========================================================================
+      function drawDomainIcon(domainId, cx, cy, s, color, alpha) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = Math.max(1.2, s * 0.13);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        const r = s * 0.48;
+
+        switch (domainId) {
+          case 0: // C: Silicon Chip
+            ctx.strokeRect(-r * 0.55, -r * 0.55, r * 1.1, r * 1.1);
+            for (let k = -1; k <= 1; k += 2) {
+              ctx.beginPath();
+              ctx.moveTo(k * r * 0.28, -r * 0.55); ctx.lineTo(k * r * 0.28, -r * 0.92);
+              ctx.moveTo(k * r * 0.28, r * 0.55);  ctx.lineTo(k * r * 0.28, r * 0.92);
+              ctx.moveTo(-r * 0.55, k * r * 0.28); ctx.lineTo(-r * 0.92, k * r * 0.28);
+              ctx.moveTo(r * 0.55, k * r * 0.28);  ctx.lineTo(r * 0.92, k * r * 0.28);
+              ctx.stroke();
+            }
+            break;
+          case 1: // C++: Hexagon + Plus
+            ctx.beginPath();
+            for (let i = 0; i < 6; i++) {
+              const a = (i * Math.PI) / 3 - Math.PI / 6;
+              const px = Math.cos(a) * r * 0.85, py = Math.sin(a) * r * 0.85;
+              if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(-r * 0.28, 0); ctx.lineTo(r * 0.28, 0);
+            ctx.moveTo(0, -r * 0.28); ctx.lineTo(0, r * 0.28);
+            ctx.stroke();
+            break;
+          case 2: // Python: Twin-Wave
+            ctx.beginPath();
+            ctx.moveTo(-r * 0.78, -r * 0.26);
+            ctx.bezierCurveTo(-r * 0.22, -r * 0.9, r * 0.22, r * 0.32, r * 0.78, -r * 0.26);
+            ctx.moveTo(-r * 0.78, r * 0.26);
+            ctx.bezierCurveTo(-r * 0.22, -r * 0.32, r * 0.22, r * 0.9, r * 0.78, r * 0.26);
+            ctx.stroke();
+            break;
+          case 3: // C#: Hash
+            ctx.beginPath();
+            ctx.moveTo(-r * 0.28, -r * 0.72); ctx.lineTo(-r * 0.4, r * 0.72);
+            ctx.moveTo(r * 0.4, -r * 0.72);   ctx.lineTo(r * 0.28, r * 0.72);
+            ctx.moveTo(-r * 0.72, -r * 0.24); ctx.lineTo(r * 0.72, -r * 0.24);
+            ctx.moveTo(-r * 0.72, r * 0.24);  ctx.lineTo(r * 0.72, r * 0.24);
+            ctx.stroke();
+            break;
+          case 4: // Backend: Server Stack
+            ctx.strokeRect(-r * 0.72, -r * 0.7, r * 1.44, r * 0.54);
+            ctx.strokeRect(-r * 0.72, r * 0.16, r * 1.44, r * 0.54);
+            ctx.beginPath();
+            ctx.arc(-r * 0.4, -r * 0.43, r * 0.09, 0, Math.PI * 2);
+            ctx.arc(-r * 0.4, r * 0.43, r * 0.09, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+          case 5: // AI: 3-Node Neural Graph (No Star Shapes)
+            {
+              const pts = [[0, -r * 0.68], [-r * 0.62, r * 0.48], [r * 0.62, r * 0.48]];
+              ctx.beginPath();
+              ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[1][0], pts[1][1]);
+              ctx.lineTo(pts[2][0], pts[2][1]); ctx.closePath();
+              ctx.stroke();
+              for (let k = 0; k < 3; k++) {
+                ctx.beginPath();
+                ctx.arc(pts[k][0], pts[k][1], r * 0.2, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+            break;
+          case 6: // Frontend: Brackets
+            ctx.beginPath();
+            ctx.moveTo(-r * 0.35, -r * 0.58); ctx.lineTo(-r * 0.8, 0); ctx.lineTo(-r * 0.35, r * 0.58);
+            ctx.moveTo(r * 0.35, -r * 0.58);  ctx.lineTo(r * 0.8, 0);  ctx.lineTo(r * 0.35, r * 0.58);
+            ctx.moveTo(r * 0.14, -r * 0.68);  ctx.lineTo(-r * 0.14, r * 0.68);
+            ctx.stroke();
+            break;
+          case 7: // Plugins: Socket Hub
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2);
+            ctx.stroke();
+            for (let i = 0; i < 4; i++) {
+              const a = (i * Math.PI) / 2 + Math.PI / 4;
+              ctx.beginPath();
+              ctx.moveTo(Math.cos(a) * r * 0.3, Math.sin(a) * r * 0.3);
+              ctx.lineTo(Math.cos(a) * r * 0.74, Math.sin(a) * r * 0.74);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(Math.cos(a) * r * 0.85, Math.sin(a) * r * 0.85, r * 0.13, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            break;
+          default: // Skills: Lightning Bolt
+            ctx.beginPath();
+            ctx.moveTo(r * 0.15, -r * 0.88);
+            ctx.lineTo(-r * 0.52, r * 0.06);
+            ctx.lineTo(r * 0.04, r * 0.06);
+            ctx.lineTo(-r * 0.15, r * 0.88);
+            ctx.lineTo(r * 0.52, -r * 0.06);
+            ctx.lineTo(-r * 0.04, -r * 0.06);
+            ctx.closePath();
+            ctx.stroke();
+            break;
+        }
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 12. VIEWPORT PROMOTION QUERY (O(1) SPATIAL HASH)
+      // =========================================================================
+      function queryPromotedVisible(maxCount) {
+        // Compute world bounding box of the 4 screen corners on the tilted/rotated plane
+        const c0 = screenToWorld(0, 0);
+        const c1 = screenToWorld(W, 0);
+        const c2 = screenToWorld(0, H);
+        const c3 = screenToWorld(W, H);
+        const minX = Math.min(c0.x, c1.x, c2.x, c3.x) - 60;
+        const maxX = Math.max(c0.x, c1.x, c2.x, c3.x) + 60;
+        const minY = Math.min(c0.y, c1.y, c2.y, c3.y) - 60;
+        const maxY = Math.max(c0.y, c1.y, c2.y, c3.y) + 60;
+
+        const gx0 = Math.max(0, Math.floor((minX - GRID_MIN_X) / GRID_CELL));
+        const gx1 = Math.min(GRID_COLS - 1, Math.floor((maxX - GRID_MIN_X) / GRID_CELL));
+        const gy0 = Math.max(0, Math.floor((minY - GRID_MIN_Y) / GRID_CELL));
+        const gy1 = Math.min(GRID_ROWS - 1, Math.floor((maxY - GRID_MIN_Y) / GRID_CELL));
+
+        const list = [];
+        const cap = 360;
+        for (let gy = gy0; gy <= gy1 && list.length < cap; gy++) {
+          for (let gx = gx0; gx <= gx1 && list.length < cap; gx++) {
+            let idx = cellHead[gy * GRID_COLS + gx];
+            while (idx !== -1 && list.length < cap) {
+              const x = repoX[idx], y = repoY[idx];
+              if (x >= minX && x <= maxX && y >= minY && y <= maxY) list.push(idx);
+              idx = nextNode[idx];
+            }
+          }
+        }
+        if (focusedIdx !== -1 && !list.includes(focusedIdx)) list.push(focusedIdx);
+        if (hoveredIdx !== -1 && !list.includes(hoveredIdx)) list.push(hoveredIdx);
+
+        list.sort((a, b) => {
+          if (a === focusedIdx) return -1;
+          if (b === focusedIdx) return 1;
+          const fa = a < FLAGSHIP_COUNT ? 500000 : 0;
+          const fb = b < FLAGSHIP_COUNT ? 500000 : 0;
+          return (fb + repoStars[b]) - (fa + repoStars[a]);
+        });
+        return list.slice(0, maxCount);
+      }
+
+      function smoothstep(e0, e1, x) {
+        const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+        return t * t * (3 - 2 * t);
+      }
+
+      // =========================================================================
+      // 13. MAIN 60FPS HYBRID WEBGL + 2D CANVAS RENDER LOOP
+      // =========================================================================
+      let lastTime = performance.now();
+      let commitTimer = 0;
+
+      function render(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        // Keyboard continuous rotate/tilt
+        if (keysDown.has('q')) cam.tAngle -= dt * 1.45;
+        if (keysDown.has('e')) cam.tAngle += dt * 1.45;
+        if (keysDown.has('w')) cam.tTilt = Math.min(MAX_TILT, cam.tTilt + dt * 1.15);
+        if (keysDown.has('s')) cam.tTilt = Math.max(0, cam.tTilt - dt * 1.15);
+
+        // 360° Cinematic Auto-Orbit
+        if (cam.autoOrbit) {
+          cam.tAngle += dt * 0.26;
+        }
+
+        // Apply flick inertia when not actively dragging
+        if (!dragMode && !touchState) {
+          const damp = Math.exp(-6.5 * dt);
+          cam.tx += cam.vx;
+          cam.ty += cam.vy;
+          cam.tAngle += cam.vAngle;
+          cam.tTilt = Math.max(0, Math.min(MAX_TILT, cam.tTilt + cam.vTilt));
+          cam.vx *= damp;
+          cam.vy *= damp;
+          cam.vAngle *= damp;
+          cam.vTilt *= damp;
+        }
+
+        // Smooth spring camera interpolation
+        const k = 1 - Math.exp(-10.5 * dt);
+        cam.x += (cam.tx - cam.x) * k;
+        cam.y += (cam.ty - cam.y) * k;
+        cam.zoom += (cam.tZoom - cam.zoom) * k;
+        cam.angle += (cam.tAngle - cam.angle) * k;
+        cam.tilt += (cam.tTilt - cam.tilt) * k;
+
+        const dispZoom = cam.zoom / BASE_ZOOM;
+        const degRot = ((Math.round((cam.angle * 180) / Math.PI) % 360) + 360) % 360;
+        const degTilt = Math.round((cam.tilt * 180) / Math.PI);
+
+        // Update minimal telemetry readout & compass needle
+        telZoom.textContent = `${dispZoom.toFixed(1)}x`;
+        telRot.textContent = `${degRot}°`;
+        telTilt.textContent = `${degTilt}°`;
+        compassNeedle.style.transform = `rotate(${degRot}deg)`;
+
+        // -----------------------------------------------------------------------
+        // A. LIVE MULTI-COLOR COMMITS & CASCADING CHAIN REACTIONS
+        // -----------------------------------------------------------------------
+        commitTimer -= dt;
+        if (commitTimer <= 0) {
+          commitTimer = 0.08;
+          // Fire 2-3 new multi-color commits per tick (bias slightly toward flagships for cross-domain cascades)
+          for (let n = 0; n < 3; n++) {
+            const idx = Math.random() < 0.22
+              ? Math.floor(Math.random() * FLAGSHIP_COUNT)
+              : Math.floor(Math.random() * TOTAL_REPOS);
+            const tIdx = Math.floor(Math.random() * COMMIT_TYPES.length);
+            triggerCommit(idx, tIdx, 0);
+          }
+        }
+
+        // Decay heated repos O(k)
+        for (let i = heatedList.length - 1; i >= 0; i--) {
+          const idx = heatedList[i];
+          repoHeat[idx] -= dt * 0.78;
+          if (repoHeat[idx] <= 0) {
+            repoHeat[idx] = 0;
+            isHeated[idx] = 0;
+            heatedList[i] = heatedList[heatedList.length - 1];
+            heatedList.pop();
+          }
+        }
+
+        // Advance cascading signal pulses & populate GPU pulse buffer
+        let activePulseSegs = 0;
+        for (let i = pulses.length - 1; i >= 0; i--) {
+          const p = pulses[i];
+          p.t += dt * p.speed;
+          if (p.t >= 1.0) {
+            // Trigger downstream connected repo (2nd / 3rd hop!)
+            triggerCommit(p.v, p.typeIdx, p.hop + 1);
+            pulses[i] = pulses[pulses.length - 1];
+            pulses.pop();
+            continue;
+          }
+          const t0 = Math.max(0, p.t - 0.18);
+          const t1 = p.t;
+          const ax = repoX[p.u], ay = repoY[p.u];
+          const bx = repoX[p.v], by = repoY[p.v];
+          const rgb = COMMIT_TYPES[p.typeIdx].rgb;
+
+          const pOff = activePulseSegs * 4;
+          pulsePosData[pOff]     = ax + (bx - ax) * t0;
+          pulsePosData[pOff + 1] = ay + (by - ay) * t0;
+          pulsePosData[pOff + 2] = ax + (bx - ax) * t1;
+          pulsePosData[pOff + 3] = ay + (by - ay) * t1;
+
+          const cOff = activePulseSegs * 6;
+          pulseColData[cOff]     = rgb[0] * 0.35;
+          pulseColData[cOff + 1] = rgb[1] * 0.35;
+          pulseColData[cOff + 2] = rgb[2] * 0.35;
+          pulseColData[cOff + 3] = rgb[0];
+          pulseColData[cOff + 4] = rgb[1];
+          pulseColData[cOff + 5] = rgb[2];
+          activePulseSegs++;
+        }
+
+        // -----------------------------------------------------------------------
+        // B. WEBGL BACKGROUND PASS (100,080 CRISP CIRCLES + BRIDGES + PULSES)
+        // -----------------------------------------------------------------------
+        const ca = Math.cos(cam.angle), sa = Math.sin(cam.angle);
+        const ct = Math.cos(cam.tilt), st = Math.sin(cam.tilt);
+        const F = getFocal();
+
+        if (gl && ptProg) {
+          gl.clearColor(0.0353, 0.0510, 0.0745, 1.0); // #090d13 GitHub-Dark graphite-slate
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+          // 1. Cross-Domain Ecosystem Bridges
+          if (lineProg && bridgeVertCount > 0) {
+            gl.useProgram(lineProg);
+            gl.uniform2f(gl.getUniformLocation(lineProg, 'uCam'), cam.x, cam.y);
+            gl.uniform1f(gl.getUniformLocation(lineProg, 'uZoom'), cam.zoom);
+            gl.uniform1f(gl.getUniformLocation(lineProg, 'uCosA'), ca);
+            gl.uniform1f(gl.getUniformLocation(lineProg, 'uSinA'), sa);
+            gl.uniform1f(gl.getUniformLocation(lineProg, 'uCosT'), ct);
+            gl.uniform1f(gl.getUniformLocation(lineProg, 'uSinT'), st);
+            gl.uniform1f(gl.getUniformLocation(lineProg, 'uFocal'), F);
+            gl.uniform2f(gl.getUniformLocation(lineProg, 'uRes'), W, H);
+            gl.uniform1f(gl.getUniformLocation(lineProg, 'uAlpha'), 0.22);
+
+            const lPos = gl.getAttribLocation(lineProg, 'aPos');
+            gl.bindBuffer(gl.ARRAY_BUFFER, bridgePosBuf);
+            gl.enableVertexAttribArray(lPos);
+            gl.vertexAttribPointer(lPos, 2, gl.FLOAT, false, 0, 0);
+
+            const lCol = gl.getAttribLocation(lineProg, 'aCol');
+            gl.bindBuffer(gl.ARRAY_BUFFER, bridgeColBuf);
+            gl.enableVertexAttribArray(lCol);
+            gl.vertexAttribPointer(lCol, 3, gl.FLOAT, false, 0, 0);
+
+            gl.drawArrays(gl.LINES, 0, bridgeVertCount);
+
+            // 2. Live Multi-Color Cascading Signal Pulses
+            if (activePulseSegs > 0) {
+              gl.blendFunc(gl.SRC_ALPHA, gl.ONE); // Crisp additive glow for live pulses
+              gl.uniform1f(gl.getUniformLocation(lineProg, 'uAlpha'), 0.92);
+
+              gl.bindBuffer(gl.ARRAY_BUFFER, pulsePosBuf);
+              gl.bufferSubData(gl.ARRAY_BUFFER, 0, pulsePosData.subarray(0, activePulseSegs * 4));
+              gl.vertexAttribPointer(lPos, 2, gl.FLOAT, false, 0, 0);
+
+              gl.bindBuffer(gl.ARRAY_BUFFER, pulseColBuf);
+              gl.bufferSubData(gl.ARRAY_BUFFER, 0, pulseColData.subarray(0, activePulseSegs * 6));
+              gl.vertexAttribPointer(lCol, 3, gl.FLOAT, false, 0, 0);
+
+              gl.drawArrays(gl.LINES, 0, activePulseSegs * 2);
+              gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+            }
+          }
+
+          // 3. All 100,080 Crisp Anti-Aliased Circular Repo Nodes
+          gl.useProgram(ptProg);
+          gl.uniform2f(gl.getUniformLocation(ptProg, 'uCam'), cam.x, cam.y);
+          gl.uniform1f(gl.getUniformLocation(ptProg, 'uZoom'), cam.zoom);
+          gl.uniform1f(gl.getUniformLocation(ptProg, 'uCosA'), ca);
+          gl.uniform1f(gl.getUniformLocation(ptProg, 'uSinA'), sa);
+          gl.uniform1f(gl.getUniformLocation(ptProg, 'uCosT'), ct);
+          gl.uniform1f(gl.getUniformLocation(ptProg, 'uSinT'), st);
+          gl.uniform1f(gl.getUniformLocation(ptProg, 'uFocal'), F);
+          gl.uniform2f(gl.getUniformLocation(ptProg, 'uRes'), W, H);
+          gl.uniform1f(gl.getUniformLocation(ptProg, 'uDPR'), DPR);
+
+          const aPos = gl.getAttribLocation(ptProg, 'aPos');
+          gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+          gl.enableVertexAttribArray(aPos);
+          gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+          const aRad = gl.getAttribLocation(ptProg, 'aRad');
+          gl.bindBuffer(gl.ARRAY_BUFFER, radBuf);
+          gl.enableVertexAttribArray(aRad);
+          gl.vertexAttribPointer(aRad, 1, gl.FLOAT, false, 0, 0);
+
+          const aBaseCol = gl.getAttribLocation(ptProg, 'aBaseCol');
+          gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+          gl.enableVertexAttribArray(aBaseCol);
+          gl.vertexAttribPointer(aBaseCol, 3, gl.FLOAT, false, 0, 0);
+
+          const aHeat = gl.getAttribLocation(ptProg, 'aHeat');
+          gl.bindBuffer(gl.ARRAY_BUFFER, heatBuf);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, repoHeat);
+          gl.enableVertexAttribArray(aHeat);
+          gl.vertexAttribPointer(aHeat, 1, gl.FLOAT, false, 0, 0);
+
+          const aHeatCol = gl.getAttribLocation(ptProg, 'aHeatCol');
+          gl.bindBuffer(gl.ARRAY_BUFFER, heatColBuf);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, repoHeatCol);
+          gl.enableVertexAttribArray(aHeatCol);
+          gl.vertexAttribPointer(aHeatCol, 3, gl.FLOAT, false, 0, 0);
+
+          gl.drawArrays(gl.POINTS, 0, TOTAL_REPOS);
+        } else {
+          ctx.fillStyle = '#090d13';
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        // -----------------------------------------------------------------------
+        // C. 2D CANVAS OVERLAY (3D DOT-GRID, HEX TERRITORIES, RIPPLES, 100x LOD)
+        // -----------------------------------------------------------------------
+        ctx.clearRect(0, 0, W, H);
+
+        // 1. Adaptive Subtle 3D Engineering Dot-Grid on Ground Plane
+        const gridStep = dispZoom < 4 ? 260 : dispZoom < 16 ? 80 : 25;
+        const c0 = screenToWorld(0, 0), c1 = screenToWorld(W, 0);
+        const c2 = screenToWorld(0, H), c3 = screenToWorld(W, H);
+        const gMinX = Math.max(-3200, Math.floor(Math.min(c0.x, c1.x, c2.x, c3.x) / gridStep) * gridStep);
+        const gMaxX = Math.min(3200,  Math.ceil(Math.max(c0.x, c1.x, c2.x, c3.x) / gridStep) * gridStep);
+        const gMinY = Math.max(-2800, Math.floor(Math.min(c0.y, c1.y, c2.y, c3.y) / gridStep) * gridStep);
+        const gMaxY = Math.min(2800,  Math.ceil(Math.max(c0.y, c1.y, c2.y, c3.y) / gridStep) * gridStep);
+
+        ctx.fillStyle = 'rgba(139, 148, 158, 0.14)';
+        let dotCount = 0;
+        for (let gy = gMinY; gy <= gMaxY && dotCount < 900; gy += gridStep) {
+          for (let gx = gMinX; gx <= gMaxX && dotCount < 900; gx += gridStep) {
+            const p = worldToScreen(gx, gy);
+            if (!p.visible || p.x < 0 || p.x > W || p.y < 0 || p.y > H) continue;
+            ctx.fillRect(p.x - 0.8, p.y - 0.8, 1.6, 1.6);
+            dotCount++;
+          }
+        }
+
+        // 2. 9 Hexagonal Domain Territory Borders & Billboarded Headers (1x–12x)
+        const terrAlpha = 1 - smoothstep(6, 16, dispZoom);
+        if (terrAlpha > 0.02) {
+          for (let d = 0; d < 9; d++) {
+            const dom = DOMAINS[d];
+            ctx.save();
+            ctx.strokeStyle = dom.hex;
+            ctx.globalAlpha = terrAlpha * 0.28;
+            ctx.lineWidth = 1.2;
+            ctx.setLineDash([5, 6]);
+            ctx.beginPath();
+            let validHex = true;
+            for (let i = 0; i < 6; i++) {
+              const a = (i * Math.PI) / 3;
+              const p = worldToScreen(dom.cx + Math.cos(a) * HEX_RADIUS, dom.cy + Math.sin(a) * HEX_RADIUS);
+              if (!p.visible) { validHex = false; break; }
+              if (i === 0) ctx.moveTo(p.x, p.y);
+              else ctx.lineTo(p.x, p.y);
+            }
+            if (validHex) {
+              ctx.closePath();
+              ctx.stroke();
+            }
+            ctx.restore();
+
+            // Billboarded Domain Header (always upright at any 360° rotation)
+            const hdr = worldToScreen(dom.cx, dom.cy - HEX_RADIUS - 36);
+            if (hdr.visible && hdr.x > -100 && hdr.x < W + 100 && hdr.y > -60 && hdr.y < H + 60) {
+              ctx.save();
+              ctx.globalAlpha = terrAlpha * 0.9;
+              ctx.font = `700 ${Math.max(10, Math.min(18, 12 * Math.pow(dispZoom, 0.28) * hdr.persp))}px -apple-system, BlinkMacSystemFont, sans-serif`;
+              ctx.fillStyle = dom.hex;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(dom.label, hdr.x, hdr.y);
+              ctx.restore();
+            }
+          }
+        }
+
+        // 3. Projected Circular Commit Ripple Rings (tilted onto the 3D ground plane)
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          const rp = ripples[i];
+          rp.progress += dt * 1.05;
+          if (rp.progress >= 1) {
+            ripples.splice(i, 1);
+            continue;
+          }
+          const worldRad = rp.r0 + rp.progress * (rp.r0 * 5.2 + 18);
+          ctx.save();
+          ctx.strokeStyle = rp.hex;
+          ctx.globalAlpha = (1 - rp.progress) * 0.72;
+          ctx.lineWidth = Math.max(1.0, 2.0 * (1 - rp.progress));
+          ctx.beginPath();
+          const segs = 24;
+          let drawn = false;
+          for (let s = 0; s <= segs; s++) {
+            const a = (s / segs) * Math.PI * 2;
+            const p = worldToScreen(rp.x + Math.cos(a) * worldRad, rp.y + Math.sin(a) * worldRad);
+            if (!p.visible) { drawn = false; break; }
+            if (s === 0) ctx.moveTo(p.x, p.y);
+            else ctx.lineTo(p.x, p.y);
+            drawn = true;
+          }
+          if (drawn) ctx.stroke();
+          ctx.restore();
+        }
+
+        // 4. Semantic Zoom LOD 2 (4x–25x) & LOD 3 (25x–100x): Billboarded Icons, Labels & Clean Inspection Card
+        const lodIcons = smoothstep(3.2, 5.0, dispZoom);
+        const lodCard = smoothstep(22, 30, dispZoom);
+
+        if (lodIcons > 0.02 || hoveredIdx !== -1 || focusedIdx !== -1) {
+          const promoted = lodIcons > 0.02 ? queryPromotedVisible(44) : [];
+          if (hoveredIdx !== -1 && !promoted.includes(hoveredIdx)) promoted.push(hoveredIdx);
+          if (focusedIdx !== -1 && !promoted.includes(focusedIdx)) promoted.push(focusedIdx);
+
+          for (let i = 0; i < promoted.length; i++) {
+            const idx = promoted[i];
+            const p = worldToScreen(repoX[idx], repoY[idx]);
+            if (!p.visible || p.x < -160 || p.x > W + 160 || p.y < -160 || p.y > H + 160) continue;
+
+            const dom = DOMAINS[repoDomain[idx]];
+            const sr = Math.max(6, repoR[idx] * cam.zoom * p.persp);
+            const isFocus = idx === focusedIdx;
+            const isHover = idx === hoveredIdx;
+            const visAlpha = (isFocus || isHover) ? 1.0 : lodIcons;
+
+            // Crisp ring & upright billboarded domain icon
+            ctx.save();
+            ctx.globalAlpha = visAlpha;
+            ctx.fillStyle = '#0d1117';
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, sr, 0, Math.PI * 2);
+            ctx.fill();
+
+            const activeCol = repoHeat[idx] > 0.25 ? COMMIT_TYPES[repoCommitType[idx]].hex : dom.hex;
+            ctx.strokeStyle = activeCol;
+            ctx.lineWidth = isFocus || isHover ? 2.2 : 1.3;
+            ctx.stroke();
+            ctx.restore();
+
+            if (sr >= 8) {
+              drawDomainIcon(repoDomain[idx], p.x, p.y, Math.min(sr * 1.15, 34), activeCol, visAlpha * 0.95);
+            }
+
+            // Billboarded Repo Name & Star Count (4x–25x, or hovered)
+            const showLabel = (lodIcons > 0.1 && (lodCard < 0.7 || !isFocus)) || isHover;
+            if (showLabel) {
+              const info = getRepoInfo(idx);
+              ctx.save();
+              ctx.globalAlpha = visAlpha * (isFocus ? (1 - lodCard) : 1);
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'top';
+              ctx.font = '600 11.5px -apple-system, BlinkMacSystemFont, sans-serif';
+              ctx.fillStyle = '#f0f6fc';
+              ctx.fillText(dispZoom > 9 ? info.full : info.name, p.x, p.y + sr + 5);
+
+              ctx.font = '500 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+              ctx.fillStyle = dom.hex;
+              ctx.fillText(`★ ${formatStars(repoStars[idx])}`, p.x, p.y + sr + 20);
+              ctx.restore();
+            }
+
+            // Clean High-Detail Inspection Card (25x–100x) around focused repo — NO file trees, NO code diffs
+            if (isFocus && lodCard > 0.05) {
+              const info = getRepoInfo(idx);
+              const ct = COMMIT_TYPES[repoCommitType[idx]];
+              const cardW = 290;
+              const cardH = 92;
+              const cx = Math.max(16, Math.min(W - cardW - 16, p.x - cardW * 0.5));
+              const cy = Math.max(16, Math.min(H - cardH - 54, p.y + sr + 14));
+
+              ctx.save();
+              ctx.globalAlpha = lodCard;
+
+              // Rounded card background
+              ctx.fillStyle = 'rgba(13, 17, 23, 0.92)';
+              ctx.strokeStyle = 'rgba(139, 148, 158, 0.32)';
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.roundRect(cx, cy, cardW, cardH, 10);
+              ctx.fill();
+              ctx.stroke();
+
+              // owner/repo
+              ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+              ctx.fillStyle = '#f0f6fc';
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'top';
+              ctx.fillText(info.full, cx + 14, cy + 12);
+
+              // Star count
+              ctx.font = '600 11.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+              ctx.fillStyle = dom.hex;
+              ctx.textAlign = 'right';
+              ctx.fillText(`★ ${formatStars(repoStars[idx])}`, cx + cardW - 14, cy + 13);
+
+              // Language badge & live commit type dot
+              ctx.textAlign = 'left';
+              ctx.font = '500 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+              ctx.fillStyle = '#8b949e';
+              ctx.fillText(dom.lang, cx + 14, cy + 34);
+
+              ctx.fillStyle = ct.hex;
+              ctx.beginPath();
+              ctx.arc(cx + 104, cy + 40, 3.5, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillText(ct.key, cx + 112, cy + 34);
+
+              // Clean 1-line description
+              ctx.font = '400 11.5px -apple-system, BlinkMacSystemFont, sans-serif';
+              ctx.fillStyle = 'rgba(201, 209, 217, 0.85)';
+              const desc = info.desc.length > 46 ? info.desc.slice(0, 45) + '…' : info.desc;
+              ctx.fillText(desc, cx + 14, cy + 58);
+
+              ctx.restore();
+            }
+          }
+        }
+
+        requestAnimationFrame(render);
+      }
+
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>

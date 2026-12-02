@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>YouTube Universe Map — 100,000 Channels</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #020308;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    canvas {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+    #gl-canvas {
+      z-index: 1;
+    }
+    #overlay-canvas {
+      z-index: 2;
+      cursor: grab;
+    }
+    #overlay-canvas:active {
+      cursor: grabbing;
+    }
+  </style>
+</head>
+<body>
+  <!-- Hybrid WebGL (bottom) + 2D Canvas (top) full-bleed cosmic space -->
+  <canvas id="gl-canvas"></canvas>
+  <canvas id="overlay-canvas"></canvas>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. CONSTANTS & 10 GALACTIC SECTIONS (90,000 x 90,000 WORLD EXPANSE)
+      // =========================================================================
+      const TOTAL_CHANNELS = 100000;
+      const WORLD_HALF = 45000; // -45,000 to +45,000 on X and Y
+      const WORLD_SIZE = WORLD_HALF * 2;
+
+      const SECTIONS = [
+        { id: 0, name: 'ENTERTAINMENT & CHALLENGES', color: '#FFB800', cx:      0, cy:      0, rx: 14500, ry: 12000, arms: 4, icon: 0 },
+        { id: 1, name: 'GAMING & ESPORTS',           color: '#A855F7', cx:  24500, cy: -14000, rx: 14000, ry: 11500, arms: 3, icon: 1 },
+        { id: 2, name: 'MUSIC & ARTISTS',            color: '#FF2E88', cx:  26000, cy:  14500, rx: 14500, ry: 12000, arms: 4, icon: 2 },
+        { id: 3, name: 'FOOD & CULINARY',            color: '#FF5E3A', cx:   6500, cy:  28500, rx: 13000, ry: 11000, arms: 3, icon: 3 },
+        { id: 4, name: 'VLOGS & LIFESTYLE',          color: '#00E5FF', cx: -21500, cy:  22000, rx: 14000, ry: 11500, arms: 3, icon: 4 },
+        { id: 5, name: 'ANIMATION & CARTOONS',       color: '#00F59B', cx: -29500, cy:   1500, rx: 13500, ry: 11500, arms: 4, icon: 5 },
+        { id: 6, name: 'NEWS & DOCUMENTARY',         color: '#FF3B30', cx: -23500, cy: -22500, rx: 13500, ry: 11000, arms: 3, icon: 6 },
+        { id: 7, name: 'TECH & SCIENCE',             color: '#3B82F6', cx:  -1500, cy: -29000, rx: 14000, ry: 11000, arms: 3, icon: 7 },
+        { id: 8, name: 'EDUCATION & PODCASTS',       color: '#818CF8', cx:  17500, cy: -31000, rx: 12500, ry: 10500, arms: 3, icon: 8 },
+        { id: 9, name: 'SPORTS & FITNESS',           color: '#10B981', cx: -12000, cy:  33000, rx: 13000, ry: 10500, arms: 3, icon: 9 }
+      ];
+
+      function hexToRgb(hex) {
+        const n = parseInt(hex.slice(1), 16);
+        return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+      }
+
+      SECTIONS.forEach((s) => {
+        s.rgb = hexToRgb(s.color);
+        s.rf = s.rgb.r / 255;
+        s.gf = s.rgb.g / 255;
+        s.bf = s.rgb.b / 255;
+      });
+
+      // 110 Real Flagship Top YouTube Channels: [secId, name, handle, subs(M), videos]
+      const FLAGSHIPS = [
+        // 0: Entertainment & Challenges
+        [0, 'MrBeast', '@MrBeast', 368.0, 860],
+        [0, 'SET India', '@SETIndia', 184.0, 154000],
+        [0, 'Stokes Twins', '@StokesTwins', 124.0, 360],
+        [0, 'KIMPRO', '@KIMPRO', 102.0, 3900],
+        [0, 'Sony SAB', '@SonySAB', 99.4, 98000],
+        [0, 'Zee TV', '@zeetv', 90.2, 174000],
+        [0, 'Dude Perfect', '@dudeperfect', 61.2, 460],
+        [0, "Ryan's World", '@RyansWorld', 39.2, 2900],
+        [0, 'Sidemen', '@Sidemen', 22.4, 410],
+        [0, 'Preet', '@PreetOfficial', 18.6, 520],
+        [0, 'MrBeast 2', '@MrBeast2', 52.8, 170],
+
+        // 1: Gaming & Esports
+        [1, 'PewDiePie', '@PewDiePie', 110.5, 4800],
+        [1, 'MrBeast Gaming', '@MrBeastGaming', 48.2, 160],
+        [1, 'Fernanfloo', '@Fernanfloo', 48.1, 550],
+        [1, 'Techno Gamerz', '@TechnoGamerzOfficial', 45.6, 1120],
+        [1, 'Total Gaming', '@TotalGaming093', 44.2, 1850],
+        [1, 'CarryMinati', '@CarryMinati', 44.8, 210],
+        [1, 'IShowSpeed', '@IShowSpeed', 38.4, 1620],
+        [1, 'Markiplier', '@markiplier', 37.5, 5650],
+        [1, 'Dream', '@dream', 32.4, 130],
+        [1, 'Jacksepticeye', '@jacksepticeye', 31.1, 5250],
+        [1, 'Mikecrack', '@Mikecrack', 54.2, 2150],
+
+        // 2: Music & Artists
+        [2, 'T-Series', '@tseries', 292.0, 23200],
+        [2, 'Zee Music Company', '@zeemusiccompany', 115.0, 12800],
+        [2, 'BLACKPINK', '@BLACKPINK', 96.4, 620],
+        [2, 'BANGTANTV', '@BTS', 80.2, 2750],
+        [2, 'HYBE LABELS', '@HYBELABELS', 77.1, 2300],
+        [2, 'Justin Bieber', '@justinbieber', 75.4, 255],
+        [2, 'Eminem', '@eminem', 64.5, 210],
+        [2, 'Taylor Swift', '@TaylorSwift', 61.2, 690],
+        [2, 'Ed Sheeran', '@EdSheeran', 56.1, 540],
+        [2, 'Bad Bunny', '@BadBunnyPR', 49.4, 195],
+        [2, 'Sony Music India', '@SonyMusicIndia', 64.8, 5800],
+
+        // 3: Food & Culinary
+        [3, 'Bayashi TV', '@BayashiTV_', 31.4, 1850],
+        [3, 'Zach Choi ASMR', '@ZachChoi', 29.8, 1540],
+        [3, 'Village Cooking Channel', '@VillageCookingChannel', 27.6, 305],
+        [3, 'Nick DiGiovanni', '@NickDiGiovanni', 23.8, 1080],
+        [3, 'Albert_can_cook', '@albert_cancook', 24.1, 1360],
+        [3, 'Gordon Ramsay', '@gordonramsay', 21.4, 1650],
+        [3, 'Tasty', '@buzzfeedtasty', 21.2, 4700],
+        [3, 'Joshua Weissman', '@JoshuaWeissman', 10.4, 620],
+        [3, 'Babish Culinary Universe', '@babishculinaryuniverse', 10.2, 770],
+        [3, 'Great Indian ASMR', '@GreatIndianAsmr', 16.4, 1050],
+        [3, 'Rosanna Pansino', '@RosannaPansino', 14.7, 1390],
+
+        // 4: Vlogs & Lifestyle
+        [4, 'Like Nastya', '@LikeNastyaofficial', 126.0, 980],
+        [4, 'Vlad and Niki', '@VladandNiki', 136.0, 840],
+        [4, 'KL BRO Biju Rithvik', '@klbrobijurithvik1', 71.4, 3200],
+        [4, 'Sourav Joshi Vlogs', '@souravjvlogs', 32.8, 1840],
+        [4, 'Logan Paul', '@loganpaulvlogs', 23.6, 730],
+        [4, 'Ryan Trahan', '@ryan', 19.2, 405],
+        [4, 'David Dobrik', '@DavidDobrik', 17.6, 610],
+        [4, 'Nas Daily', '@NasDaily', 14.5, 1480],
+        [4, 'Casey Neistat', '@casey', 12.7, 1090],
+        [4, 'Emma Chamberlain', '@emmachamberlain', 12.1, 310],
+        [4, 'Flying Beast', '@FlyingBeast320', 9.4, 1520],
+
+        // 5: Animation & Cartoons
+        [5, 'Cocomelon', '@CoComelon', 191.0, 1450],
+        [5, 'ChuChu TV', '@ChuChuTV', 95.4, 870],
+        [5, 'Baby Shark Pinkfong', '@Pinkfong', 81.2, 3650],
+        [5, 'Alan Becker', '@alanbecker', 30.4, 220],
+        [5, 'Kurzgesagt', '@kurzgesagt', 23.9, 255],
+        [5, 'TheOdd1sOut', '@theodd1sout', 20.4, 158],
+        [5, 'Jaiden Animations', '@jaidenanimations', 14.4, 175],
+        [5, 'Domics', '@domics', 7.3, 215],
+        [5, 'SomethingElseYT', '@SomethingElseYT', 4.6, 88],
+        [5, 'Oversimplified', '@OverSimplified', 8.9, 36],
+        [5, 'Masha and The Bear', '@MashaBearEN', 54.6, 1720],
+
+        // 6: News & Documentary
+        [6, 'Aaj Tak', '@aajtak', 70.8, 412000],
+        [6, 'ABP NEWS', '@ABPNews', 45.2, 382000],
+        [6, 'IndiaTV', '@IndiaTV', 43.1, 355000],
+        [6, 'Zee News', '@zeenews', 38.4, 336000],
+        [6, 'CNN', '@CNN', 18.1, 172000],
+        [6, 'BBC News', '@BBCNews', 17.8, 27500],
+        [6, 'Al Jazeera English', '@aljazeeraenglish', 15.6, 138000],
+        [6, 'VICE', '@VICE', 18.9, 6400],
+        [6, 'Vox', '@Vox', 12.5, 1780],
+        [6, 'Johnny Harris', '@johnnyharris', 6.4, 380],
+        [6, 'WION', '@WION', 9.8, 122000],
+
+        // 7: Tech & Science
+        [7, 'Mark Rober', '@MarkRober', 65.4, 210],
+        [7, '5-Minute Crafts', '@5MinuteCraftsYouTube', 81.2, 7500],
+        [7, 'Technical Guruji', '@TechnicalGuruji', 23.8, 5750],
+        [7, 'Vsauce', '@Vsauce', 22.8, 485],
+        [7, 'Mrwhosetheboss', '@Mrwhosetheboss', 20.8, 1750],
+        [7, 'MKBHD', '@mkbhd', 19.9, 1690],
+        [7, 'Veritasium', '@veritasium', 17.6, 435],
+        [7, 'Linus Tech Tips', '@LinusTechTips', 16.4, 6650],
+        [7, 'SmarterEveryDay', '@smartereveryday', 11.7, 405],
+        [7, 'JerryRigEverything', '@JerryRigEverything', 9.2, 910],
+        [7, 'Cleo Abram', '@CleoAbram', 5.8, 240],
+
+        // 8: Education & Podcasts
+        [8, 'TED', '@TED', 26.2, 4950],
+        [8, 'TED-Ed', '@TEDEd', 21.4, 2280],
+        [8, 'Joe Rogan Experience', '@joerogan', 19.6, 2650],
+        [8, 'Physics Wallah', '@PhysicsWallah', 13.4, 4850],
+        [8, 'Khan Academy', '@khanacademy', 8.9, 8900],
+        [8, '3Blue1Brown', '@3blue1brown', 7.1, 215],
+        [8, 'CrashCourse', '@crashcourse', 16.2, 1620],
+        [8, 'Lex Fridman', '@lexfridman', 4.6, 920],
+        [8, 'Andrew Huberman', '@hubermanlab', 6.8, 440],
+        [8, 'Diary of a CEO', '@TheDiaryOfACEO', 9.8, 1180],
+        [8, 'Fireship', '@Fireship', 3.6, 680],
+
+        // 9: Sports & Fitness
+        [9, 'WWE', '@WWE', 108.0, 84500],
+        [9, 'UR · Cristiano', '@cristiano', 74.8, 110],
+        [9, 'Celine Dept', '@CelineDept', 44.2, 1050],
+        [9, 'FIFA', '@fifa', 23.4, 13800],
+        [9, 'NBA', '@NBA', 23.1, 55000],
+        [9, 'Chloe Ting', '@ChloeTing', 25.6, 490],
+        [9, 'FC Barcelona', '@FCBarcelona', 20.8, 15600],
+        [9, 'Red Bull', '@redbull', 17.8, 10800],
+        [9, 'Real Madrid', '@realmadrid', 16.9, 10600],
+        [9, 'NFL', '@NFL', 14.2, 38500],
+        [9, 'Chris Heria', '@CHRISHERIA', 5.4, 460]
+      ];
+
+      // Category-specific realistic procedural name parts (generates 99,900+ unique handles)
+      const NAME_PARTS = [
+        [['Epic', 'Mega', 'Ultra', 'Hyper', 'Daily', 'Wild', 'Prime', 'Crazy', 'Next', 'Viral', 'True', 'Bold', 'Royal', 'Turbo'],
+         ['Challenges', 'Pranks', 'Squad', 'Crew', 'TV', 'Show', 'Studio', 'Lab', 'Zone', 'Vibes', 'Live', 'World', 'Empire', 'Shorts']],
+        [['Shadow', 'Pixel', 'Neon', 'Pro', 'Cyber', 'Dark', 'Apex', 'Turbo', 'Frost', 'Blaze', 'Nova', 'Zero', 'Kuro', 'Vortex'],
+         ['Plays', 'Gaming', 'Esports', 'GG', 'Craft', 'FPS', 'Quest', 'Arcade', 'Live', 'Streams', 'XP', 'Zone', 'HD', 'TV']],
+        [['Velvet', 'Echo', 'Nova', 'Solar', 'Lunar', 'Pulse', 'Beat', 'Bass', 'Rhythm', 'Indie', 'Soul', 'Harmonic', 'Vinyl', 'Aura'],
+         ['Records', 'Music', 'Beats', 'Sounds', 'Sessions', 'Official', 'FM', 'Audio', 'Vibes', 'Studio', 'Live', 'Collective', 'Wave', 'Lab']],
+        [['Chef', 'Spice', 'Sizzle', 'Crispy', 'Golden', 'Street', 'Urban', 'Savory', 'Flame', 'Bistro', 'Umami', 'Fresh', 'Sweet', 'Roast'],
+         ['Kitchen', 'Eats', 'Cooks', 'Bites', 'Table', 'Recipes', 'ASMR', 'Grill', 'Bakery', 'Flavors', 'Foodie', 'Feast', 'Bowl', 'TV']],
+        [['Daily', 'Wander', 'Sunny', 'Nomad', 'Urban', 'Cozy', 'Modern', 'Pure', 'Roam', 'Chasing', 'Simple', 'Living', 'Vibe', 'Solo'],
+         ['Vlogs', 'Diaries', 'Life', 'Adventures', 'Travels', 'Days', 'Stories', 'Journal', 'World', 'Moments', 'Crew', 'TV', 'Daily', 'Now']],
+        [['Ink', 'Sketch', 'Toon', 'Frame', 'Doodle', 'Motion', 'Sprite', 'Paper', 'Vector', 'Story', 'Magic', 'Wonder', 'Tiny', 'Dream'],
+         ['Toons', 'Animations', 'Drawings', 'Studio', 'Comics', 'Frames', 'Tales', 'World', 'Kids', 'Art', 'Shorts', 'Lab', 'TV', 'Box']],
+        [['Global', 'World', 'Inside', 'Frontline', 'Deep', 'Signal', 'Chronicle', 'Dispatch', 'Focus', 'Metro', 'Civic', 'Pulse', 'Atlas', 'Prime'],
+         ['News', 'Report', 'Docs', 'Media', 'Brief', 'Watch', 'Network', 'Live', 'Today', 'Files', 'Desk', 'Wire', '24', 'TV']],
+        [['Quantum', 'Circuit', 'Silicon', 'Code', 'Future', 'Byte', 'Astro', 'Photon', 'Logic', 'Core', 'Neural', 'Nano', 'Spark', 'Aero'],
+         ['Tech', 'Science', 'Labs', 'Reviews', 'Bytes', 'Hardware', 'Explained', 'Dev', 'Space', 'Forge', 'Systems', 'AI', 'HQ', 'TV']],
+        [['Mind', 'Scholar', 'Deep', 'Open', 'Bright', 'Think', 'Wisdom', 'Academy', 'Insight', 'Master', 'Logic', 'Dialog', 'Study', 'Clear'],
+         ['Cast', 'Podcast', 'Academy', 'Talks', 'Lectures', 'Notes', 'School', 'Class', 'Mindset', 'Radio', 'Show', 'Hub', 'Guide', 'Lab']],
+        [['Iron', 'Peak', 'Titan', 'Kinetic', 'Active', 'Pro', 'Fast', 'Power', 'Elite', 'Strong', 'Flex', 'Aero', 'Sprint', 'Apex'],
+         ['Fitness', 'Sports', 'Athletics', 'Training', 'Highlights', 'FC', 'Gym', 'Workout', 'League', 'Zone', 'Nation', 'Club', 'HD', 'TV']]
+      ];
+
+      // =========================================================================
+      // 2. FAST DETERMINISTIC PRNG & FLAT TYPED ARRAYS FOR 100,000 CHANNELS
+      // =========================================================================
+      let rngState = 0x9e3779b9;
+      function rand() {
+        rngState ^= rngState << 13;
+        rngState ^= rngState >>> 17;
+        rngState ^= rngState << 5;
+        return (rngState >>> 0) / 4294967296;
+      }
+
+      const posX       = new Float32Array(TOTAL_CHANNELS);
+      const posY       = new Float32Array(TOTAL_CHANNELS);
+      const baseSize   = new Float32Array(TOTAL_CHANNELS);
+      const colorR     = new Float32Array(TOTAL_CHANNELS);
+      const colorG     = new Float32Array(TOTAL_CHANNELS);
+      const colorB     = new Float32Array(TOTAL_CHANNELS);
+      const glowArr    = new Float32Array(TOTAL_CHANNELS);
+      const subsArr    = new Float32Array(TOTAL_CHANNELS); // in Millions (e.g. 0.01 = 10K, 368 = 368M)
+      const videosArr  = new Uint32Array(TOTAL_CHANNELS);
+      const secIdArr   = new Uint8Array(TOTAL_CHANNELS);
+      const isFlagship = new Uint8Array(TOTAL_CHANNELS);
+
+      // Flagship metadata lookup (only 110 entries in memory; procedural names generated on-the-fly!)
+      const flagshipNames = new Map();
+      const flagshipHandles = new Map();
+
+      // Procedural name generator (O(1), zero memory overhead for 99,900 channels)
+      function getChannelName(idx) {
+        if (isFlagship[idx]) return flagshipNames.get(idx);
+        const s = secIdArr[idx];
+        const parts = NAME_PARTS[s];
+        const p1 = parts[0][(idx * 2654435761 >>> 0) % parts[0].length];
+        const p2 = parts[1][((idx * 1597334677 + 17) >>> 0) % parts[1].length];
+        const num = (idx % 997) + 1;
+        return num > 140 ? `${p1} ${p2} ${num}` : `${p1} ${p2}`;
+      }
+
+      function getChannelHandle(idx) {
+        if (isFlagship[idx]) return flagshipHandles.get(idx);
+        return '@' + getChannelName(idx).replace(/\s+/g, '');
+      }
+
+      // Generate 100,000 channels across 10 sprawling spiral-arm nebulae
+      const channelsPerSec = TOTAL_CHANNELS / SECTIONS.length; // 10,000 per section
+      let cursor = 0;
+
+      // 1) Place 110 Flagship Mega-Hubs near the cores & major sub-clusters of each nebula
+      FLAGSHIPS.forEach((f, i) => {
+        const [secId, name, handle, subs, videos] = f;
+        const sec = SECTIONS[secId];
+        const localIdx = i % 11;
+        const angle = localIdx * 2.39996 + secId * 0.7;
+        const dist = localIdx === 0 ? 0 : 1200 + Math.sqrt(localIdx) * 2600;
+
+        posX[cursor] = sec.cx + Math.cos(angle) * dist;
+        posY[cursor] = sec.cy + Math.sin(angle) * dist * 0.85;
+        subsArr[cursor] = subs;
+        videosArr[cursor] = videos;
+        secIdArr[cursor] = secId;
+        isFlagship[cursor] = 1;
+        baseSize[cursor] = 14.0 + Math.pow(Math.log10(Math.max(subs, 1)), 1.65) * 8.5;
+
+        colorR[cursor] = sec.rf;
+        colorG[cursor] = sec.gf;
+        colorB[cursor] = sec.bf;
+        glowArr[cursor] = 0.25;
+
+        flagshipNames.set(cursor, name);
+        flagshipHandles.set(cursor, handle);
+        cursor++;
+      });
+
+      // 2) Generate remaining 99,890 channels in rich spiral arms, sub-clusters & filaments
+      while (cursor < TOTAL_CHANNELS) {
+        const secId = cursor % SECTIONS.length;
+        const sec = SECTIONS[secId];
+
+        // Distribute into spiral arms + organic Gaussian nebula scatter
+        const arm = Math.floor(rand() * sec.arms);
+        const u = Math.pow(rand(), 0.72); // radial factor 0..1
+        const armAngle = (arm / sec.arms) * Math.PI * 2 + u * 3.8 + secId * 0.6;
+        const scatter = (rand() - 0.5) * 0.95 + (rand() - 0.5) * 0.55;
+        const angle = armAngle + scatter;
+
+        const rX = u * sec.rx * (0.75 + rand() * 0.55);
+        const rY = u * sec.ry * (0.75 + rand() * 0.55);
+
+        let x = sec.cx + Math.cos(angle) * rX;
+        let y = sec.cy + Math.sin(angle) * rY;
+
+        // Clamp within -44,500 .. +44,500
+        if (x < -WORLD_HALF + 500) x = -WORLD_HALF + 500 + rand() * 2000;
+        if (x >  WORLD_HALF - 500) x =  WORLD_HALF - 500 - rand() * 2000;
+        if (y < -WORLD_HALF + 500) y = -WORLD_HALF + 500 + rand() * 2000;
+        if (y >  WORLD_HALF - 500) y =  WORLD_HALF - 500 - rand() * 2000;
+
+        posX[cursor] = x;
+        posY[cursor] = y;
+        secIdArr[cursor] = secId;
+
+        // Power-law subscriber distribution: 10K (0.01M) to ~15M
+        const p = rand();
+        const subs = 0.01 * Math.pow(1 - p * 0.996, -1.32);
+        const clampedSubs = Math.min(subs, 18.0);
+        subsArr[cursor] = clampedSubs;
+
+        // Realistic video count (50 to 45,000+)
+        videosArr[cursor] = Math.floor(50 + Math.pow(rand(), 3.2) * (secId === 6 ? 120000 : 12000));
+
+        // Log-scaled visual size
+        baseSize[cursor] = 2.6 + Math.max(0, Math.log10(clampedSubs * 100)) * 2.4;
+
+        // Subtle color variation around nebula hue
+        const tint = 0.82 + rand() * 0.36;
+        colorR[cursor] = Math.min(1, sec.rf * tint);
+        colorG[cursor] = Math.min(1, sec.gf * tint);
+        colorB[cursor] = Math.min(1, sec.bf * tint);
+        glowArr[cursor] = 0.0;
+
+        cursor++;
+      }
+
+      // =========================================================================
+      // 3. O(1) SPATIAL HASH GRID (FLAT CSR TYPED ARRAYS)
+      // =========================================================================
+      const CELL_SIZE = 1200;
+      const GRID_DIM = Math.ceil(WORLD_SIZE / CELL_SIZE); // 75 x 75 = 5,625 cells
+      const TOTAL_CELLS = GRID_DIM * GRID_DIM;
+
+      const cellCount = new Uint32Array(TOTAL_CELLS);
+      const cellStart = new Uint32Array(TOTAL_CELLS);
+      const gridIndices = new Uint32Array(TOTAL_CHANNELS);
+
+      function getCellIndex(x, y) {
+        let gx = Math.floor((x + WORLD_HALF) / CELL_SIZE);
+        let gy = Math.floor((y + WORLD_HALF) / CELL_SIZE);
+        if (gx < 0) gx = 0; else if (gx >= GRID_DIM) gx = GRID_DIM - 1;
+        if (gy < 0) gy = 0; else if (gy >= GRID_DIM) gy = GRID_DIM - 1;
+        return gy * GRID_DIM + gx;
+      }
+
+      // Pass 1: count per cell
+      for (let i = 0; i < TOTAL_CHANNELS; i++) {
+        cellCount[getCellIndex(posX[i], posY[i])]++;
+      }
+      // Pass 2: prefix sum
+      let sum = 0;
+      for (let c = 0; c < TOTAL_CELLS; c++) {
+        cellStart[c] = sum;
+        sum += cellCount[c];
+      }
+      // Pass 3: populate flat index array
+      const cellWrite = new Uint32Array(cellStart);
+      for (let i = 0; i < TOTAL_CHANNELS; i++) {
+        const c = getCellIndex(posX[i], posY[i]);
+        gridIndices[cellWrite[c]++] = i;
+      }
+
+      // =========================================================================
+      // 4. GALACTIC CONNECTIONS (~42,000 EDGES FOR WEBGL + HOVER SPOTLIGHT)
+      // =========================================================================
+      const EDGE_COUNT = 42000;
+      const edgeA = new Uint32Array(EDGE_COUNT);
+      const edgeB = new Uint32Array(EDGE_COUNT);
+      let edgePtr = 0;
+
+      // Adjacency list for fast hover spotlight (flagships + sampled nodes)
+      const adjacency = new Map();
+      function recordEdge(a, b) {
+        if (edgePtr >= EDGE_COUNT || a === b) return;
+        edgeA[edgePtr] = a;
+        edgeB[edgePtr] = b;
+        edgePtr++;
+        let la = adjacency.get(a);
+        if (!la) { la = []; adjacency.set(a, la); }
+        if (la.length < 10) la.push(b);
+        let lb = adjacency.get(b);
+        if (!lb) { lb = []; adjacency.set(b, lb); }
+        if (lb.length < 10) lb.push(a);
+      }
+
+      // 1) Cross-section & hub-to-hub flagship arcs
+      for (let i = 0; i < FLAGSHIPS.length; i++) {
+        // Connect to next 2 hubs in same section
+        for (let k = 1; k <= 2; k++) {
+          const j = (i + k) % FLAGSHIPS.length;
+          recordEdge(i, j);
+        }
+        // Connect across sections
+        const cross = (i * 17 + 13) % FLAGSHIPS.length;
+        recordEdge(i, cross);
+      }
+
+      // 2) Intra-cluster & filament connections across the 100,000 nodes
+      for (let i = FLAGSHIPS.length; i < TOTAL_CHANNELS && edgePtr < EDGE_COUNT; i += 2) {
+        const c = getCellIndex(posX[i], posY[i]);
+        const start = cellStart[c];
+        const count = cellCount[c];
+        if (count > 1) {
+          const target = gridIndices[start + Math.floor(rand() * count)];
+          if (target !== i) recordEdge(i, target);
+        }
+      }
+
+      // =========================================================================
+      // 5. HYBRID WEBGL ENGINE (BOTTOM LAYER)
+      // =========================================================================
+      const glCanvas = document.getElementById('gl-canvas');
+      const overlayCanvas = document.getElementById('overlay-canvas');
+      const ctx = overlayCanvas.getContext('2d');
+      const gl = glCanvas.getContext('webgl', {
+        alpha: false,
+        antialias: true,
+        powerPreference: 'high-performance'
+      });
+
+      function compileShader(type, src) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        return s;
+      }
+
+      function createProgram(vsSrc, fsSrc) {
+        const p = gl.createProgram();
+        gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+        gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+        gl.linkProgram(p);
+        return p;
+      }
+
+      // --- Program 1: Galactic Edges (gl.LINES) ---
+      const lineVS = `
+        attribute vec2 a_pos;
+        attribute vec3 a_color;
+        uniform vec2 u_cam;
+        uniform float u_zoom;
+        uniform vec2 u_res;
+        varying vec3 v_color;
+        void main() {
+          vec2 screen = (a_pos - u_cam) * u_zoom;
+          vec2 clip = screen / (u_res * 0.5);
+          gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+          v_color = a_color;
+        }
+      `;
+      const lineFS = `
+        precision mediump float;
+        varying vec3 v_color;
+        uniform float u_alpha;
+        void main() {
+          gl_FragColor = vec4(v_color, u_alpha);
+        }
+      `;
+      const lineProg = createProgram(lineVS, lineFS);
+
+      // Build interleaved line buffer: [x, y, r, g, b] * 2 vertices per edge
+      const lineData = new Float32Array(edgePtr * 10);
+      for (let i = 0; i < edgePtr; i++) {
+        const a = edgeA[i];
+        const b = edgeB[i];
+        const o = i * 10;
+        lineData[o]     = posX[a];
+        lineData[o + 1] = posY[a];
+        lineData[o + 2] = colorR[a];
+        lineData[o + 3] = colorG[a];
+        lineData[o + 4] = colorB[a];
+        lineData[o + 5] = posX[b];
+        lineData[o + 6] = posY[b];
+        lineData[o + 7] = colorR[b];
+        lineData[o + 8] = colorG[b];
+        lineData[o + 9] = colorB[b];
+      }
+      const lineVBO = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, lineVBO);
+      gl.bufferData(gl.ARRAY_BUFFER, lineData, gl.STATIC_DRAW);
+
+      // --- Program 2: 100,000 Channel Stars (gl.POINTS) ---
+      const pointVS = `
+        attribute vec2 a_pos;
+        attribute vec3 a_color;
+        attribute float a_size;
+        attribute float a_glow;
+        uniform vec2 u_cam;
+        uniform float u_zoom;
+        uniform vec2 u_res;
+        uniform float u_dpr;
+        varying vec3 v_color;
+        varying float v_glow;
+        void main() {
+          vec2 screen = (a_pos - u_cam) * u_zoom;
+          vec2 clip = screen / (u_res * 0.5);
+          gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+          float scaled = a_size * pow(u_zoom, 0.52) * 2.4 * u_dpr;
+          float flareBoost = a_glow * 22.0 * u_dpr;
+          gl_PointSize = clamp(scaled + flareBoost, 1.4 * u_dpr, 88.0 * u_dpr);
+          v_color = a_color;
+          v_glow = a_glow;
+        }
+      `;
+      const pointFS = `
+        precision mediump float;
+        varying vec3 v_color;
+        varying float v_glow;
+        void main() {
+          vec2 d = gl_PointCoord - vec2(0.5);
+          float dist = length(d) * 2.0;
+          if (dist > 1.0) discard;
+          float core = smoothstep(0.52, 0.0, dist);
+          float halo = pow(1.0 - dist, 2.3) * (0.62 + v_glow * 0.9);
+          vec3 col = mix(v_color, vec3(1.0, 0.98, 0.92), core * 0.65 + v_glow * 0.55);
+          float alpha = clamp(core * 0.95 + halo, 0.0, 1.0);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `;
+      const pointProg = createProgram(pointVS, pointFS);
+
+      // Static vertex buffer for 100k points: [x, y, r, g, b, size]
+      const staticPointData = new Float32Array(TOTAL_CHANNELS * 6);
+      for (let i = 0; i < TOTAL_CHANNELS; i++) {
+        const o = i * 6;
+        staticPointData[o]     = posX[i];
+        staticPointData[o + 1] = posY[i];
+        staticPointData[o + 2] = colorR[i];
+        staticPointData[o + 3] = colorG[i];
+        staticPointData[o + 4] = colorB[i];
+        staticPointData[o + 5] = baseSize[i];
+      }
+      const pointStaticVBO = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, pointStaticVBO);
+      gl.bufferData(gl.ARRAY_BUFFER, staticPointData, gl.STATIC_DRAW);
+
+      // Dynamic glow buffer for 100k points
+      const pointGlowVBO = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, pointGlowVBO);
+      gl.bufferData(gl.ARRAY_BUFFER, glowArr, gl.DYNAMIC_DRAW);
+
+      // Cache attribute & uniform locations
+      const lLoc = {
+        pos: gl.getAttribLocation(lineProg, 'a_pos'),
+        color: gl.getAttribLocation(lineProg, 'a_color'),
+        cam: gl.getUniformLocation(lineProg, 'u_cam'),
+        zoom: gl.getUniformLocation(lineProg, 'u_zoom'),
+        res: gl.getUniformLocation(lineProg, 'u_res'),
+        alpha: gl.getUniformLocation(lineProg, 'u_alpha')
+      };
+      const pLoc = {
+        pos: gl.getAttribLocation(pointProg, 'a_pos'),
+        color: gl.getAttribLocation(pointProg, 'a_color'),
+        size: gl.getAttribLocation(pointProg, 'a_size'),
+        glow: gl.getAttribLocation(pointProg, 'a_glow'),
+        cam: gl.getUniformLocation(pointProg, 'u_cam'),
+        zoom: gl.getUniformLocation(pointProg, 'u_zoom'),
+        res: gl.getUniformLocation(pointProg, 'u_res'),
+        dpr: gl.getUniformLocation(pointProg, 'u_dpr')
+      };
+
+      // =========================================================================
+      // 6. CAMERA, RESIZE & CONTROLS (0.008x TO 35x SEMANTIC ZOOM)
+      // =========================================================================
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      function getOverviewZoom() {
+        return Math.max(0.0085, Math.min(width, height) / 96000);
+      }
+
+      const camera = {
+        x: 0,
+        y: 0,
+        zoom: getOverviewZoom(),
+        vx: 0,
+        vy: 0,
+        targetX: null,
+        targetY: null,
+        targetZoom: null
+      };
+
+      function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        glCanvas.width = Math.floor(width * dpr);
+        glCanvas.height = Math.floor(height * dpr);
+        overlayCanvas.width = Math.floor(width * dpr);
+        overlayCanvas.height = Math.floor(height * dpr);
+        gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      function screenToWorld(sx, sy) {
+        return {
+          x: (sx - width * 0.5) / camera.zoom + camera.x,
+          y: (sy - height * 0.5) / camera.zoom + camera.y
+        };
+      }
+
+      function worldToScreen(wx, wy) {
+        return {
+          x: (wx - camera.x) * camera.zoom + width * 0.5,
+          y: (wy - camera.y) * camera.zoom + height * 0.5
+        };
+      }
+
+      // O(1) Hover Hit-Test using Spatial Hash Grid
+      function findNodeAtScreen(sx, sy) {
+        const w = screenToWorld(sx, sy);
+        const searchR = Math.max(24 / camera.zoom, 12);
+        const minGx = Math.max(0, Math.floor((w.x - searchR + WORLD_HALF) / CELL_SIZE));
+        const maxGx = Math.min(GRID_DIM - 1, Math.floor((w.x + searchR + WORLD_HALF) / CELL_SIZE));
+        const minGy = Math.max(0, Math.floor((w.y - searchR + WORLD_HALF) / CELL_SIZE));
+        const maxGy = Math.min(GRID_DIM - 1, Math.floor((w.y + searchR + WORLD_HALF) / CELL_SIZE));
+
+        let bestIdx = -1;
+        let bestScore = Infinity;
+
+        for (let gy = minGy; gy <= maxGy; gy++) {
+          for (let gx = minGx; gx <= maxGx; gx++) {
+            const c = gy * GRID_DIM + gx;
+            const start = cellStart[c];
+            const end = start + cellCount[c];
+            for (let k = start; k < end; k++) {
+              const idx = gridIndices[k];
+              const dx = posX[idx] - w.x;
+              const dy = posY[idx] - w.y;
+              const d = Math.hypot(dx, dy);
+              const hitR = Math.max(baseSize[idx] * 1.4, 14 / camera.zoom);
+              if (d <= hitR) {
+                // Prioritize flagship hubs slightly when zoomed out
+                const score = d - (isFlagship[idx] ? hitR * 0.35 : 0);
+                if (score < bestScore) {
+                  bestScore = score;
+                  bestIdx = idx;
+                }
+              }
+            }
+          }
+        }
+        return bestIdx;
+      }
+
+      // Interaction state
+      let isDragging = false;
+      let dragMoved = false;
+      let lastX = 0;
+      let lastY = 0;
+      let pointerX = -9999;
+      let pointerY = -9999;
+      let hoveredIdx = -1;
+      let pinchDist = 0;
+      let pinchZoom = 1;
+      let lastTap = 0;
+
+      overlayCanvas.addEventListener('mousedown', (e) => {
+        isDragging = true;
+        dragMoved = false;
+        lastX = e.clientX;
+        lastY = e.clientY;
+        camera.targetX = null;
+        camera.targetY = null;
+        camera.targetZoom = null;
+        camera.vx = 0;
+        camera.vy = 0;
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        pointerX = e.clientX;
+        pointerY = e.clientY;
+        if (isDragging) {
+          const dx = e.clientX - lastX;
+          const dy = e.clientY - lastY;
+          if (Math.hypot(dx, dy) > 3) dragMoved = true;
+          camera.x -= dx / camera.zoom;
+          camera.y -= dy / camera.zoom;
+          camera.vx = -dx / camera.zoom;
+          camera.vy = -dy / camera.zoom;
+          lastX = e.clientX;
+          lastY = e.clientY;
+        }
+      });
+
+      window.addEventListener('mouseup', (e) => {
+        if (isDragging && !dragMoved) {
+          const hit = findNodeAtScreen(e.clientX, e.clientY);
+          if (hit !== -1) {
+            camera.targetX = posX[hit];
+            camera.targetY = posY[hit];
+            camera.targetZoom = Math.max(camera.zoom, isFlagship[hit] ? 1.8 : 4.2);
+            triggerLiveUpload(hit, true);
+          }
+        }
+        isDragging = false;
+      });
+
+      overlayCanvas.addEventListener('dblclick', () => {
+        camera.targetX = 0;
+        camera.targetY = 0;
+        camera.targetZoom = getOverviewZoom();
+      });
+
+      overlayCanvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        camera.targetX = null;
+        camera.targetY = null;
+        camera.targetZoom = null;
+        const before = screenToWorld(e.clientX, e.clientY);
+        const factor = Math.exp(-e.deltaY * 0.00145);
+        camera.zoom = Math.max(0.008, Math.min(35.0, camera.zoom * factor));
+        const after = screenToWorld(e.clientX, e.clientY);
+        camera.x += before.x - after.x;
+        camera.y += before.y - after.y;
+      }, { passive: false });
+
+      // Touch controls
+      overlayCanvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        camera.targetX = null;
+        camera.targetY = null;
+        camera.targetZoom = null;
+        if (e.touches.length === 1) {
+          isDragging = true;
+          dragMoved = false;
+          lastX = e.touches[0].clientX;
+          lastY = e.touches[0].clientY;
+          pointerX = lastX;
+          pointerY = lastY;
+        } else if (e.touches.length === 2) {
+          isDragging = false;
+          pinchDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          pinchZoom = camera.zoom;
+        }
+      }, { passive: false });
+
+      overlayCanvas.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if (e.touches.length === 1 && isDragging) {
+          const tx = e.touches[0].clientX;
+          const ty = e.touches[0].clientY;
+          const dx = tx - lastX;
+          const dy = ty - lastY;
+          if (Math.hypot(dx, dy) > 4) dragMoved = true;
+          camera.x -= dx / camera.zoom;
+          camera.y -= dy / camera.zoom;
+          camera.vx = -dx / camera.zoom;
+          camera.vy = -dy / camera.zoom;
+          lastX = tx;
+          lastY = ty;
+          pointerX = tx;
+          pointerY = ty;
+        } else if (e.touches.length === 2 && pinchDist > 0) {
+          const dist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          const mx = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+          const my = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+          const before = screenToWorld(mx, my);
+          camera.zoom = Math.max(0.008, Math.min(35.0, pinchZoom * (dist / pinchDist)));
+          const after = screenToWorld(mx, my);
+          camera.x += before.x - after.x;
+          camera.y += before.y - after.y;
+        }
+      }, { passive: false });
+
+      overlayCanvas.addEventListener('touchend', (e) => {
+        if (e.touches.length === 0 && isDragging && !dragMoved) {
+          const now = performance.now();
+          if (now - lastTap < 300) {
+            camera.targetX = 0;
+            camera.targetY = 0;
+            camera.targetZoom = getOverviewZoom();
+          } else {
+            const hit = findNodeAtScreen(lastX, lastY);
+            if (hit !== -1) {
+              camera.targetX = posX[hit];
+              camera.targetY = posY[hit];
+              camera.targetZoom = Math.max(camera.zoom, isFlagship[hit] ? 1.8 : 4.2);
+              triggerLiveUpload(hit, true);
+            }
+          }
+          lastTap = now;
+        }
+        isDragging = false;
+      });
+
+      // =========================================================================
+      // 7. LIVE UPLOADS, GLOW DECAY, SHOCKWAVES & COMETS
+      // =========================================================================
+      const activeGlowNodes = []; // sparse list of indices with glowArr[i] > 0
+      const shockwaves = [];
+      const comets = [];
+      const floaters = [];
+
+      function triggerLiveUpload(idx, forceRing = false) {
+        videosArr[idx]++;
+        if (glowArr[idx] <= 0.001) activeGlowNodes.push(idx);
+        glowArr[idx] = 1.0;
+
+        const sec = SECTIONS[secIdArr[idx]];
+        const s = worldToScreen(posX[idx], posY[idx]);
+        const inView = s.x > -120 && s.x < width + 120 && s.y > -120 && s.y < height + 120;
+
+        if ((inView || forceRing) && shockwaves.length < 90) {
+          const mega = isFlagship[idx] === 1;
+          shockwaves.push({
+            wx: posX[idx],
+            wy: posY[idx],
+            r: 4,
+            maxR: mega ? 72 : 34,
+            alpha: mega ? 0.95 : 0.72,
+            color: mega ? '#FFF3C4' : sec.color
+          });
+        }
+
+        // Launch comet along an adjacent edge if available
+        const nbrs = adjacency.get(idx);
+        if (nbrs && nbrs.length > 0 && comets.length < 65) {
+          const target = nbrs[Math.floor(Math.random() * nbrs.length)];
+          comets.push({
+            ax: posX[idx], ay: posY[idx],
+            bx: posX[target], by: posY[target],
+            t: 0,
+            speed: 0.9 + Math.random() * 0.8,
+            color: sec.color
+          });
+        }
+
+        // Floating "+1 LIVE" indicator when zoomed in
+        if (inView && camera.zoom >= 0.45 && floaters.length < 35) {
+          floaters.push({
+            wx: posX[idx],
+            wy: posY[idx],
+            offsetY: -14,
+            life: 1.0,
+            color: isFlagship[idx] ? '#FFB800' : sec.color
+          });
+        }
+      }
+
+      // =========================================================================
+      // 8. FORMATTING & CUSTOM VECTOR ICONS (CANVAS 2D)
+      // =========================================================================
+      function fmtSubs(m) {
+        if (m >= 100) return `${Math.round(m)}M`;
+        if (m >= 1) return `${m.toFixed(1)}M`;
+        return `${Math.round(m * 1000)}K`;
+      }
+
+      function fmtVideos(v) {
+        if (v >= 1000) return `${(v / 1000).toFixed(1)}K`;
+        return `${v}`;
+      }
+
+      function drawSectionIcon(iconId, x, y, r, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = Math.max(1.2, r * 0.14);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        const s = r * 0.56;
+        ctx.beginPath();
+
+        switch (iconId) {
+          case 0: // Trophy (Entertainment)
+            ctx.moveTo(-s * 0.65, -s * 0.65); ctx.lineTo(s * 0.65, -s * 0.65);
+            ctx.lineTo(s * 0.4, s * 0.15); ctx.lineTo(-s * 0.4, s * 0.15); ctx.closePath();
+            ctx.moveTo(0, s * 0.15); ctx.lineTo(0, s * 0.7);
+            ctx.moveTo(-s * 0.45, s * 0.7); ctx.lineTo(s * 0.45, s * 0.7);
+            ctx.stroke();
+            break;
+          case 1: // Controller (Gaming)
+            ctx.moveTo(-s * 0.9, s * 0.1);
+            ctx.quadraticCurveTo(-s * 0.9, -s * 0.55, -s * 0.3, -s * 0.55);
+            ctx.lineTo(s * 0.3, -s * 0.55);
+            ctx.quadraticCurveTo(s * 0.9, -s * 0.55, s * 0.9, s * 0.1);
+            ctx.lineTo(s * 0.65, s * 0.6); ctx.lineTo(s * 0.28, s * 0.22);
+            ctx.lineTo(-s * 0.28, s * 0.22); ctx.lineTo(-s * 0.65, s * 0.6); ctx.closePath();
+            ctx.stroke();
+            break;
+          case 2: // Music Note
+            ctx.moveTo(-s * 0.25, s * 0.5); ctx.lineTo(-s * 0.25, -s * 0.65);
+            ctx.lineTo(s * 0.65, -s * 0.8); ctx.lineTo(s * 0.65, s * 0.3);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(-s * 0.45, s * 0.5, s * 0.22, 0, Math.PI * 2);
+            ctx.arc(s * 0.45, s * 0.3, s * 0.22, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+          case 3: // Flame (Food)
+            ctx.moveTo(0, -s * 0.9);
+            ctx.bezierCurveTo(s * 0.75, -s * 0.2, s * 0.75, s * 0.65, 0, s * 0.88);
+            ctx.bezierCurveTo(-s * 0.75, s * 0.65, -s * 0.75, -s * 0.2, 0, -s * 0.9);
+            ctx.stroke();
+            break;
+          case 4: // Camera (Vlogs)
+            ctx.rect(-s * 0.8, -s * 0.45, s * 1.1, s * 0.9);
+            ctx.moveTo(s * 0.3, -s * 0.15); ctx.lineTo(s * 0.85, -s * 0.42);
+            ctx.lineTo(s * 0.85, s * 0.42); ctx.lineTo(s * 0.3, s * 0.15);
+            ctx.stroke();
+            break;
+          case 5: // Spark (Animation)
+            for (let i = 0; i < 8; i++) {
+              const a = (i * Math.PI) / 4;
+              const rad = i % 2 === 0 ? s * 0.9 : s * 0.34;
+              if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+              else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+            }
+            ctx.closePath();
+            ctx.stroke();
+            break;
+          case 6: // Globe (News)
+            ctx.arc(0, 0, s * 0.8, 0, Math.PI * 2);
+            ctx.moveTo(-s * 0.8, 0); ctx.lineTo(s * 0.8, 0);
+            ctx.ellipse(0, 0, s * 0.36, s * 0.8, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            break;
+          case 7: // Microchip (Tech)
+            ctx.rect(-s * 0.48, -s * 0.48, s * 0.96, s * 0.96);
+            ctx.moveTo(-s * 0.22, -s * 0.48); ctx.lineTo(-s * 0.22, -s * 0.85);
+            ctx.moveTo(s * 0.22, -s * 0.48); ctx.lineTo(s * 0.22, -s * 0.85);
+            ctx.moveTo(-s * 0.22, s * 0.48); ctx.lineTo(-s * 0.22, s * 0.85);
+            ctx.moveTo(s * 0.22, s * 0.48); ctx.lineTo(s * 0.22, s * 0.85);
+            ctx.stroke();
+            break;
+          case 8: // Mic / Book (Education & Podcasts)
+            ctx.arc(0, -s * 0.3, s * 0.32, Math.PI, 0);
+            ctx.lineTo(s * 0.32, s * 0.15);
+            ctx.arc(0, s * 0.15, s * 0.32, 0, Math.PI);
+            ctx.closePath();
+            ctx.moveTo(0, s * 0.47); ctx.lineTo(0, s * 0.85);
+            ctx.moveTo(-s * 0.35, s * 0.85); ctx.lineTo(s * 0.35, s * 0.85);
+            ctx.stroke();
+            break;
+          default: // Bolt (Sports)
+            ctx.moveTo(s * 0.15, -s * 0.9); ctx.lineTo(-s * 0.52, s * 0.08);
+            ctx.lineTo(s * 0.05, s * 0.08); ctx.lineTo(-s * 0.15, s * 0.9);
+            ctx.lineTo(s * 0.52, -s * 0.08); ctx.lineTo(-s * 0.05, -s * 0.08);
+            ctx.closePath();
+            ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. MAIN 60 FPS HYBRID RENDER LOOP
+      // =========================================================================
+      let lastTime = performance.now();
+
+      function frame(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        // 1. Update Camera (fly-to or inertial pan)
+        if (camera.targetX !== null) {
+          const ease = 1 - Math.exp(-6.5 * dt);
+          camera.x += (camera.targetX - camera.x) * ease;
+          camera.y += (camera.targetY - camera.y) * ease;
+          camera.zoom += (camera.targetZoom - camera.zoom) * ease;
+          if (
+            Math.abs(camera.targetX - camera.x) < 1 &&
+            Math.abs(camera.targetY - camera.y) < 1 &&
+            Math.abs(camera.targetZoom - camera.zoom) < 0.002
+          ) {
+            camera.targetX = null;
+            camera.targetY = null;
+            camera.targetZoom = null;
+          }
+        } else if (!isDragging) {
+          camera.x += camera.vx * 0.92;
+          camera.y += camera.vy * 0.92;
+          camera.vx *= Math.pow(0.04, dt);
+          camera.vy *= Math.pow(0.04, dt);
+        }
+
+        // 2. Fire ~36 live uploads per second across the 100,000 channels
+        const uploadsThisFrame = Math.random() < 0.65 ? 1 : 0;
+        for (let u = 0; u < uploadsThisFrame; u++) {
+          const idx = Math.random() < 0.16
+            ? Math.floor(Math.random() * FLAGSHIPS.length)
+            : Math.floor(Math.random() * TOTAL_CHANNELS);
+          triggerLiveUpload(idx, false);
+        }
+
+        // 3. Smoothly decay active WebGL glows
+        for (let i = activeGlowNodes.length - 1; i >= 0; i--) {
+          const idx = activeGlowNodes[i];
+          glowArr[idx] -= dt * 0.85;
+          if (glowArr[idx] <= 0) {
+            glowArr[idx] = 0;
+            activeGlowNodes[i] = activeGlowNodes[activeGlowNodes.length - 1];
+            activeGlowNodes.pop();
+          }
+        }
+
+        // 4. Hover hit-test
+        hoveredIdx = isDragging ? -1 : findNodeAtScreen(pointerX, pointerY);
+        overlayCanvas.style.cursor = isDragging ? 'grabbing' : hoveredIdx !== -1 ? 'pointer' : 'grab';
+
+        // =====================================================================
+        // LAYER 1: WEBGL (42,000 EDGES + 100,000 GLOWING CHANNELS)
+        // =====================================================================
+        gl.clearColor(0.008, 0.012, 0.031, 1.0); // #020308
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+
+        // Pass A: Galactic Connections (gl.LINES)
+        gl.useProgram(lineProg);
+        gl.bindBuffer(gl.ARRAY_BUFFER, lineVBO);
+        gl.enableVertexAttribArray(lLoc.pos);
+        gl.vertexAttribPointer(lLoc.pos, 2, gl.FLOAT, false, 20, 0);
+        gl.enableVertexAttribArray(lLoc.color);
+        gl.vertexAttribPointer(lLoc.color, 3, gl.FLOAT, false, 20, 8);
+        gl.uniform2f(lLoc.cam, camera.x, camera.y);
+        gl.uniform1f(lLoc.zoom, camera.zoom);
+        gl.uniform2f(lLoc.res, width, height);
+        gl.uniform1f(lLoc.alpha, Math.min(0.18, 0.035 + camera.zoom * 0.12));
+        gl.drawArrays(gl.LINES, 0, edgePtr * 2);
+
+        // Pass B: 100,000 Channels (gl.POINTS)
+        gl.useProgram(pointProg);
+        gl.bindBuffer(gl.ARRAY_BUFFER, pointStaticVBO);
+        gl.enableVertexAttribArray(pLoc.pos);
+        gl.vertexAttribPointer(pLoc.pos, 2, gl.FLOAT, false, 24, 0);
+        gl.enableVertexAttribArray(pLoc.color);
+        gl.vertexAttribPointer(pLoc.color, 3, gl.FLOAT, false, 24, 8);
+        gl.enableVertexAttribArray(pLoc.size);
+        gl.vertexAttribPointer(pLoc.size, 1, gl.FLOAT, false, 24, 20);
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, pointGlowVBO);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, glowArr);
+        gl.enableVertexAttribArray(pLoc.glow);
+        gl.vertexAttribPointer(pLoc.glow, 1, gl.FLOAT, false, 0, 0);
+
+        gl.uniform2f(pLoc.cam, camera.x, camera.y);
+        gl.uniform1f(pLoc.zoom, camera.zoom);
+        gl.uniform2f(pLoc.res, width, height);
+        gl.uniform1f(pLoc.dpr, dpr);
+        gl.drawArrays(gl.POINTS, 0, TOTAL_CHANNELS);
+
+        // =====================================================================
+        // LAYER 2: 2D CANVAS (SEMANTIC ZOOM, ICONS, SHOCKWAVES, HOVER)
+        // =====================================================================
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+
+        // A. Macro Section Nebula Titles (fade smoothly as you zoom deep in)
+        if (camera.zoom < 0.35) {
+          const titleAlpha = Math.max(0.06, Math.min(0.42, 0.45 - camera.zoom * 1.1));
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          for (let i = 0; i < SECTIONS.length; i++) {
+            const sec = SECTIONS[i];
+            const s = worldToScreen(sec.cx, sec.cy);
+            if (s.x < -300 || s.x > width + 300 || s.y < -100 || s.y > height + 100) continue;
+            const fontSize = Math.max(11, Math.min(28, 12 + camera.zoom * 95));
+            ctx.font = `800 ${fontSize}px Inter, sans-serif`;
+            ctx.fillStyle = sec.color;
+            ctx.globalAlpha = titleAlpha;
+            ctx.fillText(sec.name, s.x, s.y);
+          }
+          ctx.globalAlpha = 1.0;
+        }
+
+        // B. Traveling Live-Upload Comets
+        for (let i = comets.length - 1; i >= 0; i--) {
+          const c = comets[i];
+          c.t += dt * c.speed;
+          if (c.t >= 1) {
+            comets.splice(i, 1);
+            continue;
+          }
+          const hx = c.ax + (c.bx - c.ax) * c.t;
+          const hy = c.ay + (c.by - c.ay) * c.t;
+          const tTail = Math.max(0, c.t - 0.18);
+          const tx = c.ax + (c.bx - c.ax) * tTail;
+          const ty = c.ay + (c.by - c.ay) * tTail;
+
+          const hs = worldToScreen(hx, hy);
+          const ts = worldToScreen(tx, ty);
+          if (hs.x < -60 || hs.x > width + 60 || hs.y < -60 || hs.y > height + 60) continue;
+
+          const grad = ctx.createLinearGradient(ts.x, ts.y, hs.x, hs.y);
+          grad.addColorStop(0, 'rgba(255,255,255,0)');
+          grad.addColorStop(1, c.color);
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(ts.x, ts.y);
+          ctx.lineTo(hs.x, hs.y);
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(hs.x, hs.y, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // C. Expanding Neon Shockwave Rings
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          const sw = shockwaves[i];
+          sw.r += dt * 75;
+          const p = sw.r / sw.maxR;
+          if (p >= 1) {
+            shockwaves.splice(i, 1);
+            continue;
+          }
+          const s = worldToScreen(sw.wx, sw.wy);
+          if (s.x < -100 || s.x > width + 100 || s.y < -100 || s.y > height + 100) continue;
+          ctx.strokeStyle = sw.color;
+          ctx.globalAlpha = sw.alpha * (1 - p) * (1 - p);
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, sw.r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1.0;
+
+        // D. Mid-Sector & Close-Up Semantic Details (Spatial Grid Culled!)
+        if (camera.zoom >= 0.08) {
+          const topLeft = screenToWorld(-80, -80);
+          const botRight = screenToWorld(width + 80, height + 80);
+          const minGx = Math.max(0, Math.floor((topLeft.x + WORLD_HALF) / CELL_SIZE));
+          const maxGx = Math.min(GRID_DIM - 1, Math.floor((botRight.x + WORLD_HALF) / CELL_SIZE));
+          const minGy = Math.max(0, Math.floor((topLeft.y + WORLD_HALF) / CELL_SIZE));
+          const maxGy = Math.min(GRID_DIM - 1, Math.floor((botRight.y + WORLD_HALF) / CELL_SIZE));
+
+          const isCloseUp = camera.zoom >= 0.8;
+          let drawnLabels = 0;
+          const maxLabels = isCloseUp ? 65 : 35;
+
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+
+          for (let gy = minGy; gy <= maxGy && drawnLabels < maxLabels; gy++) {
+            for (let gx = minGx; gx <= maxGx && drawnLabels < maxLabels; gx++) {
+              const c = gy * GRID_DIM + gx;
+              const start = cellStart[c];
+              const end = start + cellCount[c];
+              for (let k = start; k < end && drawnLabels < maxLabels; k++) {
+                const idx = gridIndices[k];
+                if (!isCloseUp && !isFlagship[idx]) continue;
+                if (isCloseUp && !isFlagship[idx] && subsArr[idx] < (camera.zoom > 3.5 ? 0.01 : 0.4)) continue;
+
+                const s = worldToScreen(posX[idx], posY[idx]);
+                if (s.x < -60 || s.x > width + 60 || s.y < -60 || s.y > height + 60) continue;
+
+                const sec = SECTIONS[secIdArr[idx]];
+                const nodeR = Math.max(8, Math.min(34, baseSize[idx] * Math.pow(camera.zoom, 0.52) * 0.95));
+
+                // Draw crisp vector icon inside node
+                if (nodeR >= 10) {
+                  ctx.fillStyle = '#060914';
+                  ctx.beginPath();
+                  ctx.arc(s.x, s.y, nodeR, 0, Math.PI * 2);
+                  ctx.fill();
+
+                  ctx.strokeStyle = sec.color;
+                  ctx.lineWidth = isFlagship[idx] ? 1.8 : 1.2;
+                  ctx.beginPath();
+                  ctx.arc(s.x, s.y, nodeR, 0, Math.PI * 2);
+                  ctx.stroke();
+
+                  drawSectionIcon(sec.icon, s.x, s.y, nodeR * 0.92, sec.color);
+                }
+
+                // Borderless floating label
+                if (idx !== hoveredIdx) {
+                  ctx.font = `600 ${isFlagship[idx] ? 12.5 : 11}px Inter, sans-serif`;
+                  ctx.fillStyle = 'rgba(240, 246, 255, 0.92)';
+                  ctx.fillText(getChannelName(idx), s.x, s.y + nodeR + 5);
+
+                  ctx.font = '500 10px Inter, sans-serif';
+                  ctx.fillStyle = sec.color;
+                  const meta = isCloseUp
+                    ? `${fmtSubs(subsArr[idx])} subs · ${fmtVideos(videosArr[idx])} videos`
+                    : `${fmtSubs(subsArr[idx])} subs`;
+                  ctx.fillText(meta, s.x, s.y + nodeR + 20);
+                  drawnLabels++;
+                }
+              }
+            }
+          }
+        }
+
+        // E. Floating "+1 LIVE" Indicators
+        for (let i = floaters.length - 1; i >= 0; i--) {
+          const f = floaters[i];
+          f.offsetY -= dt * 26;
+          f.life -= dt * 0.72;
+          if (f.life <= 0) {
+            floaters.splice(i, 1);
+            continue;
+          }
+          const s = worldToScreen(f.wx, f.wy);
+          ctx.globalAlpha = f.life;
+          ctx.font = '700 11px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = f.color;
+          ctx.fillText('▶ +1 LIVE', s.x, s.y + f.offsetY);
+        }
+        ctx.globalAlpha = 1.0;
+
+        // F. Hover Spotlight: Glowing Curved Connections + Borderless Typography
+        if (hoveredIdx !== -1) {
+          const hs = worldToScreen(posX[hoveredIdx], posY[hoveredIdx]);
+          const sec = SECTIONS[secIdArr[hoveredIdx]];
+
+          // Illuminate direct connections with glowing curved lines
+          const nbrs = adjacency.get(hoveredIdx);
+          if (nbrs) {
+            ctx.strokeStyle = sec.color;
+            ctx.lineWidth = 1.6;
+            ctx.globalAlpha = 0.75;
+            for (let i = 0; i < nbrs.length; i++) {
+              const ns = worldToScreen(posX[nbrs[i]], posY[nbrs[i]]);
+              const mx = (hs.x + ns.x) * 0.5;
+              const my = (hs.y + ns.y) * 0.5 - 24;
+              ctx.beginPath();
+              ctx.moveTo(hs.x, hs.y);
+              ctx.quadraticCurveTo(mx, my, ns.x, ns.y);
+              ctx.stroke();
+            }
+            ctx.globalAlpha = 1.0;
+          }
+
+          // Highlight ring around hovered node
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(hs.x, hs.y, 14, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Pure borderless typography beside hovered node (ZERO boxes)
+          const tx = hs.x + 22;
+          const ty = hs.y - 24;
+          ctx.save();
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.shadowColor = 'rgba(2, 3, 8, 0.96)';
+          ctx.shadowBlur = 12;
+
+          ctx.font = '700 10.5px Inter, sans-serif';
+          ctx.fillStyle = sec.color;
+          ctx.fillText(`${sec.name}  ·  ${getChannelHandle(hoveredIdx)}`, tx, ty);
+
+          ctx.font = '800 20px Inter, sans-serif';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(getChannelName(hoveredIdx), tx, ty + 14);
+
+          ctx.font = '500 12.5px Inter, sans-serif';
+          ctx.fillStyle = 'rgba(225, 236, 255, 0.94)';
+          ctx.fillText(
+            `${fmtSubs(subsArr[hoveredIdx])} Subscribers   ·   ${videosArr[hoveredIdx].toLocaleString()} Videos`,
+            tx,
+            ty + 39
+          );
+          ctx.restore();
+        }
+
+        requestAnimationFrame(frame);
+      }
+
+      window.onload = () => {
+        requestAnimationFrame(frame);
+      };
+    })();
+  </script>
+</body>
+</html>
