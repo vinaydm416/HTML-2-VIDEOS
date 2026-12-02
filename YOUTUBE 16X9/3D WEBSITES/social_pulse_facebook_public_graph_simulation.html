@@ -1,0 +1,2247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Social Pulse: Facebook Public Graph Simulation</title>
+  <style>
+    /* ==========================================================================
+       RESET & BASE AESTHETICS
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :root {
+      --bg-deep: #080c14;
+      --fb-blue: #1877f2;
+      --fb-blue-glow: rgba(24, 119, 242, 0.55);
+      --glass-bg: rgba(13, 19, 32, 0.72);
+      --glass-border: rgba(255, 255, 255, 0.11);
+      --glass-highlight: rgba(255, 255, 255, 0.06);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      /* Reaction & Category Tokens */
+      --cat-tech: #38bdf8;
+      --cat-sports: #34d399;
+      --cat-science: #a78bfa;
+      --cat-culture: #f472b6;
+      --cat-news: #fbbf24;
+      --cat-gaming: #fb7185;
+
+      --react-like: #1877f2;
+      --react-love: #f33e58;
+      --react-haha: #f7b125;
+      --react-wow: #f59e0b;
+      --react-share: #42b72a;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-deep);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Full-Viewport Simulation Canvas */
+    #simCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    #simCanvas:active {
+      cursor: grabbing;
+    }
+
+    /* ==========================================================================
+       MINIMAL TRANSLUCENT HUD OVERLAYS
+       ========================================================================== */
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .glass-panel {
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px) saturate(140%);
+      -webkit-backdrop-filter: blur(16px) saturate(140%);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    /* Top-Left Header & Honest Simulation Badge */
+    .hud-top-left {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: auto;
+      max-width: calc(100vw - 32px);
+    }
+
+    .title-card {
+      padding: 12px 16px;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .title-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #1877f2, #0ea5e9);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 14px var(--fb-blue-glow);
+      flex-shrink: 0;
+    }
+
+    .brand-icon svg {
+      width: 16px;
+      height: 16px;
+      fill: #ffffff;
+    }
+
+    .app-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+    }
+
+    /* Honest Data Labeling Badge */
+    .sim-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      background: rgba(14, 165, 233, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .sim-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #38bdf8;
+      box-shadow: 0 0 8px #38bdf8;
+      animation: pulseDot 1.8s infinite ease-in-out;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
+    }
+
+    .telemetry-strip {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      flex-wrap: wrap;
+    }
+
+    .telemetry-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .telemetry-val {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .telemetry-sep {
+      color: var(--text-muted);
+    }
+
+    /* Reaction Legend Pill (Top Right on Desktop, compact) */
+    .hud-top-right {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 13px;
+      border-radius: 999px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      pointer-events: auto;
+    }
+
+    .legend-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-dot i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    @media (max-width: 820px) {
+      .hud-top-right {
+        display: none;
+      }
+    }
+
+    /* ==========================================================================
+       BOTTOM FLOATING CONTROL BAR
+       ========================================================================== */
+    .hud-bottom {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      pointer-events: auto;
+      max-width: calc(100vw - 24px);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .hud-bottom::-webkit-scrollbar {
+      display: none;
+    }
+
+    .ctrl-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: all 0.18s ease;
+    }
+
+    .ctrl-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.22);
+      transform: translateY(-1px);
+    }
+
+    .ctrl-btn:active {
+      transform: translateY(0);
+    }
+
+    .ctrl-btn.primary {
+      background: linear-gradient(135deg, #1877f2, #2563eb);
+      border-color: rgba(96, 165, 250, 0.5);
+      color: #ffffff;
+      box-shadow: 0 4px 16px rgba(24, 119, 242, 0.42);
+    }
+
+    .ctrl-btn.primary:hover {
+      background: linear-gradient(135deg, #2563eb, #3b82f6);
+      box-shadow: 0 6px 20px rgba(24, 119, 242, 0.6);
+    }
+
+    .ctrl-btn.active-pill {
+      background: rgba(24, 119, 242, 0.24);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #e0f2fe;
+    }
+
+    .divider-v {
+      width: 1px;
+      height: 20px;
+      background: rgba(255, 255, 255, 0.12);
+      flex-shrink: 0;
+    }
+
+    .filter-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .cat-pill {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+
+    .cat-pill:hover {
+      color: var(--text-primary);
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .cat-pill.selected {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+    }
+
+    /* ==========================================================================
+       FLOATING HOVER TOOLTIP
+       ========================================================================== */
+    .hover-tooltip {
+      position: fixed;
+      z-index: 20;
+      pointer-events: none;
+      padding: 10px 14px;
+      border-radius: 14px;
+      min-width: 195px;
+      opacity: 0;
+      transform: translateY(6px) scale(0.97);
+      transition: opacity 0.14s ease, transform 0.14s ease;
+    }
+
+    .hover-tooltip.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .tt-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .tt-name {
+      font-size: 13px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .verified-badge {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #1877f2;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .verified-badge svg {
+      width: 9px;
+      height: 9px;
+      stroke: #fff;
+      stroke-width: 3;
+      fill: none;
+    }
+
+    .tt-meta {
+      font-size: 11px;
+      color: var(--text-secondary);
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 3px;
+    }
+
+    .tt-hint {
+      font-size: 10px;
+      color: #7dd3fc;
+      margin-top: 6px;
+      opacity: 0.9;
+    }
+
+    /* ==========================================================================
+       GLASSMORPHIC POST & PROFILE INSPECTOR DRAWER
+       ========================================================================== */
+    .inspector-card {
+      position: fixed;
+      top: 68px;
+      right: 16px;
+      width: 350px;
+      max-width: calc(100vw - 32px);
+      max-height: calc(100vh - 155px);
+      border-radius: 20px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 25;
+      pointer-events: auto;
+      opacity: 0;
+      transform: translateX(24px) scale(0.98);
+      pointer-events: none;
+      transition: opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1), transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .inspector-card.open {
+      opacity: 1;
+      transform: translateX(0) scale(1);
+      pointer-events: auto;
+    }
+
+    @media (max-width: 640px) {
+      .inspector-card {
+        top: auto;
+        bottom: 74px;
+        right: 12px;
+        left: 12px;
+        width: auto;
+        max-width: none;
+        max-height: 54vh;
+        transform: translateY(20px) scale(0.98);
+      }
+      .inspector-card.open {
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .insp-header {
+      padding: 16px 16px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .insp-profile-main {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .insp-avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 16px;
+      color: #fff;
+      flex-shrink: 0;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    }
+
+    .insp-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .insp-name-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .insp-name {
+      font-size: 15px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .insp-handle {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .close-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-secondary);
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      transition: all 0.15s ease;
+      flex-shrink: 0;
+    }
+
+    .close-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+    }
+
+    .insp-bio-block {
+      padding: 10px 16px 12px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+      line-height: 1.45;
+      color: #cbd5e1;
+    }
+
+    .insp-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .insp-stat {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 10px;
+      padding: 7px 8px;
+      text-align: center;
+    }
+
+    .insp-stat-val {
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .insp-stat-lbl {
+      font-size: 10px;
+      color: var(--text-secondary);
+      margin-top: 1px;
+    }
+
+    .insp-feed-header {
+      padding: 10px 16px 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+    }
+
+    .insp-feed-list {
+      padding: 4px 16px 16px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+    }
+
+    .post-card {
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .post-card.viral-highlight {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: rgba(24, 119, 242, 0.1);
+    }
+
+    .post-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    .post-tag {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 9.5px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+    }
+
+    .post-body {
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: #f1f5f9;
+    }
+
+    .post-metrics {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .reaction-pills {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .r-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .boost-btn {
+      appearance: none;
+      border: 1px solid rgba(66, 183, 42, 0.45);
+      background: rgba(66, 183, 42, 0.16);
+      color: #86efac;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .boost-btn:hover {
+      background: rgba(66, 183, 42, 0.32);
+      color: #ffffff;
+      transform: scale(1.03);
+    }
+
+    .boost-btn:active {
+      transform: scale(0.97);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Full-Viewport Interactive Simulation Canvas -->
+  <canvas id="simCanvas"></canvas>
+
+  <!-- Minimalist Translucent HUD Layer -->
+  <div class="hud-layer">
+    <!-- Top-Left Title & Honest Data Labeling -->
+    <div class="hud-top-left">
+      <div class="title-card glass-panel">
+        <div class="title-row">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg>
+          </div>
+          <span class="app-title">Social Pulse: Facebook Public Graph</span>
+          <span class="sim-badge" title="All profiles, posts, and viral metrics are synthetically simulated in real time.">
+            <span class="sim-dot"></span>
+            SIMULATED DATA · Synthetic Public Graph
+          </span>
+        </div>
+        <div class="telemetry-strip">
+          <span class="telemetry-item">Tick <span class="telemetry-val" id="hudTick">00:00:00</span></span>
+          <span class="telemetry-sep">•</span>
+          <span class="telemetry-item">Active Waves <span class="telemetry-val" id="hudWaves">0</span></span>
+          <span class="telemetry-sep">•</span>
+          <span class="telemetry-item">Reactions/s <span class="telemetry-val" id="hudRate">0</span></span>
+          <span class="telemetry-sep">•</span>
+          <span class="telemetry-item">Simulated Reach <span class="telemetry-val" id="hudReach">0M</span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top-Right Compact Signal Legend -->
+    <div class="hud-top-right glass-panel">
+      <span class="legend-dot"><i style="background:#1877f2;box-shadow:0 0 6px #1877f2;"></i>Like</span>
+      <span class="legend-dot"><i style="background:#f33e58;box-shadow:0 0 6px #f33e58;"></i>Love</span>
+      <span class="legend-dot"><i style="background:#f7b125;box-shadow:0 0 6px #f7b125;"></i>Haha/Wow</span>
+      <span class="legend-dot"><i style="background:#42b72a;box-shadow:0 0 6px #42b72a;"></i>Reshare</span>
+    </div>
+
+    <!-- Bottom Floating Control Bar -->
+    <div class="hud-bottom glass-panel">
+      <button id="btnPlayPause" class="ctrl-btn" title="Pause or resume simulation">
+        <span id="playPauseIcon">⏸</span>
+        <span id="playPauseLabel">Pause</span>
+      </button>
+
+      <button id="btnSpeed" class="ctrl-btn" title="Cycle simulation speed">
+        ⚡ <span id="speedLabel">1x</span>
+      </button>
+
+      <button id="btnViral" class="ctrl-btn primary" title="Emit a new viral post wave from a major public page">
+        ✦ Trigger Viral Post
+      </button>
+
+      <div class="divider-v"></div>
+
+      <div class="filter-group" id="categoryFilters">
+        <button class="cat-pill selected" data-cat="All">All</button>
+        <button class="cat-pill" data-cat="Tech">Tech</button>
+        <button class="cat-pill" data-cat="Sports">Sports</button>
+        <button class="cat-pill" data-cat="Science">Science</button>
+        <button class="cat-pill" data-cat="Culture">Culture</button>
+        <button class="cat-pill" data-cat="News">News</button>
+      </div>
+
+      <div class="divider-v"></div>
+
+      <button id="btnResetView" class="ctrl-btn" title="Reset pan and zoom">
+        ⌖ Reset
+      </button>
+    </div>
+  </div>
+
+  <!-- Floating Hover Tooltip -->
+  <div id="hoverTooltip" class="hover-tooltip glass-panel">
+    <div class="tt-header">
+      <span class="tt-name" id="ttName">Page Name</span>
+      <span class="verified-badge" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+      </span>
+    </div>
+    <div class="tt-meta">
+      <span id="ttCategory">Category</span>
+      <span id="ttFollowers">100M Followers</span>
+    </div>
+    <div class="tt-meta">
+      <span>Engagement Velocity</span>
+      <span id="ttVelocity" style="color:#38bdf8;font-weight:600;">+14.2K/m</span>
+    </div>
+    <div class="tt-hint">Click node to inspect live simulated posts</div>
+  </div>
+
+  <!-- Post & Profile Inspector Drawer -->
+  <aside id="inspectorCard" class="inspector-card glass-panel" aria-label="Public Profile and Live Posts Inspector">
+    <div class="insp-header">
+      <div class="insp-profile-main">
+        <div class="insp-avatar" id="inspAvatar">FB</div>
+        <div class="insp-title-wrap">
+          <div class="insp-name-row">
+            <span class="insp-name" id="inspName">Public Page</span>
+            <span class="verified-badge">
+              <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"></polyline></svg>
+            </span>
+          </div>
+          <span class="insp-handle" id="inspHandle">@publicpage · Category</span>
+        </div>
+      </div>
+      <button id="btnCloseInspector" class="close-btn" title="Close inspector">✕</button>
+    </div>
+
+    <div class="insp-bio-block">
+      <div id="inspBio">Simulated public page profile description and audience reach telemetry.</div>
+      <div class="insp-stats-grid">
+        <div class="insp-stat">
+          <div class="insp-stat-val" id="inspStatFollowers">120M</div>
+          <div class="insp-stat-lbl">Followers</div>
+        </div>
+        <div class="insp-stat">
+          <div class="insp-stat-val" id="inspStatVelocity">18.4K/m</div>
+          <div class="insp-stat-lbl">Pulse Rate</div>
+        </div>
+        <div class="insp-stat">
+          <div class="insp-stat-val" id="inspStatBridge">84%</div>
+          <div class="insp-stat-lbl">Overlap Reach</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="insp-feed-header">
+      <span>Live Simulated Feed</span>
+      <button id="btnInspEmit" class="boost-btn">+ Publish Post</button>
+    </div>
+
+    <div class="insp-feed-list" id="inspFeedList">
+      <!-- Populated dynamically -->
+    </div>
+  </aside>
+
+  <script>
+    /**
+     * ============================================================================
+     * SOCIAL PULSE: FACEBOOK PUBLIC GRAPH SIMULATION
+     * Single-file self-contained interactive 2D Canvas network & viral engine.
+     * All profiles, follower counts, posts, and engagement numbers are synthetic.
+     * ============================================================================
+     */
+
+    (function () {
+      'use strict';
+
+      // --------------------------------------------------------------------------
+      // 1. SYNTHETIC PUBLIC PROFILES & POST TEMPLATES
+      // --------------------------------------------------------------------------
+      const CATEGORIES = {
+        Tech:    { color: '#38bdf8', glow: 'rgba(56, 189, 248, 0.45)' },
+        Sports:  { color: '#34d399', glow: 'rgba(52, 211, 153, 0.45)' },
+        Science: { color: '#a78bfa', glow: 'rgba(167, 139, 250, 0.45)' },
+        Culture: { color: '#f472b6', glow: 'rgba(244, 114, 182, 0.45)' },
+        News:    { color: '#fbbf24', glow: 'rgba(251, 191, 36, 0.45)' },
+        Gaming:  { color: '#fb7185', glow: 'rgba(251, 113, 133, 0.45)' }
+      };
+
+      const REACTION_TYPES = [
+        { key: 'like',  label: 'Like',  color: '#1877f2', weight: 0.46 },
+        { key: 'love',  label: 'Love',  color: '#f33e58', weight: 0.24 },
+        { key: 'haha',  label: 'Haha',  color: '#f7b125', weight: 0.11 },
+        { key: 'wow',   label: 'Wow',   color: '#f59e0b', weight: 0.09 },
+        { key: 'share', label: 'Share', color: '#42b72a', weight: 0.10 }
+      ];
+
+      // 16 Major Simulated Public Pages spanning categories & global reach
+      const PUBLIC_PAGES_DATA = [
+        {
+          id: 'meta-ai',
+          name: 'Meta Open Research',
+          handle: '@metaopenresearch',
+          initials: 'MR',
+          category: 'Tech',
+          followersM: 142,
+          bio: 'Simulated public research hub sharing open-source machine intelligence, spatial computing milestones, and developer breakthroughs.',
+          posts: [
+            'Introducing next-gen real-time neural rendering running locally on mobile edge devices with 4x lower power draw.',
+            'Open weights released for our multimodal world-modeling benchmark — explore the interactive graph architecture.',
+            'How distributed graph embeddings help map public community bridges across billions of interactions.'
+          ]
+        },
+        {
+          id: 'global-fc',
+          name: 'Global Football Hub',
+          handle: '@globalfootballhub',
+          initials: 'GF',
+          category: 'Sports',
+          followersM: 178,
+          bio: 'Simulated global football community covering championship nights, tactical breakdowns, and stadium atmosphere worldwide.',
+          posts: [
+            '94th-MINUTE VOLLEY! Unbelievable scenes in the European quarter-final tonight — where were you watching?',
+            'Full tactical heatmap from last night’s derby clash: 14.2 km covered by the midfield engine.',
+            'Vote your Goal of the Month in the comments below! Top 5 strikes from across the continental leagues.'
+          ]
+        },
+        {
+          id: 'cosmos-daily',
+          name: 'Cosmos & Deep Space',
+          handle: '@cosmosdeepspace',
+          initials: 'CD',
+          category: 'Science',
+          followersM: 96,
+          bio: 'Simulated astrophysics & planetary exploration page bringing deep-field telescope imagery and orbital mission updates.',
+          posts: [
+            'Newly processed infrared mosaic reveals active star-forming pillars 6,500 light-years away in stunning detail.',
+            'Orbital relay confirms subsurface ice signatures beneath the southern ridge of Europa.',
+            'Tonight at 22:00 UTC: Peak Perseid meteor shower visibility across northern latitudes.'
+          ]
+        },
+        {
+          id: 'world-pulse-news',
+          name: 'World Pulse Network',
+          handle: '@worldpulsenews',
+          initials: 'WP',
+          category: 'News',
+          followersM: 134,
+          bio: 'Simulated international newsroom delivering live global dispatches, climate telemetry, and economic briefings.',
+          posts: [
+            'BREAKING: Global renewable grid capacity crosses historic milestone as solar and offshore wind surge in Q4.',
+            'Live coverage: International summit concludes with new cross-border clean transit accord.',
+            'Interactive explainer: How high-speed rail corridors are reshaping regional economies.'
+          ]
+        },
+        {
+          id: 'cinema-verse',
+          name: 'CinemaVerse Studio',
+          handle: '@cinemaverse',
+          initials: 'CV',
+          category: 'Culture',
+          followersM: 155,
+          bio: 'Simulated film, soundtrack, and pop-culture premiere hub connecting millions of movie fans around the globe.',
+          posts: [
+            'Official teaser trailer just dropped! Watch the first 90 seconds of the sci-fi epic arriving this summer.',
+            'Behind the scenes: How practical miniature sets and IMAX 70mm cameras brought the orbital station to life.',
+            'Which film score gives you instant goosebumps every single time? Drop your #1 pick.'
+          ]
+        },
+        {
+          id: 'pixel-arena',
+          name: 'Pixel Arena Esports',
+          handle: '@pixelarena',
+          initials: 'PA',
+          category: 'Gaming',
+          followersM: 112,
+          bio: 'Simulated competitive gaming & live tournament arena celebrating world finals, indie gems, and creator streams.',
+          posts: [
+            'REVERSE SWEEP COMPLETE! Down 0-2 in the Grand Finals and they pull off the miracle baron steal!',
+            'Patch 4.8 notes are live: New map verticality changes and custom community server tools.',
+            'Over 2.4M concurrent viewers tuned into tonight’s championship overtime!'
+          ]
+        },
+        {
+          id: 'silicon-frontier',
+          name: 'Silicon Frontier',
+          handle: '@siliconfrontier',
+          initials: 'SF',
+          category: 'Tech',
+          followersM: 88,
+          bio: 'Simulated hardware, robotics, and clean-compute engineering publication tracking next-decade breakthroughs.',
+          posts: [
+            'Photonic interconnects just shattered lab bandwidth records — goodbye copper bottlenecks.',
+            'Hands-on with the lightweight bipedal warehouse assistant learning tasks via pure simulation.',
+            'Why solid-state micro-batteries are finally entering consumer wearables next season.'
+          ]
+        },
+        {
+          id: 'hoops-nation',
+          name: 'Hoops Nation Live',
+          handle: '@hoopsnation',
+          initials: 'HN',
+          category: 'Sports',
+          followersM: 126,
+          bio: 'Simulated basketball highlights, buzzer-beaters, and court-side analytics updated around the clock.',
+          posts: [
+            'FROM THE LOGO AT THE BUZZER! 42-foot game-winner sends the arena into absolute frenzy!',
+            '54 points, 12 assists, 0 turnovers — witness one of the cleanest triple-double performances in history.',
+            'Playoff bracket predictions: Who comes out of the Western Conference gauntlet?'
+          ]
+        },
+        {
+          id: 'earth-biosphere',
+          name: 'Planet & Biosphere',
+          handle: '@planetbiosphere',
+          initials: 'PB',
+          category: 'Science',
+          followersM: 84,
+          bio: 'Simulated conservation, oceanography, and wildlife photography community spotlighting Earth’s ecosystems.',
+          posts: [
+            'Bioluminescent plankton illuminate the coastline in rare nocturnal bloom captured by marine researchers.',
+            'Coral reef restoration project reports 78% juvenile survival across 40 hectares of nursery frames.',
+            'Meet the deep-sea octopod spotted 3,200 meters below the Pacific ridge.'
+          ]
+        },
+        {
+          id: 'soundwave-live',
+          name: 'Soundwave Global',
+          handle: '@soundwaveglobal',
+          initials: 'SG',
+          category: 'Culture',
+          followersM: 149,
+          bio: 'Simulated global music festival stage, acoustic sessions, and chart-topping artist premieres.',
+          posts: [
+            '80,000 voices singing the chorus in unison under the stadium lights — relive the encore!',
+            'Surprise midnight album drop just broke first-hour streaming records across 60 countries.',
+            'Acoustic rooftop session: Stripped-back strings and analog synths at sunset.'
+          ]
+        },
+        {
+          id: 'metro-chronicle',
+          name: 'The Daily Chronicle',
+          handle: '@dailychronicle',
+          initials: 'DC',
+          category: 'News',
+          followersM: 104,
+          bio: 'Simulated investigative journalism, urban architecture features, and global science-policy reporting.',
+          posts: [
+            'Special Report: Inside the floating solar farms powering coastal megacities.',
+            'How nocturnal urban greenways are cooling city centers by up to 4°C during peak summer.',
+            'Morning Briefing: Five key global stories to know before your day begins.'
+          ]
+        },
+        {
+          id: 'quest-guild',
+          name: 'Quest Guild RPG',
+          handle: '@questguild',
+          initials: 'QG',
+          category: 'Gaming',
+          followersM: 74,
+          bio: 'Simulated open-world RPG community sharing lore deep-dives, speedrun records, and co-op adventures.',
+          posts: [
+            'New any% speedrun world record shaved by 11 seconds using an undiscovered roof-vault shortcut!',
+            'Community screenshot showcase: Dawn breaking over the Sunken Citadel.',
+            'Weekend double-XP guild raid starts in 30 minutes — assemble your party!'
+          ]
+        },
+        {
+          id: 'quantum-lab',
+          name: 'Quantum & Photonics',
+          handle: '@quantumlab',
+          initials: 'QL',
+          category: 'Science',
+          followersM: 62,
+          bio: 'Simulated quantum error-correction, materials science, and visual physics explainers.',
+          posts: [
+            'Topological qubit coherence times extended by an order of magnitude at cryogenic temperatures.',
+            'Visualized: How acoustic levitation suspends droplets in mid-air using standing ultrasonic waves.',
+            'New room-temperature magnetic metamaterial opens doors for lossless power routing.'
+          ]
+        },
+        {
+          id: 'apex-motorsport',
+          name: 'Apex Motorsport',
+          handle: '@apexmotorsport',
+          initials: 'AM',
+          category: 'Sports',
+          followersM: 118,
+          bio: 'Simulated grand prix telemetry, overtake analysis, and pit-wall strategy breakdowns.',
+          posts: [
+            '1.82-SECOND PIT STOP! Mechanical perfection under intense rainy conditions at Turn 1.',
+            'Telemetry comparison: How late braking into the chicane gained 0.34s on the final qualifying lap.',
+            'Night race sparks fly under the floodlights — full podium reaction inside.'
+          ]
+        },
+        {
+          id: 'design-minimal',
+          name: 'Future Design & Art',
+          handle: '@futuredesignart',
+          initials: 'FD',
+          category: 'Culture',
+          followersM: 79,
+          bio: 'Simulated generative art, kinetic sculpture, and sustainable architectural design showcase.',
+          posts: [
+            'Kinetic wind-powered facade turns a 12-story museum into a breathing wave sculpture.',
+            '10 minimal workspace setups engineered for deep creative flow and natural daylight.',
+            '3D-printed mycelium acoustic panels that absorb studio echo and biodegrade cleanly.'
+          ]
+        },
+        {
+          id: 'cloud-builders',
+          name: 'Open Web & Cloud',
+          handle: '@openwebcloud',
+          initials: 'OW',
+          category: 'Tech',
+          followersM: 91,
+          bio: 'Simulated developer community exploring WebGPU, distributed systems, and real-time graphics.',
+          posts: [
+            'Rendering 100,000 interactive graph particles at locked 60fps directly inside the browser.',
+            'Zero-latency CRDT sync patterns for collaborative creative tools.',
+            'What’s your favorite open-source developer utility released this year?'
+          ]
+        }
+      ];
+
+      // --------------------------------------------------------------------------
+      // 2. SIMULATION STATE & CONFIGURATION
+      // --------------------------------------------------------------------------
+      const state = {
+        paused: false,
+        speed: 1, // 1, 2, 4
+        activeCategory: 'All',
+        simTimeSec: 0,
+        lastFrameTime: 0,
+        width: window.innerWidth,
+        height: window.innerHeight,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+
+        // Camera transform (world -> screen)
+        cam: {
+          x: 0,
+          y: 0,
+          zoom: 1,
+          targetX: 0,
+          targetY: 0,
+          targetZoom: 1
+        },
+
+        // Pointer & interaction state
+        pointer: {
+          x: -9999,
+          y: -9999,
+          worldX: 0,
+          worldY: 0,
+          isDown: false,
+          dragMoved: false,
+          lastX: 0,
+          lastY: 0,
+          pinchDist: 0
+        },
+
+        hoveredNode: null,
+        selectedNode: null,
+
+        // Graph Entities
+        hubNodes: [],
+        audienceNodes: [],
+        edges: [],
+        waves: [],
+        particles: [],
+        floatingReactions: [],
+
+        // Telemetry
+        recentReactionTimestamps: [],
+        autoPostTimer: 0,
+        totalSimulatedReachM: 420.5
+      };
+
+      // --------------------------------------------------------------------------
+      // 3. DOM REFERENCES
+      // --------------------------------------------------------------------------
+      const canvas = document.getElementById('simCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      const hudTick = document.getElementById('hudTick');
+      const hudWaves = document.getElementById('hudWaves');
+      const hudRate = document.getElementById('hudRate');
+      const hudReach = document.getElementById('hudReach');
+
+      const btnPlayPause = document.getElementById('btnPlayPause');
+      const playPauseIcon = document.getElementById('playPauseIcon');
+      const playPauseLabel = document.getElementById('playPauseLabel');
+      const btnSpeed = document.getElementById('btnSpeed');
+      const speedLabel = document.getElementById('speedLabel');
+      const btnViral = document.getElementById('btnViral');
+      const btnResetView = document.getElementById('btnResetView');
+      const categoryFilters = document.getElementById('categoryFilters');
+
+      const hoverTooltip = document.getElementById('hoverTooltip');
+      const ttName = document.getElementById('ttName');
+      const ttCategory = document.getElementById('ttCategory');
+      const ttFollowers = document.getElementById('ttFollowers');
+      const ttVelocity = document.getElementById('ttVelocity');
+
+      const inspectorCard = document.getElementById('inspectorCard');
+      const btnCloseInspector = document.getElementById('btnCloseInspector');
+      const btnInspEmit = document.getElementById('btnInspEmit');
+      const inspAvatar = document.getElementById('inspAvatar');
+      const inspName = document.getElementById('inspName');
+      const inspHandle = document.getElementById('inspHandle');
+      const inspBio = document.getElementById('inspBio');
+      const inspStatFollowers = document.getElementById('inspStatFollowers');
+      const inspStatVelocity = document.getElementById('inspStatVelocity');
+      const inspStatBridge = document.getElementById('inspStatBridge');
+      const inspFeedList = document.getElementById('inspFeedList');
+
+      // --------------------------------------------------------------------------
+      // 4. GRAPH INITIALIZATION (ORGANIC CONSTELLATION + AUDIENCE CLUSTERS)
+      // --------------------------------------------------------------------------
+      function initGraph() {
+        const count = PUBLIC_PAGES_DATA.length;
+        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+        const baseSpread = Math.min(state.width, state.height) * 0.44;
+
+        // Create Major Public Profile Hubs
+        state.hubNodes = PUBLIC_PAGES_DATA.map((page, idx) => {
+          // Spiral + slight organic jitter for balanced initial constellation
+          const rNorm = Math.sqrt((idx + 0.65) / count);
+          const angle = idx * goldenAngle + 0.4;
+          const radius = rNorm * Math.max(baseSpread, 290);
+          const baseX = Math.cos(angle) * radius * 1.18;
+          const baseY = Math.sin(angle) * radius * 0.92;
+
+          // Node visual radius proportional to followers (12M - 180M)
+          const nodeRadius = 15 + (page.followersM / 180) * 16;
+          const catMeta = CATEGORIES[page.category] || CATEGORIES.Tech;
+
+          // Seed initial simulated live posts for this page
+          const livePosts = page.posts.map((text, pIdx) => ({
+            id: `${page.id}-post-${pIdx}`,
+            text,
+            ageSec: (pIdx + 1) * 48 + Math.floor(Math.random() * 35),
+            likes: Math.floor(page.followersM * (180 + Math.random() * 240)),
+            loves: Math.floor(page.followersM * (65 + Math.random() * 110)),
+            shares: Math.floor(page.followersM * (28 + Math.random() * 55)),
+            isViral: pIdx === 0
+          }));
+
+          return {
+            ...page,
+            x: baseX,
+            y: baseY,
+            anchorX: baseX,
+            anchorY: baseY,
+            vx: 0,
+            vy: 0,
+            orbitPhase: Math.random() * Math.PI * 2,
+            orbitSpeed: 0.22 + Math.random() * 0.18,
+            orbitAmp: 8 + Math.random() * 10,
+            radius: nodeRadius,
+            color: catMeta.color,
+            glow: catMeta.glow,
+            pulseIntensity: 0,
+            velocityPerMin: +(8.5 + (page.followersM / 15) + Math.random() * 6).toFixed(1),
+            overlapPct: Math.floor(62 + Math.random() * 28),
+            livePosts,
+            neighbors: []
+          };
+        });
+
+        // Relax hub positions with gentle repulsion so no two hubs overlap
+        for (let iter = 0; iter < 90; iter++) {
+          for (let i = 0; i < state.hubNodes.length; i++) {
+            for (let j = i + 1; j < state.hubNodes.length; j++) {
+              const a = state.hubNodes[i];
+              const b = state.hubNodes[j];
+              const dx = b.anchorX - a.anchorX;
+              const dy = b.anchorY - a.anchorY;
+              const dist = Math.hypot(dx, dy) || 1;
+              const minDist = (a.radius + b.radius) * 3.1 + 45;
+              if (dist < minDist) {
+                const push = (minDist - dist) * 0.08;
+                const nx = dx / dist;
+                const ny = dy / dist;
+                a.anchorX -= nx * push;
+                a.anchorY -= ny * push;
+                b.anchorX += nx * push;
+                b.anchorY += ny * push;
+              }
+            }
+          }
+        }
+
+        state.hubNodes.forEach(n => {
+          n.x = n.anchorX;
+          n.y = n.anchorY;
+        });
+
+        // Create Primary Bridge Edges between Public Pages (same category + nearest neighbors)
+        state.edges = [];
+        const edgeSet = new Set();
+
+        function addEdge(a, b, isBridge) {
+          if (a.id === b.id) return;
+          const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
+          if (edgeSet.has(key)) return;
+          edgeSet.add(key);
+          state.edges.push({
+            from: a,
+            to: b,
+            isBridge,
+            activity: 0
+          });
+          a.neighbors.push(b);
+          b.neighbors.push(a);
+        }
+
+        state.hubNodes.forEach(node => {
+          // Connect to 2 nearest nodes overall + 1 same-category node
+          const sortedByDist = [...state.hubNodes]
+            .filter(other => other.id !== node.id)
+            .sort((a, b) => Math.hypot(a.anchorX - node.anchorX, a.anchorY - node.anchorY) - Math.hypot(b.anchorX - node.anchorX, b.anchorY - node.anchorY));
+
+          sortedByDist.slice(0, 2).forEach(target => addEdge(node, target, true));
+
+          const sameCat = sortedByDist.find(other => other.category === node.category);
+          if (sameCat) addEdge(node, sameCat, false);
+        });
+
+        // Create Lightweight Audience & Community Cluster Nodes (240 ambient nodes)
+        state.audienceNodes = [];
+        const audienceCount = 240;
+        for (let i = 0; i < audienceCount; i++) {
+          const primaryHub = state.hubNodes[i % state.hubNodes.length];
+          // Find a secondary hub nearby to create cross-page audience overlap clusters
+          const secondaryHub = primaryHub.neighbors[i % primaryHub.neighbors.length] || primaryHub;
+          const blend = Math.random() < 0.42 ? (0.25 + Math.random() * 0.45) : (Math.random() * 0.18);
+
+          const baseAngle = Math.random() * Math.PI * 2;
+          const spread = 34 + Math.random() * 68;
+          const midX = primaryHub.anchorX * (1 - blend) + secondaryHub.anchorX * blend;
+          const midY = primaryHub.anchorY * (1 - blend) + secondaryHub.anchorY * blend;
+
+          state.audienceNodes.push({
+            x: midX + Math.cos(baseAngle) * spread,
+            y: midY + Math.sin(baseAngle) * spread,
+            primaryHub,
+            secondaryHub: blend > 0.2 ? secondaryHub : null,
+            offsetAngle: baseAngle,
+            offsetDist: spread,
+            driftSpeed: 0.3 + Math.random() * 0.5,
+            driftPhase: Math.random() * Math.PI * 2,
+            size: 1.3 + Math.random() * 1.7,
+            glow: 0,
+            glowColor: primaryHub.color
+          });
+        }
+      }
+
+      // --------------------------------------------------------------------------
+      // 5. VIRAL POST WAVE & REACTION PARTICLE SPAWNERS
+      // --------------------------------------------------------------------------
+      function pickWeightedReaction() {
+        const r = Math.random();
+        let acc = 0;
+        for (const item of REACTION_TYPES) {
+          acc += item.weight;
+          if (r <= acc) return item;
+        }
+        return REACTION_TYPES[0];
+      }
+
+      function emitPostWave(hubNode, options = {}) {
+        const isSuperViral = Boolean(options.viral);
+        const postText = options.customText || hubNode.posts[Math.floor(Math.random() * hubNode.posts.length)];
+
+        // Boost hub pulse glow
+        hubNode.pulseIntensity = isSuperViral ? 1.5 : 1.0;
+
+        // Add or update live post in hub's feed
+        const newPost = {
+          id: `${hubNode.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          text: postText,
+          ageSec: 0,
+          likes: Math.floor(120 + Math.random() * 480),
+          loves: Math.floor(45 + Math.random() * 190),
+          shares: Math.floor(18 + Math.random() * 85),
+          isViral: isSuperViral
+        };
+        hubNode.livePosts.unshift(newPost);
+        if (hubNode.livePosts.length > 6) hubNode.livePosts.pop();
+
+        // Update total simulated reach
+        state.totalSimulatedReachM += isSuperViral ? (2.4 + Math.random() * 3.8) : (0.5 + Math.random() * 1.2);
+
+        // Create expanding radial Post Wave ring
+        state.waves.push({
+          x: hubNode.x,
+          y: hubNode.y,
+          radius: hubNode.radius,
+          maxRadius: isSuperViral ? 290 : 185,
+          speed: isSuperViral ? 135 : 105,
+          color: isSuperViral ? '#38bdf8' : hubNode.color,
+          alpha: isSuperViral ? 0.92 : 0.72,
+          isViral: isSuperViral,
+          sourceHub: hubNode,
+          resharedTo: new Set()
+        });
+
+        // Spawn traveling reaction particles along connected edges & local audience clusters
+        const particleCount = isSuperViral ? 34 : 16;
+        for (let i = 0; i < particleCount; i++) {
+          const reaction = pickWeightedReaction();
+          const targetHub = hubNode.neighbors[i % hubNode.neighbors.length];
+          if (!targetHub) continue;
+
+          // Light up the connecting edge
+          const edge = state.edges.find(e =>
+            (e.from === hubNode && e.to === targetHub) ||
+            (e.to === hubNode && e.from === targetHub)
+          );
+          if (edge) edge.activity = Math.min(1.4, edge.activity + (isSuperViral ? 0.85 : 0.45));
+
+          state.particles.push({
+            fromHub: hubNode,
+            toHub: targetHub,
+            progress: -Math.random() * 0.25, // slight stagger
+            speed: (0.45 + Math.random() * 0.45) * (isSuperViral ? 1.25 : 1.0),
+            curveOffset: (Math.random() - 0.5) * 34,
+            color: reaction.color,
+            type: reaction.key,
+            size: isSuperViral ? (2.6 + Math.random() * 1.6) : (2.0 + Math.random() * 1.2),
+            canCascade: isSuperViral && i % 4 === 0
+          });
+        }
+
+        // Illuminate nearby audience nodes
+        for (const aud of state.audienceNodes) {
+          if (aud.primaryHub === hubNode || aud.secondaryHub === hubNode) {
+            aud.glow = Math.min(1, aud.glow + (isSuperViral ? 0.95 : 0.6));
+            aud.glowColor = isSuperViral ? '#38bdf8' : hubNode.color;
+          }
+        }
+
+        // Record reaction burst for live rate counter
+        const now = performance.now();
+        const burstCount = isSuperViral ? 28 : 12;
+        for (let b = 0; b < burstCount; b++) {
+          state.recentReactionTimestamps.push(now);
+        }
+
+        // Refresh inspector if this node is currently open
+        if (state.selectedNode && state.selectedNode.id === hubNode.id) {
+          renderInspectorFeed(hubNode);
+        }
+      }
+
+      // --------------------------------------------------------------------------
+      // 6. VIEWPORT & CAMERA HELPERS
+      // --------------------------------------------------------------------------
+      function resizeCanvas() {
+        state.width = window.innerWidth;
+        state.height = window.innerHeight;
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(state.width * state.dpr);
+        canvas.height = Math.floor(state.height * state.dpr);
+        canvas.style.width = `${state.width}px`;
+        canvas.style.height = `${state.height}px`;
+      }
+
+      function screenToWorld(sx, sy) {
+        return {
+          x: (sx - state.width * 0.5 - state.cam.x) / state.cam.zoom,
+          y: (sy - state.height * 0.5 - state.cam.y) / state.cam.zoom
+        };
+      }
+
+      function worldToScreen(wx, wy) {
+        return {
+          x: wx * state.cam.zoom + state.width * 0.5 + state.cam.x,
+          y: wy * state.cam.zoom + state.height * 0.5 + state.cam.y
+        };
+      }
+
+      function resetCamera() {
+        state.cam.targetX = 0;
+        state.cam.targetY = 0;
+        state.cam.targetZoom = state.width < 640 ? 0.68 : 0.95;
+      }
+
+      function focusOnNode(node) {
+        const offsetX = state.width > 640 ? -140 : 0;
+        state.cam.targetX = -node.x * 1.15 + offsetX;
+        state.cam.targetY = -node.y * 1.15;
+        state.cam.targetZoom = 1.15;
+      }
+
+      // --------------------------------------------------------------------------
+      // 7. SIMULATION UPDATE LOOP (60FPS DELTA-TIME)
+      // --------------------------------------------------------------------------
+      function updateSimulation(dt) {
+        // Smooth camera interpolation even while paused
+        const camLerp = 1 - Math.exp(-9 * dt);
+        state.cam.x += (state.cam.targetX - state.cam.x) * camLerp;
+        state.cam.y += (state.cam.targetY - state.cam.y) * camLerp;
+        state.cam.zoom += (state.cam.targetZoom - state.cam.zoom) * camLerp;
+
+        // Update hovered node detection
+        const worldPtr = screenToWorld(state.pointer.x, state.pointer.y);
+        state.pointer.worldX = worldPtr.x;
+        state.pointer.worldY = worldPtr.y;
+
+        let foundHover = null;
+        for (let i = state.hubNodes.length - 1; i >= 0; i--) {
+          const node = state.hubNodes[i];
+          if (state.activeCategory !== 'All' && node.category !== state.activeCategory) continue;
+          const dist = Math.hypot(worldPtr.x - node.x, worldPtr.y - node.y);
+          if (dist <= node.radius + 10) {
+            foundHover = node;
+            break;
+          }
+        }
+        state.hoveredNode = foundHover;
+        updateTooltip();
+
+        if (state.paused) return;
+
+        const scaledDt = dt * state.speed;
+        state.simTimeSec += scaledDt;
+
+        // Periodic autonomous simulated post publishing
+        state.autoPostTimer += scaledDt;
+        if (state.autoPostTimer >= 1.45) {
+          state.autoPostTimer = 0;
+          const candidates = state.activeCategory === 'All'
+            ? state.hubNodes
+            : state.hubNodes.filter(n => n.category === state.activeCategory);
+          if (candidates.length > 0) {
+            const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+            const viralRoll = Math.random() < 0.22;
+            emitPostWave(chosen, { viral: viralRoll });
+          }
+        }
+
+        // Update Hub Nodes subtle orbital drift & pulse decay
+        for (const node of state.hubNodes) {
+          node.orbitPhase += node.orbitSpeed * scaledDt;
+          node.x = node.anchorX + Math.cos(node.orbitPhase) * node.orbitAmp;
+          node.y = node.anchorY + Math.sin(node.orbitPhase * 0.85) * node.orbitAmp;
+          node.pulseIntensity = Math.max(0, node.pulseIntensity - scaledDt * 0.85);
+
+          // Increment live simulated reaction tickers on posts
+          for (const post of node.livePosts) {
+            post.ageSec += scaledDt;
+            const boost = post.isViral ? 4.2 : 1.0;
+            if (Math.random() < 0.45 * scaledDt * 60) {
+              post.likes += Math.ceil((1 + Math.random() * 4) * boost * state.speed);
+            }
+            if (Math.random() < 0.25 * scaledDt * 60) {
+              post.loves += Math.ceil((1 + Math.random() * 2) * boost * state.speed);
+            }
+            if (Math.random() < 0.14 * scaledDt * 60) {
+              post.shares += Math.ceil((1 + Math.random()) * boost * state.speed);
+            }
+          }
+        }
+
+        // Update Audience Nodes subtle drift & glow decay
+        for (const aud of state.audienceNodes) {
+          aud.driftPhase += aud.driftSpeed * scaledDt;
+          const p = aud.primaryHub;
+          const s = aud.secondaryHub;
+          const baseX = s ? (p.x * 0.65 + s.x * 0.35) : p.x;
+          const baseY = s ? (p.y * 0.65 + s.y * 0.35) : p.y;
+          aud.x = baseX + Math.cos(aud.offsetAngle + Math.sin(aud.driftPhase) * 0.22) * aud.offsetDist;
+          aud.y = baseY + Math.sin(aud.offsetAngle + Math.cos(aud.driftPhase) * 0.22) * aud.offsetDist;
+          aud.glow = Math.max(0, aud.glow - scaledDt * 0.65);
+        }
+
+        // Update Edge activity glow decay
+        for (const edge of state.edges) {
+          edge.activity = Math.max(0, edge.activity - scaledDt * 0.55);
+        }
+
+        // Update Expanding Post Waves & trigger secondary viral reshares
+        for (let i = state.waves.length - 1; i >= 0; i--) {
+          const w = state.waves[i];
+          w.x = w.sourceHub.x;
+          w.y = w.sourceHub.y;
+          w.radius += w.speed * scaledDt;
+          const progress = w.radius / w.maxRadius;
+          w.alpha = Math.max(0, (1 - progress) * (w.isViral ? 0.85 : 0.6));
+
+          // Secondary reshare cascade when a viral wave reaches a neighbor hub
+          if (w.isViral) {
+            for (const neighbor of w.sourceHub.neighbors) {
+              if (!w.resharedTo.has(neighbor.id)) {
+                const dist = Math.hypot(neighbor.x - w.x, neighbor.y - w.y);
+                if (w.radius >= dist && Math.random() < 0.45) {
+                  w.resharedTo.add(neighbor.id);
+                  neighbor.pulseIntensity = Math.max(neighbor.pulseIntensity, 0.75);
+                  state.waves.push({
+                    x: neighbor.x,
+                    y: neighbor.y,
+                    radius: neighbor.radius,
+                    maxRadius: 130,
+                    speed: 95,
+                    color: '#42b72a',
+                    alpha: 0.65,
+                    isViral: false,
+                    sourceHub: neighbor,
+                    resharedTo: new Set()
+                  });
+                }
+              }
+            }
+          }
+
+          if (w.radius >= w.maxRadius) {
+            state.waves.splice(i, 1);
+          }
+        }
+
+        // Update Traveling Reaction Particles along curved network filaments
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const pt = state.particles[i];
+          pt.progress += pt.speed * scaledDt;
+
+          if (pt.progress >= 1) {
+            // Arrived at target hub: trigger arrival sparkle & occasional secondary hop
+            pt.toHub.pulseIntensity = Math.min(1.4, pt.toHub.pulseIntensity + 0.08);
+
+            if (pt.canCascade && pt.toHub.neighbors.length > 0) {
+              const nextHub = pt.toHub.neighbors[Math.floor(Math.random() * pt.toHub.neighbors.length)];
+              if (nextHub && nextHub !== pt.fromHub) {
+                state.particles.push({
+                  fromHub: pt.toHub,
+                  toHub: nextHub,
+                  progress: 0,
+                  speed: pt.speed * 0.92,
+                  curveOffset: (Math.random() - 0.5) * 28,
+                  color: '#42b72a', // Reshare green
+                  type: 'share',
+                  size: pt.size * 0.9,
+                  canCascade: false
+                });
+              }
+            }
+
+            state.particles.splice(i, 1);
+          }
+        }
+
+        // Prune reaction rate timestamps older than 1 second
+        const cutoff = performance.now() - 1000;
+        while (state.recentReactionTimestamps.length > 0 && state.recentReactionTimestamps[0] < cutoff) {
+          state.recentReactionTimestamps.shift();
+        }
+      }
+
+      // --------------------------------------------------------------------------
+      // 8. RENDERING PIPELINE (HIGH-DPI BIOLUMINESCENT NETWORK CANVAS)
+      // --------------------------------------------------------------------------
+      function renderCanvas() {
+        const w = state.width;
+        const h = state.height;
+
+        ctx.save();
+        ctx.scale(state.dpr, state.dpr);
+
+        // Deep Midnight Slate Background with subtle radial nebula vignette
+        const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.48, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+        bgGrad.addColorStop(0, '#0e1628');
+        bgGrad.addColorStop(0.55, '#090e1a');
+        bgGrad.addColorStop(1, '#060911');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Subtle background coordinate grid (gives spatial scale while panning/zooming)
+        drawBackgroundGrid(w, h);
+
+        // Apply World Camera Transform
+        ctx.translate(w * 0.5 + state.cam.x, h * 0.5 + state.cam.y);
+        ctx.scale(state.cam.zoom, state.cam.zoom);
+
+        const activeCat = state.activeCategory;
+        const hovered = state.hoveredNode;
+        const selected = state.selectedNode;
+
+        // 1. Draw Synaptic Filaments from Hubs to Audience Clusters
+        ctx.lineWidth = 0.75;
+        for (const aud of state.audienceNodes) {
+          const p = aud.primaryHub;
+          const isDimmed = activeCat !== 'All' && p.category !== activeCat;
+          const isFocus = hovered && (hovered === p || hovered === aud.secondaryHub);
+          if (isDimmed && !isFocus) continue;
+
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(aud.x, aud.y);
+          ctx.strokeStyle = isFocus
+            ? hexToRgba(p.color, 0.24)
+            : `rgba(148, 163, 184, ${0.045 + aud.glow * 0.14})`;
+          ctx.stroke();
+
+          if (aud.secondaryHub) {
+            ctx.beginPath();
+            ctx.moveTo(aud.secondaryHub.x, aud.secondaryHub.y);
+            ctx.lineTo(aud.x, aud.y);
+            ctx.strokeStyle = `rgba(56, 189, 248, ${0.03 + aud.glow * 0.12})`;
+            ctx.stroke();
+          }
+        }
+
+        // 2. Draw Major Inter-Profile Viral Bridge Edges
+        for (const edge of state.edges) {
+          const { from, to, activity } = edge;
+          const matchesCat = activeCat === 'All' || from.category === activeCat || to.category === activeCat;
+          const isHighlighted = (hovered && (hovered === from || hovered === to)) ||
+                                (selected && (selected === from || selected === to));
+
+          const baseAlpha = !matchesCat ? 0.03 : (isHighlighted ? 0.55 : 0.14 + activity * 0.42);
+          ctx.beginPath();
+          ctx.moveTo(from.x, from.y);
+          ctx.lineTo(to.x, to.y);
+          ctx.lineWidth = isHighlighted ? 2.1 : (1.0 + activity * 1.6);
+
+          if (isHighlighted || activity > 0.25) {
+            const grad = ctx.createLinearGradient(from.x, from.y, to.x, to.y);
+            grad.addColorStop(0, hexToRgba(from.color, baseAlpha));
+            grad.addColorStop(1, hexToRgba(to.color, baseAlpha));
+            ctx.strokeStyle = grad;
+          } else {
+            ctx.strokeStyle = `rgba(148, 163, 184, ${baseAlpha})`;
+          }
+          ctx.stroke();
+        }
+
+        // 3. Draw Audience Cluster Nodes
+        for (const aud of state.audienceNodes) {
+          const p = aud.primaryHub;
+          const isDimmed = activeCat !== 'All' && p.category !== activeCat;
+          ctx.beginPath();
+          ctx.arc(aud.x, aud.y, aud.size + aud.glow * 1.4, 0, Math.PI * 2);
+          if (aud.glow > 0.08) {
+            ctx.fillStyle = hexToRgba(aud.glowColor, isDimmed ? 0.12 : (0.28 + aud.glow * 0.65));
+          } else {
+            ctx.fillStyle = isDimmed ? 'rgba(100, 116, 139, 0.08)' : 'rgba(148, 163, 184, 0.24)';
+          }
+          ctx.fill();
+        }
+
+        // 4. Draw Expanding Post Wave Rings
+        for (const wave of state.waves) {
+          const isDimmed = activeCat !== 'All' && wave.sourceHub.category !== activeCat;
+          if (isDimmed) continue;
+
+          ctx.beginPath();
+          ctx.arc(wave.x, wave.y, wave.radius, 0, Math.PI * 2);
+          ctx.lineWidth = wave.isViral ? 2.4 : 1.5;
+          ctx.strokeStyle = hexToRgba(wave.color, wave.alpha);
+          ctx.stroke();
+
+          if (wave.isViral) {
+            ctx.beginPath();
+            ctx.arc(wave.x, wave.y, wave.radius * 0.86, 0, Math.PI * 2);
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = hexToRgba('#ffffff', wave.alpha * 0.35);
+            ctx.stroke();
+          }
+        }
+
+        // 5. Draw Traveling Reaction & Reshare Particles
+        for (const pt of state.particles) {
+          if (pt.progress < 0) continue;
+          const isDimmed = activeCat !== 'All' && pt.fromHub.category !== activeCat && pt.toHub.category !== activeCat;
+          if (isDimmed) continue;
+
+          const t = pt.progress;
+          const sx = pt.fromHub.x;
+          const sy = pt.fromHub.y;
+          const ex = pt.toHub.x;
+          const ey = pt.toHub.y;
+
+          // Quadratic bezier arc perpendicular to edge for organic flow
+          const mx = (sx + ex) * 0.5;
+          const my = (sy + ey) * 0.5;
+          const dx = ex - sx;
+          const dy = ey - sy;
+          const len = Math.hypot(dx, dy) || 1;
+          const nx = -dy / len;
+          const ny = dx / len;
+          const cx = mx + nx * pt.curveOffset;
+          const cy = my + ny * pt.curveOffset;
+
+          const invT = 1 - t;
+          const px = invT * invT * sx + 2 * invT * t * cx + t * t * ex;
+          const py = invT * invT * sy + 2 * invT * t * cy + t * t * ey;
+
+          // Particle outer halo
+          ctx.beginPath();
+          ctx.arc(px, py, pt.size * 2.5, 0, Math.PI * 2);
+          ctx.fillStyle = hexToRgba(pt.color, 0.24);
+          ctx.fill();
+
+          // Particle core
+          ctx.beginPath();
+          ctx.arc(px, py, pt.size, 0, Math.PI * 2);
+          ctx.fillStyle = pt.color;
+          ctx.fill();
+        }
+
+        // 6. Draw Major Public Profile Hub Nodes
+        for (const node of state.hubNodes) {
+          const isDimmed = activeCat !== 'All' && node.category !== activeCat;
+          const isHovered = hovered && hovered.id === node.id;
+          const isSelected = selected && selected.id === node.id;
+          const alphaScale = isDimmed ? 0.24 : 1.0;
+
+          const r = node.radius + (isHovered ? 3 : 0) + node.pulseIntensity * 3.5;
+
+          // Ambient bioluminescent aura
+          const auraRadius = r * (2.3 + node.pulseIntensity * 1.1);
+          const aura = ctx.createRadialGradient(node.x, node.y, r * 0.3, node.x, node.y, auraRadius);
+          aura.addColorStop(0, hexToRgba(node.color, (0.28 + node.pulseIntensity * 0.35) * alphaScale));
+          aura.addColorStop(1, hexToRgba(node.color, 0));
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, auraRadius, 0, Math.PI * 2);
+          ctx.fillStyle = aura;
+          ctx.fill();
+
+          // Outer follower-reach orbital halo ring
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, r + 6, 0, Math.PI * 2);
+          ctx.lineWidth = isSelected || isHovered ? 2 : 1.1;
+          ctx.strokeStyle = isSelected
+            ? '#ffffff'
+            : hexToRgba(node.color, (0.45 + node.pulseIntensity * 0.45) * alphaScale);
+          ctx.stroke();
+
+          // Core node disc
+          const coreGrad = ctx.createRadialGradient(node.x - r * 0.3, node.y - r * 0.3, 2, node.x, node.y, r);
+          coreGrad.addColorStop(0, '#1e293b');
+          coreGrad.addColorStop(1, '#0b1120');
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+          ctx.fillStyle = coreGrad;
+          ctx.fill();
+
+          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = hexToRgba(node.color, 0.92 * alphaScale);
+          ctx.stroke();
+
+          // Node Initials
+          ctx.fillStyle = `rgba(248, 250, 252, ${0.95 * alphaScale})`;
+          ctx.font = `700 ${Math.round(r * 0.68)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(node.initials, node.x, node.y + 0.5);
+
+          // Verified Checkmark Badge on top-right of hub
+          const vx = node.x + r * 0.72;
+          const vy = node.y - r * 0.72;
+          ctx.beginPath();
+          ctx.arc(vx, vy, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(24, 119, 242, ${alphaScale})`;
+          ctx.fill();
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = `rgba(255, 255, 255, ${alphaScale})`;
+          ctx.beginPath();
+          ctx.moveTo(vx - 2.3, vy + 0.2);
+          ctx.lineTo(vx - 0.6, vy + 1.9);
+          ctx.lineTo(vx + 2.6, vy - 1.7);
+          ctx.stroke();
+
+          // Crisp Label Pill beneath hub node
+          const labelY = node.y + r + 15;
+          ctx.font = '600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          const textWidth = ctx.measureText(node.name).width;
+          const pillW = textWidth + 14;
+          const pillH = 19;
+
+          roundRect(ctx, node.x - pillW * 0.5, labelY - pillH * 0.5, pillW, pillH, 9.5);
+          ctx.fillStyle = `rgba(8, 12, 20, ${0.76 * alphaScale})`;
+          ctx.fill();
+          ctx.lineWidth = 0.8;
+          ctx.strokeStyle = hexToRgba(node.color, 0.35 * alphaScale);
+          ctx.stroke();
+
+          ctx.fillStyle = `rgba(241, 245, 249, ${0.94 * alphaScale})`;
+          ctx.fillText(node.name, node.x, labelY + 0.5);
+
+          // Subtle Follower Reach Sub-label
+          ctx.font = '500 9.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          ctx.fillStyle = `rgba(148, 163, 184, ${0.85 * alphaScale})`;
+          ctx.fillText(`${node.followersM}M followers`, node.x, labelY + 15);
+        }
+
+        ctx.restore();
+      }
+
+      function drawBackgroundGrid(w, h) {
+        const step = 64 * state.cam.zoom;
+        if (step < 18) return;
+        const offsetX = (w * 0.5 + state.cam.x) % step;
+        const offsetY = (h * 0.5 + state.cam.y) % step;
+
+        ctx.beginPath();
+        for (let x = offsetX; x < w; x += step) {
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, h);
+        }
+        for (let y = offsetY; y < h; y += step) {
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y);
+        }
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.032)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      function roundRect(c, x, y, width, height, radius) {
+        c.beginPath();
+        c.moveTo(x + radius, y);
+        c.lineTo(x + width - radius, y);
+        c.quadraticCurveTo(x + width, y, x + width, y + radius);
+        c.lineTo(x + width, y + height - radius);
+        c.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+        c.lineTo(x + radius, y + height);
+        c.quadraticCurveTo(x, y + height, x, y + height - radius);
+        c.lineTo(x, y + radius);
+        c.quadraticCurveTo(x, y, x + radius, y);
+        c.closePath();
+      }
+
+      function hexToRgba(hex, alpha) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        const r = (num >> 16) & 255;
+        const g = (num >> 8) & 255;
+        const b = num & 255;
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+
+      // --------------------------------------------------------------------------
+      // 9. HUD, TOOLTIP & INSPECTOR UI UPDATES
+      // --------------------------------------------------------------------------
+      function formatSimClock(totalSec) {
+        const s = Math.floor(totalSec);
+        const hrs = String(Math.floor(s / 3600)).padStart(2, '0');
+        const mins = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+        const secs = String(s % 60).padStart(2, '0');
+        return `${hrs}:${mins}:${secs}`;
+      }
+
+      function formatCompactNum(n) {
+        if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+        if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+        return String(Math.floor(n));
+      }
+
+      function updateTelemetryHUD() {
+        hudTick.textContent = formatSimClock(state.simTimeSec);
+        hudWaves.textContent = String(state.waves.length);
+        // Scale synthetic reactions/sec realistically
+        const rate = state.paused ? 0 : Math.round(state.recentReactionTimestamps.length * 42 * state.speed);
+        hudRate.textContent = formatCompactNum(rate);
+        hudReach.textContent = `${state.totalSimulatedReachM.toFixed(1)}M`;
+
+        // Live-update counters inside inspector if open
+        if (state.selectedNode && inspectorCard.classList.contains('open')) {
+          const cards = inspFeedList.querySelectorAll('.post-card');
+          state.selectedNode.livePosts.forEach((post, idx) => {
+            const card = cards[idx];
+            if (!card) return;
+            const likeEl = card.querySelector('[data-metric="like"]');
+            const loveEl = card.querySelector('[data-metric="love"]');
+            const shareEl = card.querySelector('[data-metric="share"]');
+            const ageEl = card.querySelector('[data-metric="age"]');
+            if (likeEl) likeEl.textContent = formatCompactNum(post.likes);
+            if (loveEl) loveEl.textContent = formatCompactNum(post.loves);
+            if (shareEl) shareEl.textContent = formatCompactNum(post.shares);
+            if (ageEl) ageEl.textContent = post.ageSec < 60 ? `${Math.floor(post.ageSec)}s ago (sim)` : `${Math.floor(post.ageSec / 60)}m ago (sim)`;
+          });
+        }
+      }
+
+      function updateTooltip() {
+        const node = state.hoveredNode;
+        if (!node || state.pointer.isDown) {
+          hoverTooltip.classList.remove('visible');
+          canvas.style.cursor = state.pointer.isDown ? 'grabbing' : 'grab';
+          return;
+        }
+
+        canvas.style.cursor = 'pointer';
+        ttName.textContent = node.name;
+        ttCategory.textContent = `${node.category} · Public Page`;
+        ttCategory.style.color = node.color;
+        ttFollowers.textContent = `${node.followersM}M Followers`;
+        ttVelocity.textContent = `+${node.velocityPerMin}K/m`;
+
+        const pad = 16;
+        const ttRect = hoverTooltip.getBoundingClientRect();
+        let left = state.pointer.x + 16;
+        let top = state.pointer.y + 16;
+
+        if (left + ttRect.width + pad > state.width) left = state.pointer.x - ttRect.width - 16;
+        if (top + ttRect.height + pad > state.height) top = state.pointer.y - ttRect.height - 16;
+
+        hoverTooltip.style.left = `${Math.max(pad, left)}px`;
+        hoverTooltip.style.top = `${Math.max(pad, top)}px`;
+        hoverTooltip.classList.add('visible');
+      }
+
+      function openInspector(node) {
+        state.selectedNode = node;
+        inspAvatar.textContent = node.initials;
+        inspAvatar.style.background = `linear-gradient(135deg, ${node.color}, #1877f2)`;
+        inspName.textContent = node.name;
+        inspHandle.textContent = `${node.handle} · ${node.category}`;
+        inspBio.textContent = node.bio;
+        inspStatFollowers.textContent = `${node.followersM}M`;
+        inspStatVelocity.textContent = `${node.velocityPerMin}K/m`;
+        inspStatBridge.textContent = `${node.overlapPct}%`;
+
+        renderInspectorFeed(node);
+        inspectorCard.classList.add('open');
+        focusOnNode(node);
+      }
+
+      function closeInspector() {
+        state.selectedNode = null;
+        inspectorCard.classList.remove('open');
+      }
+
+      function renderInspectorFeed(node) {
+        inspFeedList.innerHTML = '';
+        node.livePosts.forEach(post => {
+          const card = document.createElement('div');
+          card.className = `post-card${post.isViral ? ' viral-highlight' : ''}`;
+
+          const ageText = post.ageSec < 60
+            ? `${Math.floor(post.ageSec)}s ago (sim)`
+            : `${Math.floor(post.ageSec / 60)}m ago (sim)`;
+
+          card.innerHTML = `
+            <div class="post-top">
+              <span data-metric="age">${ageText}</span>
+              <span class="post-tag">${post.isViral ? '✦ VIRAL WAVE' : 'SIMULATED POST'}</span>
+            </div>
+            <div class="post-body">${post.text}</div>
+            <div class="post-metrics">
+              <div class="reaction-pills">
+                <span class="r-chip" title="Simulated Likes"><i style="width:7px;height:7px;border-radius:50%;background:#1877f2;display:inline-block;"></i><span data-metric="like">${formatCompactNum(post.likes)}</span></span>
+                <span class="r-chip" title="Simulated Loves"><i style="width:7px;height:7px;border-radius:50%;background:#f33e58;display:inline-block;"></i><span data-metric="love">${formatCompactNum(post.loves)}</span></span>
+                <span class="r-chip" title="Simulated Reshares"><i style="width:7px;height:7px;border-radius:50%;background:#42b72a;display:inline-block;"></i><span data-metric="share">${formatCompactNum(post.shares)}</span></span>
+              </div>
+              <button class="boost-btn" type="button">↻ Reshare Wave</button>
+            </div>
+          `;
+
+          const boostBtn = card.querySelector('.boost-btn');
+          boostBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            post.isViral = true;
+            post.shares += Math.floor(25 + Math.random() * 60);
+            emitPostWave(node, { viral: true, customText: post.text });
+          });
+
+          inspFeedList.appendChild(card);
+        });
+      }
+
+      // --------------------------------------------------------------------------
+      // 10. EVENT LISTENERS (MOUSE, TOUCH, WHEEL, CONTROLS, VISIBILITY)
+      // --------------------------------------------------------------------------
+      function bindEvents() {
+        window.addEventListener('resize', resizeCanvas);
+
+        // Pause / Throttle cleanly when tab is hidden
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) {
+            state.lastFrameTime = performance.now();
+          }
+        });
+
+        // Mouse Pan & Click
+        canvas.addEventListener('mousedown', (e) => {
+          if (e.button !== 0) return;
+          state.pointer.isDown = true;
+          state.pointer.dragMoved = false;
+          state.pointer.lastX = e.clientX;
+          state.pointer.lastY = e.clientY;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+          state.pointer.x = e.clientX;
+          state.pointer.y = e.clientY;
+
+          if (state.pointer.isDown) {
+            const dx = e.clientX - state.pointer.lastX;
+            const dy = e.clientY - state.pointer.lastY;
+            if (Math.hypot(dx, dy) > 4) state.pointer.dragMoved = true;
+
+            state.cam.targetX += dx;
+            state.cam.targetY += dy;
+            state.pointer.lastX = e.clientX;
+            state.pointer.lastY = e.clientY;
+          }
+        });
+
+        window.addEventListener('mouseup', (e) => {
+          if (!state.pointer.isDown) return;
+          state.pointer.isDown = false;
+
+          if (!state.pointer.dragMoved && e.target === canvas) {
+            if (state.hoveredNode) {
+              openInspector(state.hoveredNode);
+              emitPostWave(state.hoveredNode, { viral: false });
+            } else if (state.selectedNode) {
+              closeInspector();
+            }
+          }
+        });
+
+        // Smooth Zoom around Cursor
+        canvas.addEventListener('wheel', (e) => {
+          e.preventDefault();
+          const zoomFactor = e.deltaY < 0 ? 1.12 : 0.89;
+          const nextZoom = Math.min(2.6, Math.max(0.42, state.cam.targetZoom * zoomFactor));
+          const ratio = nextZoom / state.cam.targetZoom;
+
+          const cx = e.clientX - state.width * 0.5;
+          const cy = e.clientY - state.height * 0.5;
+          state.cam.targetX = cx - (cx - state.cam.targetX) * ratio;
+          state.cam.targetY = cy - (cy - state.cam.targetY) * ratio;
+          state.cam.targetZoom = nextZoom;
+        }, { passive: false });
+
+        // Touch Pan, Pinch-Zoom & Tap
+        canvas.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 1) {
+            const t = e.touches[0];
+            state.pointer.isDown = true;
+            state.pointer.dragMoved = false;
+            state.pointer.x = t.clientX;
+            state.pointer.y = t.clientY;
+            state.pointer.lastX = t.clientX;
+            state.pointer.lastY = t.clientY;
+          } else if (e.touches.length === 2) {
+            state.pointer.isDown = false;
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            state.pointer.pinchDist = Math.hypot(dx, dy);
+          }
+        }, { passive: true });
+
+        canvas.addEventListener('touchmove', (e) => {
+          if (e.touches.length === 1 && state.pointer.isDown) {
+            const t = e.touches[0];
+            const dx = t.clientX - state.pointer.lastX;
+            const dy = t.clientY - state.pointer.lastY;
+            if (Math.hypot(dx, dy) > 5) state.pointer.dragMoved = true;
+
+            state.cam.targetX += dx;
+            state.cam.targetY += dy;
+            state.pointer.x = t.clientX;
+            state.pointer.y = t.clientY;
+            state.pointer.lastX = t.clientX;
+            state.pointer.lastY = t.clientY;
+          } else if (e.touches.length === 2) {
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            const dist = Math.hypot(dx, dy);
+            if (state.pointer.pinchDist > 0) {
+              const scale = dist / state.pointer.pinchDist;
+              state.cam.targetZoom = Math.min(2.6, Math.max(0.42, state.cam.targetZoom * scale));
+            }
+            state.pointer.pinchDist = dist;
+          }
+        }, { passive: true });
+
+        canvas.addEventListener('touchend', (e) => {
+          if (e.touches.length === 0) {
+            if (state.pointer.isDown && !state.pointer.dragMoved) {
+              const worldPt = screenToWorld(state.pointer.x, state.pointer.y);
+              let tappedNode = null;
+              for (let i = state.hubNodes.length - 1; i >= 0; i--) {
+                const node = state.hubNodes[i];
+                if (state.activeCategory !== 'All' && node.category !== state.activeCategory) continue;
+                if (Math.hypot(worldPt.x - node.x, worldPt.y - node.y) <= node.radius + 16) {
+                  tappedNode = node;
+                  break;
+                }
+              }
+              if (tappedNode) {
+                openInspector(tappedNode);
+                emitPostWave(tappedNode, { viral: false });
+              }
+            }
+            state.pointer.isDown = false;
+            state.pointer.pinchDist = 0;
+          }
+        });
+
+        // HUD Control Buttons
+        btnPlayPause.addEventListener('click', () => {
+          state.paused = !state.paused;
+          playPauseIcon.textContent = state.paused ? '▶' : '⏸';
+          playPauseLabel.textContent = state.paused ? 'Resume' : 'Pause';
+          btnPlayPause.classList.toggle('active-pill', state.paused);
+        });
+
+        btnSpeed.addEventListener('click', () => {
+          const cycle = [1, 2, 4];
+          const nextIdx = (cycle.indexOf(state.speed) + 1) % cycle.length;
+          state.speed = cycle[nextIdx];
+          speedLabel.textContent = `${state.speed}x`;
+          btnSpeed.classList.toggle('active-pill', state.speed > 1);
+        });
+
+        btnViral.addEventListener('click', () => {
+          const candidates = state.activeCategory === 'All'
+            ? state.hubNodes
+            : state.hubNodes.filter(n => n.category === state.activeCategory);
+          const target = state.selectedNode && candidates.includes(state.selectedNode)
+            ? state.selectedNode
+            : candidates[Math.floor(Math.random() * candidates.length)];
+
+          if (target) {
+            emitPostWave(target, { viral: true });
+          }
+        });
+
+        btnResetView.addEventListener('click', () => {
+          resetCamera();
+          closeInspector();
+        });
+
+        categoryFilters.addEventListener('click', (e) => {
+          const pill = e.target.closest('.cat-pill');
+          if (!pill) return;
+          state.activeCategory = pill.dataset.cat;
+          categoryFilters.querySelectorAll('.cat-pill').forEach(btn => {
+            btn.classList.toggle('selected', btn === pill);
+          });
+        });
+
+        btnCloseInspector.addEventListener('click', closeInspector);
+
+        btnInspEmit.addEventListener('click', () => {
+          if (state.selectedNode) {
+            emitPostWave(state.selectedNode, { viral: true });
+          }
+        });
+      }
+
+      // --------------------------------------------------------------------------
+      // 11. MAIN ANIMATION LOOP
+      // --------------------------------------------------------------------------
+      let hudAccumulator = 0;
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+
+        if (document.hidden) return;
+
+        if (!state.lastFrameTime) state.lastFrameTime = now;
+        const rawDt = (now - state.lastFrameTime) / 1000;
+        state.lastFrameTime = now;
+
+        // Clamp delta-time for numerical stability
+        const dt = Math.min(rawDt, 0.05);
+
+        updateSimulation(dt);
+        renderCanvas();
+
+        hudAccumulator += dt;
+        if (hudAccumulator >= 0.15) {
+          hudAccumulator = 0;
+          updateTelemetryHUD();
+        }
+      }
+
+      // --------------------------------------------------------------------------
+      // 12. BOOTSTRAP
+      // --------------------------------------------------------------------------
+      function start() {
+        resizeCanvas();
+        resetCamera();
+        state.cam.zoom = state.cam.targetZoom;
+        initGraph();
+        bindEvents();
+
+        // Seed initial viral activity so canvas opens alive with motion
+        emitPostWave(state.hubNodes[0], { viral: true });
+        emitPostWave(state.hubNodes[1], { viral: false });
+        emitPostWave(state.hubNodes[2], { viral: false });
+
+        requestAnimationFrame(animate);
+      }
+
+      window.addEventListener('load', start);
+    })();
+  </script>
+</body>
+</html>
