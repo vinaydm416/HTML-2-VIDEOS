@@ -1,0 +1,2108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Satellite Launch Step by Step</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* Strict zero-scroll, zero-button full-viewport stage */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #050811;
+      color: #F8FAFC;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: manipulation;
+    }
+
+    #reel-viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #0D162B 0%, #050811 100%);
+      overflow: hidden;
+    }
+
+    canvas#launch-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.82);
+    }
+  </style>
+</head>
+<body>
+  <!-- Zero UI buttons: auto-playing 9:16 vertical stage -->
+  <div id="reel-viewport">
+    <canvas id="launch-canvas" aria-label="Satellite Launch Step by Step Motion Graphics Reel"></canvas>
+  </div>
+
+  <script>
+    /**
+     * Satellite Launch Step by Step — 9:16 (1080x1920) Motion Graphics Engine
+     * Single-file self-contained HTML5 Canvas 3D-shaded motion graphics + Web Audio SFX + speechSynthesis VO.
+     */
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. MASTER LAYOUT & AEROSPACE PALETTE CONSTANTS (1080 x 1920 LOGICAL SPACE)
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+      const TOTAL_DURATION = 36.0; // 8 steps x 4.5s each
+
+      const LAYOUT = Object.freeze({
+        progressBar: { x0: 0, x1: 1080, y0: 0, y1: 4 },
+        headerLine1: { x0: 96, x1: 984, maxW: 888, y0: 52, y1: 98, baseSize: 40, minSize: 28 },
+        headerLine2: { x0: 96, x1: 984, maxW: 888, y0: 106, y1: 146, baseSize: 26, minSize: 20 },
+        gapSceneToSub: { y0: 146, y1: 215 }, // 69px vertical spacing gap
+        subtitles: { x0: 96, x1: 984, maxW: 888, y0: 215, y1: 415, maxLines: 2, baseSize: 50, minSize: 42, maxSize: 54 },
+        gapSubToStage: { y0: 415, y1: 495 }, // 80px vertical spacing gap
+        stage: {
+          x0: 115,
+          x1: 965,
+          maxW: 850,
+          y0: 495,
+          y1: 1650,
+          maxH: 1155,
+          centerX: 540,
+          heroCenterY: 1060
+        },
+        bottomBuffer: { y0: 1650, y1: 1920 }
+      });
+
+      const PALETTE = Object.freeze({
+        bgTop: '#060913',
+        bgMid: '#0E172A',
+        bgBot: '#070B16',
+        textPrimary: '#F8FAFC',
+        textSecondary: '#CBD5E1',
+        textMuted: '#94A3B8',
+        subInactive: 'rgba(203, 213, 225, 0.82)',
+        subSpoken: '#F8FAFC',
+        subActive: '#FFFFFF',
+        hullWhite: '#E2E8F0',
+        hullSlate: '#64748B',
+        hullDark: '#1E293B',
+        hullSpec: '#F8FAFC',
+        blazeOrange: '#F97316',
+        solarGold: '#FACC15',
+        ionCyan: '#38BDF8',
+        electricCyan: '#00E5FF',
+        orbitEmerald: '#34D399',
+        emeraldDeep: '#10B981',
+        velViolet: '#A855F7',
+        velOrchid: '#C084FC',
+        maxQCoral: '#F43F5E',
+        cardBg: 'rgba(11, 18, 34, 0.88)'
+      });
+
+      // Deterministic background starfield inside stage
+      const STARS = Array.from({ length: 64 }, (_, i) => ({
+        x: LAYOUT.stage.x0 + ((i * 179 + 41) % LAYOUT.stage.maxW),
+        y: LAYOUT.stage.y0 + ((i * 283 + 73) % LAYOUT.stage.maxH),
+        r: i % 3 === 0 ? 2.2 : 1.3,
+        phase: i * 0.65
+      }));
+
+      // =========================================================================
+      // 2. EASING, SPRING & GEOMETRY HELPERS
+      // =========================================================================
+      function clamp(v, min, max) {
+        return v < min ? min : v > max ? max : v;
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function invLerp(a, b, v) {
+        if (Math.abs(b - a) < 1e-6) return 0;
+        return clamp((v - a) / (b - a), 0, 1);
+      }
+
+      function easeOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function easeOutBack(t, overshoot = 1.35) {
+        const x = clamp(t, 0, 1);
+        const c1 = overshoot;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+      }
+
+      function springBounce(t, damping = 0.52, freq = 2.8) {
+        const x = clamp(t, 0, 1);
+        if (x === 0 || x === 1) return x;
+        return 1 - Math.exp(-damping * 7.2 * x) * Math.cos(freq * Math.PI * 2 * x);
+      }
+
+      function hexToRgba(hex, alpha) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        const r = (num >> 16) & 255;
+        const g = (num >> 8) & 255;
+        const b = num & 255;
+        return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      // Draw non-overlapping callout card strictly inside [stage.x0..x1, stage.y0..y1]
+      function drawStageCallout(ctx, x, y, w, h, tag, title, accent, anchorPt = null, pulse = 0) {
+        const cx = clamp(x, LAYOUT.stage.x0 + 6, LAYOUT.stage.x1 - w - 6);
+        const cy = clamp(y, LAYOUT.stage.y0 + 6, LAYOUT.stage.y1 - h - 6);
+        const scale = 1 + pulse * 0.025;
+
+        // Optional leader line to target anchor point on hero assembly
+        if (anchorPt) {
+          const ax = clamp(anchorPt.x, LAYOUT.stage.x0 + 10, LAYOUT.stage.x1 - 10);
+          const ay = clamp(anchorPt.y, LAYOUT.stage.y0 + 10, LAYOUT.stage.y1 - 10);
+          const bx = clamp(ax, cx + 18, cx + w - 18);
+          const by = ay < cy ? cy : ay > cy + h ? cy + h : cy + h * 0.5;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(ax, ay);
+          ctx.strokeStyle = hexToRgba(accent, 0.65);
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(ax, ay, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = accent;
+          ctx.fill();
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.translate(cx + w * 0.5, cy + h * 0.5);
+        ctx.scale(scale, scale);
+        ctx.translate(-w * 0.5, -h * 0.5);
+
+        roundRectPath(ctx, 0, 0, w, h, 14);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = hexToRgba(accent, 0.78);
+        ctx.stroke();
+
+        // Left colored status bar
+        roundRectPath(ctx, 8, 10, 5, h - 20, 3);
+        ctx.fillStyle = accent;
+        ctx.fill();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        if (title) {
+          ctx.font = "700 14px 'JetBrains Mono', monospace";
+          ctx.fillStyle = accent;
+          ctx.fillText(tag, 22, h * 0.34, w - 32);
+
+          ctx.font = "800 18px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.fillText(title, 22, h * 0.68, w - 32);
+        } else {
+          ctx.font = "800 17px 'JetBrains Mono', monospace";
+          ctx.fillStyle = accent;
+          ctx.fillText(tag, 22, h * 0.5, w - 32);
+        }
+        ctx.restore();
+      }
+
+      // Draw supersonic exhaust plume with Mach shock diamonds
+      function drawExhaustPlume(ctx, nozzleX, nozzleY, angleRad, length, width, intensity, time, isVacuum = false) {
+        if (intensity <= 0.02) return;
+        ctx.save();
+        ctx.translate(nozzleX, nozzleY);
+        ctx.rotate(angleRad);
+
+        const len = length * intensity;
+        const wid = width * (0.78 + 0.22 * intensity);
+
+        const grad = ctx.createLinearGradient(0, 0, 0, len);
+        if (isVacuum) {
+          grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.95)');
+          grad.addColorStop(0.22, PALETTE.ionCyan);
+          grad.addColorStop(0.60, PALETTE.velViolet);
+          grad.addColorStop(1.0, 'rgba(168, 85, 247, 0)');
+        } else {
+          grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.96)');
+          grad.addColorStop(0.18, PALETTE.solarGold);
+          grad.addColorStop(0.55, PALETTE.blazeOrange);
+          grad.addColorStop(1.0, 'rgba(249, 115, 22, 0)');
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(-wid * 0.45, 0);
+        ctx.quadraticCurveTo(-wid * (isVacuum ? 1.15 : 0.85), len * 0.45, 0, len);
+        ctx.quadraticCurveTo(wid * (isVacuum ? 1.15 : 0.85), len * 0.45, wid * 0.45, 0);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // Mach shock diamonds
+        const count = isVacuum ? 2 : 3;
+        for (let d = 0; d < count; d++) {
+          const dy = len * (0.18 + d * 0.21) + Math.sin(time * 28 + d * 1.8) * 4;
+          const dw = wid * (0.34 - d * 0.08);
+          const dh = len * 0.085;
+          ctx.beginPath();
+          ctx.moveTo(0, dy - dh);
+          ctx.lineTo(dw, dy);
+          ctx.lineTo(0, dy + dh);
+          ctx.lineTo(-dw, dy);
+          ctx.closePath();
+          ctx.fillStyle = `rgba(255, 255, 255, ${0.72 - d * 0.2})`;
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Draw a compact 3D-shaded satellite payload (folded or deployed solar wings + dish)
+      function drawSatelliteModel(ctx, cx, cy, scale = 1, wingOpen = 0, rotRad = 0) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rotRad);
+        ctx.scale(scale, scale);
+
+        // Solar array wings unfolding left and right
+        if (wingOpen > 0.02) {
+          const span = 155 * wingOpen;
+          const panelH = 54;
+
+          [-1, 1].forEach((dir) => {
+            // Strut arm
+            ctx.beginPath();
+            ctx.moveTo(dir * 26, 0);
+            ctx.lineTo(dir * (36 + span), 0);
+            ctx.strokeStyle = PALETTE.hullWhite;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            // Multi-segment blue-violet solar array wing
+            const px = dir > 0 ? 38 : -38 - span;
+            roundRectPath(ctx, px, -panelH * 0.5, span, panelH, 6);
+            const wingGrad = ctx.createLinearGradient(px, -panelH * 0.5, px + span, panelH * 0.5);
+            wingGrad.addColorStop(0, '#1D4ED8');
+            wingGrad.addColorStop(0.5, '#3B82F6');
+            wingGrad.addColorStop(1, '#7C3AED');
+            ctx.fillStyle = wingGrad;
+            ctx.fill();
+            ctx.strokeStyle = PALETTE.electricCyan;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Solar cell grid lines
+            const segs = 3;
+            for (let s = 1; s < segs; s++) {
+              const gx = px + (span * s) / segs;
+              ctx.beginPath();
+              ctx.moveTo(gx, -panelH * 0.5);
+              ctx.lineTo(gx, panelH * 0.5);
+              ctx.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+              ctx.lineWidth = 1.4;
+              ctx.stroke();
+            }
+          });
+        }
+
+        // Gold-foil thermal bus chassis
+        roundRectPath(ctx, -26, -34, 52, 68, 8);
+        const busGrad = ctx.createLinearGradient(-26, -34, 26, 34);
+        busGrad.addColorStop(0, PALETTE.solarGold);
+        busGrad.addColorStop(1, '#D97706');
+        ctx.fillStyle = busGrad;
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Top sensor module & parabolic comms dish
+        roundRectPath(ctx, -16, -46, 32, 12, 4);
+        ctx.fillStyle = PALETTE.hullWhite;
+        ctx.fill();
+
+        if (wingOpen > 0.25) {
+          const dishReach = 24 * wingOpen;
+          ctx.beginPath();
+          ctx.arc(0, 34 + dishReach, 20, Math.PI * 0.15, Math.PI * 0.85);
+          ctx.strokeStyle = PALETTE.orbitEmerald;
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(0, 34);
+          ctx.lineTo(0, 34 + dishReach + 12);
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      // Draw a 3D-shaded multi-stage launch vehicle with metallic cylindrical gradient
+      function drawLaunchVehicle(ctx, cx, cy, opts = {}) {
+        const scale = opts.scale || 1;
+        const tiltRad = opts.tiltRad || 0;
+        const showStage1 = opts.showStage1 !== false;
+        const showStage2 = opts.showStage2 !== false;
+        const fairingSplit = opts.fairingSplit || 0; // 0 = closed, 1 = split open
+        const plume1 = opts.plume1 || 0;
+        const plume2 = opts.plume2 || 0;
+        const time = opts.time || 0;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(tiltRad);
+        ctx.scale(scale, scale);
+
+        const bodyHalfW = 38;
+
+        // 1. Stage 1 Booster (y: 15..225)
+        if (showStage1) {
+          drawExhaustPlume(ctx, 0, 260, 0, 225, 96, plume1, time, false);
+
+          const s1Grad = ctx.createLinearGradient(-bodyHalfW, 0, bodyHalfW, 0);
+          s1Grad.addColorStop(0.0, PALETTE.hullSlate);
+          s1Grad.addColorStop(0.32, PALETTE.hullSpec);
+          s1Grad.addColorStop(0.75, PALETTE.hullWhite);
+          s1Grad.addColorStop(1.0, '#475569');
+
+          roundRectPath(ctx, -bodyHalfW, 15, bodyHalfW * 2, 210, 6);
+          ctx.fillStyle = s1Grad;
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          // Stage 1 aerodynamic fins
+          ctx.beginPath();
+          ctx.moveTo(-bodyHalfW, 155);
+          ctx.lineTo(-bodyHalfW - 34, 228);
+          ctx.lineTo(-bodyHalfW, 222);
+          ctx.closePath();
+          ctx.fillStyle = PALETTE.blazeOrange;
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.moveTo(bodyHalfW, 155);
+          ctx.lineTo(bodyHalfW + 34, 228);
+          ctx.lineTo(bodyHalfW, 222);
+          ctx.closePath();
+          ctx.fillStyle = PALETTE.blazeOrange;
+          ctx.fill();
+
+          // Stage 1 engine bell nozzle
+          ctx.beginPath();
+          ctx.moveTo(-22, 225);
+          ctx.lineTo(22, 225);
+          ctx.lineTo(32, 260);
+          ctx.lineTo(-32, 260);
+          ctx.closePath();
+          ctx.fillStyle = '#334155';
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.hullWhite;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+
+        // 2. Interstage Ring (y: -5..15)
+        if (showStage1 && showStage2) {
+          roundRectPath(ctx, -bodyHalfW, -5, bodyHalfW * 2, 20, 3);
+          ctx.fillStyle = '#0F172A';
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.ionCyan;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        // 3. Stage 2 Upper Stage (y: -115..-5)
+        if (showStage2) {
+          if (plume2 > 0.02) {
+            drawExhaustPlume(ctx, 0, 26, 0, 195, 86, plume2, time, true);
+            // Vacuum nozzle bell
+            ctx.beginPath();
+            ctx.moveTo(-20, -5);
+            ctx.lineTo(20, -5);
+            ctx.lineTo(30, 26);
+            ctx.lineTo(-30, 26);
+            ctx.closePath();
+            ctx.fillStyle = '#475569';
+            ctx.fill();
+          }
+
+          const s2Grad = ctx.createLinearGradient(-bodyHalfW, 0, bodyHalfW, 0);
+          s2Grad.addColorStop(0.0, PALETTE.hullSlate);
+          s2Grad.addColorStop(0.35, PALETTE.hullSpec);
+          s2Grad.addColorStop(1.0, '#475569');
+
+          roundRectPath(ctx, -bodyHalfW, -115, bodyHalfW * 2, 110, 6);
+          ctx.fillStyle = s2Grad;
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          // Folded Satellite inside fairing bay (y: -185..-115)
+          if (fairingSplit > 0.05) {
+            drawSatelliteModel(ctx, 0, -155, 0.85, 0, 0);
+          }
+
+          // 4. Payload Fairing Clam-Shell Halves (y: -245..-115)
+          if (fairingSplit < 0.98) {
+            const alpha = clamp(1 - Math.max(0, (fairingSplit - 0.55) / 0.43), 0, 1);
+            [-1, 1].forEach((side) => {
+              ctx.save();
+              ctx.globalAlpha = alpha;
+              const outX = side * fairingSplit * 115;
+              const dropY = fairingSplit * 95;
+              const rot = side * fairingSplit * 0.58;
+              ctx.translate(outX, dropY);
+              ctx.rotate(rot);
+
+              ctx.beginPath();
+              ctx.moveTo(0, -245);
+              ctx.quadraticCurveTo(side * 44, -195, side * 42, -115);
+              ctx.lineTo(0, -115);
+              ctx.closePath();
+              ctx.fillStyle = side < 0 ? PALETTE.hullWhite : '#CBD5E1';
+              ctx.fill();
+              ctx.strokeStyle = '#FFFFFF';
+              ctx.lineWidth = 2;
+              ctx.stroke();
+              ctx.restore();
+            });
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 3. EIGHT AUDIO-SYNCHRONIZED SCENES & KARAOKE TIMESTAMPS (36.0s)
+      // =========================================================================
+      const SCENES = [
+        {
+          id: 1,
+          start: 0.0,
+          end: 4.5,
+          label: 'Step 01 · Pad Prep & Ignition',
+          accent: PALETTE.blazeOrange,
+          phrases: [
+            {
+              start: 0.0,
+              end: 2.25,
+              line1: "Propellants load and systems check,",
+              line2: "then engines ignite on the pad.",
+              words: [
+                { text: "Propellants", line: 1, start: 0.00, end: 0.45 },
+                { text: "load", line: 1, start: 0.45, end: 0.72 },
+                { text: "and", line: 1, start: 0.72, end: 0.88 },
+                { text: "systems", line: 1, start: 0.88, end: 1.22 },
+                { text: "check,", line: 1, start: 1.22, end: 1.48 },
+                { text: "then", line: 2, start: 1.48, end: 1.66 },
+                { text: "engines", line: 2, start: 1.66, end: 1.92 },
+                { text: "ignite", line: 2, start: 1.92, end: 2.08 },
+                { text: "on", line: 2, start: 2.08, end: 2.14 },
+                { text: "the", line: 2, start: 2.14, end: 2.19 },
+                { text: "pad.", line: 2, start: 2.19, end: 2.25 }
+              ]
+            },
+            {
+              start: 2.25,
+              end: 4.5,
+              line1: "Thrust builds fast as clamps",
+              line2: "prepare to release the rocket.",
+              words: [
+                { text: "Thrust", line: 1, start: 2.25, end: 2.62 },
+                { text: "builds", line: 1, start: 2.62, end: 2.95 },
+                { text: "fast", line: 1, start: 2.95, end: 3.25 },
+                { text: "as", line: 1, start: 3.25, end: 3.42 },
+                { text: "clamps", line: 1, start: 3.42, end: 3.72 },
+                { text: "prepare", line: 2, start: 3.72, end: 4.02 },
+                { text: "to", line: 2, start: 4.02, end: 4.14 },
+                { text: "release", line: 2, start: 4.14, end: 4.32 },
+                { text: "the", line: 2, start: 4.32, end: 4.40 },
+                { text: "rocket.", line: 2, start: 4.40, end: 4.50 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 2,
+          start: 4.5,
+          end: 9.0,
+          label: 'Step 02 · Liftoff & Pitchover',
+          accent: PALETTE.orbitEmerald,
+          phrases: [
+            {
+              start: 4.5,
+              end: 6.75,
+              line1: "Once thrust beats weight, the rocket",
+              line2: "rises cleanly off the pad.",
+              words: [
+                { text: "Once", line: 1, start: 4.50, end: 4.82 },
+                { text: "thrust", line: 1, start: 4.82, end: 5.15 },
+                { text: "beats", line: 1, start: 5.15, end: 5.45 },
+                { text: "weight,", line: 1, start: 5.45, end: 5.75 },
+                { text: "the", line: 1, start: 5.75, end: 5.88 },
+                { text: "rocket", line: 1, start: 5.88, end: 6.08 },
+                { text: "rises", line: 2, start: 6.08, end: 6.32 },
+                { text: "cleanly", line: 2, start: 6.32, end: 6.50 },
+                { text: "off", line: 2, start: 6.50, end: 6.60 },
+                { text: "the", line: 2, start: 6.60, end: 6.67 },
+                { text: "pad.", line: 2, start: 6.67, end: 6.75 }
+              ]
+            },
+            {
+              start: 6.75,
+              end: 9.0,
+              line1: "It pitches into a gravity turn",
+              line2: "to build horizontal speed.",
+              words: [
+                { text: "It", line: 1, start: 6.75, end: 6.92 },
+                { text: "pitches", line: 1, start: 6.92, end: 7.28 },
+                { text: "into", line: 1, start: 7.28, end: 7.52 },
+                { text: "a", line: 1, start: 7.52, end: 7.62 },
+                { text: "gravity", line: 1, start: 7.62, end: 7.95 },
+                { text: "turn", line: 1, start: 7.95, end: 8.15 },
+                { text: "to", line: 2, start: 8.15, end: 8.32 },
+                { text: "build", line: 2, start: 8.32, end: 8.58 },
+                { text: "horizontal", line: 2, start: 8.58, end: 8.85 },
+                { text: "speed.", line: 2, start: 8.85, end: 9.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 3,
+          start: 9.0,
+          end: 13.5,
+          label: 'Step 03 · Max Q & Throttle Bucket',
+          accent: PALETTE.maxQCoral,
+          phrases: [
+            {
+              start: 9.0,
+              end: 11.25,
+              line1: "At Max Q, speed and dense air",
+              line2: "create peak air pressure.",
+              words: [
+                { text: "At", line: 1, start: 9.00, end: 9.20 },
+                { text: "Max", line: 1, start: 9.20, end: 9.48 },
+                { text: "Q,", line: 1, start: 9.48, end: 9.75 },
+                { text: "speed", line: 1, start: 9.75, end: 10.05 },
+                { text: "and", line: 1, start: 10.05, end: 10.22 },
+                { text: "dense", line: 1, start: 10.22, end: 10.48 },
+                { text: "air", line: 1, start: 10.48, end: 10.65 },
+                { text: "create", line: 2, start: 10.65, end: 10.90 },
+                { text: "peak", line: 2, start: 10.90, end: 11.05 },
+                { text: "air", line: 2, start: 11.05, end: 11.15 },
+                { text: "pressure.", line: 2, start: 11.15, end: 11.25 }
+              ]
+            },
+            {
+              start: 11.25,
+              end: 13.5,
+              line1: "Engines throttle down briefly,",
+              line2: "then climb past peak load.",
+              words: [
+                { text: "Engines", line: 1, start: 11.25, end: 11.65 },
+                { text: "throttle", line: 1, start: 11.65, end: 12.02 },
+                { text: "down", line: 1, start: 12.02, end: 12.30 },
+                { text: "briefly,", line: 1, start: 12.30, end: 12.62 },
+                { text: "then", line: 2, start: 12.62, end: 12.82 },
+                { text: "climb", line: 2, start: 12.82, end: 13.08 },
+                { text: "past", line: 2, start: 13.08, end: 13.28 },
+                { text: "peak", line: 2, start: 13.28, end: 13.40 },
+                { text: "load.", line: 2, start: 13.40, end: 13.50 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 4,
+          start: 13.5,
+          end: 18.0,
+          label: 'Step 04 · Stage 1 Cutoff & Sep',
+          accent: PALETTE.ionCyan,
+          phrases: [
+            {
+              start: 13.5,
+              end: 15.75,
+              line1: "Stage 1 fuel depletes, engines",
+              line2: "shut down and release.",
+              words: [
+                { text: "Stage", line: 1, start: 13.50, end: 13.85 },
+                { text: "1", line: 1, start: 13.85, end: 14.05 },
+                { text: "fuel", line: 1, start: 14.05, end: 14.35 },
+                { text: "depletes,", line: 1, start: 14.35, end: 14.78 },
+                { text: "engines", line: 1, start: 14.78, end: 15.10 },
+                { text: "shut", line: 2, start: 15.10, end: 15.32 },
+                { text: "down", line: 2, start: 15.32, end: 15.52 },
+                { text: "and", line: 2, start: 15.52, end: 15.62 },
+                { text: "release.", line: 2, start: 15.62, end: 15.75 }
+              ]
+            },
+            {
+              start: 15.75,
+              end: 18.0,
+              line1: "Dropping the empty booster",
+              line2: "sheds dead tank mass.",
+              words: [
+                { text: "Dropping", line: 1, start: 15.75, end: 16.20 },
+                { text: "the", line: 1, start: 16.20, end: 16.38 },
+                { text: "empty", line: 1, start: 16.38, end: 16.72 },
+                { text: "booster", line: 1, start: 16.72, end: 17.08 },
+                { text: "sheds", line: 2, start: 17.08, end: 17.38 },
+                { text: "dead", line: 2, start: 17.38, end: 17.62 },
+                { text: "tank", line: 2, start: 17.62, end: 17.82 },
+                { text: "mass.", line: 2, start: 17.82, end: 18.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 5,
+          start: 18.0,
+          end: 22.5,
+          label: 'Step 05 · Fairing Jettison',
+          accent: PALETTE.solarGold,
+          phrases: [
+            {
+              start: 18.0,
+              end: 20.25,
+              line1: "Above thick air, drag drops",
+              line2: "and the fairing splits.",
+              words: [
+                { text: "Above", line: 1, start: 18.00, end: 18.38 },
+                { text: "thick", line: 1, start: 18.38, end: 18.68 },
+                { text: "air,", line: 1, start: 18.68, end: 18.95 },
+                { text: "drag", line: 1, start: 18.95, end: 19.25 },
+                { text: "drops", line: 1, start: 19.25, end: 19.55 },
+                { text: "and", line: 2, start: 19.55, end: 19.72 },
+                { text: "the", line: 2, start: 19.72, end: 19.85 },
+                { text: "fairing", line: 2, start: 19.85, end: 20.10 },
+                { text: "splits.", line: 2, start: 20.10, end: 20.25 }
+              ]
+            },
+            {
+              start: 20.25,
+              end: 22.5,
+              line1: "Two fairing halves fall away,",
+              line2: "revealing the satellite.",
+              words: [
+                { text: "Two", line: 1, start: 20.25, end: 20.55 },
+                { text: "fairing", line: 1, start: 20.55, end: 20.92 },
+                { text: "halves", line: 1, start: 20.92, end: 21.25 },
+                { text: "fall", line: 1, start: 21.25, end: 21.50 },
+                { text: "away,", line: 1, start: 21.50, end: 21.82 },
+                { text: "revealing", line: 2, start: 21.82, end: 22.18 },
+                { text: "the", line: 2, start: 22.18, end: 22.32 },
+                { text: "satellite.", line: 2, start: 22.32, end: 22.50 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 6,
+          start: 22.5,
+          end: 27.0,
+          label: 'Step 06 · Upper Stage Orbital Burn',
+          accent: PALETTE.velViolet,
+          phrases: [
+            {
+              start: 22.5,
+              end: 24.75,
+              line1: "Second stage ignites in space",
+              line2: "to accelerate sideways.",
+              words: [
+                { text: "Second", line: 1, start: 22.50, end: 22.90 },
+                { text: "stage", line: 1, start: 22.90, end: 23.22 },
+                { text: "ignites", line: 1, start: 23.22, end: 23.62 },
+                { text: "in", line: 1, start: 23.62, end: 23.78 },
+                { text: "space", line: 1, start: 23.78, end: 24.08 },
+                { text: "to", line: 2, start: 24.08, end: 24.22 },
+                { text: "accelerate", line: 2, start: 24.22, end: 24.55 },
+                { text: "sideways.", line: 2, start: 24.55, end: 24.75 }
+              ]
+            },
+            {
+              start: 24.75,
+              end: 27.0,
+              line1: "Speed climbs toward 7.8 km/s",
+              line2: "to reach low Earth orbit.",
+              words: [
+                { text: "Speed", line: 1, start: 24.75, end: 25.10 },
+                { text: "climbs", line: 1, start: 25.10, end: 25.42 },
+                { text: "toward", line: 1, start: 25.42, end: 25.72 },
+                { text: "7.8", line: 1, start: 25.72, end: 26.02 },
+                { text: "km/s", line: 1, start: 26.02, end: 26.32 },
+                { text: "to", line: 2, start: 26.32, end: 26.45 },
+                { text: "reach", line: 2, start: 26.45, end: 26.66 },
+                { text: "low", line: 2, start: 26.66, end: 26.78 },
+                { text: "Earth", line: 2, start: 26.78, end: 26.90 },
+                { text: "orbit.", line: 2, start: 26.90, end: 27.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 7,
+          start: 27.0,
+          end: 31.5,
+          label: 'Step 07 · Satellite Separation',
+          accent: PALETTE.electricCyan,
+          phrases: [
+            {
+              start: 27.0,
+              end: 29.25,
+              line1: "Target orbit is reached and",
+              line2: "the upper stage cuts off.",
+              words: [
+                { text: "Target", line: 1, start: 27.00, end: 27.38 },
+                { text: "orbit", line: 1, start: 27.38, end: 27.72 },
+                { text: "is", line: 1, start: 27.72, end: 27.88 },
+                { text: "reached", line: 1, start: 27.88, end: 28.25 },
+                { text: "and", line: 1, start: 28.25, end: 28.45 },
+                { text: "the", line: 2, start: 28.45, end: 28.60 },
+                { text: "upper", line: 2, start: 28.60, end: 28.88 },
+                { text: "stage", line: 2, start: 28.88, end: 29.06 },
+                { text: "cuts", line: 2, start: 29.06, end: 29.16 },
+                { text: "off.", line: 2, start: 29.16, end: 29.25 }
+              ]
+            },
+            {
+              start: 29.25,
+              end: 31.5,
+              line1: "Release springs push the craft",
+              line2: "smoothly into its orbit.",
+              words: [
+                { text: "Release", line: 1, start: 29.25, end: 29.68 },
+                { text: "springs", line: 1, start: 29.68, end: 30.05 },
+                { text: "push", line: 1, start: 30.05, end: 30.35 },
+                { text: "the", line: 1, start: 30.35, end: 30.50 },
+                { text: "craft", line: 1, start: 30.50, end: 30.80 },
+                { text: "smoothly", line: 2, start: 30.80, end: 31.12 },
+                { text: "into", line: 2, start: 31.12, end: 31.28 },
+                { text: "its", line: 2, start: 31.28, end: 31.38 },
+                { text: "orbit.", line: 2, start: 31.38, end: 31.50 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 8,
+          start: 31.5,
+          end: 36.0,
+          label: 'Step 08 · Solar Wings & Orbit Lock',
+          accent: PALETTE.orbitEmerald,
+          phrases: [
+            {
+              start: 31.5,
+              end: 33.75,
+              line1: "Solar arrays unfold and power",
+              line2: "up onboard systems.",
+              words: [
+                { text: "Solar", line: 1, start: 31.50, end: 31.90 },
+                { text: "arrays", line: 1, start: 31.90, end: 32.30 },
+                { text: "unfold", line: 1, start: 32.30, end: 32.68 },
+                { text: "and", line: 1, start: 32.68, end: 32.85 },
+                { text: "power", line: 1, start: 32.85, end: 33.18 },
+                { text: "up", line: 2, start: 33.18, end: 33.34 },
+                { text: "onboard", line: 2, start: 33.34, end: 33.56 },
+                { text: "systems.", line: 2, start: 33.56, end: 33.75 }
+              ]
+            },
+            {
+              start: 33.75,
+              end: 36.0,
+              line1: "In steady orbit, the step-by-step",
+              line2: "launch sequence is complete.",
+              words: [
+                { text: "In", line: 1, start: 33.75, end: 33.95 },
+                { text: "steady", line: 1, start: 33.95, end: 34.32 },
+                { text: "orbit,", line: 1, start: 34.32, end: 34.68 },
+                { text: "the", line: 1, start: 34.68, end: 34.82 },
+                { text: "step-by-step", line: 1, start: 34.82, end: 35.25 },
+                { text: "launch", line: 2, start: 35.25, end: 35.50 },
+                { text: "sequence", line: 2, start: 35.50, end: 35.75 },
+                { text: "is", line: 2, start: 35.75, end: 35.86 },
+                { text: "complete.", line: 2, start: 35.86, end: 36.00 }
+              ]
+            }
+          ]
+        }
+      ];
+
+      function getSceneAtTime(t) {
+        const ct = clamp(t, 0, TOTAL_DURATION - 0.0001);
+        for (let i = 0; i < SCENES.length; i++) {
+          if (ct >= SCENES[i].start && ct < SCENES[i].end) {
+            return SCENES[i];
+          }
+        }
+        return SCENES[SCENES.length - 1];
+      }
+
+      // =========================================================================
+      // 4. PROCEDURAL WEB AUDIO SFX + ENGLISH SPEECH SYNTHESIS NARRATION
+      // =========================================================================
+      class LaunchAudioDirector {
+        constructor() {
+          this.ctx = null;
+          this.masterGain = null;
+          this.unlocked = false;
+          this.lastSceneId = -1;
+          this.lastPhraseKey = '';
+          this.cuesFired = new Set();
+        }
+
+        unlock() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) {
+                this.ctx = new AudioCtx();
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.gain.value = 0.26;
+                this.masterGain.connect(this.ctx.destination);
+              }
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume().catch(() => {});
+            }
+            this.unlocked = true;
+          } catch (e) {}
+        }
+
+        playTone(f0, f1, dur, type = 'sine', peak = 0.2, delay = 0) {
+          if (!this.ctx || this.ctx.state !== 'running') return;
+          try {
+            const now = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(f0, now);
+            if (f1 && f1 !== f0) {
+              osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + dur);
+            }
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.linearRampToValueAtTime(peak, now + Math.min(0.02, dur * 0.25));
+            g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+            osc.connect(g);
+            g.connect(this.masterGain);
+            osc.start(now);
+            osc.stop(now + dur + 0.02);
+          } catch (e) {}
+        }
+
+        playNoiseSweep(f0, f1, dur, peak = 0.16, filterType = 'lowpass') {
+          if (!this.ctx || this.ctx.state !== 'running') return;
+          try {
+            const now = this.ctx.currentTime;
+            const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+            const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            const ch = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) {
+              ch[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+            }
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = filterType;
+            filter.Q.value = 2.4;
+            filter.frequency.setValueAtTime(f0, now);
+            filter.frequency.exponentialRampToValueAtTime(f1, now + dur);
+
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.linearRampToValueAtTime(peak, now + dur * 0.3);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+            src.connect(filter);
+            filter.connect(g);
+            g.connect(this.masterGain);
+            src.start(now);
+            src.stop(now + dur + 0.02);
+          } catch (e) {}
+        }
+
+        speak(text) {
+          if (!this.unlocked) return;
+          try {
+            if ('speechSynthesis' in window) {
+              window.speechSynthesis.cancel();
+              const u = new SpeechSynthesisUtterance(text);
+              u.lang = 'en-US';
+              u.rate = 1.05;
+              u.pitch = 1.0;
+              u.volume = 0.92;
+              window.speechSynthesis.speak(u);
+            }
+          } catch (e) {}
+        }
+
+        stopSpeech() {
+          try {
+            if ('speechSynthesis' in window) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (e) {}
+        }
+
+        resetCycle() {
+          this.cuesFired.clear();
+          this.lastPhraseKey = '';
+        }
+
+        fireOnce(key, fn) {
+          if (!this.cuesFired.has(key)) {
+            this.cuesFired.add(key);
+            fn();
+          }
+        }
+
+        update(t, playing) {
+          if (!playing) return;
+          const scene = getSceneAtTime(t);
+          if (scene.id !== this.lastSceneId) {
+            this.lastSceneId = scene.id;
+            this.playTone(440, 660, 0.14, 'sine', 0.1);
+          }
+
+          const phrase = scene.phrases.find((p) => t >= p.start && t < p.end);
+          if (phrase) {
+            const pKey = `${scene.id}-${phrase.start}`;
+            if (this.lastPhraseKey !== pKey) {
+              this.lastPhraseKey = pKey;
+              this.speak(`${phrase.line1} ${phrase.line2}`);
+            }
+          }
+
+          // Step-specific procedural audio cues
+          if (t >= 1.9) {
+            this.fireOnce('step1-ignite', () => {
+              this.playNoiseSweep(130, 520, 0.65, 0.20, 'lowpass');
+              this.playTone(72, 42, 0.4, 'triangle', 0.24);
+            });
+          }
+          if (t >= 4.6) {
+            this.fireOnce('step2-liftoff', () => {
+              this.playNoiseSweep(220, 780, 0.55, 0.16, 'lowpass');
+            });
+          }
+          if (t >= 10.2) {
+            this.fireOnce('step3-maxq', () => {
+              this.playNoiseSweep(450, 1900, 0.5, 0.16, 'bandpass');
+            });
+          }
+          if (t >= 14.5) {
+            this.fireOnce('step4-sep', () => {
+              this.playTone(210, 88, 0.22, 'sawtooth', 0.14);
+              this.playTone(660, 990, 0.20, 'sine', 0.14, 0.18);
+            });
+          }
+          if (t >= 19.2) {
+            this.fireOnce('step5-fairing', () => {
+              this.playTone(1320, 1760, 0.08, 'sine', 0.12, 0.0);
+              this.playTone(1540, 2060, 0.08, 'sine', 0.12, 0.09);
+            });
+          }
+          if (t >= 22.8) {
+            this.fireOnce('step6-vacburn', () => {
+              this.playTone(220, 440, 0.65, 'sine', 0.13);
+            });
+          }
+          if (t >= 29.0) {
+            this.fireOnce('step7-satsep', () => {
+              this.playTone(784, 1174.66, 0.26, 'sine', 0.14);
+            });
+          }
+          if (t >= 31.8) {
+            this.fireOnce('step8-solar', () => {
+              this.playTone(392, 587.33, 0.45, 'sine', 0.14);
+              this.playTone(587.33, 783.99, 0.45, 'sine', 0.12, 0.14);
+            });
+          }
+        }
+      }
+
+      // =========================================================================
+      // 5. TOP HEADER, STEP INDICATOR & 2-LINE KINETIC KARAOKE SUBTITLES
+      // =========================================================================
+      function drawProgressBar(ctx, t) {
+        const ratio = clamp(t / TOTAL_DURATION, 0, 1);
+        const w = LAYOUT.progressBar.x1 * ratio;
+        if (w <= 0.5) return;
+
+        const grad = ctx.createLinearGradient(0, 0, LAYOUT.progressBar.x1, 0);
+        grad.addColorStop(0.0, PALETTE.ionCyan);
+        grad.addColorStop(0.35, PALETTE.blazeOrange);
+        grad.addColorStop(0.7, PALETTE.orbitEmerald);
+        grad.addColorStop(1.0, PALETTE.velViolet);
+
+        ctx.save();
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, LAYOUT.progressBar.y1);
+        ctx.restore();
+      }
+
+      function fitFontSize(ctx, text, maxW, baseSize, minSize, weight) {
+        let size = baseSize;
+        while (size > minSize) {
+          ctx.font = `${weight} ${size}px 'Inter', sans-serif`;
+          if (ctx.measureText(text).width <= maxW) break;
+          size -= 1;
+        }
+        return size;
+      }
+
+      function drawHeaderAndStepLine(ctx, scene) {
+        const { headerLine1, headerLine2 } = LAYOUT;
+
+        // Line 1: Topic Title ("Satellite Launch Step by Step") at y: 52..98px
+        const title = 'Satellite Launch Step by Step';
+        const s1 = fitFontSize(ctx, title, headerLine1.maxW, headerLine1.baseSize, headerLine1.minSize, 800);
+        ctx.save();
+        ctx.font = `800 ${s1}px 'Inter', sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.shadowColor = 'rgba(56, 189, 248, 0.25)';
+        ctx.shadowBlur = 14;
+        ctx.fillText(title, LOGICAL_W * 0.5, (headerLine1.y0 + headerLine1.y1) * 0.5, headerLine1.maxW);
+        ctx.restore();
+
+        // Line 2: Step Number & Name directly on next line at y: 106..146px
+        const s2 = fitFontSize(ctx, scene.label, headerLine2.maxW, headerLine2.baseSize, headerLine2.minSize, 600);
+        ctx.save();
+        ctx.font = `600 ${s2}px 'Inter', sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = scene.accent;
+        ctx.fillText(scene.label, LOGICAL_W * 0.5, (headerLine2.y0 + headerLine2.y1) * 0.5, headerLine2.maxW);
+        ctx.restore();
+      }
+
+      function computeKaraokeSize(ctx, phrase) {
+        const { maxW, minSize, maxSize } = LAYOUT.subtitles;
+        for (let sz = maxSize; sz >= minSize; sz--) {
+          ctx.font = `800 ${sz}px 'Inter', sans-serif`;
+          if (
+            ctx.measureText(phrase.line1).width <= maxW &&
+            ctx.measureText(phrase.line2).width <= maxW
+          ) {
+            return sz;
+          }
+        }
+        return minSize;
+      }
+
+      // Draw top 2-line karaoke subtitles inside y: 215..415px
+      function drawKaraokeSubtitles(ctx, scene, t) {
+        const phrase = scene.phrases.find((p) => t >= p.start && t <= p.end + 0.05) || scene.phrases[0];
+        const { x0, x1, maxW, y0, y1 } = LAYOUT.subtitles;
+        const fontSize = computeKaraokeSize(ctx, phrase);
+        const lineGap = Math.round(fontSize * 1.36);
+
+        ctx.save();
+        ctx.font = `800 ${fontSize}px 'Inter', sans-serif`;
+        ctx.textBaseline = 'middle';
+
+        const lines = [phrase.line1, phrase.line2].filter((l) => l && l.trim().length > 0);
+        const midY = (y0 + y1) * 0.5;
+        const startY = clamp(
+          lines.length === 2 ? midY - lineGap * 0.5 : midY,
+          y0 + fontSize * 0.62,
+          y1 - lineGap * 0.62
+        );
+
+        lines.forEach((lineStr, idx) => {
+          const ly = clamp(startY + idx * lineGap, y0 + fontSize * 0.55, y1 - fontSize * 0.55);
+          const tokens = lineStr.split(' ');
+          const lineWords = phrase.words.filter((w) => w.line === idx + 1);
+          const spaceW = ctx.measureText(' ').width;
+
+          let rawW = 0;
+          const tWidths = tokens.map((tok, i) => {
+            const w = ctx.measureText(tok).width;
+            rawW += w + (i < tokens.length - 1 ? spaceW : 0);
+            return w;
+          });
+
+          const scaleX = rawW > maxW ? maxW / rawW : 1;
+          const effW = rawW * scaleX;
+          let cx = clamp(LOGICAL_W * 0.5 - effW * 0.5, x0, x1 - effW);
+
+          tokens.forEach((tok, wIdx) => {
+            const wObj = lineWords[wIdx];
+            const isActive = wObj && t >= wObj.start && t <= wObj.end + 0.04;
+            const isSpoken = wObj && t > wObj.end + 0.04;
+            const tw = tWidths[wIdx] * scaleX;
+            const spW = spaceW * scaleX;
+
+            if (isActive) {
+              const p = clamp(invLerp(wObj.start, wObj.end, t), 0, 1);
+              const pop = 1 + 0.05 * Math.sin(p * Math.PI);
+
+              ctx.save();
+              ctx.translate(cx + tw * 0.5, ly);
+              ctx.scale(scaleX * pop, pop);
+
+              const pillW = tWidths[wIdx] + 18;
+              const pillH = fontSize * 1.14;
+              roundRectPath(ctx, -pillW * 0.5, -pillH * 0.5, pillW, pillH, 12);
+              const pillGrad = ctx.createLinearGradient(-pillW * 0.5, 0, pillW * 0.5, 0);
+              pillGrad.addColorStop(0, hexToRgba(scene.accent, 0.44));
+              pillGrad.addColorStop(1, hexToRgba(PALETTE.ionCyan, 0.30));
+              ctx.fillStyle = pillGrad;
+              ctx.fill();
+              ctx.strokeStyle = scene.accent;
+              ctx.lineWidth = 2;
+              ctx.stroke();
+
+              ctx.textAlign = 'center';
+              ctx.fillStyle = PALETTE.subActive;
+              ctx.shadowColor = scene.accent;
+              ctx.shadowBlur = 14;
+              ctx.fillText(tok, 0, 1);
+              ctx.restore();
+            } else {
+              ctx.save();
+              ctx.translate(cx, ly);
+              ctx.scale(scaleX, 1);
+              ctx.textAlign = 'left';
+              ctx.fillStyle = isSpoken ? PALETTE.subSpoken : PALETTE.subInactive;
+              ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+              ctx.shadowBlur = 8;
+              ctx.fillText(tok, 0, 0);
+              ctx.restore();
+            }
+
+            cx += tw + spW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. EIGHT STEP-BY-STEP SCENE RENDERERS (STRICTLY INSIDE y:495..1650)
+      // =========================================================================
+
+      // SCENE 01 (0.0 - 4.5s): Step 01 · Pad Prep & Ignition
+      function renderScene01(ctx, t, localT) {
+        const fuelPulse = 0.5 + 0.5 * Math.sin(localT * 6.5);
+        const igniteP = easeOutCubic(invLerp(1.85, 3.0, localT));
+        const clampRetract = easeInOutCubic(invLerp(2.3, 3.6, localT));
+        const rumbleX = igniteP > 0.1 ? Math.sin(localT * 58) * 3.0 * igniteP : 0;
+
+        const cx = LAYOUT.stage.centerX + rumbleX;
+        const padY = 1365;
+        const rocketCenterY = 1090;
+
+        ctx.save();
+
+        // Pad base deck & flame trench
+        roundRectPath(ctx, 210, padY, 660, 34, 10);
+        ctx.fillStyle = '#1E293B';
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.hullSlate;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Flame trench exhaust deflection glow
+        if (igniteP > 0.05) {
+          const trenchGrad = ctx.createRadialGradient(cx, padY + 12, 8, cx, padY + 12, 230 * igniteP);
+          trenchGrad.addColorStop(0, 'rgba(250, 204, 21, 0.75)');
+          trenchGrad.addColorStop(0.5, 'rgba(249, 115, 22, 0.35)');
+          trenchGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+          ctx.fillStyle = trenchGrad;
+          ctx.fillRect(210, padY - 25, 660, 95);
+        }
+
+        // Left umbilical tower & retracting hold-down clamps
+        roundRectPath(ctx, 320, 815, 26, 550, 6);
+        ctx.fillStyle = '#334155';
+        ctx.fill();
+
+        // Cryogenic propellant umbilical lines pulsing into rocket
+        [930, 1060].forEach((uy, idx) => {
+          const retractX = clampRetract * 38;
+          ctx.beginPath();
+          ctx.moveTo(346, uy);
+          ctx.lineTo(cx - 42 - retractX, uy);
+          ctx.strokeStyle = idx === 0 ? PALETTE.ionCyan : PALETTE.velViolet;
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+
+          // Propellant flow dot
+          if (clampRetract < 0.4) {
+            const u = (localT * 1.8 + idx * 0.4) % 1;
+            const px = lerp(346, cx - 42, u);
+            ctx.beginPath();
+            ctx.arc(px, uy, 5, 0, Math.PI * 2);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+          }
+        });
+
+        // Hold-down clamps on left and right base
+        [-1, 1].forEach((side) => {
+          const clX = cx + side * (56 + clampRetract * 28);
+          roundRectPath(ctx, clX - 12, padY - 38, 24, 38, 5);
+          ctx.fillStyle = PALETTE.solarGold;
+          ctx.fill();
+        });
+
+        // Two-stage rocket standing on pad
+        drawLaunchVehicle(ctx, cx, rocketCenterY, {
+          scale: 1.0,
+          tiltRad: 0,
+          showStage1: true,
+          showStage2: true,
+          fairingSplit: 0,
+          plume1: igniteP * 0.42,
+          time: t
+        });
+
+        // Non-overlapping top-left and bottom-right callouts
+        drawStageCallout(
+          ctx,
+          135,
+          530,
+          365,
+          82,
+          'PRE-LAUNCH LOCK',
+          'PROPELLANT & CLAMP CHECK',
+          PALETTE.ionCyan,
+          { x: cx - 40, y: 930 },
+          fuelPulse * 0.5
+        );
+        drawStageCallout(
+          ctx,
+          560,
+          1455,
+          385,
+          82,
+          'ENGINE IGNITION',
+          igniteP > 0.3 ? 'CHAMBER PRESSURE NOMINAL' : 'IGNITION SEQUENCE ARMED',
+          PALETTE.blazeOrange,
+          { x: cx + 28, y: 1335 },
+          igniteP * fuelPulse
+        );
+        ctx.restore();
+      }
+
+      // SCENE 02 (4.5 - 9.0s): Step 02 · Liftoff & Pitchover
+      function renderScene02(ctx, t, localT) {
+        const climbP = easeInOutCubic(invLerp(0.0, 4.4, localT));
+        const pitchDeg = lerp(0, 24, easeInOutCubic(invLerp(1.6, 4.4, localT)));
+        const pitchRad = (pitchDeg * Math.PI) / 180;
+
+        // Curved gravity-turn path across stage
+        const p0 = { x: 350, y: 1390 };
+        const p1 = { x: 375, y: 980 };
+        const p2 = { x: 690, y: 745 };
+
+        const invU = 1 - climbP;
+        const rx = invU * invU * p0.x + 2 * invU * climbP * p1.x + climbP * climbP * p2.x;
+        const ry = invU * invU * p0.y + 2 * invU * climbP * p1.y + climbP * climbP * p2.y;
+
+        ctx.save();
+        // Receding launch pad platform near bottom
+        const padAlpha = clamp(1 - climbP * 1.4, 0.15, 1);
+        ctx.save();
+        ctx.globalAlpha = padAlpha;
+        roundRectPath(ctx, 210, 1495, 290, 26, 8);
+        ctx.fillStyle = '#334155';
+        ctx.fill();
+        ctx.restore();
+
+        // Planned & flown curved gravity-turn trajectory arc
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.quadraticCurveTo(p1.x, p1.y, p2.x, p2.y);
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        for (let k = 0; k <= 26; k++) {
+          const s = (k / 26) * climbP;
+          const is = 1 - s;
+          const sx = is * is * p0.x + 2 * is * s * p1.x + s * s * p2.x;
+          const sy = is * is * p0.y + 2 * is * s * p1.y + s * s * p2.y;
+          if (k === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.strokeStyle = PALETTE.orbitEmerald;
+        ctx.lineWidth = 4.5;
+        ctx.stroke();
+
+        // Ascending & pitching launch vehicle
+        drawLaunchVehicle(ctx, rx, ry, {
+          scale: 0.72,
+          tiltRad: pitchRad,
+          showStage1: true,
+          showStage2: true,
+          fairingSplit: 0,
+          plume1: 1.0,
+          time: t
+        });
+
+        drawStageCallout(
+          ctx,
+          550,
+          535,
+          395,
+          82,
+          'THRUST > WEIGHT',
+          'TOWER CLEARED · POSITIVE CLIMB',
+          PALETTE.orbitEmerald,
+          { x: rx, y: ry - 60 },
+          0.4
+        );
+        drawStageCallout(
+          ctx,
+          135,
+          1485,
+          395,
+          82,
+          `GRAVITY TURN · ${pitchDeg.toFixed(0)}° PITCH`,
+          'BUILDING SIDEWAYS ORBIT SPEED',
+          PALETTE.ionCyan,
+          { x: rx + 20, y: ry + 40 },
+          0.4
+        );
+        ctx.restore();
+      }
+
+      // SCENE 03 (9.0 - 13.5s): Step 03 · Max Q & Throttle Bucket
+      function renderScene03(ctx, t, localT) {
+        const cx = LAYOUT.stage.centerX;
+        const cy = 935;
+        // Max Q stress wave peaks at localT = 2.1s
+        const maxQEnv = Math.exp(-Math.pow((localT - 2.1) / 1.15, 2));
+        const throttlePct = Math.round(100 - 28 * maxQEnv);
+        const maxQLoadPct = Math.round(35 + 65 * maxQEnv);
+
+        ctx.save();
+
+        // Aerodynamic dynamic pressure shockwave arcs around nose & fairing
+        for (let w = 0; w < 4; w++) {
+          const radius = 125 + w * 46 + Math.sin(localT * 14 + w) * 4;
+          const alpha = (0.55 - w * 0.1) * (0.35 + 0.65 * maxQEnv);
+          ctx.beginPath();
+          ctx.arc(cx + 35, cy - 115, radius, -Math.PI * 0.85, -Math.PI * 0.08);
+          ctx.strokeStyle = maxQEnv > 0.55 ? hexToRgba(PALETTE.maxQCoral, alpha) : hexToRgba(PALETTE.ionCyan, alpha);
+          ctx.lineWidth = 4 - w * 0.5;
+          ctx.stroke();
+        }
+
+        // Airflow streaks rushing past the rocket
+        for (let s = 0; s < 6; s++) {
+          const sx = 240 + s * 120;
+          const sy = 620 + ((localT * 520 + s * 130) % 620);
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx - 24, sy + 75);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+        }
+
+        drawLaunchVehicle(ctx, cx, cy, {
+          scale: 0.85,
+          tiltRad: 0.34,
+          showStage1: true,
+          showStage2: true,
+          fairingSplit: 0,
+          plume1: throttlePct / 100,
+          time: t
+        });
+
+        // Top callouts
+        drawStageCallout(
+          ctx,
+          135,
+          520,
+          380,
+          80,
+          'PEAK DYNAMIC PRESSURE',
+          'HIGH SPEED + DENSE AIR',
+          PALETTE.maxQCoral,
+          { x: cx - 10, y: cy - 165 },
+          maxQEnv
+        );
+        drawStageCallout(
+          ctx,
+          565,
+          520,
+          380,
+          80,
+          'THROTTLE BUCKET',
+          `ENGINES AT ${throttlePct}% THRUST`,
+          PALETTE.ionCyan,
+          { x: cx - 55, y: cy + 165 },
+          maxQEnv
+        );
+
+        // Lower Telemetry Card (y: 1350..1585)
+        roundRectPath(ctx, 140, 1355, 800, 225, 18);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = maxQEnv > 0.55 ? PALETTE.maxQCoral : PALETTE.ionCyan;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = "800 17px 'JetBrains Mono', monospace";
+        ctx.fillStyle = PALETTE.maxQCoral;
+        ctx.fillText(`AERODYNAMIC LOAD (MAX Q): ${maxQLoadPct}%`, 172, 1396);
+        roundRectPath(ctx, 172, 1412, 736, 22, 11);
+        ctx.fillStyle = '#1E293B';
+        ctx.fill();
+        roundRectPath(ctx, 172, 1412, (736 * maxQLoadPct) / 100, 22, 11);
+        ctx.fillStyle = PALETTE.maxQCoral;
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.ionCyan;
+        ctx.fillText(`ENGINE THROTTLE BUCKET: ${throttlePct}%`, 172, 1474);
+        roundRectPath(ctx, 172, 1490, 736, 22, 11);
+        ctx.fillStyle = '#1E293B';
+        ctx.fill();
+        roundRectPath(ctx, 172, 1490, (736 * throttlePct) / 100, 22, 11);
+        ctx.fillStyle = PALETTE.ionCyan;
+        ctx.fill();
+
+        ctx.font = "600 16px 'Inter', sans-serif";
+        ctx.fillStyle = PALETTE.textSecondary;
+        ctx.fillText('Throttling down reduces airframe stress before ramping back up.', 172, 1546);
+        ctx.restore();
+      }
+
+      // SCENE 04 (13.5 - 18.0s): Step 04 · Stage 1 Cutoff & Sep
+      function renderScene04(ctx, t, localT) {
+        const mecoP = easeOutCubic(invLerp(0.0, 1.0, localT));
+        const sepP = easeInOutCubic(invLerp(1.15, 3.8, localT));
+
+        const upperX = lerp(540, 625, sepP);
+        const upperY = lerp(980, 815, sepP);
+        const boosterX = lerp(540, 425, sepP);
+        const boosterY = lerp(1040, 1285, sepP);
+
+        ctx.save();
+
+        // Spent Stage 1 Booster separating downward-left
+        drawLaunchVehicle(ctx, boosterX, boosterY, {
+          scale: 0.78,
+          tiltRad: 0.36 + sepP * 0.24,
+          showStage1: true,
+          showStage2: false,
+          plume1: Math.max(0, 1 - mecoP * 1.2),
+          time: t
+        });
+
+        // Pneumatic separation cold-gas puffs at interstage gap
+        if (sepP > 0.05 && sepP < 0.75) {
+          const midX = (upperX + boosterX) * 0.5;
+          const midY = (upperY + boosterY) * 0.5;
+          ctx.beginPath();
+          ctx.arc(midX - 42 - sepP * 35, midY - 15, 13 * (1 - sepP), 0, Math.PI * 2);
+          ctx.arc(midX + 42 + sepP * 35, midY + 15, 13 * (1 - sepP), 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(226, 232, 240, 0.78)';
+          ctx.fill();
+        }
+
+        // Upper Stage + Fairing continuing upward-right
+        drawLaunchVehicle(ctx, upperX, upperY, {
+          scale: 0.82,
+          tiltRad: 0.36,
+          showStage1: false,
+          showStage2: true,
+          fairingSplit: 0,
+          plume2: easeOutCubic(invLerp(2.4, 3.6, localT)) * 0.45,
+          time: t
+        });
+
+        drawStageCallout(
+          ctx,
+          140,
+          535,
+          395,
+          82,
+          'UPPER STAGE CONTINUES',
+          'CARRIES SATELLITE TO ORBIT',
+          PALETTE.orbitEmerald,
+          { x: upperX - 24, y: upperY - 90 },
+          0.35
+        );
+        drawStageCallout(
+          ctx,
+          545,
+          1475,
+          395,
+          82,
+          'STAGE 1 SEPARATED',
+          'EMPTY BOOSTER MASS DROPPED',
+          PALETTE.ionCyan,
+          { x: boosterX + 24, y: boosterY + 95 },
+          0.35
+        );
+        ctx.restore();
+      }
+
+      // SCENE 05 (18.0 - 22.5s): Step 05 · Fairing Jettison
+      function renderScene05(ctx, t, localT) {
+        const splitP = easeInOutCubic(invLerp(1.0, 3.8, localT));
+        const cx = LAYOUT.stage.centerX;
+        const cy = 1130;
+
+        ctx.save();
+
+        // Thin upper-atmosphere horizon glow bar
+        const atmGrad = ctx.createLinearGradient(0, 500, 0, 950);
+        atmGrad.addColorStop(0, 'rgba(56, 189, 248, 0.02)');
+        atmGrad.addColorStop(1, 'rgba(56, 189, 248, 0.14)');
+        ctx.fillStyle = atmGrad;
+        ctx.fillRect(LAYOUT.stage.x0, 500, LAYOUT.stage.maxW, 450);
+
+        // Upper stage with splitting clam-shell fairing halves revealing satellite
+        drawLaunchVehicle(ctx, cx, cy, {
+          scale: 1.15,
+          tiltRad: 0,
+          showStage1: false,
+          showStage2: true,
+          fairingSplit: splitP,
+          plume2: 0.65,
+          time: t
+        });
+
+        drawStageCallout(
+          ctx,
+          135,
+          535,
+          390,
+          82,
+          'FAIRING HALVES JETTISONED',
+          'NEGLIGIBLE AIR DRAG IN SPACE',
+          PALETTE.solarGold,
+          { x: cx - 45 - splitP * 90, y: cy - 210 + splitP * 85 },
+          0.4
+        );
+        drawStageCallout(
+          ctx,
+          555,
+          1475,
+          390,
+          82,
+          'PAYLOAD EXPOSED',
+          splitP > 0.35 ? 'SATELLITE READY FOR ORBIT' : 'CLAM-SHELL UNLATCHING',
+          PALETTE.orbitEmerald,
+          { x: cx + 22, y: cy - 175 },
+          splitP * 0.5
+        );
+        ctx.restore();
+      }
+
+      // SCENE 06 (22.5 - 27.0s): Step 06 · Upper Stage Orbital Burn
+      function renderScene06(ctx, t, localT) {
+        const burnP = easeInOutCubic(invLerp(0.0, 4.4, localT));
+        const velKms = lerp(3.2, 7.8, burnP).toFixed(2);
+
+        // Sweeping orbital insertion arc across stage
+        const p0 = { x: 205, y: 1185 };
+        const p1 = { x: 520, y: 860 };
+        const p2 = { x: 865, y: 830 };
+
+        const invU = 1 - burnP;
+        const sx = invU * invU * p0.x + 2 * invU * burnP * p1.x + burnP * burnP * p2.x;
+        const sy = invU * invU * p0.y + 2 * invU * burnP * p1.y + burnP * burnP * p2.y;
+
+        const tx = 2 * invU * (p1.x - p0.x) + 2 * burnP * (p2.x - p1.x);
+        const ty = 2 * invU * (p1.y - p0.y) + 2 * burnP * (p2.y - p1.y);
+        const tilt = Math.atan2(ty, tx) + Math.PI * 0.5;
+
+        ctx.save();
+
+        // Orbital trajectory arc
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.quadraticCurveTo(p1.x, p1.y, p2.x, p2.y);
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.42)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        for (let k = 0; k <= 28; k++) {
+          const s = (k / 28) * burnP;
+          const is = 1 - s;
+          const ax = is * is * p0.x + 2 * is * s * p1.x + s * s * p2.x;
+          const ay = is * is * p0.y + 2 * is * s * p1.y + s * s * p2.y;
+          if (k === 0) ctx.moveTo(ax, ay);
+          else ctx.lineTo(ax, ay);
+        }
+        ctx.strokeStyle = PALETTE.velViolet;
+        ctx.lineWidth = 4.5;
+        ctx.stroke();
+
+        // Upper stage + exposed satellite accelerating along orbital path
+        drawLaunchVehicle(ctx, sx, sy, {
+          scale: 0.78,
+          tiltRad: tilt,
+          showStage1: false,
+          showStage2: true,
+          fairingSplit: 1.0,
+          plume2: 1.0,
+          time: t
+        });
+
+        drawStageCallout(
+          ctx,
+          140,
+          535,
+          390,
+          82,
+          'VACUUM STAGE BURN',
+          'HORIZONTAL ORBIT ACCELERATION',
+          PALETTE.velViolet,
+          { x: sx, y: sy - 35 },
+          0.4
+        );
+
+        // Live Orbital Velocity Readout Card in lower stage (y: 1365..1580)
+        roundRectPath(ctx, 140, 1365, 800, 210, 18);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.ionCyan;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = "800 17px 'JetBrains Mono', monospace";
+        ctx.fillStyle = PALETTE.velOrchid;
+        ctx.fillText('TARGET: ~7.8 KM/S LOW EARTH ORBIT', 172, 1408);
+
+        ctx.font = "900 48px 'JetBrains Mono', monospace";
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.fillText(`${velKms} km/s`, 172, 1468);
+
+        roundRectPath(ctx, 172, 1506, 736, 22, 11);
+        ctx.fillStyle = '#1E293B';
+        ctx.fill();
+        const vBarGrad = ctx.createLinearGradient(172, 0, 908, 0);
+        vBarGrad.addColorStop(0, PALETTE.ionCyan);
+        vBarGrad.addColorStop(1, PALETTE.orbitEmerald);
+        roundRectPath(ctx, 172, 1506, 736 * clamp(parseFloat(velKms) / 7.8, 0.2, 1.0), 22, 11);
+        ctx.fillStyle = vBarGrad;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // SCENE 07 (27.0 - 31.5s): Step 07 · Satellite Separation
+      function renderScene07(ctx, t, localT) {
+        const secoP = easeOutCubic(invLerp(0.0, 1.1, localT));
+        const sepP = easeInOutCubic(invLerp(1.3, 4.1, localT));
+
+        const stageX = lerp(520, 360, sepP);
+        const stageY = lerp(1030, 1165, sepP);
+        const satX = lerp(585, 735, sepP);
+        const satY = lerp(960, 865, sepP);
+        const angle = 0.82; // ~47 deg orbital flight attitude
+
+        ctx.save();
+
+        // Orbital path line
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.moveTo(190, 1260);
+        ctx.lineTo(890, 760);
+        ctx.strokeStyle = 'rgba(0, 229, 255, 0.35)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Departing Upper Stage after SECO (plume fades out)
+        ctx.save();
+        ctx.translate(stageX, stageY);
+        ctx.rotate(angle);
+        if (secoP < 0.85) {
+          drawExhaustPlume(ctx, 0, 48, 0, 130 * (1 - secoP), 58, 1 - secoP, t, true);
+        }
+        roundRectPath(ctx, -30, -52, 60, 96, 6);
+        ctx.fillStyle = PALETTE.hullSlate;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.hullWhite;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.restore();
+
+        // Separation spring ring glow
+        if (sepP > 0.05 && sepP < 0.8) {
+          const midX = (stageX + satX) * 0.5;
+          const midY = (stageY + satY) * 0.5;
+          ctx.beginPath();
+          ctx.arc(midX, midY, 26 * (1 - sepP * 0.6), 0, Math.PI * 2);
+          ctx.strokeStyle = PALETTE.electricCyan;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+
+        // Free-flying folded satellite separating forward-upward
+        drawSatelliteModel(ctx, satX, satY, 1.05, 0, angle);
+
+        drawStageCallout(
+          ctx,
+          545,
+          535,
+          395,
+          82,
+          'SECO · ORBIT LOCKED',
+          'UPPER STAGE ENGINE CUTOFF',
+          PALETTE.electricCyan,
+          { x: satX, y: satY - 45 },
+          0.4
+        );
+        drawStageCallout(
+          ctx,
+          140,
+          1475,
+          395,
+          82,
+          'PAYLOAD RELEASE',
+          'SPRINGS SEPARATE SATELLITE',
+          PALETTE.orbitEmerald,
+          { x: (stageX + satX) * 0.5, y: (stageY + satY) * 0.5 },
+          0.4
+        );
+        ctx.restore();
+      }
+
+      // SCENE 08 (31.5 - 36.0s): Step 08 · Solar Wings & Orbit Lock + Seamless Loop Wrap
+      function renderScene08(ctx, t, localT) {
+        const wingP = springBounce(invLerp(0.35, 2.3, localT), 0.56, 2.4);
+        const wrapP = easeInOutCubic(invLerp(3.75, 4.48, localT));
+
+        const cx = LAYOUT.stage.centerX;
+        const earthY = 1790;
+        const earthR = 515;
+
+        ctx.save();
+
+        // Curved Earth limb & atmospheric cyan-emerald glow in lower stage
+        const atmoGrad = ctx.createRadialGradient(cx, earthY, earthR - 8, cx, earthY, earthR + 54);
+        atmoGrad.addColorStop(0, 'rgba(52, 211, 153, 0.42)');
+        atmoGrad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+        ctx.fillStyle = atmoGrad;
+        ctx.beginPath();
+        ctx.arc(cx, earthY, earthR + 54, Math.PI, Math.PI * 2);
+        ctx.fill();
+
+        const earthGrad = ctx.createRadialGradient(cx, earthY - 160, 40, cx, earthY, earthR);
+        earthGrad.addColorStop(0, '#1D4ED8');
+        earthGrad.addColorStop(0.65, '#0F294A');
+        earthGrad.addColorStop(1, '#081226');
+        ctx.beginPath();
+        ctx.arc(cx, earthY, earthR, Math.PI, Math.PI * 2);
+        ctx.fillStyle = earthGrad;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.ionCyan;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Orbital track arc above Earth
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.arc(cx, earthY, 760, -Math.PI * 0.72, -Math.PI * 0.28);
+        ctx.strokeStyle = hexToRgba(PALETTE.orbitEmerald, 0.55);
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Deployed satellite centered around (540, 1025)
+        const satY = 1025 + Math.sin(localT * 2.4) * 10;
+        drawSatelliteModel(ctx, cx, satY, 1.32, clamp(wingP, 0, 1.05), Math.sin(localT * 1.4) * 0.04);
+
+        // Downlink telemetry wave pulses from dish toward Earth
+        if (wingP > 0.5) {
+          for (let r = 0; r < 3; r++) {
+            const waveProg = (localT * 1.1 + r * 0.33) % 1;
+            const wy = satY + 85 + waveProg * 145;
+            const rad = 26 + waveProg * 58;
+            ctx.beginPath();
+            ctx.arc(cx, wy, rad, Math.PI * 0.22, Math.PI * 0.78);
+            ctx.strokeStyle = hexToRgba(PALETTE.orbitEmerald, (1 - waveProg) * 0.75);
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          }
+        }
+
+        drawStageCallout(
+          ctx,
+          135,
+          530,
+          390,
+          82,
+          'SOLAR ARRAYS DEPLOYED',
+          'POWER & COMMS ONLINE',
+          PALETTE.ionCyan,
+          { x: cx - 135, y: satY },
+          0.4
+        );
+        drawStageCallout(
+          ctx,
+          555,
+          530,
+          390,
+          82,
+          'ORBITAL OPS NOMINAL',
+          'MISSION SEQUENCE COMPLETE',
+          PALETTE.orbitEmerald,
+          { x: cx + 135, y: satY },
+          0.4
+        );
+
+        // Smooth fade-dissolve overlay at very end (35.25s..36.0s) for seamless loop back to Step 01
+        if (wrapP > 0.01) {
+          ctx.fillStyle = hexToRgba(PALETTE.bgTop, wrapP * 0.85);
+          ctx.fillRect(LAYOUT.stage.x0 - 20, LAYOUT.stage.y0, LAYOUT.stage.maxW + 40, LAYOUT.stage.maxH);
+        }
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. MASTER ANIMATION LOOP, RESPONSIVE CANVAS RESIZING & TAP HANDLER
+      // =========================================================================
+      const canvas = document.getElementById('launch-canvas');
+      const ctx = canvas.getContext('2d');
+      const audio = new LaunchAudioDirector();
+
+      let masterTime = 0;
+      let lastTs = null;
+      let isPlaying = true;
+      let tapFeedback = { label: '', timer: 0 };
+
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const targetAspect = LOGICAL_W / LOGICAL_H; // 9:16 = 0.5625
+        const screenAspect = vw / vh;
+
+        let w, h;
+        if (screenAspect > targetAspect) {
+          h = vh;
+          w = Math.floor(vh * targetAspect);
+        } else {
+          w = vw;
+          h = Math.floor(vw / targetAspect);
+        }
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.style.width = `${w}px`;
+        canvas.style.height = `${h}px`;
+        canvas.width = Math.max(1, Math.floor(w * dpr));
+        canvas.height = Math.max(1, Math.floor(h * dpr));
+      }
+
+      function drawBackground(ctx, scene, t) {
+        const grad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+        grad.addColorStop(0, PALETTE.bgTop);
+        grad.addColorStop(0.55, PALETTE.bgMid);
+        grad.addColorStop(1, PALETTE.bgBot);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Ambient radial accent glow centered inside downward stage
+        const gx = LAYOUT.stage.centerX + Math.sin(t * 0.65) * 75;
+        const gy = LAYOUT.stage.heroCenterY + Math.cos(t * 0.5) * 60;
+        const rad = ctx.createRadialGradient(gx, gy, 24, gx, gy, 620);
+        rad.addColorStop(0, hexToRgba(scene.accent, 0.16));
+        rad.addColorStop(0.65, hexToRgba(PALETTE.ionCyan, 0.05));
+        rad.addColorStop(1, 'rgba(6, 9, 19, 0)');
+        ctx.fillStyle = rad;
+        ctx.fillRect(0, LAYOUT.stage.y0, LOGICAL_W, LAYOUT.stage.maxH);
+
+        // Twinkling stars (stronger in upper-atmosphere & orbital steps 4..8)
+        const starBoost = scene.id >= 4 ? 1.0 : 0.45;
+        ctx.save();
+        for (let i = 0; i < STARS.length; i++) {
+          const st = STARS[i];
+          const twinkle = (0.22 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.6 + st.phase))) * starBoost;
+          ctx.fillStyle = `rgba(226, 232, 240, ${twinkle})`;
+          ctx.beginPath();
+          ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawTapIndicator(ctx) {
+        if (tapFeedback.timer <= 0) return;
+        const alpha = clamp(tapFeedback.timer / 0.6, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const w = 245;
+        const h = 64;
+        const x = LOGICAL_W * 0.5 - w * 0.5;
+        const y = LAYOUT.stage.heroCenterY - h * 0.5;
+        roundRectPath(ctx, x, y, w, h, 32);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.ionCyan;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.font = "800 20px 'Inter', sans-serif";
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(tapFeedback.label, LOGICAL_W * 0.5, y + h * 0.5 + 1);
+        ctx.restore();
+      }
+
+      function renderFrame(t) {
+        const scene = getSceneAtTime(t);
+        const localT = clamp(t - scene.start, 0, scene.end - scene.start);
+
+        ctx.save();
+        ctx.scale(canvas.width / LOGICAL_W, canvas.height / LOGICAL_H);
+
+        drawBackground(ctx, scene, t);
+        drawProgressBar(ctx, t);
+        drawHeaderAndStepLine(ctx, scene);
+        drawKaraokeSubtitles(ctx, scene, t);
+
+        // Downward-shifted focal stage (y: 495..1650)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(LAYOUT.stage.x0 - 20, LAYOUT.stage.y0, LAYOUT.stage.maxW + 40, LAYOUT.stage.maxH);
+        ctx.clip();
+
+        switch (scene.id) {
+          case 1:
+            renderScene01(ctx, t, localT);
+            break;
+          case 2:
+            renderScene02(ctx, t, localT);
+            break;
+          case 3:
+            renderScene03(ctx, t, localT);
+            break;
+          case 4:
+            renderScene04(ctx, t, localT);
+            break;
+          case 5:
+            renderScene05(ctx, t, localT);
+            break;
+          case 6:
+            renderScene06(ctx, t, localT);
+            break;
+          case 7:
+            renderScene07(ctx, t, localT);
+            break;
+          case 8:
+            renderScene08(ctx, t, localT);
+            break;
+        }
+        ctx.restore();
+
+        drawTapIndicator(ctx);
+        ctx.restore();
+      }
+
+      function loop(timestamp) {
+        if (lastTs === null) lastTs = timestamp;
+        const dt = clamp((timestamp - lastTs) / 1000, 0, 0.1);
+        lastTs = timestamp;
+
+        if (tapFeedback.timer > 0) {
+          tapFeedback.timer = Math.max(0, tapFeedback.timer - dt);
+        }
+
+        if (isPlaying) {
+          masterTime += dt;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            audio.resetCycle();
+          }
+          audio.update(masterTime, true);
+        }
+
+        renderFrame(masterTime);
+        requestAnimationFrame(loop);
+      }
+
+      // Full-canvas tap/click toggles play/pause & unlocks Web Audio + speechSynthesis
+      canvas.addEventListener('click', () => {
+        audio.unlock();
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastTs = performance.now();
+          audio.lastPhraseKey = '';
+          audio.update(masterTime, true);
+          tapFeedback = { label: 'PLAYING · AUDIO ON', timer: 0.6 };
+        } else {
+          audio.stopSpeech();
+          tapFeedback = { label: 'PAUSED', timer: 0.6 };
+        }
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('orientationchange', resizeCanvas);
+
+      resizeCanvas();
+      renderFrame(0);
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

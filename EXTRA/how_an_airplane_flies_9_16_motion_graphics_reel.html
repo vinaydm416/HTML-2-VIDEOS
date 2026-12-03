@@ -1,0 +1,1780 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>How An Airplane Flies</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* Strict zero-scroll, zero-button full-viewport stage */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #050812;
+      color: #F8FAFC;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: manipulation;
+    }
+
+    #reel-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #0D162B 0%, #050812 100%);
+      overflow: hidden;
+    }
+
+    canvas#flight-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.78);
+    }
+  </style>
+</head>
+<body>
+  <!-- Zero UI buttons: auto-playing 9:16 vertical stage -->
+  <div id="reel-container">
+    <canvas id="flight-canvas" aria-label="How An Airplane Flies Motion Graphics Reel"></canvas>
+  </div>
+
+  <script>
+    /**
+     * How An Airplane Flies — 9:16 (1080x1920) Motion Graphics Engine
+     * Single-file self-contained HTML5 Canvas 3D-projected motion graphics + Web Audio SFX + speechSynthesis VO.
+     */
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. MASTER LAYOUT & PALETTE CONSTANTS (1080 x 1920 LOGICAL SPACE)
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+      const TOTAL_DURATION = 30.0; // 6 scenes x 5.0s each
+
+      const LAYOUT = Object.freeze({
+        progressBar: { x0: 0, x1: 1080, y0: 0, y1: 4 },
+        headerLine1: { x0: 96, x1: 984, maxW: 888, y0: 52, y1: 98, baseSize: 42, minSize: 30 },
+        headerLine2: { x0: 96, x1: 984, maxW: 888, y0: 106, y1: 146, baseSize: 27, minSize: 20 },
+        gapSceneToSub: { y0: 146, y1: 215 }, // 69px vertical gap
+        subtitles: { x0: 96, x1: 984, maxW: 888, y0: 215, y1: 415, maxLines: 2, baseSize: 52, minSize: 42, maxSize: 56 },
+        gapSubToStage: { y0: 415, y1: 495 }, // 80px vertical gap
+        stage: {
+          x0: 115,
+          x1: 965,
+          maxW: 850,
+          y0: 495,
+          y1: 1650,
+          maxH: 1155,
+          centerX: 540,
+          heroCenterY: 1060
+        },
+        bottomBuffer: { y0: 1650, y1: 1920 }
+      });
+
+      const PALETTE = Object.freeze({
+        bgTop: '#060913',
+        bgMid: '#0B1326',
+        bgBot: '#070B17',
+        textPrimary: '#F8FAFC',
+        textSecondary: '#CBD5E1',
+        textMuted: '#94A3B8',
+        subInactive: 'rgba(226, 232, 240, 0.80)',
+        subSpoken: '#FFFFFF',
+        subActive: '#FFFFFF',
+        liftEmerald: '#10B981',
+        liftMint: '#34D399',
+        weightViolet: '#A855F7',
+        weightOrchid: '#C084FC',
+        thrustCyan: '#00E5FF',
+        thrustSky: '#38BDF8',
+        dragCoral: '#F43F5E',
+        dragRose: '#FB7185',
+        windAmber: '#F59E0B',
+        windGold: '#FBBF24',
+        ctrlTeal: '#2DD4BF',
+        fuselageLight: '#E2E8F0',
+        fuselageMid: '#94A3B8',
+        fuselageDark: '#475569',
+        cardBg: 'rgba(12, 20, 38, 0.88)'
+      });
+
+      // =========================================================================
+      // 2. EASING, SPRING & 3D PROJECTION UTILITIES
+      // =========================================================================
+      function clamp(v, min, max) {
+        return v < min ? min : v > max ? max : v;
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function invLerp(a, b, v) {
+        if (Math.abs(b - a) < 1e-6) return 0;
+        return clamp((v - a) / (b - a), 0, 1);
+      }
+
+      function easeOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function easeOutBack(t, overshoot = 1.4) {
+        const x = clamp(t, 0, 1);
+        const c1 = overshoot;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+      }
+
+      function springCurve(t, damping = 0.54, freq = 2.8) {
+        const x = clamp(t, 0, 1);
+        if (x === 0 || x === 1) return x;
+        return 1 - Math.exp(-damping * 7.2 * x) * Math.cos(freq * Math.PI * 2 * x);
+      }
+
+      function hexToRgba(hex, alpha) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        const r = (num >> 16) & 255;
+        const g = (num >> 8) & 255;
+        const b = num & 255;
+        return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
+      }
+
+      // Project 3D point (lx, ly, lz) through camera yaw/pitch/roll and clamp strictly inside stage
+      function project3D(lx, ly, lz, cam, ox = LAYOUT.stage.centerX, oy = LAYOUT.stage.heroCenterY) {
+        const cosY = Math.cos(cam.yaw || 0);
+        const sinY = Math.sin(cam.yaw || 0);
+        const cosX = Math.cos(cam.pitch || 0);
+        const sinX = Math.sin(cam.pitch || 0);
+        const cosZ = Math.cos(cam.roll || 0);
+        const sinZ = Math.sin(cam.roll || 0);
+
+        const x1 = lx * cosY + lz * sinY;
+        const z1 = -lx * sinY + lz * cosY;
+
+        const y2 = ly * cosX - z1 * sinX;
+        const z2 = ly * sinX + z1 * cosX;
+
+        const x3 = x1 * cosZ - y2 * sinZ;
+        const y3 = x1 * sinZ + y2 * cosZ;
+
+        const fov = cam.fov || 1100;
+        const dist = Math.max(260, (cam.dist || 1100) + z2);
+        const persp = (fov / dist) * (cam.zoom || 1);
+
+        const rawX = ox + (cam.panX || 0) + x3 * persp;
+        const rawY = oy + (cam.panY || 0) + y3 * persp;
+
+        return {
+          x: clamp(rawX, LAYOUT.stage.x0 + 8, LAYOUT.stage.x1 - 8),
+          y: clamp(rawY, LAYOUT.stage.y0 + 8, LAYOUT.stage.y1 - 8),
+          z: z2,
+          scale: persp
+        };
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      // Draw a crisp aerodynamic arrow between two stage-clamped points
+      function drawForceArrow(ctx, x0, y0, x1, y1, color, label, valueText, width = 6, align = 'center') {
+        const sx0 = clamp(x0, LAYOUT.stage.x0 + 10, LAYOUT.stage.x1 - 10);
+        const sy0 = clamp(y0, LAYOUT.stage.y0 + 10, LAYOUT.stage.y1 - 10);
+        const sx1 = clamp(x1, LAYOUT.stage.x0 + 10, LAYOUT.stage.x1 - 10);
+        const sy1 = clamp(y1, LAYOUT.stage.y0 + 10, LAYOUT.stage.y1 - 10);
+
+        const dx = sx1 - sx0;
+        const dy = sy1 - sy0;
+        const len = Math.hypot(dx, dy);
+        if (len < 12) return;
+
+        const angle = Math.atan2(dy, dx);
+        const headLen = Math.min(24, len * 0.34);
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        ctx.beginPath();
+        ctx.moveTo(sx0, sy0);
+        ctx.lineTo(sx1 - Math.cos(angle) * headLen * 0.6, sy1 - Math.sin(angle) * headLen * 0.6);
+        ctx.stroke();
+
+        // Arrowhead triangle
+        ctx.beginPath();
+        ctx.moveTo(sx1, sy1);
+        ctx.lineTo(sx1 - Math.cos(angle - 0.48) * headLen, sy1 - Math.sin(angle - 0.48) * headLen);
+        ctx.lineTo(sx1 - Math.cos(angle + 0.48) * headLen, sy1 - Math.sin(angle + 0.48) * headLen);
+        ctx.closePath();
+        ctx.fill();
+
+        // Force label positioned cleanly outside the shaft
+        if (label) {
+          const offsetDist = 26;
+          const nx = -Math.sin(angle);
+          const ny = Math.cos(angle);
+          let lx = (sx0 + sx1) * 0.5 + nx * offsetDist;
+          let ly = (sy0 + sy1) * 0.5 + ny * offsetDist;
+
+          // Keep label safely inside stage
+          lx = clamp(lx, LAYOUT.stage.x0 + 24, LAYOUT.stage.x1 - 24);
+          ly = clamp(ly, LAYOUT.stage.y0 + 22, LAYOUT.stage.y1 - 22);
+
+          ctx.font = "800 18px 'Inter', sans-serif";
+          ctx.textAlign = align;
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = color;
+          ctx.fillText(label, lx, ly);
+
+          if (valueText) {
+            ctx.font = "700 15px 'JetBrains Mono', monospace";
+            ctx.fillStyle = PALETTE.textSecondary;
+            ctx.fillText(valueText, lx, ly + 20);
+          }
+        }
+        ctx.restore();
+      }
+
+      // Draw a stylized 3D aircraft in local coordinates (nose toward +X or camera-oriented)
+      function draw3DAircraft(ctx, cam, ox, oy, opts = {}) {
+        const elevAngle = opts.elevatorAngle || 0; // pitch deflection
+        const bankAngle = opts.aileronRoll || 0;   // roll angle
+        const yawAngle = opts.rudderYaw || 0;      // yaw deflection
+        const thrustGlow = opts.thrustGlow || 0.7;
+
+        const craftCam = {
+          yaw: (cam.yaw || 0) + yawAngle * 0.6,
+          pitch: (cam.pitch || 0),
+          roll: (cam.roll || 0) + bankAngle,
+          panX: cam.panX || 0,
+          panY: cam.panY || 0,
+          zoom: cam.zoom || 1,
+          dist: cam.dist || 1100,
+          fov: cam.fov || 1100
+        };
+
+        // Main swept wings (-170..170 along X span, -45..45 chord along Y)
+        const wingLFront = project3D(-175, -26, 4, craftCam, ox, oy);
+        const wingLBack = project3D(-155, 48, 2, craftCam, ox, oy);
+        const wingRFront = project3D(175, -26, 4, craftCam, ox, oy);
+        const wingRBack = project3D(155, 48, 2, craftCam, ox, oy);
+        const rootFront = project3D(0, -48, 8, craftCam, ox, oy);
+        const rootBack = project3D(0, 56, 6, craftCam, ox, oy);
+
+        ctx.save();
+        // Left & right main wings
+        ctx.beginPath();
+        ctx.moveTo(rootFront.x, rootFront.y);
+        ctx.lineTo(wingLFront.x, wingLFront.y);
+        ctx.lineTo(wingLBack.x, wingLBack.y);
+        ctx.lineTo(rootBack.x, rootBack.y);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.fuselageMid;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.fuselageLight;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(rootFront.x, rootFront.y);
+        ctx.lineTo(wingRFront.x, wingRFront.y);
+        ctx.lineTo(wingRBack.x, wingRBack.y);
+        ctx.lineTo(rootBack.x, rootBack.y);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.fuselageLight;
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Aileron control surfaces on outer wing trailing edges
+        const aileronL1 = project3D(-158, 36, 3, craftCam, ox, oy);
+        const aileronL2 = project3D(-92, 42, 3, craftCam, ox, oy);
+        const aileronR1 = project3D(92, 42, 3, craftCam, ox, oy);
+        const aileronR2 = project3D(158, 36, 3, craftCam, ox, oy);
+
+        ctx.strokeStyle = bankAngle !== 0 ? PALETTE.ctrlTeal : PALETTE.thrustCyan;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(aileronL1.x, aileronL1.y);
+        ctx.lineTo(aileronL2.x, aileronL2.y);
+        ctx.moveTo(aileronR1.x, aileronR1.y);
+        ctx.lineTo(aileronR2.x, aileronR2.y);
+        ctx.stroke();
+
+        // Horizontal tail stabilizers + elevators
+        const hTailL = project3D(-72, 148, 8, craftCam, ox, oy);
+        const hTailR = project3D(72, 148, 8, craftCam, ox, oy);
+        const hTailC = project3D(0, 134, 10, craftCam, ox, oy);
+        const hTailBack = project3D(0, 174, 8 + elevAngle * 24, craftCam, ox, oy);
+
+        ctx.beginPath();
+        ctx.moveTo(hTailC.x, hTailC.y);
+        ctx.lineTo(hTailL.x, hTailL.y);
+        ctx.lineTo(hTailBack.x, hTailBack.y);
+        ctx.lineTo(hTailR.x, hTailR.y);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.fuselageMid;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.fuselageLight;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        // Vertical tail fin + rudder
+        const vBaseFront = project3D(0, 128, 12, craftCam, ox, oy);
+        const vBaseBack = project3D(0, 172, 12, craftCam, ox, oy);
+        const vTop = project3D(yawAngle * 26, 166, 78, craftCam, ox, oy);
+
+        ctx.beginPath();
+        ctx.moveTo(vBaseFront.x, vBaseFront.y);
+        ctx.lineTo(vTop.x, vTop.y);
+        ctx.lineTo(vBaseBack.x, vBaseBack.y);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.thrustCyan;
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        // Central fuselage body (nose at -Y = forward in top-down/isometric flight convention)
+        const nose = project3D(0, -168, 14, craftCam, ox, oy);
+        const midF = project3D(-22, -40, 22, craftCam, ox, oy);
+        const midR = project3D(22, -40, 22, craftCam, ox, oy);
+        const tailF = project3D(-14, 168, 16, craftCam, ox, oy);
+        const tailR = project3D(14, 168, 16, craftCam, ox, oy);
+
+        ctx.beginPath();
+        ctx.moveTo(nose.x, nose.y);
+        ctx.lineTo(midR.x, midR.y);
+        ctx.lineTo(tailR.x, tailR.y);
+        ctx.lineTo(tailF.x, tailF.y);
+        ctx.lineTo(midF.x, midF.y);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.fuselageLight;
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        // Engine exhaust glow plumes behind left and right wings
+        const engL = project3D(-82, 48, 4, craftCam, ox, oy);
+        const engR = project3D(82, 48, 4, craftCam, ox, oy);
+        [engL, engR].forEach((ep) => {
+          const rad = 10 + thrustGlow * 8;
+          const pGrad = ctx.createRadialGradient(ep.x, ep.y, 1, ep.x, ep.y, rad);
+          pGrad.addColorStop(0, PALETTE.thrustCyan);
+          pGrad.addColorStop(1, 'rgba(0, 229, 255, 0)');
+          ctx.fillStyle = pGrad;
+          ctx.beginPath();
+          ctx.arc(ep.x, ep.y, rad, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 3. SIX AUDIO-SYNCHRONIZED SCENES & KARAOKE WORD TIMESTAMPS (30.0s)
+      // =========================================================================
+      const SCENES = [
+        {
+          id: 1,
+          start: 0.0,
+          end: 5.0,
+          label: 'Scene 01 · Four Forces of Flight',
+          accent: PALETTE.liftEmerald,
+          phrases: [
+            {
+              start: 0.0,
+              end: 2.5,
+              line1: "Lift and thrust push an airplane",
+              line2: "upward and forward through air.",
+              words: [
+                { text: "Lift", line: 1, start: 0.00, end: 0.35 },
+                { text: "and", line: 1, start: 0.35, end: 0.50 },
+                { text: "thrust", line: 1, start: 0.50, end: 0.85 },
+                { text: "push", line: 1, start: 0.85, end: 1.10 },
+                { text: "an", line: 1, start: 1.10, end: 1.25 },
+                { text: "airplane", line: 1, start: 1.25, end: 1.65 },
+                { text: "upward", line: 2, start: 1.65, end: 1.98 },
+                { text: "and", line: 2, start: 1.98, end: 2.10 },
+                { text: "forward", line: 2, start: 2.10, end: 2.32 },
+                { text: "through", line: 2, start: 2.32, end: 2.42 },
+                { text: "air.", line: 2, start: 2.42, end: 2.50 }
+              ]
+            },
+            {
+              start: 2.5,
+              end: 5.0,
+              line1: "Gravity pulls weight down while",
+              line2: "drag resists motion backward.",
+              words: [
+                { text: "Gravity", line: 1, start: 2.50, end: 2.95 },
+                { text: "pulls", line: 1, start: 2.95, end: 3.20 },
+                { text: "weight", line: 1, start: 3.20, end: 3.52 },
+                { text: "down", line: 1, start: 3.52, end: 3.78 },
+                { text: "while", line: 1, start: 3.78, end: 4.00 },
+                { text: "drag", line: 2, start: 4.00, end: 4.25 },
+                { text: "resists", line: 2, start: 4.25, end: 4.55 },
+                { text: "motion", line: 2, start: 4.55, end: 4.78 },
+                { text: "backward.", line: 2, start: 4.78, end: 5.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 2,
+          start: 5.0,
+          end: 10.0,
+          label: 'Scene 02 · Airfoil Lift & Angle of Attack',
+          accent: PALETTE.thrustCyan,
+          phrases: [
+            {
+              start: 5.0,
+              end: 7.5,
+              line1: "A tilted airfoil wing deflects",
+              line2: "air downward and creates lift.",
+              words: [
+                { text: "A", line: 1, start: 5.00, end: 5.15 },
+                { text: "tilted", line: 1, start: 5.15, end: 5.50 },
+                { text: "airfoil", line: 1, start: 5.50, end: 5.95 },
+                { text: "wing", line: 1, start: 5.95, end: 6.22 },
+                { text: "deflects", line: 1, start: 6.22, end: 6.55 },
+                { text: "air", line: 2, start: 6.55, end: 6.75 },
+                { text: "downward", line: 2, start: 6.75, end: 7.10 },
+                { text: "and", line: 2, start: 7.10, end: 7.22 },
+                { text: "creates", line: 2, start: 7.22, end: 7.40 },
+                { text: "lift.", line: 2, start: 7.40, end: 7.50 }
+              ]
+            },
+            {
+              start: 7.5,
+              end: 10.0,
+              line1: "Lower pressure above and higher",
+              line2: "pressure below boost upward lift.",
+              words: [
+                { text: "Lower", line: 1, start: 7.50, end: 7.85 },
+                { text: "pressure", line: 1, start: 7.85, end: 8.22 },
+                { text: "above", line: 1, start: 8.22, end: 8.52 },
+                { text: "and", line: 1, start: 8.52, end: 8.65 },
+                { text: "higher", line: 1, start: 8.65, end: 8.95 },
+                { text: "pressure", line: 2, start: 8.95, end: 9.28 },
+                { text: "below", line: 2, start: 9.28, end: 9.52 },
+                { text: "boost", line: 2, start: 9.52, end: 9.72 },
+                { text: "upward", line: 2, start: 9.72, end: 9.88 },
+                { text: "lift.", line: 2, start: 9.88, end: 10.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 3,
+          start: 10.0,
+          end: 15.0,
+          label: 'Scene 03 · Airspeed, Stall & Mach Speed',
+          accent: PALETTE.windAmber,
+          phrases: [
+            {
+              start: 10.0,
+              end: 12.5,
+              line1: "Wings need airflow speed to fly;",
+              line2: "steep stall angles break lift.",
+              words: [
+                { text: "Wings", line: 1, start: 10.00, end: 10.35 },
+                { text: "need", line: 1, start: 10.35, end: 10.60 },
+                { text: "airflow", line: 1, start: 10.60, end: 10.98 },
+                { text: "speed", line: 1, start: 10.98, end: 11.28 },
+                { text: "to", line: 1, start: 11.28, end: 11.42 },
+                { text: "fly;", line: 1, start: 11.42, end: 11.65 },
+                { text: "steep", line: 2, start: 11.65, end: 11.92 },
+                { text: "stall", line: 2, start: 11.92, end: 12.15 },
+                { text: "angles", line: 2, start: 12.15, end: 12.35 },
+                { text: "break", line: 2, start: 12.35, end: 12.44 },
+                { text: "lift.", line: 2, start: 12.44, end: 12.50 }
+              ]
+            },
+            {
+              start: 12.5,
+              end: 15.0,
+              line1: "At high speeds, Mach shock",
+              line2: "waves form near sound speed.",
+              words: [
+                { text: "At", line: 1, start: 12.50, end: 12.68 },
+                { text: "high", line: 1, start: 12.68, end: 12.95 },
+                { text: "speeds,", line: 1, start: 12.95, end: 13.30 },
+                { text: "Mach", line: 1, start: 13.30, end: 13.62 },
+                { text: "shock", line: 1, start: 13.62, end: 13.90 },
+                { text: "waves", line: 2, start: 13.90, end: 14.20 },
+                { text: "form", line: 2, start: 14.20, end: 14.45 },
+                { text: "near", line: 2, start: 14.45, end: 14.65 },
+                { text: "sound", line: 2, start: 14.65, end: 14.85 },
+                { text: "speed.", line: 2, start: 14.85, end: 15.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 4,
+          start: 15.0,
+          end: 20.0,
+          label: 'Scene 04 · Headwind, Tailwind & Air Density',
+          accent: PALETTE.weightViolet,
+          phrases: [
+            {
+              start: 15.0,
+              end: 17.5,
+              line1: "Headwinds shorten takeoff roll,",
+              line2: "while tailwinds lengthen it.",
+              words: [
+                { text: "Headwinds", line: 1, start: 15.00, end: 15.55 },
+                { text: "shorten", line: 1, start: 15.55, end: 15.95 },
+                { text: "takeoff", line: 1, start: 15.95, end: 16.32 },
+                { text: "roll,", line: 1, start: 16.32, end: 16.60 },
+                { text: "while", line: 2, start: 16.60, end: 16.85 },
+                { text: "tailwinds", line: 2, start: 16.85, end: 17.22 },
+                { text: "lengthen", line: 2, start: 17.22, end: 17.42 },
+                { text: "it.", line: 2, start: 17.42, end: 17.50 }
+              ]
+            },
+            {
+              start: 17.5,
+              end: 20.0,
+              line1: "Thinner air at higher altitude",
+              line2: "reduces air density and lift.",
+              words: [
+                { text: "Thinner", line: 1, start: 17.50, end: 17.88 },
+                { text: "air", line: 1, start: 17.88, end: 18.08 },
+                { text: "at", line: 1, start: 18.08, end: 18.22 },
+                { text: "higher", line: 1, start: 18.22, end: 18.52 },
+                { text: "altitude", line: 1, start: 18.52, end: 18.92 },
+                { text: "reduces", line: 2, start: 18.92, end: 19.25 },
+                { text: "air", line: 2, start: 19.25, end: 19.42 },
+                { text: "density", line: 2, start: 19.42, end: 19.72 },
+                { text: "and", line: 2, start: 19.72, end: 19.85 },
+                { text: "lift.", line: 2, start: 19.85, end: 20.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 5,
+          start: 20.0,
+          end: 25.0,
+          label: 'Scene 05 · Pitch, Roll & Yaw Controls',
+          accent: PALETTE.ctrlTeal,
+          phrases: [
+            {
+              start: 20.0,
+              end: 22.5,
+              line1: "Elevators pitch nose up or down,",
+              line2: "and ailerons bank wings to roll.",
+              words: [
+                { text: "Elevators", line: 1, start: 20.00, end: 20.52 },
+                { text: "pitch", line: 1, start: 20.52, end: 20.82 },
+                { text: "nose", line: 1, start: 20.82, end: 21.08 },
+                { text: "up", line: 1, start: 21.08, end: 21.25 },
+                { text: "or", line: 1, start: 21.25, end: 21.38 },
+                { text: "down,", line: 1, start: 21.38, end: 21.65 },
+                { text: "and", line: 2, start: 21.65, end: 21.80 },
+                { text: "ailerons", line: 2, start: 21.80, end: 22.15 },
+                { text: "bank", line: 2, start: 22.15, end: 22.32 },
+                { text: "wings", line: 2, start: 22.32, end: 22.42 },
+                { text: "to", line: 2, start: 22.42, end: 22.46 },
+                { text: "roll.", line: 2, start: 22.46, end: 22.50 }
+              ]
+            },
+            {
+              start: 22.5,
+              end: 25.0,
+              line1: "The tail rudder yaws the nose",
+              line2: "left and right in flight.",
+              words: [
+                { text: "The", line: 1, start: 22.50, end: 22.68 },
+                { text: "tail", line: 1, start: 22.68, end: 22.92 },
+                { text: "rudder", line: 1, start: 22.92, end: 23.28 },
+                { text: "yaws", line: 1, start: 23.28, end: 23.58 },
+                { text: "the", line: 1, start: 23.58, end: 23.72 },
+                { text: "nose", line: 1, start: 23.72, end: 24.00 },
+                { text: "left", line: 2, start: 24.00, end: 24.25 },
+                { text: "and", line: 2, start: 24.25, end: 24.40 },
+                { text: "right", line: 2, start: 24.40, end: 24.65 },
+                { text: "in", line: 2, start: 24.65, end: 24.80 },
+                { text: "flight.", line: 2, start: 24.80, end: 25.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 6,
+          start: 25.0,
+          end: 30.0,
+          label: 'Scene 06 · Complete Flight Balance',
+          accent: PALETTE.liftEmerald,
+          phrases: [
+            {
+              start: 25.0,
+              end: 27.5,
+              line1: "Balanced forces, wing lift,",
+              line2: "and wind keep flight smooth.",
+              words: [
+                { text: "Balanced", line: 1, start: 25.00, end: 25.45 },
+                { text: "forces,", line: 1, start: 25.45, end: 25.90 },
+                { text: "wing", line: 1, start: 25.90, end: 26.22 },
+                { text: "lift,", line: 1, start: 26.22, end: 26.55 },
+                { text: "and", line: 2, start: 26.55, end: 26.72 },
+                { text: "wind", line: 2, start: 26.72, end: 27.02 },
+                { text: "keep", line: 2, start: 27.02, end: 27.25 },
+                { text: "flight", line: 2, start: 27.25, end: 27.40 },
+                { text: "smooth.", line: 2, start: 27.40, end: 27.50 }
+              ]
+            },
+            {
+              start: 27.5,
+              end: 30.0,
+              line1: "Three-axis control guides every",
+              line2: "phase from takeoff to cruise.",
+              words: [
+                { text: "Three-axis", line: 1, start: 27.50, end: 27.98 },
+                { text: "control", line: 1, start: 27.98, end: 28.32 },
+                { text: "guides", line: 1, start: 28.32, end: 28.62 },
+                { text: "every", line: 1, start: 28.62, end: 28.92 },
+                { text: "phase", line: 2, start: 28.92, end: 29.18 },
+                { text: "from", line: 2, start: 29.18, end: 29.35 },
+                { text: "takeoff", line: 2, start: 29.35, end: 29.62 },
+                { text: "to", line: 2, start: 29.62, end: 29.78 },
+                { text: "cruise.", line: 2, start: 29.78, end: 30.00 }
+              ]
+            }
+          ]
+        }
+      ];
+
+      function getSceneAtTime(t) {
+        const ct = clamp(t, 0, TOTAL_DURATION - 0.0001);
+        for (let i = 0; i < SCENES.length; i++) {
+          if (ct >= SCENES[i].start && ct < SCENES[i].end) {
+            return SCENES[i];
+          }
+        }
+        return SCENES[SCENES.length - 1];
+      }
+
+      // =========================================================================
+      // 4. WEB AUDIO PROCEDURAL SFX + ENGLISH SPEECH SYNTHESIS VOICEOVER
+      // =========================================================================
+      class FlightAudioEngine {
+        constructor() {
+          this.ctx = null;
+          this.masterGain = null;
+          this.unlocked = false;
+          this.lastSceneId = -1;
+          this.lastPhraseKey = '';
+          this.cuesFired = new Set();
+        }
+
+        unlock() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) {
+                this.ctx = new AudioCtx();
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.gain.value = 0.25;
+                this.masterGain.connect(this.ctx.destination);
+              }
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume().catch(() => {});
+            }
+            this.unlocked = true;
+          } catch (e) {}
+        }
+
+        playTone(f0, f1, dur, type = 'sine', peak = 0.2, delay = 0) {
+          if (!this.ctx || this.ctx.state !== 'running') return;
+          try {
+            const now = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(f0, now);
+            if (f1 && f1 !== f0) {
+              osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + dur);
+            }
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.linearRampToValueAtTime(peak, now + Math.min(0.02, dur * 0.25));
+            g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+            osc.connect(g);
+            g.connect(this.masterGain);
+            osc.start(now);
+            osc.stop(now + dur + 0.02);
+          } catch (e) {}
+        }
+
+        playAirWhoosh(f0, f1, dur, peak = 0.14) {
+          if (!this.ctx || this.ctx.state !== 'running') return;
+          try {
+            const now = this.ctx.currentTime;
+            const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+            const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            const ch = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) {
+              ch[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+            }
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.Q.value = 2.8;
+            filter.frequency.setValueAtTime(f0, now);
+            filter.frequency.exponentialRampToValueAtTime(f1, now + dur);
+
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.linearRampToValueAtTime(peak, now + dur * 0.35);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+            src.connect(filter);
+            filter.connect(g);
+            g.connect(this.masterGain);
+            src.start(now);
+            src.stop(now + dur + 0.02);
+          } catch (e) {}
+        }
+
+        speak(text) {
+          if (!this.unlocked) return;
+          try {
+            if ('speechSynthesis' in window) {
+              window.speechSynthesis.cancel();
+              const u = new SpeechSynthesisUtterance(text);
+              u.lang = 'en-US';
+              u.rate = 1.04;
+              u.pitch = 1.0;
+              u.volume = 0.92;
+              window.speechSynthesis.speak(u);
+            }
+          } catch (e) {}
+        }
+
+        stopSpeech() {
+          try {
+            if ('speechSynthesis' in window) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (e) {}
+        }
+
+        resetCycle() {
+          this.cuesFired.clear();
+          this.lastPhraseKey = '';
+        }
+
+        fireOnce(id, fn) {
+          if (!this.cuesFired.has(id)) {
+            this.cuesFired.add(id);
+            fn();
+          }
+        }
+
+        update(t, playing) {
+          if (!playing) return;
+          const scene = getSceneAtTime(t);
+          if (scene.id !== this.lastSceneId) {
+            this.lastSceneId = scene.id;
+            this.playAirWhoosh(320, 1450, 0.32, 0.12);
+            this.playTone(523.25, 783.99, 0.16, 'sine', 0.1);
+          }
+
+          const phrase = scene.phrases.find((p) => t >= p.start && t < p.end);
+          if (phrase) {
+            const pKey = `${scene.id}-${phrase.start}`;
+            if (this.lastPhraseKey !== pKey) {
+              this.lastPhraseKey = pKey;
+              this.speak(`${phrase.line1} ${phrase.line2}`);
+            }
+          }
+
+          if (t >= 11.6) {
+            this.fireOnce('s3-stall', () => this.playTone(440, 220, 0.25, 'sawtooth', 0.09));
+          }
+          if (t >= 13.3) {
+            this.fireOnce('s3-mach', () => this.playAirWhoosh(900, 2900, 0.45, 0.16));
+          }
+          if (t >= 20.1) {
+            this.fireOnce('s5-pitch', () => this.playTone(587.33, 880, 0.15, 'triangle', 0.11));
+          }
+          if (t >= 22.6) {
+            this.fireOnce('s5-yaw', () => this.playTone(659.25, 987.77, 0.15, 'triangle', 0.11));
+          }
+        }
+      }
+
+      // =========================================================================
+      // 5. TOP HEADER, SCENE INDICATOR & 2-LINE KINETIC KARAOKE SUBTITLES
+      // =========================================================================
+      function drawProgressBar(ctx, t) {
+        const ratio = clamp(t / TOTAL_DURATION, 0, 1);
+        const w = LAYOUT.progressBar.x1 * ratio;
+        if (w <= 0.5) return;
+
+        const grad = ctx.createLinearGradient(0, 0, LAYOUT.progressBar.x1, 0);
+        grad.addColorStop(0.0, PALETTE.thrustCyan);
+        grad.addColorStop(0.35, PALETTE.liftEmerald);
+        grad.addColorStop(0.7, PALETTE.weightViolet);
+        grad.addColorStop(1.0, PALETTE.windAmber);
+
+        ctx.save();
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, LAYOUT.progressBar.y1);
+        ctx.restore();
+      }
+
+      function fitFontSize(ctx, text, maxW, baseSize, minSize, weight) {
+        let size = baseSize;
+        while (size > minSize) {
+          ctx.font = `${weight} ${size}px 'Inter', sans-serif`;
+          if (ctx.measureText(text).width <= maxW) break;
+          size -= 1;
+        }
+        return size;
+      }
+
+      function drawHeaderAndScene(ctx, scene) {
+        const { headerLine1, headerLine2 } = LAYOUT;
+
+        // Topic Title at y: 52..98px
+        const title = 'How An Airplane Flies';
+        const s1 = fitFontSize(ctx, title, headerLine1.maxW, headerLine1.baseSize, headerLine1.minSize, 800);
+        ctx.save();
+        ctx.font = `800 ${s1}px 'Inter', sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.shadowColor = 'rgba(0, 229, 255, 0.22)';
+        ctx.shadowBlur = 14;
+        ctx.fillText(title, LOGICAL_W * 0.5, (headerLine1.y0 + headerLine1.y1) * 0.5, headerLine1.maxW);
+        ctx.restore();
+
+        // Simple Scene Number & Name on next line at y: 106..146px
+        const s2 = fitFontSize(ctx, scene.label, headerLine2.maxW, headerLine2.baseSize, headerLine2.minSize, 600);
+        ctx.save();
+        ctx.font = `600 ${s2}px 'Inter', sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = scene.accent;
+        ctx.fillText(scene.label, LOGICAL_W * 0.5, (headerLine2.y0 + headerLine2.y1) * 0.5, headerLine2.maxW);
+        ctx.restore();
+      }
+
+      function computeKaraokeSize(ctx, phrase) {
+        const { maxW, minSize, maxSize } = LAYOUT.subtitles;
+        for (let sz = maxSize; sz >= minSize; sz--) {
+          ctx.font = `800 ${sz}px 'Inter', sans-serif`;
+          if (
+            ctx.measureText(phrase.line1).width <= maxW &&
+            ctx.measureText(phrase.line2).width <= maxW
+          ) {
+            return sz;
+          }
+        }
+        return minSize;
+      }
+
+      // Draw top 2-line karaoke subtitles inside y: 215..415px
+      function drawKaraokeSubtitles(ctx, scene, t) {
+        const phrase = scene.phrases.find((p) => t >= p.start && t <= p.end + 0.05) || scene.phrases[0];
+        const { x0, x1, maxW, y0, y1 } = LAYOUT.subtitles;
+        const fontSize = computeKaraokeSize(ctx, phrase);
+        const lineGap = Math.round(fontSize * 1.36);
+
+        ctx.save();
+        ctx.font = `800 ${fontSize}px 'Inter', sans-serif`;
+        ctx.textBaseline = 'middle';
+
+        const lines = [phrase.line1, phrase.line2].filter((l) => l && l.trim().length > 0);
+        const midY = (y0 + y1) * 0.5;
+        const startY = clamp(
+          lines.length === 2 ? midY - lineGap * 0.5 : midY,
+          y0 + fontSize * 0.62,
+          y1 - lineGap * 0.62
+        );
+
+        lines.forEach((lineStr, idx) => {
+          const ly = clamp(startY + idx * lineGap, y0 + fontSize * 0.55, y1 - fontSize * 0.55);
+          const tokens = lineStr.split(' ');
+          const lineWords = phrase.words.filter((w) => w.line === idx + 1);
+          const spaceW = ctx.measureText(' ').width;
+
+          let rawW = 0;
+          const tWidths = tokens.map((tok, i) => {
+            const w = ctx.measureText(tok).width;
+            rawW += w + (i < tokens.length - 1 ? spaceW : 0);
+            return w;
+          });
+
+          const scaleX = rawW > maxW ? maxW / rawW : 1;
+          const effW = rawW * scaleX;
+          let cx = clamp(LOGICAL_W * 0.5 - effW * 0.5, x0, x1 - effW);
+
+          tokens.forEach((tok, wIdx) => {
+            const wObj = lineWords[wIdx];
+            const isActive = wObj && t >= wObj.start && t <= wObj.end + 0.04;
+            const isSpoken = wObj && t > wObj.end + 0.04;
+            const tw = tWidths[wIdx] * scaleX;
+            const spW = spaceW * scaleX;
+
+            if (isActive) {
+              const p = clamp(invLerp(wObj.start, wObj.end, t), 0, 1);
+              const pop = 1 + 0.05 * Math.sin(p * Math.PI);
+
+              ctx.save();
+              ctx.translate(cx + tw * 0.5, ly);
+              ctx.scale(scaleX * pop, pop);
+
+              const pillW = tWidths[wIdx] + 18;
+              const pillH = fontSize * 1.14;
+              roundRectPath(ctx, -pillW * 0.5, -pillH * 0.5, pillW, pillH, 12);
+              const pillGrad = ctx.createLinearGradient(-pillW * 0.5, 0, pillW * 0.5, 0);
+              pillGrad.addColorStop(0, hexToRgba(scene.accent, 0.44));
+              pillGrad.addColorStop(1, hexToRgba(PALETTE.thrustCyan, 0.32));
+              ctx.fillStyle = pillGrad;
+              ctx.fill();
+              ctx.strokeStyle = scene.accent;
+              ctx.lineWidth = 2;
+              ctx.stroke();
+
+              ctx.textAlign = 'center';
+              ctx.fillStyle = PALETTE.subActive;
+              ctx.shadowColor = scene.accent;
+              ctx.shadowBlur = 14;
+              ctx.fillText(tok, 0, 1);
+              ctx.restore();
+            } else {
+              ctx.save();
+              ctx.translate(cx, ly);
+              ctx.scale(scaleX, 1);
+              ctx.textAlign = 'left';
+              ctx.fillStyle = isSpoken ? PALETTE.subSpoken : PALETTE.subInactive;
+              ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+              ctx.shadowBlur = 8;
+              ctx.fillText(tok, 0, 0);
+              ctx.restore();
+            }
+
+            cx += tw + spW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. SCENE RENDERERS (SCENES 01 TO 06, STRICTLY INSIDE y:495..1650)
+      // =========================================================================
+
+      // SCENE 01 (0.0 - 5.0s): Four Forces of Flight (Lift, Weight, Thrust, Drag)
+      function renderScene01(ctx, t, localT) {
+        const entryP = easeOutBack(invLerp(0.0, 1.0, localT), 1.25);
+        const bobY = Math.sin(localT * 2.4) * 14;
+        const cx = LAYOUT.stage.centerX;
+        const cy = 1045 + bobY;
+
+        const cam = {
+          yaw: -0.32 + Math.sin(localT * 1.2) * 0.08,
+          pitch: 0.78,
+          roll: Math.sin(localT * 1.8) * 0.04,
+          panX: 0,
+          panY: lerp(-120, 0, entryP),
+          zoom: lerp(0.84, 0.98, entryP),
+          dist: 1120,
+          fov: 1120
+        };
+
+        // Subtle atmospheric altitude lines in background of stage
+        ctx.save();
+        for (let i = 0; i < 6; i++) {
+          const ly = 560 + i * 195;
+          const drift = ((localT * 240 + i * 95) % 820);
+          const xStart = clamp(140 + drift, 140, 820);
+          ctx.beginPath();
+          ctx.moveTo(xStart, ly);
+          ctx.lineTo(clamp(xStart + 120, 140, 940), ly);
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        draw3DAircraft(ctx, cam, cx, cy, { thrustGlow: 0.75 + 0.25 * Math.sin(localT * 8) });
+
+        // Four Force Vectors anchored cleanly around the aircraft
+        const fScale = easeOutCubic(invLerp(0.25, 1.35, localT));
+
+        // 1. LIFT (Upward Emerald)
+        drawForceArrow(
+          ctx,
+          cx,
+          cy - 55,
+          cx,
+          cy - 55 - 230 * fScale,
+          PALETTE.liftEmerald,
+          'LIFT',
+          'UPWARD WING FORCE',
+          7,
+          'left'
+        );
+
+        // 2. WEIGHT (Downward Violet)
+        drawForceArrow(
+          ctx,
+          cx,
+          cy + 65,
+          cx,
+          cy + 65 + 230 * fScale,
+          PALETTE.weightViolet,
+          'WEIGHT',
+          'GRAVITY (m·g)',
+          7,
+          'left'
+        );
+
+        // 3. THRUST (Forward / Up-Left Cyan)
+        drawForceArrow(
+          ctx,
+          cx - 35,
+          cy - 125,
+          cx - 35 - 195 * fScale,
+          cy - 125 - 115 * fScale,
+          PALETTE.thrustCyan,
+          'THRUST',
+          'ENGINE FORWARD',
+          7,
+          'center'
+        );
+
+        // 4. DRAG (Rearward / Down-Right Coral)
+        drawForceArrow(
+          ctx,
+          cx + 35,
+          cy + 125,
+          cx + 35 + 195 * fScale,
+          cy + 125 + 115 * fScale,
+          PALETTE.dragCoral,
+          'DRAG',
+          'AIR RESISTANCE',
+          7,
+          'center'
+        );
+      }
+
+      // SCENE 02 (5.0 - 10.0s): Airfoil Cross-Section, Angle of Attack & Airflow Deflection
+      function renderScene02(ctx, t, localT) {
+        const aoa = lerp(6, 15, 0.5 + 0.5 * Math.sin(localT * 1.3)); // degrees
+        const aoaRad = (aoa * Math.PI) / 180;
+        const cx = LAYOUT.stage.centerX;
+        const cy = 995;
+
+        // Pressure zone callout cards in upper stage (y: 520..605)
+        const pulse = 0.5 + 0.5 * Math.sin(localT * 4.5);
+        ctx.save();
+        roundRectPath(ctx, 135, 520, 385, 82, 14);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.thrustCyan;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.font = "800 17px 'JetBrains Mono', monospace";
+        ctx.fillStyle = PALETTE.thrustCyan;
+        ctx.textAlign = 'left';
+        ctx.fillText('UPPER SURFACE', 158, 548);
+        ctx.font = "700 19px 'Inter', sans-serif";
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.fillText('Faster Flow · Lower Pressure', 158, 578);
+
+        roundRectPath(ctx, 560, 520, 385, 82, 14);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.liftEmerald;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.font = "800 17px 'JetBrains Mono', monospace";
+        ctx.fillStyle = PALETTE.liftEmerald;
+        ctx.fillText('LOWER SURFACE', 583, 548);
+        ctx.font = "700 19px 'Inter', sans-serif";
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.fillText('Higher Pressure · Air Deflected', 583, 578);
+
+        // Streamlined airflow ribbons bending downward past the tilted airfoil
+        const streamYs = [-130, -70, -15, 45, 105];
+        streamYs.forEach((sy, sIdx) => {
+          const bendDown = sIdx < 3 ? 95 + aoa * 4.2 : 45 + aoa * 2.5;
+          ctx.beginPath();
+          for (let k = 0; k <= 24; k++) {
+            const u = k / 24;
+            const px = lerp(155, 925, u);
+            const bell = Math.exp(-Math.pow((u - 0.58) / 0.26, 2));
+            const py = cy + sy + (u > 0.45 ? Math.pow((u - 0.45) / 0.55, 1.5) * bendDown : 0) - (sIdx < 2 ? bell * 24 : 0);
+            if (k === 0) ctx.moveTo(px, clamp(py, LAYOUT.stage.y0 + 115, LAYOUT.stage.y1 - 240));
+            else ctx.lineTo(px, clamp(py, LAYOUT.stage.y0 + 115, LAYOUT.stage.y1 - 240));
+          }
+          ctx.strokeStyle = sIdx < 2 ? hexToRgba(PALETTE.thrustCyan, 0.55) : hexToRgba(PALETTE.liftMint, 0.5);
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+
+          // Moving airflow particles along each streamline
+          const uPos = ((localT * 0.75 + sIdx * 0.21) % 1);
+          const dotX = lerp(155, 925, uPos);
+          const bell = Math.exp(-Math.pow((uPos - 0.58) / 0.26, 2));
+          const dotY = cy + sy + (uPos > 0.45 ? Math.pow((uPos - 0.45) / 0.55, 1.5) * bendDown : 0) - (sIdx < 2 ? bell * 24 : 0);
+          ctx.beginPath();
+          ctx.arc(dotX, clamp(dotY, LAYOUT.stage.y0 + 115, LAYOUT.stage.y1 - 240), 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = sIdx < 2 ? PALETTE.thrustCyan : PALETTE.liftMint;
+          ctx.fill();
+        });
+
+        // Draw tilted 2.5D Airfoil profile centered at (cx, cy)
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-aoaRad);
+
+        const chordHalf = 195;
+        ctx.beginPath();
+        ctx.moveTo(-chordHalf, 10);
+        ctx.bezierCurveTo(-chordHalf * 0.4, -78, chordHalf * 0.35, -62, chordHalf, -6);
+        ctx.bezierCurveTo(chordHalf * 0.35, 22, -chordHalf * 0.4, 34, -chordHalf, 10);
+        ctx.closePath();
+
+        const foilGrad = ctx.createLinearGradient(0, -70, 0, 30);
+        foilGrad.addColorStop(0, PALETTE.fuselageLight);
+        foilGrad.addColorStop(1, PALETTE.fuselageDark);
+        ctx.fillStyle = foilGrad;
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.stroke();
+
+        // Chord line reference
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(-chordHalf - 30, 0);
+        ctx.lineTo(chordHalf + 30, 0);
+        ctx.strokeStyle = PALETTE.windGold;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Upward Lift vector above airfoil
+        drawForceArrow(ctx, cx, cy - 72, cx, cy - 220, PALETTE.liftEmerald, 'LIFT', null, 7, 'center');
+
+        // Bottom Angle of Attack & Newton's 3rd Law card (y: 1275..1560)
+        roundRectPath(ctx, 140, 1275, 800, 280, 18);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = hexToRgba(PALETTE.thrustCyan, 0.65);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.font = "800 18px 'Inter', sans-serif";
+        ctx.fillStyle = PALETTE.windGold;
+        ctx.fillText(`ANGLE OF ATTACK: ${aoa.toFixed(1)}°`, 172, 1320);
+
+        ctx.font = "700 21px 'Inter', sans-serif";
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.fillText("Newton's 3rd Law: Pushing air down pushes the wing up", 172, 1372);
+
+        ctx.font = "600 18px 'Inter', sans-serif";
+        ctx.fillStyle = PALETTE.textSecondary;
+        ctx.fillText("Camber + pressure difference + downwash combine to generate total lift", 172, 1424);
+
+        // Mini lift bar
+        roundRectPath(ctx, 172, 1465, 736, 26, 13);
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+        ctx.fill();
+        roundRectPath(ctx, 172, 1465, 736 * clamp(aoa / 16, 0.25, 0.96), 26, 13);
+        ctx.fillStyle = PALETTE.liftEmerald;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // SCENE 03 (10.0 - 15.0s): Airspeed, Stall Warning at High AoA, and Mach Shock Cone
+      function renderScene03(ctx, t, localT) {
+        const isMachPhase = localT >= 2.5;
+        const cx = LAYOUT.stage.centerX;
+        const cy = 985;
+
+        ctx.save();
+        if (!isMachPhase) {
+          // Part A (10.0 - 12.5s): Airspeed & Stall Angle Boundary
+          const aoa = lerp(10, 22, easeInOutCubic(invLerp(0.2, 2.1, localT)));
+          const stalled = aoa > 17.5;
+          const accent = stalled ? PALETTE.dragCoral : PALETTE.liftEmerald;
+
+          // Airflow lines over wing
+          for (let i = 0; i < 5; i++) {
+            const ly = cy - 110 + i * 52;
+            ctx.beginPath();
+            ctx.moveTo(160, ly);
+            ctx.lineTo(920, ly + (stalled ? Math.sin(localT * 18 + i) * 18 : 28));
+            ctx.strokeStyle = hexToRgba(accent, 0.45);
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          }
+
+          // Wing tilted up to steep stall angle
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate((-aoa * Math.PI) / 180);
+          roundRectPath(ctx, -180, -22, 360, 44, 20);
+          ctx.fillStyle = stalled ? hexToRgba(PALETTE.dragCoral, 0.35) : hexToRgba(PALETTE.liftEmerald, 0.35);
+          ctx.fill();
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.restore();
+
+          // Airspeed vector
+          drawForceArrow(ctx, 165, cy - 175, 440, cy - 175, PALETTE.thrustCyan, 'AIRSPEED', 'FLOW OVER WING', 6, 'center');
+
+          // Info panel below
+          roundRectPath(ctx, 140, 1250, 800, 305, 18);
+          ctx.fillStyle = PALETTE.cardBg;
+          ctx.fill();
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          ctx.font = "900 28px 'Inter', sans-serif";
+          ctx.textAlign = 'left';
+          ctx.fillStyle = accent;
+          ctx.fillText(stalled ? 'STALL BOUNDARY · FLOW SEPARATION' : 'ATTACHED FLOW · LIFT ACTIVE', 172, 1305);
+
+          ctx.font = "700 20px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.fillText(`Angle of Attack: ${aoa.toFixed(1)}°  (Critical Stall Limit: 17.5°)`, 172, 1362);
+
+          ctx.font = "600 18px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.textSecondary;
+          ctx.fillText('Too slow or too steep breaks smooth airflow and drops lift sharply.', 172, 1418);
+          ctx.fillText('Lowering nose or adding airspeed restores smooth attached flow.', 172, 1460);
+        } else {
+          // Part B (12.5 - 15.0s): High-Speed Mach Wave Cone
+          const mach = lerp(0.75, 1.35, easeInOutCubic(invLerp(2.5, 4.7, localT)));
+          const coneHalfAngle = clamp(Math.asin(clamp(1 / Math.max(1, mach), 0.35, 0.95)), 0.32, 0.85);
+
+          // Mach cone shock lines radiating back from aircraft nose
+          const noseX = cx + 110;
+          const noseY = cy;
+          const coneLen = 560;
+
+          ctx.beginPath();
+          ctx.moveTo(noseX, noseY);
+          ctx.lineTo(noseX - Math.cos(coneHalfAngle) * coneLen, noseY - Math.sin(coneHalfAngle) * coneLen);
+          ctx.moveTo(noseX, noseY);
+          ctx.lineTo(noseX - Math.cos(coneHalfAngle) * coneLen, noseY + Math.sin(coneHalfAngle) * coneLen);
+          ctx.strokeStyle = PALETTE.windGold;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+
+          // Aircraft silhouette facing right (+X)
+          roundRectPath(ctx, cx - 140, cy - 16, 260, 32, 16);
+          ctx.fillStyle = PALETTE.fuselageLight;
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(cx - 20, cy);
+          ctx.lineTo(cx - 110, cy - 140);
+          ctx.lineTo(cx - 145, cy - 140);
+          ctx.lineTo(cx - 80, cy);
+          ctx.lineTo(cx - 145, cy + 140);
+          ctx.lineTo(cx - 110, cy + 140);
+          ctx.closePath();
+          ctx.fillStyle = PALETTE.thrustCyan;
+          ctx.fill();
+
+          roundRectPath(ctx, 140, 1250, 800, 305, 18);
+          ctx.fillStyle = PALETTE.cardBg;
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.windGold;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          ctx.font = "900 34px 'JetBrains Mono', monospace";
+          ctx.textAlign = 'left';
+          ctx.fillStyle = PALETTE.windGold;
+          ctx.fillText(`MACH ${mach.toFixed(2)}  ${mach >= 1 ? '(SUPERSONIC CONE)' : '(TRANSONIC REGIME)'}`, 172, 1312);
+
+          ctx.font = "700 20px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.fillText('Mach 1 equals local speed of sound (lower at cold high altitude)', 172, 1372);
+
+          ctx.font = "600 18px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.textSecondary;
+          ctx.fillText('Shock waves form as speed approaches and passes the speed of sound.', 172, 1428);
+        }
+        ctx.restore();
+      }
+
+      // SCENE 04 (15.0 - 20.0s): Headwind vs. Tailwind Takeoff Roll & Air Density
+      function renderScene04(ctx, t, localT) {
+        const isAltitudePhase = localT >= 2.5;
+        ctx.save();
+
+        if (!isAltitudePhase) {
+          // Part A (15.0 - 17.5s): Headwind (Shorter Roll) vs Tailwind (Longer Roll)
+          const prog = easeOutCubic(invLerp(0.1, 2.2, localT));
+
+          // Runway 1: Headwind (Short takeoff distance)
+          roundRectPath(ctx, 140, 560, 800, 310, 18);
+          ctx.fillStyle = PALETTE.cardBg;
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.liftEmerald;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.font = "800 19px 'Inter', sans-serif";
+          ctx.textAlign = 'left';
+          ctx.fillStyle = PALETTE.liftMint;
+          ctx.fillText('HEADWIND · SHORTER TAKEOFF ROLL', 172, 602);
+
+          // Runway strip
+          roundRectPath(ctx, 172, 695, 736, 46, 8);
+          ctx.fillStyle = '#1E293B';
+          ctx.fill();
+
+          // Headwind arrows moving left (against nose)
+          for (let w = 0; w < 4; w++) {
+            const wx = lerp(840, 220, ((localT * 1.1 + w * 0.25) % 1));
+            drawForceArrow(ctx, wx + 45, 648, wx - 45, 648, PALETTE.thrustCyan, w === 0 ? 'HEADWIND' : null, null, 4, 'center');
+          }
+
+          // Plane lifts off earlier (at 52% of runway)
+          const headX = lerp(210, 550, prog);
+          const headY = lerp(685, 622, clamp((prog - 0.55) / 0.45, 0, 1));
+          roundRectPath(ctx, headX - 42, headY - 12, 84, 24, 8);
+          ctx.fillStyle = PALETTE.liftEmerald;
+          ctx.fill();
+
+          // Runway 2: Tailwind (Longer takeoff distance)
+          roundRectPath(ctx, 140, 920, 800, 310, 18);
+          ctx.fillStyle = PALETTE.cardBg;
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.windAmber;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.font = "800 19px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.windGold;
+          ctx.fillText('TAILWIND · LONGER TAKEOFF ROLL', 172, 962);
+
+          roundRectPath(ctx, 172, 1055, 736, 46, 8);
+          ctx.fillStyle = '#1E293B';
+          ctx.fill();
+
+          // Tailwind arrows moving right (pushing tail)
+          for (let w = 0; w < 4; w++) {
+            const wx = lerp(220, 840, ((localT * 1.1 + w * 0.25) % 1));
+            drawForceArrow(ctx, wx - 45, 1008, wx + 45, 1008, PALETTE.windAmber, w === 0 ? 'TAILWIND' : null, null, 4, 'center');
+          }
+
+          const tailX = lerp(210, 835, prog);
+          const tailY = lerp(1045, 995, clamp((prog - 0.82) / 0.18, 0, 1));
+          roundRectPath(ctx, tailX - 42, tailY - 12, 84, 24, 8);
+          ctx.fillStyle = PALETTE.windAmber;
+          ctx.fill();
+
+          // Summary note at bottom of stage (y: 1275..1545)
+          roundRectPath(ctx, 140, 1275, 800, 260, 18);
+          ctx.fillStyle = PALETTE.cardBg;
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.font = "700 22px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.fillText('Headwind adds airspeed over wings at lower ground speed.', 172, 1345);
+          ctx.font = "600 19px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.textSecondary;
+          ctx.fillText('Tailwind lowers airspeed for a given ground speed, needing more runway.', 172, 1405);
+        } else {
+          // Part B (17.5 - 20.0s): Air Density vs. Altitude Gauge
+          const altFt = Math.round(lerp(2000, 38000, easeInOutCubic(invLerp(2.5, 4.7, localT))));
+          const densityPct = Math.round(lerp(94, 27, easeInOutCubic(invLerp(2.5, 4.7, localT))));
+
+          roundRectPath(ctx, 140, 560, 800, 960, 20);
+          ctx.fillStyle = PALETTE.cardBg;
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.weightViolet;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          ctx.textAlign = 'left';
+          ctx.font = "800 20px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.weightOrchid;
+          ctx.fillText('ALTITUDE & AIR DENSITY PROFILE', 176, 612);
+
+          ctx.font = "900 44px 'JetBrains Mono', monospace";
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.fillText(`${altFt.toLocaleString()} FT`, 176, 682);
+
+          ctx.font = "700 22px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.thrustCyan;
+          ctx.fillText(`Relative Air Density: ${densityPct}%`, 176, 732);
+
+          // Air molecule density dots inside stage box (y: 770..1360)
+          roundRectPath(ctx, 176, 770, 728, 570, 16);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.fill();
+
+          const visibleDots = Math.max(10, Math.round((densityPct / 100) * 90));
+          for (let d = 0; d < visibleDots; d++) {
+            const dx = 205 + ((d * 73) % 670);
+            const dy = 805 + Math.floor((d * 73) / 670) * 62 + Math.sin(localT * 3 + d) * 8;
+            ctx.beginPath();
+            ctx.arc(dx, clamp(dy, 795, 1310), 6, 0, Math.PI * 2);
+            ctx.fillStyle = hexToRgba(PALETTE.weightOrchid, 0.65);
+            ctx.fill();
+          }
+
+          ctx.font = "600 19px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.textSecondary;
+          ctx.fillText('Higher altitude has thinner air (lower density), requiring higher speed for lift.', 176, 1412);
+        }
+        ctx.restore();
+      }
+
+      // SCENE 05 (20.0 - 25.0s): Pitch, Roll & Yaw Control Surfaces
+      function renderScene05(ctx, t, localT) {
+        const isYawPhase = localT >= 2.5;
+        const cx = LAYOUT.stage.centerX;
+        const cy = 995;
+
+        const pitchDeflect = !isYawPhase ? Math.sin(localT * 2.2) * 0.65 : 0;
+        const rollDeflect = !isYawPhase ? Math.sin(localT * 1.9 + 0.8) * 0.34 : 0;
+        const yawDeflect = isYawPhase ? Math.sin(localT * 2.4) * 0.65 : 0;
+
+        const cam = {
+          yaw: -0.28 + yawDeflect * 0.55,
+          pitch: 0.72 + pitchDeflect * 0.22,
+          roll: rollDeflect,
+          panX: 0,
+          panY: 0,
+          zoom: 0.98,
+          dist: 1120,
+          fov: 1120
+        };
+
+        draw3DAircraft(ctx, cam, cx, cy, {
+          elevatorAngle: pitchDeflect,
+          aileronRoll: rollDeflect,
+          rudderYaw: yawDeflect,
+          thrustGlow: 0.8
+        });
+
+        // Control surface callout panel in lower stage (y: 1270..1560)
+        ctx.save();
+        roundRectPath(ctx, 140, 1270, 800, 285, 18);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.ctrlTeal;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        if (!isYawPhase) {
+          ctx.font = "900 26px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.thrustCyan;
+          ctx.fillText('PITCH (ELEVATORS) & ROLL (AILERONS)', 172, 1322);
+
+          ctx.font = "700 20px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.fillText('• Elevators on tail pitch the nose up or down.', 172, 1380);
+          ctx.fillText('• Ailerons on outer wings bank the aircraft to roll.', 172, 1426);
+
+          ctx.font = "600 18px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.textSecondary;
+          ctx.fillText('Opposite aileron deflections change wing lift to roll left or right.', 172, 1484);
+        } else {
+          ctx.font = "900 26px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.ctrlTeal;
+          ctx.fillText('YAW (VERTICAL TAIL RUDDER)', 172, 1322);
+
+          ctx.font = "700 20px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.fillText('• Tail rudder deflects airflow to yaw the nose left or right.', 172, 1380);
+
+          ctx.font = "600 18px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.textSecondary;
+          ctx.fillText('Coordinating roll and yaw keeps turns smooth and balanced.', 172, 1436);
+        }
+        ctx.restore();
+      }
+
+      // SCENE 06 (25.0 - 30.0s): Complete Flight Synthesis + Smooth Loop Wrap to 00:00.0
+      function renderScene06(ctx, t, localT) {
+        const wrapP = easeInOutCubic(invLerp(3.6, 4.95, localT));
+        const cx = LAYOUT.stage.centerX;
+        const cy = 1030 + Math.sin(localT * 2.2) * 10;
+
+        const cam = {
+          yaw: lerp(-0.28, -0.32, wrapP) + Math.sin(localT * 1.4) * 0.06 * (1 - wrapP),
+          pitch: lerp(0.75, 0.78, wrapP),
+          roll: lerp(Math.sin(localT * 2) * 0.08, 0, wrapP),
+          panX: 0,
+          panY: 0,
+          zoom: 0.96,
+          dist: 1120,
+          fov: 1120
+        };
+
+        // Smooth streamlines flowing continuously across stage
+        ctx.save();
+        for (let i = 0; i < 4; i++) {
+          const sy = 620 + i * 185;
+          ctx.beginPath();
+          ctx.moveTo(150, sy);
+          ctx.lineTo(930, sy);
+          ctx.strokeStyle = hexToRgba(PALETTE.thrustCyan, 0.16);
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        draw3DAircraft(ctx, cam, cx, cy, { thrustGlow: 0.85 });
+
+        // Four balanced force arrows
+        drawForceArrow(ctx, cx, cy - 55, cx, cy - 235, PALETTE.liftEmerald, 'LIFT', null, 6, 'left');
+        drawForceArrow(ctx, cx, cy + 65, cx, cy + 235, PALETTE.weightViolet, 'WEIGHT', null, 6, 'left');
+        drawForceArrow(ctx, cx - 35, cy - 120, cx - 200, cy - 215, PALETTE.thrustCyan, 'THRUST', null, 6, 'center');
+        drawForceArrow(ctx, cx + 35, cy + 120, cx + 200, cy + 215, PALETTE.dragCoral, 'DRAG', null, 6, 'center');
+
+        // Summary synthesis card at bottom of stage (y: 1320..1575)
+        ctx.save();
+        roundRectPath(ctx, 140, 1320, 800, 245, 18);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.liftEmerald;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = "900 24px 'Inter', sans-serif";
+        ctx.fillStyle = PALETTE.liftMint;
+        ctx.fillText('FLIGHT EQUILIBRIUM & CONTROL', 172, 1372);
+
+        ctx.font = "700 20px 'Inter', sans-serif";
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.fillText('Lift = Weight · Thrust = Drag in steady level cruise', 172, 1424);
+
+        ctx.font = "600 18px 'Inter', sans-serif";
+        ctx.fillStyle = PALETTE.textSecondary;
+        ctx.fillText('Airfoil lift, airspeed, wind & pitch/roll/yaw unite in flight.', 172, 1474);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. MASTER ANIMATION LOOP, RESPONSIVE CANVAS RESIZING & TAP HANDLER
+      // =========================================================================
+      const canvas = document.getElementById('flight-canvas');
+      const ctx = canvas.getContext('2d');
+      const audio = new FlightAudioEngine();
+
+      let masterTime = 0;
+      let lastTs = null;
+      let isPlaying = true;
+      let tapFeedback = { label: '', timer: 0 };
+
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const targetAspect = LOGICAL_W / LOGICAL_H; // 9:16 = 0.5625
+        const screenAspect = vw / vh;
+
+        let w, h;
+        if (screenAspect > targetAspect) {
+          h = vh;
+          w = Math.floor(vh * targetAspect);
+        } else {
+          w = vw;
+          h = Math.floor(vw / targetAspect);
+        }
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.style.width = `${w}px`;
+        canvas.style.height = `${h}px`;
+        canvas.width = Math.max(1, Math.floor(w * dpr));
+        canvas.height = Math.max(1, Math.floor(h * dpr));
+      }
+
+      function drawSkyBackground(ctx, scene, t) {
+        const grad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+        grad.addColorStop(0, PALETTE.bgTop);
+        grad.addColorStop(0.55, PALETTE.bgMid);
+        grad.addColorStop(1, PALETTE.bgBot);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        const gx = LAYOUT.stage.centerX + Math.sin(t * 0.65) * 80;
+        const gy = LAYOUT.stage.heroCenterY + Math.cos(t * 0.5) * 65;
+        const rad = ctx.createRadialGradient(gx, gy, 24, gx, gy, 620);
+        rad.addColorStop(0, hexToRgba(scene.accent, 0.15));
+        rad.addColorStop(0.65, hexToRgba(PALETTE.thrustCyan, 0.05));
+        rad.addColorStop(1, 'rgba(6, 9, 19, 0)');
+        ctx.fillStyle = rad;
+        ctx.fillRect(0, LAYOUT.stage.y0, LOGICAL_W, LAYOUT.stage.maxH);
+      }
+
+      function drawTapIndicator(ctx) {
+        if (tapFeedback.timer <= 0) return;
+        const alpha = clamp(tapFeedback.timer / 0.55, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const w = 230;
+        const h = 64;
+        const x = LOGICAL_W * 0.5 - w * 0.5;
+        const y = LAYOUT.stage.heroCenterY - h * 0.5;
+        roundRectPath(ctx, x, y, w, h, 32);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.thrustCyan;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.font = "800 20px 'Inter', sans-serif";
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(tapFeedback.label, LOGICAL_W * 0.5, y + h * 0.5 + 1);
+        ctx.restore();
+      }
+
+      function renderFrame(t) {
+        const scene = getSceneAtTime(t);
+        const localT = clamp(t - scene.start, 0, scene.end - scene.start);
+
+        ctx.save();
+        ctx.scale(canvas.width / LOGICAL_W, canvas.height / LOGICAL_H);
+
+        drawSkyBackground(ctx, scene, t);
+        drawProgressBar(ctx, t);
+        drawHeaderAndScene(ctx, scene);
+        drawKaraokeSubtitles(ctx, scene, t);
+
+        // Downward-shifted stage (y: 495..1650)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(LAYOUT.stage.x0 - 20, LAYOUT.stage.y0, LAYOUT.stage.maxW + 40, LAYOUT.stage.maxH);
+        ctx.clip();
+
+        switch (scene.id) {
+          case 1:
+            renderScene01(ctx, t, localT);
+            break;
+          case 2:
+            renderScene02(ctx, t, localT);
+            break;
+          case 3:
+            renderScene03(ctx, t, localT);
+            break;
+          case 4:
+            renderScene04(ctx, t, localT);
+            break;
+          case 5:
+            renderScene05(ctx, t, localT);
+            break;
+          case 6:
+            renderScene06(ctx, t, localT);
+            break;
+        }
+        ctx.restore();
+
+        drawTapIndicator(ctx);
+        ctx.restore();
+      }
+
+      function loop(timestamp) {
+        if (lastTs === null) lastTs = timestamp;
+        const dt = clamp((timestamp - lastTs) / 1000, 0, 0.1);
+        lastTs = timestamp;
+
+        if (tapFeedback.timer > 0) {
+          tapFeedback.timer = Math.max(0, tapFeedback.timer - dt);
+        }
+
+        if (isPlaying) {
+          masterTime += dt;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            audio.resetCycle();
+          }
+          audio.update(masterTime, true);
+        }
+
+        renderFrame(masterTime);
+        requestAnimationFrame(loop);
+      }
+
+      // Tap/click anywhere on canvas toggles play/pause & unlocks Web Audio + speechSynthesis
+      canvas.addEventListener('click', () => {
+        audio.unlock();
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastTs = performance.now();
+          audio.lastPhraseKey = '';
+          audio.update(masterTime, true);
+          tapFeedback = { label: 'PLAYING · VOICE ON', timer: 0.55 };
+        } else {
+          audio.stopSpeech();
+          tapFeedback = { label: 'PAUSED', timer: 0.55 };
+        }
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('orientationchange', resizeCanvas);
+
+      resizeCanvas();
+      renderFrame(0);
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

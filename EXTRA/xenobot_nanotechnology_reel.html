@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Xenobot Nanotechnology Inside the Body — 9:16 Motion Reel</title>
+  <!-- Load Space Grotesk and JetBrains Mono for kinetic subtitles and stage callouts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Reset and lock full-viewport plain dark ground */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #0A0B0E;
+      color: #F4F4F6;
+      font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 9:16 vertical reel stage container fitting viewport cleanly with zero scrollbars */
+    .reel-frame {
+      position: relative;
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+      background-color: #0A0B0E;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div class="reel-frame" id="reelFrame">
+    <canvas id="reelCanvas"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* =========================================================================
+       * 1. CONSTANTS, PALETTE & TIMELINE CONFIGURATION (1080x1920 Reference)
+       * ========================================================================= */
+      const REF_W = 1080;
+      const REF_H = 1920;
+      const TOTAL_DURATION = 24.0; // 8 beats * 3.0s each
+
+      const PALETTE = {
+        bgObsidian: "#0A0B0E",
+        bgDrift: "#10141D",
+        alabaster: "#F4F4F6",
+        mutedSlate: "rgba(244, 244, 246, 0.58)",
+        subtleRule: "rgba(244, 244, 246, 0.14)",
+        cyan: "#38BDF8",
+        emerald: "#34D399",
+        amber: "#FBBF24",
+        roseSoft: "#F87171"
+      };
+
+      // Exact 8-beat timeline matching narration, karaoke subtitles, and stage visuals
+      const BEATS = [
+        {
+          id: 0,
+          start: 0.0,
+          end: 3.0,
+          subtitle: "LIVING ROBOTS BUILT FROM CELLS",
+          voiceover: "Xenobots are microscopic living robots built from biological cells, not metal.",
+          stageLabel: "XENOBOT ~0.5 MM",
+          accent: PALETTE.cyan,
+          sfxType: "assemble"
+        },
+        {
+          id: 1,
+          start: 3.0,
+          end: 6.0,
+          subtitle: "TINY HAIR-LIKE CILIA DRIVE MOTION",
+          voiceover: "Tiny hair-like cilia beat rhythmically to propel them through fluid without batteries.",
+          stageLabel: "CILIA PROPULSION",
+          accent: PALETTE.cyan,
+          sfxType: "cilia"
+        },
+        {
+          id: 2,
+          start: 6.0,
+          end: 9.0,
+          subtitle: "SOFT TISSUE MEANS SAFE COMPATIBILITY",
+          voiceover: "Because they are made of cells, they blend naturally with human tissue.",
+          stageLabel: "BIO-COMPATIBLE",
+          accent: PALETTE.emerald,
+          sfxType: "chime"
+        },
+        {
+          id: 3,
+          start: 9.0,
+          end: 12.0,
+          subtitle: "CARRYING MEDICINE TO EXACT TARGETS",
+          voiceover: "Engineers aim to load them with medicine to reach hard-to-treat spots.",
+          stageLabel: "TARGETED DELIVERY",
+          accent: PALETTE.amber,
+          sfxType: "payload"
+        },
+        {
+          id: 4,
+          start: 12.0,
+          end: 15.0,
+          subtitle: "SWEEPING BLOCKAGES AND DEBRIS ASIDE",
+          voiceover: "They can push debris and gather scattered particles into tidy clusters.",
+          stageLabel: "DEBRIS CLEARANCE",
+          accent: PALETTE.amber,
+          sfxType: "sweep"
+        },
+        {
+          id: 5,
+          start: 15.0,
+          end: 18.0,
+          subtitle: "REPAIRS ITSELF THEN BREAKS DOWN",
+          voiceover: "If damaged, they can self-heal, and once their job ends, they biodegrade.",
+          stageLabel: "SELF-HEALS & DEGRADES",
+          accent: PALETTE.emerald,
+          sfxType: "heal"
+        },
+        {
+          id: 6,
+          start: 18.0,
+          end: 21.0,
+          subtitle: "STILL IN EARLY LAB TESTING TODAY",
+          voiceover: "Right now they are in early lab research, facing immune and control challenges.",
+          stageLabel: "PRE-CLINICAL LAB STAGE",
+          accent: PALETTE.amber,
+          sfxType: "tick"
+        },
+        {
+          id: 7,
+          start: 21.0,
+          end: 24.0,
+          subtitle: "PROGRAMMABLE MEDICINE IN THE MAKING",
+          voiceover: "Programmable living tools could reshape medicine, one cell at a time.",
+          stageLabel: "LIVING MEDICINE",
+          accent: PALETTE.cyan,
+          sfxType: "resolve"
+        }
+      ];
+
+      /* =========================================================================
+       * 2. MOTION MATH, SPRING SOLVER & KEYFRAME HELPERS
+       * ========================================================================= */
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      // Smooth S-curve ease-in-out
+      function easeInOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      // Ease-out soft landing
+      function easeOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      // Anticipation -> impact -> settle curve within a normalized beat progress [0..1]
+      function anticipationImpactSettle(u) {
+        const t = clamp(u, 0, 1);
+        if (t < 0.22) {
+          // Slight wind-up / anticipation dip
+          return -0.14 * Math.sin((t / 0.22) * Math.PI);
+        }
+        if (t < 0.58) {
+          // Crisp forward thrust / impact
+          const p = (t - 0.22) / 0.36;
+          return lerp(-0.04, 1.08, easeOutCubic(p));
+        }
+        // Settle back to 1.0
+        const s = (t - 0.58) / 0.42;
+        return lerp(1.08, 1.0, easeInOutCubic(s));
+      }
+
+      // Underdamped spring step for organic cell/camera/label physics
+      function stepSpring(state, target, stiffness, damping, dt) {
+        const safeDt = Math.min(dt, 0.05);
+        const force = (target - state.value) * stiffness;
+        const accel = force - state.velocity * damping;
+        state.velocity += accel * safeDt;
+        state.value += state.velocity * safeDt;
+      }
+
+      /* =========================================================================
+       * 3. PROCEDURAL WEB AUDIO SFX & ENGLISH SPEECH SYNTHESIS NARRATION
+       * ========================================================================= */
+      const AudioEngine = {
+        ctx: null,
+        unlocked: false,
+        lastSpokenBeat: -1,
+
+        unlock() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) {
+                this.ctx = new AudioCtx();
+              }
+            }
+            if (this.ctx && this.ctx.state === "suspended") {
+              this.ctx.resume();
+            }
+            this.unlocked = true;
+          } catch (err) {
+            // Audio context unavailable or blocked
+          }
+        },
+
+        playCue(type) {
+          if (!this.unlocked || !this.ctx || this.ctx.state !== "running") return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+
+            if (type === "assemble") {
+              osc.type = "sine";
+              osc.frequency.setValueAtTime(160, now);
+              osc.frequency.exponentialRampToValueAtTime(340, now + 0.28);
+              gain.gain.setValueAtTime(0.001, now);
+              gain.gain.linearRampToValueAtTime(0.07, now + 0.05);
+              gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.32);
+              osc.start(now);
+              osc.stop(now + 0.34);
+            } else if (type === "cilia") {
+              osc.type = "triangle";
+              osc.frequency.setValueAtTime(210, now);
+              osc.frequency.exponentialRampToValueAtTime(280, now + 0.18);
+              gain.gain.setValueAtTime(0.001, now);
+              gain.gain.linearRampToValueAtTime(0.05, now + 0.04);
+              gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.22);
+              osc.start(now);
+              osc.stop(now + 0.24);
+            } else if (type === "chime") {
+              osc.type = "sine";
+              osc.frequency.setValueAtTime(440, now);
+              osc.frequency.exponentialRampToValueAtTime(660, now + 0.25);
+              gain.gain.setValueAtTime(0.001, now);
+              gain.gain.linearRampToValueAtTime(0.055, now + 0.03);
+              gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.32);
+              osc.start(now);
+              osc.stop(now + 0.34);
+            } else if (type === "payload") {
+              osc.type = "sine";
+              osc.frequency.setValueAtTime(520, now);
+              osc.frequency.setValueAtTime(780, now + 0.09);
+              gain.gain.setValueAtTime(0.001, now);
+              gain.gain.linearRampToValueAtTime(0.055, now + 0.02);
+              gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.25);
+              osc.start(now);
+              osc.stop(now + 0.27);
+            } else if (type === "sweep") {
+              osc.type = "sine";
+              osc.frequency.setValueAtTime(300, now);
+              osc.frequency.exponentialRampToValueAtTime(190, now + 0.26);
+              gain.gain.setValueAtTime(0.001, now);
+              gain.gain.linearRampToValueAtTime(0.06, now + 0.05);
+              gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.3);
+              osc.start(now);
+              osc.stop(now + 0.32);
+            } else if (type === "heal") {
+              osc.type = "sine";
+              osc.frequency.setValueAtTime(392, now);
+              osc.frequency.exponentialRampToValueAtTime(587.33, now + 0.34);
+              gain.gain.setValueAtTime(0.001, now);
+              gain.gain.linearRampToValueAtTime(0.055, now + 0.06);
+              gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.38);
+              osc.start(now);
+              osc.stop(now + 0.4);
+            } else if (type === "tick") {
+              osc.type = "triangle";
+              osc.frequency.setValueAtTime(620, now);
+              gain.gain.setValueAtTime(0.001, now);
+              gain.gain.linearRampToValueAtTime(0.045, now + 0.015);
+              gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.09);
+              osc.start(now);
+              osc.stop(now + 0.1);
+            } else {
+              // resolve
+              osc.type = "sine";
+              osc.frequency.setValueAtTime(330, now);
+              osc.frequency.exponentialRampToValueAtTime(495, now + 0.42);
+              gain.gain.setValueAtTime(0.001, now);
+              gain.gain.linearRampToValueAtTime(0.065, now + 0.06);
+              gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.48);
+              osc.start(now);
+              osc.stop(now + 0.5);
+            }
+          } catch (err) {
+            // Ignore audio scheduling errors
+          }
+        },
+
+        speakBeat(beat, force) {
+          if (!this.unlocked) return;
+          if (!force && this.lastSpokenBeat === beat.id) return;
+          this.lastSpokenBeat = beat.id;
+          try {
+            if ("speechSynthesis" in window) {
+              window.speechSynthesis.cancel();
+              const utter = new SpeechSynthesisUtterance(beat.voiceover);
+              utter.lang = "en-US";
+              utter.rate = 1.05;
+              utter.pitch = 1.02;
+              utter.volume = 0.92;
+              window.speechSynthesis.speak(utter);
+            }
+          } catch (err) {
+            // Speech synthesis may be unavailable in headless environments
+          }
+        },
+
+        stopSpeech() {
+          try {
+            if ("speechSynthesis" in window) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (err) {
+            // Ignore
+          }
+        }
+      };
+
+      /* =========================================================================
+       * 4. CANVAS SETUP & RESPONSIVE 9:16 SCALING
+       * ========================================================================= */
+      const canvas = document.getElementById("reelCanvas");
+      const ctx = canvas.getContext("2d");
+      const reelFrame = document.getElementById("reelFrame");
+
+      let viewWidth = 540;
+      let viewHeight = 960;
+      let scaleRatio = 0.5;
+
+      function resizeCanvas() {
+        try {
+          const rect = reelFrame.getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          viewWidth = Math.max(240, rect.width);
+          viewHeight = Math.max(426, rect.height);
+          canvas.width = Math.round(viewWidth * dpr);
+          canvas.height = Math.round(viewHeight * dpr);
+          scaleRatio = viewWidth / REF_W;
+          ctx.setTransform(dpr * scaleRatio, 0, 0, dpr * scaleRatio, 0, 0);
+        } catch (err) {
+          // Fallback transform
+        }
+      }
+
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      /* =========================================================================
+       * 5. CONTINUOUS CAMERA & CELLULAR SIMULATION STATE
+       * ========================================================================= */
+      let timelineSec = 0;
+      let isPlaying = true;
+      let lastFrameTime = null;
+      let prevBeatIdx = -1;
+
+      // Single continuous camera state across all 8 beats
+      const camera = {
+        x: { value: 0, velocity: 0 },
+        y: { value: 0, velocity: 0 },
+        zoom: { value: 1.0, velocity: 0 },
+        roll: { value: 0, velocity: 0 }
+      };
+
+      // Stage label spring state
+      const labelSpring = {
+        scale: { value: 1.0, velocity: 0 },
+        offsetY: { value: 0, velocity: 0 }
+      };
+
+      // Deterministic cellular cluster nodes forming the xenobot core
+      const cellNodes = [
+        { bx: -76, by: -52, r: 44, phase: 0.0 },
+        { bx: 0,   by: -78, r: 48, phase: 0.9 },
+        { bx: 78,  by: -48, r: 43, phase: 1.7 },
+        { bx: -92, by: 24,  r: 46, phase: 2.4 },
+        { bx: -14, by: 8,   r: 54, phase: 3.1 },
+        { bx: 68,  by: 28,  r: 45, phase: 3.9 },
+        { bx: -48, by: 82,  r: 42, phase: 4.6 },
+        { bx: 36,  by: 84,  r: 41, phase: 5.3 }
+      ];
+
+      // Ambient subtle background micro-motifs (low-opacity depth markers on plain obsidian ground)
+      const bgMotifs = [
+        { x: 180, y: 510, r: 6, depth: 0.25 },
+        { x: 890, y: 580, r: 5, depth: 0.35 },
+        { x: 220, y: 1280, r: 7, depth: 0.4 },
+        { x: 860, y: 1340, r: 6, depth: 0.3 }
+      ];
+
+      // Debris particles for Beat 5 (sweeping blockages and debris aside)
+      const debrisItems = [
+        { sx: 210, sy: 760, tx: 780, ty: 610, r: 16, phase: 0.0 },
+        { sx: 255, sy: 880, tx: 825, ty: 740, r: 13, phase: 0.6 },
+        { sx: 195, sy: 995, tx: 790, ty: 885, r: 18, phase: 1.2 },
+        { sx: 270, sy: 1110, tx: 765, ty: 1030, r: 14, phase: 1.9 },
+        { sx: 225, sy: 660, tx: 735, ty: 525, r: 12, phase: 2.5 }
+      ];
+
+      // Compute continuous camera targets for each beat (one unified camera journey)
+      function getCameraTargets(beatIdx, u, globalT) {
+        const thrust = anticipationImpactSettle(u);
+        switch (beatIdx) {
+          case 0: // Beat 1: Gentle steadicam glide as cells assemble
+            return {
+              x: lerp(-45, 0, easeInOutCubic(u)),
+              y: lerp(24, 0, easeOutCubic(u)),
+              zoom: lerp(0.92, 1.0, 0.5 + 0.5 * thrust),
+              roll: Math.sin(globalT * 1.1) * 0.012
+            };
+          case 1: // Beat 2: Smooth push-in on beating cilia
+            return {
+              x: lerp(0, 38, easeInOutCubic(u)),
+              y: lerp(0, -28, easeInOutCubic(u)),
+              zoom: lerp(1.0, 1.14, easeInOutCubic(u)),
+              roll: Math.sin(globalT * 1.6) * 0.018
+            };
+          case 2: // Beat 3: Parallax sweep across bio-compatible vessel plane
+            return {
+              x: lerp(38, -32, easeInOutCubic(u)),
+              y: lerp(-28, 18, easeInOutCubic(u)),
+              zoom: lerp(1.14, 1.02, easeInOutCubic(u)),
+              roll: -0.015 * Math.sin(u * Math.PI)
+            };
+          case 3: // Beat 4: Truck right following payload delivery track
+            return {
+              x: lerp(-32, 54, easeInOutCubic(u)),
+              y: lerp(18, -10, easeInOutCubic(u)),
+              zoom: lerp(1.02, 1.08, easeInOutCubic(u)),
+              roll: 0.014 * Math.sin(u * Math.PI)
+            };
+          case 4: // Beat 5: Arc-in spiral onto debris sweep
+            return {
+              x: lerp(54, -24, easeInOutCubic(u)) + Math.cos(u * Math.PI) * 18,
+              y: lerp(-10, 16, easeInOutCubic(u)) + Math.sin(u * Math.PI) * 22,
+              zoom: lerp(1.08, 1.12, easeInOutCubic(u)),
+              roll: Math.sin(u * Math.PI * 2) * 0.02
+            };
+          case 5: // Beat 6: Close-up self-healing & biodegradable breakdown
+            return {
+              x: lerp(-24, 0, easeInOutCubic(u)),
+              y: lerp(16, -12, easeInOutCubic(u)),
+              zoom: lerp(1.12, 1.05, easeInOutCubic(u)),
+              roll: 0.008 * Math.cos(globalT * 1.2)
+            };
+          case 6: // Beat 7: Analytical warm-to-cool shift & steady readout hold
+            return {
+              x: lerp(0, -18, easeInOutCubic(u)),
+              y: lerp(-12, 8, easeInOutCubic(u)),
+              zoom: lerp(1.05, 0.98, easeInOutCubic(u)),
+              roll: 0
+            };
+          default: // Beat 8: Arc-out spiral wrapping seamlessly into Beat 1 start
+            return {
+              x: lerp(-18, -45, easeInOutCubic(u)) + Math.sin(u * Math.PI) * 24,
+              y: lerp(8, 24, easeInOutCubic(u)) - Math.sin(u * Math.PI) * 20,
+              zoom: lerp(0.98, 0.92, easeInOutCubic(u)),
+              roll: lerp(0, Math.sin(0) * 0.012, easeInOutCubic(u))
+            };
+        }
+      }
+
+      /* =========================================================================
+       * 6. BACKGROUND RENDERER (PLAIN OBSIDIAN GROUND + SUBTLE DEPTH DRIFT)
+       * ========================================================================= */
+      function drawPlainBackground(t, beatIdx) {
+        // Warm-to-cool subtle color temperature drift in Beat 7, otherwise plain obsidian ground
+        let driftCenter = PALETTE.bgDrift;
+        if (beatIdx === 6) {
+          driftCenter = "#131722";
+        } else if (beatIdx === 7) {
+          driftCenter = "#0E1520";
+        }
+
+        const driftX = REF_W * 0.5 + Math.sin(t * 0.45) * 140;
+        const driftY = REF_H * 0.46 + Math.cos(t * 0.35) * 160;
+
+        const grad = ctx.createRadialGradient(
+          driftX,
+          driftY,
+          80,
+          REF_W * 0.5,
+          REF_H * 0.5,
+          REF_W * 0.95
+        );
+        grad.addColorStop(0, driftCenter);
+        grad.addColorStop(0.65, PALETTE.bgObsidian);
+        grad.addColorStop(1, PALETTE.bgObsidian);
+
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, REF_W, REF_H);
+
+        // Subtle parallax depth micro-dots on the plain background
+        for (let i = 0; i < bgMotifs.length; i++) {
+          const m = bgMotifs[i];
+          const px = m.x - camera.x.value * m.depth;
+          const py = m.y - camera.y.value * m.depth;
+          ctx.beginPath();
+          ctx.arc(px, py, m.r, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(244, 244, 246, 0.05)";
+          ctx.fill();
+        }
+      }
+
+      /* =========================================================================
+       * 7. TOP HAIRLINE PROGRESS BAR (y: 0-2px) & KARAOKE SUBTITLES (y: 88-310px)
+       * ========================================================================= */
+      function drawTopProgressBar(t, accentColor) {
+        const progress = clamp(t / TOTAL_DURATION, 0, 1);
+
+        // Subtle full-width track at y: 0-2px
+        ctx.fillStyle = "rgba(244, 244, 246, 0.10)";
+        ctx.fillRect(0, 0, REF_W, 2);
+
+        // Active 2px progress indicator
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(0, 0, REF_W * progress, 2);
+      }
+
+      function drawKaraokeSubtitles(beat, u) {
+        // Region strictly within x: 72..1008 (width 936), y: 88..310
+        const maxWidth = 936;
+        const centerX = REF_W * 0.5;
+        const words = beat.subtitle.split(" ");
+
+        // Break into clean 2 lines for big-font mobile legibility
+        const mid = Math.ceil(words.length / 2);
+        const lines = [
+          words.slice(0, mid).map((w, idx) => ({ word: w, globalIdx: idx })),
+          words.slice(mid).map((w, idx) => ({ word: w, globalIdx: mid + idx }))
+        ];
+
+        // Progressive word highlight synced across beat window [0.05 .. 0.88]
+        const sweepProgress = clamp((u - 0.05) / 0.83, 0, 1);
+        const activeFloat = sweepProgress * words.length;
+        const activeIdx = Math.min(words.length - 1, Math.floor(activeFloat));
+
+        const baseFontSize = 62;
+        const lineHeight = 84;
+        const startY = 136;
+
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        lines.forEach((lineWords, lineIdx) => {
+          const lineText = lineWords.map((item) => item.word).join(" ");
+          ctx.font = `700 ${baseFontSize}px 'Space Grotesk', sans-serif`;
+          const measured = ctx.measureText(lineText).width;
+          const fitScale = measured > maxWidth ? maxWidth / measured : 1;
+
+          const y = startY + lineIdx * lineHeight;
+          const spaceWidth = ctx.measureText(" ").width * fitScale;
+
+          // Compute total width of line to position each word cleanly
+          const wordWidths = lineWords.map((item) => ctx.measureText(item.word).width * fitScale);
+          const totalLineW =
+            wordWidths.reduce((acc, w) => acc + w, 0) +
+            spaceWidth * Math.max(0, lineWords.length - 1);
+
+          let cursorX = centerX - totalLineW * 0.5;
+
+          lineWords.forEach((item, wPos) => {
+            const wWidth = wordWidths[wPos];
+            const wordCenterX = cursorX + wWidth * 0.5;
+            const isCurrent = item.globalIdx === activeIdx;
+            const isSpoken = item.globalIdx < activeIdx;
+
+            // Karaoke pop/scale on currently active word
+            let wordScale = 1.0;
+            if (isCurrent) {
+              const localFrac = clamp(activeFloat - activeIdx, 0, 1);
+              wordScale = 1.0 + 0.11 * Math.sin(localFrac * Math.PI);
+            }
+
+            ctx.save();
+            ctx.translate(wordCenterX, y);
+            ctx.scale(fitScale * wordScale, fitScale * wordScale);
+            ctx.font = `700 ${baseFontSize}px 'Space Grotesk', sans-serif`;
+
+            if (isCurrent) {
+              ctx.fillStyle = beat.accent;
+            } else if (isSpoken) {
+              ctx.fillStyle = PALETTE.alabaster;
+            } else {
+              ctx.fillStyle = "rgba(244, 244, 246, 0.42)";
+            }
+
+            ctx.fillText(item.word, 0, 0);
+            ctx.restore();
+
+            cursorX += wWidth + spaceWidth;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      /* =========================================================================
+       * 8. CENTRAL FOCAL STAGE RENDERER (y: 420-1420px, x: 110-970px)
+       * ========================================================================= */
+      // Reusable xenobot biological assembly with optional cilia, payload pocket, or damage nick
+      function drawXenobotBody(opts) {
+        const {
+          cx,
+          cy,
+          scale = 1,
+          t = 0,
+          ciliaActive = false,
+          assemblyFactor = 1,
+          accent = PALETTE.cyan,
+          hasPayload = false,
+          payloadProgress = 0,
+          healFactor = 1,
+          dissolveFactor = 0
+        } = opts;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = clamp(1 - dissolveFactor, 0.15, 1);
+
+        // Draw rhythmic hair-like cilia around perimeter (Beat 2 & motion beats)
+        if (ciliaActive) {
+          const ciliaCount = 26;
+          for (let i = 0; i < ciliaCount; i++) {
+            const angle = (i / ciliaCount) * Math.PI * 2;
+            const wave = Math.sin(t * 11 - i * 0.65) * 0.34;
+            const baseR = 98 + Math.sin(angle * 3) * 8;
+            const tipR = baseR + 28;
+
+            const bx = Math.cos(angle) * baseR;
+            const by = Math.sin(angle) * baseR;
+            const tx = Math.cos(angle + wave * 0.35) * tipR;
+            const ty = Math.sin(angle + wave * 0.35) * tipR;
+
+            ctx.beginPath();
+            ctx.moveTo(bx, by);
+            ctx.quadraticCurveTo(
+              (bx + tx) * 0.5 + Math.cos(angle + Math.PI * 0.5) * wave * 24,
+              (by + ty) * 0.5 + Math.sin(angle + Math.PI * 0.5) * wave * 24,
+              tx,
+              ty
+            );
+            ctx.strokeStyle = PALETTE.cyan;
+            ctx.lineWidth = 3.2;
+            ctx.lineCap = "round";
+            ctx.stroke();
+          }
+        }
+
+        // Assemble or disperse living cell nodes
+        for (let i = 0; i < cellNodes.length; i++) {
+          const n = cellNodes[i];
+          const spreadAngle = (i / cellNodes.length) * Math.PI * 2 + 0.4;
+          const scatterDist = (1 - assemblyFactor) * 190 + dissolveFactor * 140;
+
+          const pulse = 1 + 0.045 * Math.sin(t * 3.4 + n.phase);
+          const nx = n.bx * assemblyFactor + Math.cos(spreadAngle) * scatterDist;
+          const ny = n.by * assemblyFactor + Math.sin(spreadAngle) * scatterDist;
+          const nr = n.r * pulse * (1 - dissolveFactor * 0.35);
+
+          // Outer cell membrane
+          ctx.beginPath();
+          ctx.arc(nx, ny, nr, 0, Math.PI * 2);
+          ctx.fillStyle = i % 2 === 0 ? "rgba(56, 189, 248, 0.20)" : "rgba(52, 211, 153, 0.18)";
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = i % 2 === 0 ? PALETTE.cyan : PALETTE.emerald;
+          ctx.stroke();
+
+          // Inner cell nucleus
+          ctx.beginPath();
+          ctx.arc(nx, ny, nr * 0.34, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(244, 244, 246, 0.24)";
+          ctx.fill();
+        }
+
+        // Self-healing notch indicator when healFactor < 1
+        if (healFactor < 0.98) {
+          const notchRadius = 26 * (1 - healFactor);
+          ctx.beginPath();
+          ctx.arc(54, -22, notchRadius, 0, Math.PI * 2);
+          ctx.fillStyle = PALETTE.bgObsidian;
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = PALETTE.emerald;
+          ctx.stroke();
+        }
+
+        // Payload pocket & amber therapeutic cargo
+        if (hasPayload) {
+          ctx.beginPath();
+          ctx.arc(0, 0, 28, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(251, 191, 36, 0.16)";
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = PALETTE.amber;
+          ctx.stroke();
+
+          const cargoOffset = payloadProgress * 18;
+          ctx.beginPath();
+          ctx.arc(cargoOffset, 0, 13, 0, Math.PI * 2);
+          ctx.fillStyle = PALETTE.amber;
+          ctx.fill();
+        }
+
+        // Subtle accent ring highlight
+        ctx.beginPath();
+        ctx.arc(0, 0, 126 + Math.sin(t * 2.5) * 4, 0, Math.PI * 2);
+        ctx.strokeStyle = accent;
+        ctx.globalAlpha = clamp((1 - dissolveFactor) * 0.25, 0.05, 0.25);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // Single concise stage pill badge inside focal stage (y: 420..1420)
+      function drawStagePill(text, accent, x, y, scaleVal) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scaleVal, scaleVal);
+
+        ctx.font = "700 28px 'JetBrains Mono', monospace";
+        const textW = ctx.measureText(text).width;
+        const padX = 34;
+        const boxW = textW + padX * 2;
+        const boxH = 62;
+
+        ctx.beginPath();
+        ctx.roundRect(-boxW * 0.5, -boxH * 0.5, boxW, boxH, 31);
+        ctx.fillStyle = "rgba(16, 20, 29, 0.92)";
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = accent;
+        ctx.stroke();
+
+        ctx.fillStyle = PALETTE.alabaster;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, 0, 1);
+
+        ctx.restore();
+      }
+
+      function drawFocalStage(beat, u, globalT) {
+        // Focal stage bounds: x in [110..970], y in [420..1420]
+        const stageCenterX = 540;
+        const stageCenterY = 890;
+        const pillY = 1280; // Well above bottom safe zone (y: 1540..1920)
+
+        ctx.save();
+        // Apply unified camera transform relative to focal center
+        ctx.translate(stageCenterX - camera.x.value, stageCenterY - camera.y.value);
+        ctx.rotate(camera.roll.value);
+        ctx.scale(camera.zoom.value, camera.zoom.value);
+        ctx.translate(-stageCenterX, -stageCenterY);
+
+        if (beat.id === 0) {
+          // Beat 1: Living cells spring-assembling into a xenobot
+          const assemble = clamp(easeOutCubic(u * 1.25), 0, 1);
+          drawXenobotBody({
+            cx: stageCenterX,
+            cy: stageCenterY,
+            scale: 1.35,
+            t: globalT,
+            ciliaActive: false,
+            assemblyFactor: assemble,
+            accent: PALETTE.cyan
+          });
+        } else if (beat.id === 1) {
+          // Beat 2: Cilia propulsion & vector swim path draw
+          const swimX = lerp(-120, 120, easeInOutCubic(u));
+          const swimY = Math.sin(u * Math.PI * 2) * 34;
+
+          // Trimmed vector swim path
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(360, stageCenterY + 150);
+          ctx.bezierCurveTo(470, stageCenterY + 110, 600, stageCenterY + 190, 720, stageCenterY + 150);
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+          ctx.lineWidth = 4;
+          ctx.setLineDash([12, 12]);
+          ctx.stroke();
+          ctx.restore();
+
+          drawXenobotBody({
+            cx: stageCenterX + swimX,
+            cy: stageCenterY + swimY,
+            scale: 1.28,
+            t: globalT,
+            ciliaActive: true,
+            assemblyFactor: 1,
+            accent: PALETTE.cyan
+          });
+        } else if (beat.id === 2) {
+          // Beat 3: Soft tissue / vessel track compatibility with emerald accent
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(160, stageCenterY - 190, 760, 380, 190);
+          ctx.strokeStyle = "rgba(52, 211, 153, 0.28)";
+          ctx.lineWidth = 4;
+          ctx.stroke();
+
+          // Soft red-cell / tissue spheres gliding harmoniously alongside
+          const driftOffset = Math.sin(u * Math.PI * 2) * 48;
+          const bioMarkers = [
+            { x: 300 + driftOffset, y: stageCenterY - 85, r: 34 },
+            { x: 770 - driftOffset, y: stageCenterY + 85, r: 38 }
+          ];
+          bioMarkers.forEach((b) => {
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(52, 211, 153, 0.16)";
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = PALETTE.emerald;
+            ctx.stroke();
+          });
+          ctx.restore();
+
+          drawXenobotBody({
+            cx: stageCenterX + Math.sin(u * Math.PI) * 35,
+            cy: stageCenterY,
+            scale: 1.25,
+            t: globalT,
+            ciliaActive: true,
+            assemblyFactor: 1,
+            accent: PALETTE.emerald
+          });
+        } else if (beat.id === 3) {
+          // Beat 4: Precision drug & payload delivery toward target ring
+          const travel = easeInOutCubic(u);
+          const botX = lerp(330, 670, travel);
+          const targetX = 760;
+
+          // Target ring
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(targetX, stageCenterY, 54, 0, Math.PI * 2);
+          ctx.strokeStyle = PALETTE.amber;
+          ctx.lineWidth = 3.5;
+          ctx.setLineDash([10, 8]);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(targetX, stageCenterY, 14, 0, Math.PI * 2);
+          ctx.fillStyle = PALETTE.amber;
+          ctx.fill();
+          ctx.restore();
+
+          drawXenobotBody({
+            cx: botX,
+            cy: stageCenterY,
+            scale: 1.18,
+            t: globalT,
+            ciliaActive: true,
+            assemblyFactor: 1,
+            accent: PALETTE.amber,
+            hasPayload: true,
+            payloadProgress: travel
+          });
+        } else if (beat.id === 4) {
+          // Beat 5: Sweeping blockages and debris aside with follow-through
+          const sweepP = easeInOutCubic(u);
+
+          // Move debris particles from left cluster toward right cleared zone
+          for (let i = 0; i < debrisItems.length; i++) {
+            const d = debrisItems[i];
+            const delayedP = clamp((sweepP - i * 0.08) / 0.75, 0, 1);
+            const lagCurve = anticipationImpactSettle(delayedP);
+            const dx = lerp(d.sx, d.tx, lagCurve);
+            const dy = lerp(d.sy, d.ty, lagCurve);
+
+            ctx.beginPath();
+            ctx.arc(dx, dy, d.r, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(251, 191, 36, 0.24)";
+            ctx.fill();
+            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = PALETTE.amber;
+            ctx.stroke();
+          }
+
+          drawXenobotBody({
+            cx: lerp(390, 610, sweepP),
+            cy: stageCenterY + Math.sin(sweepP * Math.PI * 2) * 35,
+            scale: 1.22,
+            t: globalT,
+            ciliaActive: true,
+            assemblyFactor: 1,
+            accent: PALETTE.amber
+          });
+        } else if (beat.id === 5) {
+          // Beat 6: Self-healing first half [0..0.55], then gentle biodegradable breakdown [0.55..1.0]
+          let healVal = 1;
+          let dissolveVal = 0;
+          if (u < 0.55) {
+            const hP = u / 0.55;
+            healVal = hP < 0.25 ? 0.25 : lerp(0.25, 1.0, easeOutCubic((hP - 0.25) / 0.75));
+          } else {
+            const dP = (u - 0.55) / 0.45;
+            dissolveVal = easeInOutCubic(dP) * 0.72;
+          }
+
+          drawXenobotBody({
+            cx: stageCenterX,
+            cy: stageCenterY,
+            scale: 1.32,
+            t: globalT,
+            ciliaActive: u < 0.75,
+            assemblyFactor: 1,
+            accent: PALETTE.emerald,
+            healFactor: healVal,
+            dissolveFactor: dissolveVal
+          });
+        } else if (beat.id === 6) {
+          // Beat 7: Current lab research reality & control ring
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(stageCenterX, stageCenterY, 195, 0, Math.PI * 2);
+          ctx.strokeStyle = "rgba(251, 191, 36, 0.36)";
+          ctx.lineWidth = 3;
+          ctx.setLineDash([16, 14]);
+          ctx.stroke();
+          ctx.restore();
+
+          drawXenobotBody({
+            cx: stageCenterX,
+            cy: stageCenterY,
+            scale: 1.2,
+            t: globalT,
+            ciliaActive: false,
+            assemblyFactor: 1,
+            accent: PALETTE.amber
+          });
+        } else {
+          // Beat 8: Future outlook & seamless loop wrap back toward Beat 1
+          const wrapP = easeInOutCubic(u);
+          drawXenobotBody({
+            cx: stageCenterX,
+            cy: stageCenterY,
+            scale: lerp(1.22, 1.35, wrapP),
+            t: globalT,
+            ciliaActive: wrapP < 0.5,
+            assemblyFactor: lerp(1.0, 0.88, wrapP),
+            accent: PALETTE.cyan
+          });
+        }
+
+        ctx.restore();
+
+        // Secondary label pill in focal stage (kept strictly inside y: 420..1420)
+        drawStagePill(
+          beat.stageLabel,
+          beat.accent,
+          stageCenterX,
+          pillY,
+          labelSpring.scale.value
+        );
+      }
+
+      /* =========================================================================
+       * 9. MAIN ANIMATION LOOP & PLAY/PAUSE INTERACTION (ZERO BUTTONS)
+       * ========================================================================= */
+      function getActiveBeat(t) {
+        const clampedT = clamp(t, 0, TOTAL_DURATION - 0.0001);
+        for (let i = 0; i < BEATS.length; i++) {
+          if (clampedT >= BEATS[i].start && clampedT < BEATS[i].end) {
+            return { beat: BEATS[i], index: i };
+          }
+        }
+        return { beat: BEATS[BEATS.length - 1], index: BEATS.length - 1 };
+      }
+
+      function tick(timestamp) {
+        if (lastFrameTime === null) {
+          lastFrameTime = timestamp;
+        }
+        const rawDt = (timestamp - lastFrameTime) / 1000;
+        lastFrameTime = timestamp;
+        const dt = Math.min(rawDt, 0.05);
+
+        if (isPlaying) {
+          timelineSec += dt;
+          if (timelineSec >= TOTAL_DURATION) {
+            // Seamless loop wrap
+            timelineSec = timelineSec % TOTAL_DURATION;
+          }
+        }
+
+        const { beat, index } = getActiveBeat(timelineSec);
+        const beatLocalU = clamp((timelineSec - beat.start) / (beat.end - beat.start), 0, 1);
+
+        // Trigger beat transition audio cue, voiceover, and spring pop once per beat entry
+        if (index !== prevBeatIdx) {
+          prevBeatIdx = index;
+          labelSpring.scale.velocity = 2.6;
+          if (isPlaying) {
+            AudioEngine.playCue(beat.sfxType);
+            AudioEngine.speakBeat(beat, false);
+          }
+        }
+
+        // Step continuous camera springs toward target beat camera pose
+        const camTarget = getCameraTargets(index, beatLocalU, timelineSec);
+        stepSpring(camera.x, camTarget.x, 42, 11, dt);
+        stepSpring(camera.y, camTarget.y, 42, 11, dt);
+        stepSpring(camera.zoom, camTarget.zoom, 38, 10.5, dt);
+        stepSpring(camera.roll, camTarget.roll, 40, 11, dt);
+
+        // Step stage label pill spring back to settle scale 1.0
+        stepSpring(labelSpring.scale, 1.0, 140, 14, dt);
+
+        // Render plain dark obsidian ground + top hairline bar + karaoke subtitles + focal stage
+        drawPlainBackground(timelineSec, index);
+        drawTopProgressBar(timelineSec, beat.accent);
+        drawKaraokeSubtitles(beat, beatLocalU);
+        drawFocalStage(beat, beatLocalU, timelineSec);
+
+        requestAnimationFrame(tick);
+      }
+
+      // Tapping/clicking the canvas unlocks Web Audio + speechSynthesis and toggles play/pause
+      reelFrame.addEventListener("click", function () {
+        AudioEngine.unlock();
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          const { beat } = getActiveBeat(timelineSec);
+          AudioEngine.playCue(beat.sfxType);
+          AudioEngine.speakBeat(beat, true);
+        } else {
+          AudioEngine.stopSpeech();
+        }
+      });
+
+      // Start immediately on load via requestAnimationFrame
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

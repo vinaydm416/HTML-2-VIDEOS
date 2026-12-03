@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Context Window — 9:16 Motion Graphics Reel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Reset and vertical 9:16 obsidian stage styling */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #0A0B0E;
+      color: #F4F4F6;
+      font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Full-bleed responsive container holding the 9:16 vertical reel */
+    #reel-viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0A0B0E;
+      cursor: pointer;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: #0A0B0E;
+    }
+  </style>
+</head>
+<body>
+  <div id="reel-viewport" aria-label="AI Context Window Motion Reel">
+    <canvas id="reel-canvas"></canvas>
+  </div>
+
+  <script>
+    /**
+     * AI Context Window — Continuous 27s (9-Beat x 3.0s) 9:16 Motion Graphics Reel
+     * Reference coordinate space: 1080 x 1920 scaled smoothly to any viewport.
+     * Strict spatial zones:
+     *   - Top Progress Hairline: y 0..2px, x 0..1080px
+     *   - Top Karaoke Subtitles: y 88..310px, x 72..1008px (max 2-3 lines, word sweep/highlight/scale)
+     *   - Central Focal Stage: y 420..1420px, x 110..970px (>=90px clearance below subtitle zone)
+     *   - Bottom Safe Zone: y 1540..1920px (kept open and clear)
+     * Zero UI buttons: clicking/tapping anywhere toggles play/pause and unlocks audio/TTS.
+     */
+    (function () {
+      const REF_W = 1080;
+      const REF_H = 1920;
+      const TOTAL_DURATION = 27.0;
+      const BEAT_DURATION = 3.0;
+
+      // Color palette tokens
+      const COLORS = {
+        bg: '#0A0B0E',
+        bgElevated: '#11141B',
+        ink: '#F4F4F6',
+        muted: '#8B93A5',
+        cyan: '#38BDF8',
+        amber: '#FBBF24',
+        emerald: '#34D399',
+        rose: '#FB7185',
+        grid: 'rgba(244, 244, 246, 0.045)'
+      };
+
+      // 9-beat narrative specification (00:00 to 00:27)
+      const BEATS = [
+        {
+          index: 0,
+          start: 0,
+          end: 3,
+          label: 'CONTEXT WINDOW',
+          subtitle: 'An AI context window is its active working memory.',
+          narration: 'An AI context window is its active working memory.',
+          sfxType: 'lock'
+        },
+        {
+          index: 1,
+          start: 3,
+          end: 6,
+          label: 'MEASURED IN TOKENS',
+          subtitle: 'Size is measured in tokens, not whole words or pages.',
+          narration: 'Size is measured in tokens, not whole words or pages.',
+          sfxType: 'tokens'
+        },
+        {
+          index: 2,
+          start: 6,
+          end: 9,
+          label: 'PROMPTS + HISTORY + DATA',
+          subtitle: 'Prompts, chat history, docs, and replies all share this space.',
+          narration: 'Prompts, chat history, docs, and replies all share this space.',
+          sfxType: 'bays'
+        },
+        {
+          index: 3,
+          start: 9,
+          end: 12,
+          label: 'LONGER INPUTS AT ONCE',
+          subtitle: 'A larger window lets the model hold more context at once.',
+          narration: 'A larger window lets the model hold more context at once.',
+          sfxType: 'swell'
+        },
+        {
+          index: 4,
+          start: 12,
+          end: 15,
+          label: 'EARLIEST TOKENS EXIT',
+          subtitle: 'Once full, the oldest tokens slide out of view.',
+          narration: 'Once full, the oldest tokens slide out of view.',
+          sfxType: 'slideExit'
+        },
+        {
+          index: 5,
+          start: 15,
+          end: 18,
+          label: 'RELEVANCE OVER VOLUME',
+          subtitle: 'More tokens can add noise if irrelevant details crowd in.',
+          narration: 'More tokens can add noise if irrelevant details crowd in.',
+          sfxType: 'spotlight'
+        },
+        {
+          index: 6,
+          start: 18,
+          end: 21,
+          label: 'MEMORY & LATENCY COST',
+          subtitle: 'Bigger windows also raise compute cost and response time.',
+          narration: 'Bigger windows also raise compute cost and response time.',
+          sfxType: 'compute'
+        },
+        {
+          index: 7,
+          start: 21,
+          end: 24,
+          label: 'CURATED CONTEXT WINS',
+          subtitle: 'Targeted retrieval keeps answers sharp without bloating context.',
+          narration: 'Targeted retrieval keeps answers sharp without bloating context.',
+          sfxType: 'curate'
+        },
+        {
+          index: 8,
+          start: 24,
+          end: 27,
+          label: 'ONE ACTIVE WINDOW',
+          subtitle: 'Every reply depends on what fits inside the window.',
+          narration: 'Every reply depends on what fits inside the window.',
+          sfxType: 'resolve'
+        }
+      ];
+
+      // Precompute word timing slices inside each 3.0s beat for karaoke highlighting
+      BEATS.forEach((beat) => {
+        const words = beat.subtitle.split(/\s+/);
+        // Reserve first 0.22s for lead-in and use 2.45s across words so every word completes cleanly
+        const span = 2.42;
+        const step = span / words.length;
+        beat.wordItems = words.map((word, idx) => ({
+          text: word,
+          start: 0.16 + idx * step,
+          end: 0.16 + (idx + 1) * step + 0.14
+        }));
+      });
+
+      const canvas = document.getElementById('reel-canvas');
+      const viewport = document.getElementById('reel-viewport');
+      const ctx = canvas.getContext('2d');
+
+      // Playback & timeline state
+      let isPlaying = true;
+      let timelineSec = 0; // 0.0 to 27.0
+      let lastFrameTime = null;
+      let activeBeatIdx = -1;
+      let audioUnlocked = false;
+      let audioCtx = null;
+      let pauseIndicatorAlpha = 0;
+
+      // Spring physics state for smooth mechanical/organic motion
+      const springs = {
+        windowW: { val: 540, vel: 0 },
+        windowH: { val: 260, vel: 0 },
+        windowX: { val: 540, vel: 0 },
+        windowY: { val: 920, vel: 0 },
+        zoom: { val: 1.0, vel: 0 },
+        barRatio: { val: 0.35, vel: 0 }
+      };
+
+      // Ambient floating particle trail system
+      const particles = Array.from({ length: 28 }, (_, i) => ({
+        baseX: 140 + ((i * 73) % 800),
+        baseY: 450 + ((i * 137) % 940),
+        radius: 1.8 + (i % 3) * 1.1,
+        phase: i * 0.57,
+        speed: 0.55 + (i % 4) * 0.2,
+        color: i % 3 === 0 ? COLORS.cyan : i % 3 === 1 ? COLORS.amber : COLORS.emerald
+      }));
+
+      // Easing functions
+      function clamp01(v) {
+        return Math.max(0, Math.min(1, v));
+      }
+
+      function easeInOutCubic(t) {
+        const x = clamp01(t);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function easeOutCubic(t) {
+        const x = clamp01(t);
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeInCubic(t) {
+        const x = clamp01(t);
+        return x * x * x;
+      }
+
+      // Underdamped spring bounce & critically damped / overshoot helpers
+      function stepSpring(spring, target, stiffness, damping, dt) {
+        const force = (target - spring.val) * stiffness;
+        spring.vel = (spring.vel + force * dt) * Math.exp(-damping * dt);
+        spring.val += spring.vel * dt;
+      }
+
+      // Web Audio synthesizer for procedural SFX per beat
+      function ensureAudioContext() {
+        try {
+          if (!audioCtx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (AudioContextClass) {
+              audioCtx = new AudioContextClass();
+            }
+          }
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume();
+          }
+          audioUnlocked = Boolean(audioCtx);
+        } catch (err) {
+          // Audio context unavailable in restricted environment
+        }
+      }
+
+      function playTone(freq, endFreq, duration, type, gainPeak, delaySec = 0) {
+        if (!audioCtx || !isPlaying) return;
+        try {
+          const now = audioCtx.currentTime + delaySec;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = type || 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          if (endFreq && endFreq !== freq) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+          }
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(gainPeak, now + Math.min(0.02, duration * 0.2));
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (err) {
+          // Ignore audio scheduling errors
+        }
+      }
+
+      function playNoiseBurst(duration, filterFreq, gainPeak, delaySec = 0) {
+        if (!audioCtx || !isPlaying) return;
+        try {
+          const sampleCount = Math.max(1, Math.floor(audioCtx.sampleRate * duration));
+          const buffer = audioCtx.createBuffer(1, sampleCount, audioCtx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < sampleCount; i++) {
+            data[i] = (Math.random() * 2 - 1) * (1 - i / sampleCount);
+          }
+          const src = audioCtx.createBufferSource();
+          src.buffer = buffer;
+
+          const filter = audioCtx.createBiquadFilter();
+          filter.type = 'bandpass';
+          filter.frequency.setValueAtTime(filterFreq, audioCtx.currentTime + delaySec);
+          filter.Q.setValueAtTime(1.8, audioCtx.currentTime + delaySec);
+
+          const gain = audioCtx.createGain();
+          const startAt = audioCtx.currentTime + delaySec;
+          gain.gain.setValueAtTime(gainPeak, startAt);
+          gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(audioCtx.destination);
+          src.start(startAt);
+        } catch (err) {
+          // Ignore noise buffer errors
+        }
+      }
+
+      // Trigger distinct procedural SFX for each beat
+      function triggerBeatSfx(beat) {
+        if (!audioUnlocked) return;
+        switch (beat.sfxType) {
+          case 'lock':
+            playTone(110, 220, 0.34, 'triangle', 0.14, 0);
+            playTone(760, 340, 0.09, 'sine', 0.16, 0.24);
+            break;
+          case 'tokens':
+            for (let i = 0; i < 6; i++) {
+              playTone(520 + i * 75, 680 + i * 75, 0.055, 'triangle', 0.08, i * 0.075);
+            }
+            playTone(1046.5, 1046.5, 0.28, 'sine', 0.1, 0.52);
+            break;
+          case 'bays':
+            playNoiseBurst(0.26, 420, 0.11, 0);
+            playTone(392, 392, 0.08, 'sine', 0.11, 0.18);
+            playTone(523.25, 523.25, 0.09, 'sine', 0.11, 0.36);
+            break;
+          case 'swell':
+            playTone(196, 293.66, 0.75, 'sine', 0.11, 0);
+            playTone(293.66, 440, 0.75, 'triangle', 0.07, 0.06);
+            playTone(880, 1174.66, 0.32, 'sine', 0.06, 0.45);
+            break;
+          case 'slideExit':
+            playTone(620, 310, 0.11, 'triangle', 0.1, 0.04);
+            playNoiseBurst(0.22, 950, 0.08, 0.12);
+            break;
+          case 'spotlight':
+            playTone(240, 360, 0.65, 'sine', 0.08, 0);
+            playTone(587.33, 880, 0.24, 'sine', 0.1, 0.38);
+            break;
+          case 'compute':
+            for (let i = 0; i < 5; i++) {
+              playTone(320 + i * 110, 360 + i * 110, 0.06, 'square', 0.05, i * 0.11);
+            }
+            playTone(95, 52, 0.26, 'sine', 0.18, 0.56);
+            break;
+          case 'curate':
+            playTone(440, 660, 0.12, 'triangle', 0.12, 0.1);
+            playTone(783.99, 1046.5, 0.25, 'sine', 0.11, 0.24);
+            break;
+          case 'resolve':
+            playTone(261.63, 261.63, 0.7, 'sine', 0.09, 0);
+            playTone(329.63, 329.63, 0.7, 'sine', 0.08, 0.04);
+            playTone(392.0, 523.25, 0.75, 'triangle', 0.08, 0.08);
+            playNoiseBurst(0.22, 540, 0.07, 0.45);
+            break;
+        }
+      }
+
+      // English speechSynthesis narration synced to beat start
+      function speakBeatNarration(beat) {
+        if (!isPlaying || !audioUnlocked) return;
+        try {
+          if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(beat.narration);
+            utter.lang = 'en-US';
+            utter.rate = 1.03;
+            utter.pitch = 1.0;
+            utter.volume = 0.92;
+            window.speechSynthesis.speak(utter);
+          }
+        } catch (err) {
+          // Speech synthesis not supported or blocked
+        }
+      }
+
+      function stopNarration() {
+        try {
+          if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+          }
+        } catch (err) {
+          // Ignore
+        }
+      }
+
+      // Canvas sizing with devicePixelRatio support
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = viewport.clientWidth || window.innerWidth;
+        const h = viewport.clientHeight || window.innerHeight;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      // Compute uniform 9:16 scale & centered offset inside current viewport
+      function getStageTransform() {
+        const vw = viewport.clientWidth || window.innerWidth;
+        const vh = viewport.clientHeight || window.innerHeight;
+        const scale = Math.min(vw / REF_W, vh / REF_H);
+        const offsetX = (vw - REF_W * scale) * 0.5;
+        const offsetY = (vh - REF_H * scale) * 0.5;
+        return { vw, vh, scale, offsetX, offsetY };
+      }
+
+      // Toggle play/pause on canvas tap/click and unlock audio + TTS
+      function handleTogglePlayback() {
+        ensureAudioContext();
+        if (isPlaying) {
+          isPlaying = false;
+          stopNarration();
+          pauseIndicatorAlpha = 1.0;
+        } else {
+          isPlaying = true;
+          pauseIndicatorAlpha = 0.65;
+          const currentBeat = BEATS[Math.min(BEATS.length - 1, Math.floor(timelineSec / BEAT_DURATION))];
+          if (currentBeat) {
+            triggerBeatSfx(currentBeat);
+            speakBeatNarration(currentBeat);
+          }
+        }
+      }
+
+      viewport.addEventListener('click', handleTogglePlayback);
+      window.addEventListener('resize', resizeCanvas);
+
+      // Helper: rounded rectangle path in 1080x1920 reference space
+      function roundRectPath(x, y, w, h, r) {
+        const radius = Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + w - radius, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+        ctx.lineTo(x + w, y + h - radius);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        ctx.lineTo(x + radius, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+      }
+
+      // Draw subtle technical background grid & ambient parallax particles
+      function drawBackground(t, beatIdx, beatLocalT) {
+        ctx.fillStyle = COLORS.bg;
+        ctx.fillRect(0, 0, REF_W, REF_H);
+
+        // Subtle radial ambient glow in center stage
+        const glowColor =
+          beatIdx === 3
+            ? 'rgba(251, 191, 36, 0.08)'
+            : beatIdx === 5
+            ? 'rgba(52, 211, 153, 0.07)'
+            : 'rgba(56, 189, 248, 0.065)';
+        const grad = ctx.createRadialGradient(540, 920, 80, 540, 920, 620);
+        grad.addColorStop(0, glowColor);
+        grad.addColorStop(1, 'rgba(10, 11, 14, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 320, REF_W, 1250);
+
+        // Faint coordinate grid inside focal region
+        ctx.strokeStyle = COLORS.grid;
+        ctx.lineWidth = 1;
+        const step = 90;
+        for (let x = 90; x <= 990; x += step) {
+          ctx.beginPath();
+          ctx.moveTo(x, 380);
+          ctx.lineTo(x, 1480);
+          ctx.stroke();
+        }
+        for (let y = 390; y <= 1470; y += step) {
+          ctx.beginPath();
+          ctx.moveTo(90, y);
+          ctx.lineTo(990, y);
+          ctx.stroke();
+        }
+
+        // Parallax ambient particles with soft trails
+        const parallaxX = Math.sin(t * 0.45 + beatIdx * 0.8) * 18;
+        const parallaxY = Math.cos(t * 0.35 + beatIdx * 0.6) * 14;
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          const px = p.baseX + Math.sin(t * p.speed + p.phase) * 26 + parallaxX * (0.4 + (i % 3) * 0.25);
+          const py = p.baseY + Math.cos(t * p.speed * 0.8 + p.phase) * 22 + parallaxY * (0.4 + (i % 3) * 0.25);
+          const alpha = 0.16 + 0.14 * Math.sin(t * 2.1 + p.phase);
+
+          // Short motion trail
+          ctx.strokeStyle = p.color;
+          ctx.globalAlpha = alpha * 0.45;
+          ctx.lineWidth = p.radius;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(px - Math.cos(t * p.speed + p.phase) * 14, py + Math.sin(t * p.speed + p.phase) * 14);
+          ctx.stroke();
+
+          // Particle dot
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = alpha;
+          ctx.beginPath();
+          ctx.arc(px, py, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      // Zone 1: Top Progress Hairline (y: 0..2px, x: 0..1080px)
+      function drawProgressHairline(t) {
+        const progress = clamp01(t / TOTAL_DURATION);
+        ctx.fillStyle = 'rgba(244, 244, 246, 0.10)';
+        ctx.fillRect(0, 0, REF_W, 2);
+
+        ctx.fillStyle = COLORS.cyan;
+        ctx.fillRect(0, 0, REF_W * progress, 2);
+      }
+
+      // Zone 2: Top Big-Font Karaoke Subtitles (y: 88..310px, x: 72..1008px, max 2-3 lines)
+      function drawKaraokeSubtitles(beat, beatLocalT) {
+        const maxWidth = 1008 - 72; // 936px
+        const fontSize = 54;
+        const lineHeight = 68;
+        ctx.font = `700 ${fontSize}px 'Space Grotesk', sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+
+        // Wrap words into up to 3 lines within maxWidth
+        const lines = [];
+        let currentLine = [];
+        let currentWidth = 0;
+        const spaceWidth = ctx.measureText(' ').width;
+
+        beat.wordItems.forEach((item) => {
+          const wordW = ctx.measureText(item.text).width;
+          if (currentLine.length > 0 && currentWidth + spaceWidth + wordW > maxWidth) {
+            lines.push(currentLine);
+            currentLine = [item];
+            currentWidth = wordW;
+          } else {
+            if (currentLine.length > 0) currentWidth += spaceWidth;
+            currentLine.push(item);
+            currentWidth += wordW;
+          }
+        });
+        if (currentLine.length > 0) lines.push(currentLine);
+
+        const totalLinesHeight = lines.length * lineHeight;
+        // Anchor cleanly within y: 88..310px
+        const startY = Math.max(88, Math.min(310 - totalLinesHeight, 104 + (3 - Math.min(3, lines.length)) * 12));
+
+        lines.forEach((lineWords, lineIdx) => {
+          const y = startY + lineIdx * lineHeight;
+          let lineTotalW = 0;
+          const wordWidths = lineWords.map((w) => ctx.measureText(w.text).width);
+          wordWidths.forEach((w, i) => {
+            lineTotalW += w + (i > 0 ? spaceWidth : 0);
+          });
+
+          // Center line horizontally inside [72, 1008]
+          let cursorX = 72 + (maxWidth - lineTotalW) * 0.5;
+
+          lineWords.forEach((item, idx) => {
+            const w = wordWidths[idx];
+            const isActive = beatLocalT >= item.start && beatLocalT <= item.end;
+            const isPassed = beatLocalT > item.end;
+
+            // Karaoke sweep progress for active word
+            const sweepProg = clamp01((beatLocalT - item.start) / Math.max(0.05, item.end - item.start));
+            const popScale = isActive ? 1 + 0.07 * Math.sin(sweepProg * Math.PI) : 1.0;
+
+            ctx.save();
+            ctx.translate(cursorX + w * 0.5, y + fontSize * 0.5);
+            ctx.scale(popScale, popScale);
+            ctx.translate(-w * 0.5, -fontSize * 0.5);
+
+            // Base dim/upcoming or completed word fill
+            ctx.fillStyle = isPassed ? COLORS.ink : 'rgba(244, 244, 246, 0.34)';
+            ctx.fillText(item.text, 0, 0);
+
+            // Active karaoke sweep highlight & subtle underline bar
+            if (isActive) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(0, -8, w * sweepProg, fontSize + 18);
+              ctx.clip();
+              ctx.fillStyle = COLORS.cyan;
+              ctx.fillText(item.text, 0, 0);
+              ctx.restore();
+
+              // Active sweep bar beneath word
+              ctx.fillStyle = COLORS.amber;
+              ctx.fillRect(0, fontSize + 4, w * sweepProg, 4);
+            } else if (isPassed) {
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+              ctx.fillRect(0, fontSize + 5, w, 2.5);
+            }
+
+            ctx.restore();
+            cursorX += w + spaceWidth;
+          });
+        });
+      }
+
+      // Draw a compact token block inside Central Focal Stage
+      function drawTokenBlock(x, y, w, h, label, accentColor, scale = 1, alpha = 1, highlight = false) {
+        ctx.save();
+        ctx.globalAlpha = clamp01(alpha);
+        ctx.translate(x + w * 0.5, y + h * 0.5);
+        ctx.scale(scale, scale);
+        ctx.translate(-w * 0.5, -h * 0.5);
+
+        roundRectPath(0, 0, w, h, 14);
+        ctx.fillStyle = highlight ? 'rgba(52, 211, 153, 0.22)' : 'rgba(17, 20, 27, 0.94)';
+        ctx.fill();
+
+        ctx.lineWidth = highlight ? 3 : 2;
+        ctx.strokeStyle = accentColor;
+        ctx.stroke();
+
+        ctx.fillStyle = highlight ? COLORS.emerald : COLORS.ink;
+        ctx.font = `700 ${Math.min(28, Math.floor(h * 0.44))}px 'JetBrains Mono', monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, w * 0.5, h * 0.5 + 1);
+        ctx.restore();
+      }
+
+      // Zone 3: Central Focal Stage (y: 420..1420px, x: 110..970px)
+      // Keeps >=90px clearance below subtitle zone (310 + 90 = 400) and >=120px above bottom safe zone (1540 - 120 = 1420)
+      function drawCentralFocalStage(t, beatIdx, beatLocalT, dt) {
+        const beat = BEATS[beatIdx];
+        const p = beatLocalT / BEAT_DURATION; // 0..1 within current 3.0s beat
+
+        // Camera choreography targets per beat (crash push-in, lateral truck, arc-out spiral, loop wrap)
+        let targetZoom = 1.0;
+        let targetCamX = 540;
+        let targetCamY = 920;
+
+        if (beatIdx === 0) {
+          // Crash push-in into working memory window
+          const impact = easeOutCubic(clamp01(p / 0.45));
+          targetZoom = 0.86 + 0.18 * impact - 0.04 * easeInOutCubic(clamp01((p - 0.45) / 0.55));
+          targetCamY = 910;
+        } else if (beatIdx === 2) {
+          // Truck left / truck right across system, history, and docs bays
+          const truck = Math.sin(p * Math.PI);
+          targetCamX = 540 + truck * 48;
+          targetZoom = 1.0 + truck * 0.03;
+        } else if (beatIdx === 3) {
+          // Anticipation wind-up then wider hold
+          const wind = p < 0.22 ? -0.04 * (p / 0.22) : 0.06 * easeOutCubic((p - 0.22) / 0.78);
+          targetZoom = 1.0 + wind;
+        } else if (beatIdx === 6) {
+          // Speed-ramp acceleration as compute cost climbs
+          const ramp = easeInCubic(p);
+          targetZoom = 1.0 + ramp * 0.09;
+          targetCamY = 920 - ramp * 24;
+        } else if (beatIdx === 7) {
+          // Speed-ramp deceleration into curated context filter
+          const decel = easeOutCubic(p);
+          targetZoom = 1.09 - decel * 0.09;
+          targetCamY = 896 + decel * 24;
+        } else if (beatIdx === 8) {
+          // Arc-out spiral & seamless loop wrap into Beat 1
+          const spiral = easeInOutCubic(p);
+          targetCamX = 540 + Math.sin(spiral * Math.PI * 2) * 32 * (1 - spiral);
+          targetCamY = 920 + Math.cos(spiral * Math.PI * 2) * 28 * (1 - spiral);
+          targetZoom = 1.0 - 0.08 * Math.sin(spiral * Math.PI);
+        }
+
+        stepSpring(springs.zoom, targetZoom, 68, 12, dt);
+        stepSpring(springs.windowX, targetCamX, 55, 11, dt);
+        stepSpring(springs.windowY, targetCamY, 55, 11, dt);
+
+        ctx.save();
+        // Apply continuous camera transform around stage center (540, 920)
+        ctx.translate(540, 920);
+        ctx.scale(springs.zoom.val, springs.zoom.val);
+        ctx.translate(-(springs.windowX.val), -(springs.windowY.val));
+
+        // 1 primary subject + 1 secondary accent/metric per beat inside [110..970] x [420..1420]
+        if (beatIdx === 0) {
+          // Beat 1: Luminous sliding context window frame expanding around glowing token stream
+          const expand = easeOutCubic(clamp01(p / 0.55));
+          const bounce = Math.sin(p * Math.PI * 2.2) * Math.exp(-p * 3.8) * 14;
+          const winW = 460 + expand * 360 + bounce;
+          const winH = 250 + expand * 90 - bounce * 0.5;
+          const winX = 540 - winW * 0.5;
+          const winY = 740;
+
+          // Sliding window frame glow
+          ctx.save();
+          ctx.shadowColor = COLORS.cyan;
+          ctx.shadowBlur = 28;
+          roundRectPath(winX, winY, winW, winH, 24);
+          ctx.strokeStyle = COLORS.cyan;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+          ctx.restore();
+
+          roundRectPath(winX, winY, winW, winH, 24);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.07)';
+          ctx.fill();
+
+          // Token stream flowing inside window
+          const tokCount = 5;
+          const gap = 14;
+          const tokW = (winW - 64 - gap * (tokCount - 1)) / tokCount;
+          for (let i = 0; i < tokCount; i++) {
+            const tx = winX + 32 + i * (tokW + gap) + Math.sin(t * 2.4 + i) * 4;
+            const ty = winY + (winH - 76) * 0.5 + Math.cos(t * 2.0 + i * 0.9) * 5;
+            drawTokenBlock(tx, ty, tokW, 76, `T${i + 1}`, i % 2 === 0 ? COLORS.cyan : COLORS.emerald, 1, 0.95);
+          }
+
+          // Secondary metric: Active memory status pill below window
+          roundRectPath(340, 1140, 400, 68, 34);
+          ctx.fillStyle = 'rgba(17, 20, 27, 0.92)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = COLORS.cyan;
+          ctx.font = "700 26px 'JetBrains Mono', monospace";
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('ACTIVE BUFFER: LIVE', 540, 1175);
+        } else if (beatIdx === 1) {
+          // Beat 2: Phrase splits into discrete [Tok] blocks with live ticking token counter
+          const split = easeInOutCubic(clamp01(p / 0.6));
+          const tokenLabels = ['[Tok]', '[Tok]', '[Tok]', '[Tok]', '[Tok]', '[Tok]'];
+          const cols = 3;
+          const blockW = 210;
+          const blockH = 88;
+          const spacingX = 24;
+          const spacingY = 24;
+          const startX = 540 - (cols * blockW + (cols - 1) * spacingX) * 0.5;
+          const startY = 660;
+
+          // Merged phrase bar that splits apart with staggered sequence offset
+          if (split < 0.85) {
+            const barAlpha = 1 - clamp01(split / 0.45);
+            if (barAlpha > 0.02) {
+              roundRectPath(190, 540, 700, 74, 16);
+              ctx.fillStyle = `rgba(251, 191, 36, ${0.14 * barAlpha})`;
+              ctx.fill();
+              ctx.strokeStyle = `rgba(251, 191, 36, ${0.7 * barAlpha})`;
+              ctx.lineWidth = 2;
+              ctx.stroke();
+              ctx.fillStyle = `rgba(244, 244, 246, ${barAlpha})`;
+              ctx.font = "600 28px 'Space Grotesk', sans-serif";
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText('“Context window holds active tokens”', 540, 577);
+            }
+          }
+
+          tokenLabels.forEach((lbl, idx) => {
+            const stagger = Math.max(0, (p - idx * 0.07) / 0.55);
+            const s = easeOutCubic(clamp01(stagger));
+            const col = idx % cols;
+            const row = Math.floor(idx / cols);
+            const bx = startX + col * (blockW + spacingX);
+            const by = startY + row * (blockH + spacingY) + (1 - s) * 32;
+            const accent = idx % 3 === 0 ? COLORS.amber : idx % 3 === 1 ? COLORS.cyan : COLORS.emerald;
+            drawTokenBlock(bx, by, blockW, blockH, lbl, accent, 0.85 + 0.15 * s, s);
+          });
+
+          // Secondary metric: Live ticking token counter
+          const liveTokens = Math.min(4096, Math.round(128 + easeOutCubic(p) * 3968));
+          ctx.fillStyle = COLORS.amber;
+          ctx.font = "700 40px 'JetBrains Mono', monospace";
+          ctx.textAlign = 'center';
+          ctx.fillText(`${liveTokens.toLocaleString()} TOKENS`, 540, 1020);
+        } else if (beatIdx === 2) {
+          // Beat 3: Window glides horizontally as system rules, chat turns, and docs slot into bays
+          const snapP = easeInOutCubic(clamp01(p / 0.72));
+          const bays = [
+            { title: 'SYSTEM', detail: 'Rules & role', color: COLORS.cyan, targetX: 140 },
+            { title: 'HISTORY', detail: 'User & AI turns', color: COLORS.amber, targetX: 414 },
+            { title: 'DOCS + OUT', detail: 'Files & reply', color: COLORS.emerald, targetX: 688 }
+          ];
+
+          // Outer window track
+          roundRectPath(116, 630, 848, 360, 26);
+          ctx.strokeStyle = 'rgba(244, 244, 246, 0.24)';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+
+          bays.forEach((bay, i) => {
+            const localSnap = easeInOutCubic(clamp01((p - i * 0.12) / 0.6));
+            const startBayX = bay.targetX + (i % 2 === 0 ? -90 : 90);
+            const bx = startBayX + (bay.targetX - startBayX) * localSnap;
+            const by = 665;
+            const bw = 252;
+            const bh = 290;
+
+            roundRectPath(bx, by, bw, bh, 18);
+            ctx.fillStyle = 'rgba(17, 20, 27, 0.94)';
+            ctx.fill();
+            ctx.strokeStyle = bay.color;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            // Header badge
+            roundRectPath(bx + 20, by + 22, bw - 40, 44, 10);
+            ctx.fillStyle = bay.color;
+            ctx.fill();
+
+            ctx.fillStyle = '#0A0B0E';
+            ctx.font = "700 20px 'JetBrains Mono', monospace";
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(bay.title, bx + bw * 0.5, by + 44);
+
+            // Inner token slots
+            for (let r = 0; r < 3; r++) {
+              roundRectPath(bx + 20, by + 90 + r * 56, bw - 40, 40, 10);
+              ctx.fillStyle = 'rgba(244, 244, 246, 0.07)';
+              ctx.fill();
+            }
+
+            ctx.fillStyle = COLORS.muted;
+            ctx.font = "600 22px 'Space Grotesk', sans-serif";
+            ctx.fillText(bay.detail, bx + bw * 0.5, by + bh - 26);
+          });
+
+          // Secondary metric: Shared budget indicator
+          ctx.fillStyle = COLORS.ink;
+          ctx.font = "700 30px 'JetBrains Mono', monospace";
+          ctx.textAlign = 'center';
+          ctx.fillText(`100% SHARED CAPACITY (${Math.round(snapP * 100)}%)`, 540, 1085);
+        } else if (beatIdx === 3) {
+          // Beat 4: Window stretches wider with cool-to-warm light sweep & expanding document nodes
+          const windUp = p < 0.22 ? -45 * (p / 0.22) : 0;
+          const stretch = easeOutCubic(clamp01((p - 0.18) / 0.72));
+          const winW = 500 + stretch * 410 + windUp;
+          const winH = 310;
+          const winX = 540 - winW * 0.5;
+          const winY = 670;
+
+          // Cool-to-warm gradient sweep
+          const sweepGrad = ctx.createLinearGradient(winX, winY, winX + winW, winY + winH);
+          sweepGrad.addColorStop(0, 'rgba(56, 189, 248, 0.14)');
+          sweepGrad.addColorStop(0.55, 'rgba(251, 191, 36, 0.16)');
+          sweepGrad.addColorStop(1, 'rgba(52, 211, 153, 0.14)');
+
+          roundRectPath(winX, winY, winW, winH, 24);
+          ctx.fillStyle = sweepGrad;
+          ctx.fill();
+          ctx.strokeStyle = COLORS.amber;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+
+          // Expanding document nodes inside window
+          const nodeCount = 6;
+          for (let i = 0; i < nodeCount; i++) {
+            const appear = clamp01((stretch * nodeCount - i) * 1.4);
+            const nx = winX + 46 + i * ((winW - 92) / Math.max(1, nodeCount - 1));
+            const ny = winY + winH * 0.5 + Math.sin(t * 2 + i) * 18;
+            const nr = 14 + appear * 22;
+
+            if (i > 0) {
+              const prevX = winX + 46 + (i - 1) * ((winW - 92) / Math.max(1, nodeCount - 1));
+              const prevY = winY + winH * 0.5 + Math.sin(t * 2 + (i - 1)) * 18;
+              ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+              ctx.lineWidth = 2.5;
+              ctx.beginPath();
+              ctx.moveTo(prevX, prevY);
+              ctx.lineTo(nx, ny);
+              ctx.stroke();
+            }
+
+            ctx.fillStyle = i % 2 === 0 ? COLORS.amber : COLORS.cyan;
+            ctx.globalAlpha = 0.25 + 0.75 * appear;
+            ctx.beginPath();
+            ctx.arc(nx, ny, nr, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          }
+
+          // Secondary metric: Window span readout
+          const spanK = Math.round(8 + stretch * 120);
+          ctx.fillStyle = COLORS.amber;
+          ctx.font = "700 38px 'JetBrains Mono', monospace";
+          ctx.textAlign = 'center';
+          ctx.fillText(`WINDOW SPAN: ${spanK}K`, 540, 1080);
+        } else if (beatIdx === 4) {
+          // Beat 5: Oldest tokens on left slide out of window edge as new tokens enter on right
+          const slide = easeInOutCubic(p);
+          const winX = 210;
+          const winY = 690;
+          const winW = 660;
+          const winH = 260;
+
+          // Window boundary frame
+          roundRectPath(winX, winY, winW, winH, 24);
+          ctx.strokeStyle = COLORS.cyan;
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+
+          // Exiting oldest token sliding left past window boundary with follow-through lag
+          const exitLag = easeOutCubic(clamp01((p - 0.1) / 0.85));
+          const oldTokX = winX + 40 - exitLag * 240;
+          const oldTokAlpha = 1 - exitLag;
+          drawTokenBlock(oldTokX, winY + 86, 136, 88, 'OLD-1', COLORS.rose, 1 - exitLag * 0.15, oldTokAlpha);
+
+          // Remaining + incoming tokens shifting left
+          const activeLabels = ['OLD-2', 'CHAT-4', 'DOC-9', 'NEW-1'];
+          activeLabels.forEach((lbl, idx) => {
+            const tx = winX + 205 + idx * 146 - slide * 110;
+            const isNewest = idx === activeLabels.length - 1;
+            const popScale = isNewest ? 0.85 + 0.15 * easeOutCubic(p) : 1;
+            drawTokenBlock(tx, winY + 86, 128, 88, lbl, isNewest ? COLORS.emerald : COLORS.cyan, popScale, 0.95);
+          });
+
+          // Secondary metric: Eviction status label
+          ctx.fillStyle = COLORS.rose;
+          ctx.font = "700 30px 'JetBrains Mono', monospace";
+          ctx.textAlign = 'center';
+          ctx.fillText('FIFO: EARLIEST DROPPED', 540, 1065);
+        } else if (beatIdx === 5) {
+          // Beat 6: Spotlight beam sweeps across packed tokens, dimming clutter & highlighting signal in emerald
+          const sweepX = 190 + easeInOutCubic(p) * 700;
+          const tokens = [
+            { lbl: 'NOISE', signal: false },
+            { lbl: 'KEY FACT', signal: true },
+            { lbl: 'FILLER', signal: false },
+            { lbl: 'RULE #1', signal: true },
+            { lbl: 'EXTRA', signal: false },
+            { lbl: 'ANSWER', signal: true }
+          ];
+
+          const cols = 3;
+          const bw = 220;
+          const bh = 94;
+          const gapX = 22;
+          const gapY = 26;
+          const startX = 540 - (cols * bw + (cols - 1) * gapX) * 0.5;
+          const startY = 660;
+
+          tokens.forEach((item, i) => {
+            const c = i % cols;
+            const r = Math.floor(i / cols);
+            const x = startX + c * (bw + gapX);
+            const y = startY + r * (bh + gapY);
+            const centerX = x + bw * 0.5;
+            const lit = Math.abs(centerX - sweepX) < 175 || (p > 0.55 && item.signal);
+
+            // Monochrome desaturation for non-signal clutter
+            const color = item.signal && lit ? COLORS.emerald : lit ? COLORS.ink : 'rgba(139, 147, 165, 0.42)';
+            const scale = item.signal && lit ? 1.05 : lit ? 1.0 : 0.96;
+            drawTokenBlock(x, y, bw, bh, item.lbl, color, scale, lit ? 1 : 0.55, item.signal && lit);
+          });
+
+          // Spotlight beam cone from top of focal stage
+          ctx.save();
+          const beamGrad = ctx.createLinearGradient(540, 440, sweepX, 940);
+          beamGrad.addColorStop(0, 'rgba(52, 211, 153, 0.24)');
+          beamGrad.addColorStop(1, 'rgba(52, 211, 153, 0.0)');
+          ctx.fillStyle = beamGrad;
+          ctx.beginPath();
+          ctx.moveTo(470, 440);
+          ctx.lineTo(610, 440);
+          ctx.lineTo(sweepX + 150, 960);
+          ctx.lineTo(sweepX - 150, 960);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          // Secondary metric: Signal clarity score
+          const clarity = Math.round(42 + easeOutCubic(p) * 52);
+          ctx.fillStyle = COLORS.emerald;
+          ctx.font = "700 34px 'JetBrains Mono', monospace";
+          ctx.textAlign = 'center';
+          ctx.fillText(`SIGNAL CLARITY: ${clarity}%`, 540, 1055);
+        } else if (beatIdx === 6) {
+          // Beat 7: Comparison bar & connector pulse wave showing rising compute & latency cost
+          const targetRatio = 0.25 + easeInCubic(p) * 0.72;
+          stepSpring(springs.barRatio, targetRatio, 75, 11, dt);
+
+          const barX = 160;
+          const barY = 740;
+          const barW = 760;
+          const barH = 68;
+
+          // Track
+          roundRectPath(barX, barY, barW, barH, 18);
+          ctx.fillStyle = 'rgba(244, 244, 246, 0.08)';
+          ctx.fill();
+
+          // Spring-animated fill bar
+          const fillW = Math.max(48, barW * clamp01(springs.barRatio.val));
+          roundRectPath(barX, barY, fillW, barH, 18);
+          ctx.fillStyle = springs.barRatio.val > 0.7 ? COLORS.amber : COLORS.cyan;
+          ctx.fill();
+
+          // Connector pulse wave across stage
+          ctx.strokeStyle = COLORS.amber;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          for (let x = 160; x <= 920; x += 12) {
+            const norm = (x - 160) / 760;
+            const amp = 14 + springs.barRatio.val * 38;
+            const waveY = 630 + Math.sin(norm * Math.PI * (3 + springs.barRatio.val * 4) - t * 9) * amp;
+            if (x === 160) ctx.moveTo(x, waveY);
+            else ctx.lineTo(x, waveY);
+          }
+          ctx.stroke();
+
+          // Secondary metric: Latency & compute indicator
+          const latencyMs = Math.round(180 + springs.barRatio.val * 1420);
+          ctx.fillStyle = COLORS.amber;
+          ctx.font = "700 36px 'JetBrains Mono', monospace";
+          ctx.textAlign = 'center';
+          ctx.fillText(`LATENCY ~${latencyMs} MS`, 540, 910);
+        } else if (beatIdx === 7) {
+          // Beat 8: Filter ring pulls key facts neatly into window while leaving bulk outside
+          const pull = easeOutCubic(p);
+
+          // Bulk unretrieved pool on left
+          roundRectPath(130, 660, 250, 320, 22);
+          ctx.strokeStyle = 'rgba(139, 147, 165, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.fillStyle = COLORS.muted;
+          ctx.font = "700 22px 'JetBrains Mono', monospace";
+          ctx.textAlign = 'center';
+          ctx.fillText('RAW ARCHIVE', 255, 705);
+
+          for (let i = 0; i < 4; i++) {
+            drawTokenBlock(158, 735 + i * 54, 194, 42, `CHUNK #${i + 1}`, 'rgba(139, 147, 165, 0.45)', 0.92, 0.55);
+          }
+
+          // Curated active window on right with bounding-box highlight snap
+          roundRectPath(490, 640, 460, 360, 26);
+          ctx.fillStyle = 'rgba(52, 211, 153, 0.08)';
+          ctx.fill();
+          ctx.strokeStyle = COLORS.emerald;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+
+          const curated = ['FACT A', 'FACT B', 'TARGET'];
+          curated.forEach((lbl, idx) => {
+            const startX = 220;
+            const endX = 535;
+            const cx = startX + (endX - startX) * pull;
+            const cy = 695 + idx * 92;
+            drawTokenBlock(cx, cy, 370, 68, lbl, COLORS.emerald, 1, 0.98, true);
+          });
+
+          // Secondary metric: Precision status
+          ctx.fillStyle = COLORS.emerald;
+          ctx.font = "700 32px 'JetBrains Mono', monospace";
+          ctx.textAlign = 'center';
+          ctx.fillText('CURATED RETRIEVAL: HIGH', 540, 1085);
+        } else {
+          // Beat 9: Smooth arc-out & overshoot-and-settle framing back to unified active window
+          const settle = easeOutCubic(clamp01(p / 0.75));
+          const overshoot = Math.sin(p * Math.PI * 2) * Math.exp(-p * 4.2) * 18;
+          const winW = 740 + overshoot;
+          const winH = 290 - overshoot * 0.4;
+          const winX = 540 - winW * 0.5;
+          const winY = 720;
+
+          roundRectPath(winX, winY, winW, winH, 26);
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.09)';
+          ctx.fill();
+          ctx.strokeStyle = COLORS.cyan;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+
+          const pills = ['CONTEXT', 'IN', 'WINDOW', '=>', 'REPLY'];
+          const pw = (winW - 84 - 12 * (pills.length - 1)) / pills.length;
+          pills.forEach((txt, i) => {
+            const px = winX + 42 + i * (pw + 12);
+            const col = i === 0 || i === 2 ? COLORS.cyan : i === 4 ? COLORS.emerald : COLORS.amber;
+            drawTokenBlock(px, winY + (winH - 82) * 0.5, pw, 82, txt, col, 0.9 + 0.1 * settle, 0.96);
+          });
+
+          // Secondary metric: Loop ready readout
+          ctx.fillStyle = COLORS.ink;
+          ctx.font = "700 30px 'JetBrains Mono', monospace";
+          ctx.textAlign = 'center';
+          ctx.fillText('WINDOW BOUNDED GENERATION', 540, 1095);
+        }
+
+        ctx.restore();
+      }
+
+      // Draw subtle pause indicator when playback is toggled off (no buttons)
+      function drawPauseOverlay() {
+        if (pauseIndicatorAlpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = pauseIndicatorAlpha;
+        roundRectPath(430, 860, 220, 120, 24);
+        ctx.fillStyle = 'rgba(10, 11, 14, 0.85)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(244, 244, 246, 0.35)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        if (!isPlaying) {
+          ctx.fillStyle = COLORS.ink;
+          ctx.fillRect(504, 892, 20, 56);
+          ctx.fillRect(556, 892, 20, 56);
+        }
+        ctx.restore();
+      }
+
+      // Main animation loop (60fps requestAnimationFrame)
+      function renderFrame(now) {
+        if (lastFrameTime === null) {
+          lastFrameTime = now;
+        }
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+        lastFrameTime = now;
+
+        if (isPlaying) {
+          timelineSec += dt;
+          if (timelineSec >= TOTAL_DURATION) {
+            timelineSec = timelineSec % TOTAL_DURATION;
+            activeBeatIdx = -1; // Allow Beat 1 SFX & narration on seamless loop
+          }
+        } else if (pauseIndicatorAlpha > 0.72) {
+          pauseIndicatorAlpha = Math.max(0.72, pauseIndicatorAlpha - dt * 1.5);
+        }
+
+        const beatIdx = Math.min(BEATS.length - 1, Math.floor(timelineSec / BEAT_DURATION));
+        const currentBeat = BEATS[beatIdx];
+        const beatLocalT = timelineSec - currentBeat.start;
+
+        // Trigger beat SFX & narration once on entering each beat while playing
+        if (isPlaying && beatIdx !== activeBeatIdx) {
+          activeBeatIdx = beatIdx;
+          triggerBeatSfx(currentBeat);
+          speakBeatNarration(currentBeat);
+        }
+
+        const { vw, vh, scale, offsetX, offsetY } = getStageTransform();
+        ctx.clearRect(0, 0, vw, vh);
+        ctx.fillStyle = COLORS.bg;
+        ctx.fillRect(0, 0, vw, vh);
+
+        ctx.save();
+        ctx.translate(offsetX, offsetY);
+        ctx.scale(scale, scale);
+
+        drawBackground(timelineSec, beatIdx, beatLocalT);
+        drawProgressHairline(timelineSec);
+        drawKaraokeSubtitles(currentBeat, beatLocalT);
+        drawCentralFocalStage(timelineSec, beatIdx, beatLocalT, dt);
+        drawPauseOverlay();
+
+        ctx.restore();
+
+        requestAnimationFrame(renderFrame);
+      }
+
+      // Initialize immediately on load
+      resizeCanvas();
+      requestAnimationFrame(renderFrame);
+    })();
+  </script>
+</body>
+</html>

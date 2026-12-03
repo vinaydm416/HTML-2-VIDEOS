@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>60s Generative Vector Loop — Dusk to Abyss</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            background-color: #070a12;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        /* 9:16 Vertical Reel Container */
+        #stage-frame {
+            position: relative;
+            aspect-ratio: 9 / 16;
+            height: min(94vh, 177.78vw);
+            width: auto;
+            max-width: 94vw;
+            border-radius: 28px;
+            overflow: hidden;
+            box-shadow: 
+                0 25px 70px rgba(0, 0, 0, 0.75),
+                0 0 0 1px rgba(255, 255, 255, 0.08);
+            background: #0d162c;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Subtle 2px Hairline Progress Bar at Top */
+        #progress-track {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 2.5px;
+            background: rgba(255, 255, 255, 0.12);
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        #progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, rgba(255, 224, 194, 0.85), rgba(142, 246, 228, 0.9));
+            border-radius: 0 2px 2px 0;
+            will-change: width;
+        }
+    </style>
+</head>
+<body>
+    <!-- Centered 9:16 Vertical Viewport -->
+    <div id="stage-frame">
+        <div id="progress-track">
+            <div id="progress-fill"></div>
+        </div>
+        <canvas id="scene"></canvas>
+    </div>
+
+    <script>
+        /**
+         * 60-Second Seamless Looping Flat 2D Vector Generative Animation
+         * Logical Resolution: 1080 x 1920 (9:16)
+         * Narrative Phases:
+         *  0s - 15s : Dusk Horizon (Sky, Crescent Moon, Twinkling Stars, Sailboat on Waves)
+         * 15s - 30s : Dive Beneath (Camera descends underwater into volumetric god rays)
+         * 30s - 45s : Bioluminescent Drift (Pulsing jellyfish, schooling geometric fish, bubbles)
+         * 45s - 60s : Ascent & Loop (Camera rises back to surface, seamless match to t=0)
+         */
+
+        (function () {
+            const canvas = document.getElementById('scene');
+            const ctx = canvas.getContext('2d', { alpha: false });
+            const progressFill = document.getElementById('progress-fill');
+            const frameContainer = document.getElementById('stage-frame');
+
+            // Logical 9:16 canvas dimensions
+            const W = 1080;
+            const H = 1920;
+            const LOOP_DURATION = 60000; // 60 seconds in ms
+            const TAU = Math.PI * 2;
+
+            // High-DPI responsive canvas setup
+            function resizeCanvas() {
+                const rect = frameContainer.getBoundingClientRect();
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                canvas.width = Math.round(rect.width * dpr);
+                canvas.height = Math.round(rect.height * dpr);
+            }
+
+            window.addEventListener('resize', resizeCanvas);
+            resizeCanvas();
+
+            // Deterministic pseudo-random generator for clean layout seeding
+            function mulberry32(seed) {
+                return function () {
+                    let t = seed += 0x6D2B79F5;
+                    t = Math.imul(t ^ (t >>> 15), t | 1);
+                    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+                    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+                };
+            }
+
+            const rand = mulberry32(20260916);
+
+            // Smooth mathematical easing utilities
+            const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+            const lerp = (a, b, t) => a + (b - a) * t;
+            const smoothstep = (edge0, edge1, x) => {
+                const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+                return t * t * (3 - 2 * t);
+            };
+            const smootherstep = (edge0, edge1, x) => {
+                const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+                return t * t * t * (t * (t * 6 - 15) + 10);
+            };
+
+            // Interpolate RGB colors
+            function lerpColor(c1, c2, t) {
+                const r = Math.round(lerp(c1[0], c2[0], t));
+                const g = Math.round(lerp(c1[1], c2[1], t));
+                const b = Math.round(lerp(c1[2], c2[2], t));
+                return `rgb(${r}, ${g}, ${b})`;
+            }
+
+            function rgba(c, a) {
+                return `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${a.toFixed(4)})`;
+            }
+
+            // =========================================================================
+            // SCENE DATA & PROCEDURAL ENTITIES (Deterministic & Periodic)
+            // =========================================================================
+
+            // 1. Twinkling Four-Point Stars
+            const stars = Array.from({ length: 42 }, (_, i) => ({
+                x: 70 + rand() * (W - 140),
+                y: 80 + rand() * 880,
+                size: 4 + rand() * 11,
+                freq: Math.floor(2 + rand() * 5), // integer cycles per 60s for seamless loop
+                phase: rand() * TAU,
+                opacity: 0.4 + rand() * 0.6,
+                isFourPoint: rand() > 0.35
+            }));
+
+            // 2. Soft Horizon Clouds (loop across screen width smoothly)
+            const clouds = [
+                { baseX: 180, y: 520, scale: 1.15, speedCycles: 1, alpha: 0.22 },
+                { baseX: 760, y: 410, scale: 0.85, speedCycles: 1, alpha: 0.16 },
+                { baseX: 520, y: 650, scale: 1.35, speedCycles: 1, alpha: 0.18 }
+            ];
+
+            // 3. God Rays (Volumetric underwater light shafts)
+            const godRays = Array.from({ length: 7 }, (_, i) => ({
+                xTop: 120 + i * 145 + (rand() - 0.5) * 40,
+                widthTop: 45 + rand() * 65,
+                widthBottom: 150 + rand() * 170,
+                skew: -140 + rand() * 280,
+                cycles: Math.floor(2 + rand() * 3),
+                phase: rand() * TAU,
+                alpha: 0.045 + rand() * 0.055
+            }));
+
+            // 4. Translucent Pastel Jellyfish
+            const jellyfishes = [
+                {
+                    baseX: 290, baseY: 2220, scale: 1.15,
+                    cyclesY: 1, cyclesPulse: 12, phase: 0.2,
+                    bellColor: [255, 166, 178], // Pastel Coral
+                    glowColor: [255, 198, 205],
+                    tentacleColor: [255, 145, 168]
+                },
+                {
+                    baseX: 760, baseY: 2480, scale: 0.95,
+                    cyclesY: 1, cyclesPulse: 14, phase: 2.1,
+                    bellColor: [204, 173, 255], // Pastel Lavender
+                    glowColor: [224, 204, 255],
+                    tentacleColor: [186, 152, 248]
+                },
+                {
+                    baseX: 530, baseY: 2780, scale: 1.3,
+                    cyclesY: 1, cyclesPulse: 10, phase: 4.0,
+                    bellColor: [148, 242, 228], // Soft Seafoam Mint
+                    glowColor: [188, 252, 242],
+                    tentacleColor: [120, 224, 212]
+                },
+                {
+                    baseX: 210, baseY: 2980, scale: 0.78,
+                    cyclesY: 1, cyclesPulse: 15, phase: 1.3,
+                    bellColor: [255, 194, 158], // Warm Peach
+                    glowColor: [255, 220, 196],
+                    tentacleColor: [248, 172, 134]
+                },
+                {
+                    baseX: 840, baseY: 2040, scale: 0.82,
+                    cyclesY: 1, cyclesPulse: 13, phase: 3.4,
+                    bellColor: [215, 182, 255], // Lavender
+                    glowColor: [232, 210, 255],
+                    tentacleColor: [195, 158, 245]
+                }
+            ];
+
+            // 5. Schools of Sleek Geometric Tropical Fish
+            const fishSchools = [
+                // School 1: Warm Coral & Gold swimmers moving left-to-right
+                {
+                    dir: 1,
+                    baseY: 1850,
+                    cyclesX: 2,
+                    speedOffset: 0.1,
+                    colorBody: [255, 154, 118],
+                    colorAccent: [255, 222, 138],
+                    members: Array.from({ length: 7 }, (_, i) => ({
+                        ox: -i * 68 - (i % 2) * 24,
+                        oy: ((i % 3) - 1) * 44 + Math.sin(i) * 16,
+                        scale: 0.85 + (i % 3) * 0.14,
+                        phase: i * 0.7
+                    }))
+                },
+                // School 2: Cyan & Mint swimmers moving right-to-left deeper down
+                {
+                    dir: -1,
+                    baseY: 2380,
+                    cyclesX: 2,
+                    speedOffset: 0.55,
+                    colorBody: [110, 236, 228],
+                    colorAccent: [204, 252, 248],
+                    members: Array.from({ length: 8 }, (_, i) => ({
+                        ox: i * 64 + (i % 2) * 20,
+                        oy: ((i % 4) - 1.5) * 38,
+                        scale: 0.75 + (i % 3) * 0.15,
+                        phase: i * 0.85
+                    }))
+                },
+                // School 3: Lavender & Rose swimmers near mid-abyss
+                {
+                    dir: 1,
+                    baseY: 2880,
+                    cyclesX: 3,
+                    speedOffset: 0.3,
+                    colorBody: [232, 168, 248],
+                    colorAccent: [255, 214, 240],
+                    members: Array.from({ length: 6 }, (_, i) => ({
+                        ox: -i * 75,
+                        oy: ((i % 3) - 1) * 48,
+                        scale: 0.9 + (i % 2) * 0.2,
+                        phase: i * 0.9
+                    }))
+                }
+            ];
+
+            // 6. Rising Translucent Bubbles & Bioluminescent Spores
+            const bubbles = Array.from({ length: 48 }, (_, i) => ({
+                x: 50 + rand() * (W - 100),
+                yStart: 1220 + rand() * 2100,
+                riseDistance: 1400 + rand() * 900,
+                radius: 3 + rand() * 11,
+                cycles: Math.floor(1 + rand() * 3),
+                phase: rand(),
+                wobbleAmp: 12 + rand() * 24,
+                wobbleFreq: Math.floor(3 + rand() * 5),
+                alpha: 0.18 + rand() * 0.35,
+                isBiolum: rand() > 0.65
+            }));
+
+            // =========================================================================
+            // DRAWING HELPERS (Clean Flat Vector Paths & Gradients)
+            // =========================================================================
+
+            /**
+             * Draws a crisp 4-point geometric star
+             */
+            function drawFourPointStar(x, y, r, alpha) {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.fillStyle = `rgba(255, 248, 232, ${alpha})`;
+                ctx.beginPath();
+                const inner = r * 0.22;
+                ctx.moveTo(0, -r);
+                ctx.quadraticCurveTo(0, 0, r, 0);
+                ctx.quadraticCurveTo(0, 0, 0, r);
+                ctx.quadraticCurveTo(0, 0, -r, 0);
+                ctx.quadraticCurveTo(0, 0, 0, -r);
+                ctx.closePath();
+                ctx.fill();
+
+                // Soft subtle core dot
+                ctx.beginPath();
+                ctx.arc(0, 0, inner * 1.1, 0, TAU);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            /**
+             * Draws the glowing crescent moon with soft atmospheric halo
+             */
+            function drawCrescentMoon(x, y, radius, glowIntensity) {
+                ctx.save();
+                ctx.translate(x, y);
+
+                // Outer radial glow
+                const halo = ctx.createRadialGradient(0, 0, radius * 0.4, 0, 0, radius * 3.4);
+                halo.addColorStop(0, `rgba(255, 236, 198, ${0.28 * glowIntensity})`);
+                halo.addColorStop(0.45, `rgba(255, 206, 178, ${0.10 * glowIntensity})`);
+                halo.addColorStop(1, 'rgba(255, 206, 178, 0)');
+                ctx.fillStyle = halo;
+                ctx.beginPath();
+                ctx.arc(0, 0, radius * 3.4, 0, TAU);
+                ctx.fill();
+
+                // Crisp crescent shape via offscreen/clip or composite path
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(0, 0, radius, 0, TAU);
+                ctx.clip();
+
+                // Moon base fill (warm cream)
+                const moonGrad = ctx.createLinearGradient(-radius, -radius, radius, radius);
+                moonGrad.addColorStop(0, '#FFF8E7');
+                moonGrad.addColorStop(1, '#F9D8A7');
+                ctx.fillStyle = moonGrad;
+                ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+
+                // Cutout shadow circle to form crescent
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.beginPath();
+                ctx.arc(radius * 0.46, -radius * 0.26, radius * 0.88, 0, TAU);
+                ctx.fill();
+                ctx.restore();
+
+                ctx.restore();
+            }
+
+            /**
+             * Draws a soft minimalist flat-vector cloud pill cluster
+             */
+            function drawVectorCloud(x, y, scale, alpha) {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.scale(scale, scale);
+                ctx.fillStyle = `rgba(255, 214, 198, ${alpha})`;
+
+                ctx.beginPath();
+                ctx.moveTo(-120, 22);
+                ctx.arc(-75, 4, 28, Math.PI * 0.5, Math.PI * 1.45);
+                ctx.arc(-25, -14, 38, Math.PI * 1.1, Math.PI * 1.92);
+                ctx.arc(36, -6, 30, Math.PI * 1.25, Math.PI * 0.2);
+                ctx.arc(82, 8, 22, Math.PI * 1.5, Math.PI * 0.5);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+
+            /**
+             * Computes exact wave surface Y at horizontal x and normalized loop angle theta
+             */
+            function getWaveY(x, baseY, amp, freq, phaseShift) {
+                return baseY +
+                    Math.sin(x * freq + phaseShift) * amp +
+                    Math.cos(x * freq * 0.5 - phaseShift * 0.5) * (amp * 0.35);
+            }
+
+            /**
+             * Draws a layered stylized flat-vector wave band
+             */
+            function drawWaveLayer(baseY, amp, freq, phaseShift, colorTop, colorBottom, bottomY) {
+                const grad = ctx.createLinearGradient(0, baseY - amp, 0, bottomY);
+                grad.addColorStop(0, colorTop);
+                grad.addColorStop(1, colorBottom);
+
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(0, bottomY);
+
+                const step = 18;
+                for (let x = 0; x <= W + step; x += step) {
+                    const y = getWaveY(x, baseY, amp, freq, phaseShift);
+                    ctx.lineTo(x, y);
+                }
+
+                ctx.lineTo(W, bottomY);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            /**
+             * Draws the minimalist flat-vector sailboat with warm cream sails & subtle reflection
+             */
+            function drawSailboat(x, y, tiltAngle, scale) {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.rotate(tiltAngle);
+                ctx.scale(scale, scale);
+
+                // Subtle water reflection beneath hull
+                ctx.save();
+                ctx.scale(1, -0.55);
+                ctx.globalAlpha = 0.22;
+                ctx.fillStyle = '#FFE7C7';
+                ctx.beginPath();
+                ctx.moveTo(-88, -6);
+                ctx.lineTo(94, -6);
+                ctx.lineTo(66, -34);
+                ctx.lineTo(-62, -34);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(4, -44);
+                ctx.lineTo(4, -225);
+                ctx.quadraticCurveTo(68, -145, 76, -44);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+
+                // Mast
+                ctx.strokeStyle = '#F3D6B3';
+                ctx.lineWidth = 4.5;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(0, -18);
+                ctx.lineTo(0, -242);
+                ctx.stroke();
+
+                // Main Sail (Warm Cream curved triangle)
+                const mainSailGrad = ctx.createLinearGradient(0, -235, 80, -35);
+                mainSailGrad.addColorStop(0, '#FFFDF7');
+                mainSailGrad.addColorStop(1, '#F7DFC2');
+                ctx.fillStyle = mainSailGrad;
+                ctx.beginPath();
+                ctx.moveTo(5, -234);
+                ctx.quadraticCurveTo(72, -148, 82, -38);
+                ctx.quadraticCurveTo(42, -45, 5, -38);
+                ctx.closePath();
+                ctx.fill();
+
+                // Jib Sail (Front smaller sail in soft peach-cream)
+                const jibGrad = ctx.createLinearGradient(-68, -40, 0, -195);
+                jibGrad.addColorStop(0, '#F5CFA8');
+                jibGrad.addColorStop(1, '#FFF6E8');
+                ctx.fillStyle = jibGrad;
+                ctx.beginPath();
+                ctx.moveTo(-5, -204);
+                ctx.quadraticCurveTo(-52, -124, -74, -40);
+                ctx.quadraticCurveTo(-36, -45, -5, -40);
+                ctx.closePath();
+                ctx.fill();
+
+                // Hull (Sleek geometric trapezoid with coral-terracotta trim)
+                ctx.fillStyle = '#1D2D4E';
+                ctx.beginPath();
+                ctx.moveTo(-92, -22);
+                ctx.lineTo(98, -22);
+                ctx.lineTo(68, 12);
+                ctx.lineTo(-64, 12);
+                ctx.closePath();
+                ctx.fill();
+
+                // Warm accent stripe on hull
+                ctx.fillStyle = '#F28B72';
+                ctx.beginPath();
+                ctx.moveTo(-87, -15);
+                ctx.lineTo(93, -15);
+                ctx.lineTo(88, -7);
+                ctx.lineTo(-82, -7);
+                ctx.closePath();
+                ctx.fill();
+
+                // Tiny masthead pennant flag
+                ctx.fillStyle = '#F28B72';
+                ctx.beginPath();
+                ctx.moveTo(0, -242);
+                ctx.lineTo(-24, -235);
+                ctx.lineTo(0, -228);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            /**
+             * Draws volumetric underwater god rays descending from the ocean surface
+             */
+            function drawGodRays(theta, underwaterVisibility) {
+                if (underwaterVisibility <= 0.01) return;
+
+                ctx.save();
+                ctx.globalCompositeOperation = 'screen';
+
+                for (const ray of godRays) {
+                    const sway = Math.sin(theta * ray.cycles + ray.phase) * 55;
+                    const pulse = 0.72 + 0.28 * Math.cos(theta * ray.cycles + ray.phase);
+                    const alpha = ray.alpha * pulse * underwaterVisibility;
+
+                    const x1 = ray.xTop + sway;
+                    const x2 = x1 + ray.widthTop;
+                    const x3 = x2 + ray.skew + ray.widthBottom * 0.5;
+                    const x4 = x1 + ray.skew - ray.widthBottom * 0.5;
+
+                    const topY = 1040;
+                    const botY = 2750;
+
+                    const grad = ctx.createLinearGradient(x1, topY, (x3 + x4) * 0.5, botY);
+                    grad.addColorStop(0, `rgba(164, 250, 242, ${alpha * 1.4})`);
+                    grad.addColorStop(0.45, `rgba(116, 224, 236, ${alpha * 0.75})`);
+                    grad.addColorStop(1, 'rgba(72, 180, 220, 0)');
+
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.moveTo(x1, topY);
+                    ctx.lineTo(x2, topY);
+                    ctx.lineTo(x3, botY);
+                    ctx.lineTo(x4, botY);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+
+            /**
+             * Draws a translucent flat-vector bioluminescent jellyfish with pulsing dome & sinusoidal tentacles
+             */
+            function drawJellyfish(jf, theta, cameraY) {
+                // Vertical drift across the 60s cycle (smooth periodic oscillation + upward glide during phase 3)
+                const pulseAngle = theta * jf.cyclesPulse + jf.phase;
+                const pulse = Math.sin(pulseAngle); // -1 (contracted) to +1 (expanded)
+                const thrust = Math.cos(pulseAngle);
+
+                const driftX = Math.sin(theta * 2 + jf.phase) * 42;
+                const driftY = Math.sin(theta * jf.cyclesY + jf.phase) * 95 - pulse * 14;
+
+                const x = jf.baseX + driftX;
+                const y = jf.baseY + driftY;
+
+                // Cull if off-screen
+                const screenY = y - cameraY;
+                if (screenY < -350 || screenY > H + 350) return;
+
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.scale(jf.scale, jf.scale);
+
+                // Slight organic tilt matching horizontal sway
+                const tilt = Math.cos(theta * 2 + jf.phase) * 0.14;
+                ctx.rotate(tilt);
+
+                // Soft bioluminescent aura
+                const aura = ctx.createRadialGradient(0, -10, 10, 0, 10, 145);
+                aura.addColorStop(0, rgba(jf.glowColor, 0.24));
+                aura.addColorStop(0.6, rgba(jf.bellColor, 0.08));
+                aura.addColorStop(1, rgba(jf.bellColor, 0));
+                ctx.fillStyle = aura;
+                ctx.beginPath();
+                ctx.arc(0, 10, 145, 0, TAU);
+                ctx.fill();
+
+                // Bell dimensions modulated by pulse
+                const bellW = 68 + pulse * 11;
+                const bellH = 56 - pulse * 9;
+
+                // Trailing sinusoidal tentacles (drawn behind bell lip)
+                ctx.lineCap = 'round';
+                const tentacleCount = 5;
+                for (let i = 0; i < tentacleCount; i++) {
+                    const norm = (i / (tentacleCount - 1)) * 2 - 1; // -1 to 1
+                    const startX = norm * (bellW * 0.62);
+                    const startY = 4;
+                    const length = 125 + (1 - Math.abs(norm)) * 45;
+
+                    ctx.strokeStyle = rgba(jf.tentacleColor, 0.55 - Math.abs(norm) * 0.12);
+                    ctx.lineWidth = 3.5 - Math.abs(norm) * 0.8;
+
+                    ctx.beginPath();
+                    ctx.moveTo(startX, startY);
+
+                    const segments = 14;
+                    for (let s = 1; s <= segments; s++) {
+                        const prog = s / segments;
+                        const wave = Math.sin(prog * 5.5 - pulseAngle * 1.2 + i * 0.9) * (14 * prog) +
+                                     norm * prog * (16 + pulse * 8);
+                        ctx.lineTo(startX + wave, startY + prog * length);
+                    }
+                    ctx.stroke();
+                }
+
+                // Inner glowing core organs (flat vector ellipses)
+                ctx.fillStyle = rgba(jf.glowColor, 0.48);
+                ctx.beginPath();
+                ctx.ellipse(-12, -16, 10, 18, -0.2, 0, TAU);
+                ctx.ellipse(12, -16, 10, 18, 0.2, 0, TAU);
+                ctx.fill();
+
+                // Outer translucent dome (Bezier arch + scalloped underside)
+                const domeGrad = ctx.createLinearGradient(0, -bellH, 0, 12);
+                domeGrad.addColorStop(0, rgba(jf.glowColor, 0.85));
+                domeGrad.addColorStop(0.65, rgba(jf.bellColor, 0.65));
+                domeGrad.addColorStop(1, rgba(jf.tentacleColor, 0.78));
+
+                ctx.fillStyle = domeGrad;
+                ctx.beginPath();
+                ctx.moveTo(-bellW, 4);
+                ctx.bezierCurveTo(-bellW, -bellH * 1.25, bellW, -bellH * 1.25, bellW, 4);
+
+                // Scalloped bottom rim
+                const scallops = 4;
+                const stepW = (bellW * 2) / scallops;
+                for (let s = scallops; s > 0; s--) {
+                    const rx = -bellW + s * stepW;
+                    const lx = rx - stepW;
+                    const midX = (rx + lx) * 0.5;
+                    ctx.quadraticCurveTo(midX, 14 - thrust * 3, lx, 4);
+                }
+                ctx.closePath();
+                ctx.fill();
+
+                // Crisp specular highlight arc on dome
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, -10, bellW * 0.68, Math.PI * 1.15, Math.PI * 1.55);
+                ctx.stroke();
+
+                ctx.restore();
+            }
+
+            /**
+             * Draws a sleek geometric tropical fish
+             */
+            function drawGeometricFish(x, y, scale, dir, swimPhase, colorBody, colorAccent) {
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.scale(dir * scale, scale);
+
+                const tailWag = Math.sin(swimPhase) * 0.28;
+
+                // Tail fin (animated wag)
+                ctx.save();
+                ctx.translate(-28, 0);
+                ctx.rotate(tailWag);
+                ctx.fillStyle = rgba(colorAccent, 0.88);
+                ctx.beginPath();
+                ctx.moveTo(4, 0);
+                ctx.lineTo(-18, -14);
+                ctx.lineTo(-13, 0);
+                ctx.lineTo(-18, 14);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+
+                // Dorsal & ventral geometric fins
+                ctx.fillStyle = rgba(colorAccent, 0.72);
+                ctx.beginPath();
+                ctx.moveTo(-6, -11);
+                ctx.lineTo(6, -21);
+                ctx.lineTo(12, -9);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(-4, 11);
+                ctx.lineTo(4, 19);
+                ctx.lineTo(10, 9);
+                ctx.closePath();
+                ctx.fill();
+
+                // Sleek streamlined fish body (teardrop / diamond curve)
+                const bodyGrad = ctx.createLinearGradient(-26, 0, 30, 0);
+                bodyGrad.addColorStop(0, rgba(colorAccent, 0.92));
+                bodyGrad.addColorStop(1, rgba(colorBody, 0.96));
+
+                ctx.fillStyle = bodyGrad;
+                ctx.beginPath();
+                ctx.moveTo(30, 0);
+                ctx.quadraticCurveTo(10, -17, -28, 0);
+                ctx.quadraticCurveTo(10, 17, 30, 0);
+                ctx.closePath();
+                ctx.fill();
+
+                // Minimalist geometric gill stripe & eye
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(11, 0, 8, Math.PI * 0.65, Math.PI * 1.35);
+                ctx.stroke();
+
+                ctx.fillStyle = '#0B1A2E';
+                ctx.beginPath();
+                ctx.arc(19, -2.5, 2.5, 0, TAU);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            // =========================================================================
+            // MAIN RENDER LOOP (Deterministic 60-Second Clock)
+            // =========================================================================
+
+            function render(now) {
+                // Deterministic loop time [0, 60000) ms
+                const elapsed = now % LOOP_DURATION;
+                const tNorm = elapsed / LOOP_DURATION; // 0.0 -> 1.0
+                const theta = tNorm * TAU;             // 0 -> 2*PI
+
+                // Update subtle 2px hairline progress bar
+                progressFill.style.width = `${(tNorm * 100).toFixed(3)}%`;
+
+                // ---------------------------------------------------------------------
+                // CAMERA VERTICAL TRAJECTORY (World Space Y: 0 = Sky/Horizon, 1550 = Deep Ocean)
+                // Phase 1 (00s - 15s / 0.00 - 0.25): Hold gently on Dusk Horizon (cameraY ~ 0)
+                // Phase 2 (15s - 30s / 0.25 - 0.50): Smoothly dive beneath the waves to cameraY = 1480
+                // Phase 3 (30s - 45s / 0.50 - 0.75): Drift gently in the bioluminescent depths
+                // Phase 4 (45s - 60s / 0.75 - 1.00): Ascend smoothly back to cameraY = 0
+                // ---------------------------------------------------------------------
+                const diveProgress = smootherstep(0.23, 0.48, tNorm);
+                const ascentProgress = smootherstep(0.75, 0.98, tNorm);
+                const depthFactor = diveProgress * (1 - ascentProgress); // 0 at surface, 1 at abyss
+
+                // Subtle organic floating camera breath
+                const cameraFloat = Math.sin(theta * 2) * 14 * (1 - depthFactor * 0.4);
+                const cameraY = depthFactor * 1480 + cameraFloat;
+
+                // Reset transform & scale to logical 1080 x 1920
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                const scaleX = canvas.width / W;
+                const scaleY = canvas.height / H;
+                ctx.scale(scaleX, scaleY);
+
+                // =====================================================================
+                // LAYER 1: SKY & OCEAN WORLD BACKDROP (Parallax & Depth Shift)
+                // =====================================================================
+                ctx.save();
+                ctx.translate(0, -cameraY);
+
+                // 1A. Dusk Sky Gradient (World Y: -100 to 1120)
+                // Subtle twilight breathing between warm coral dusk and deep indigo
+                const twilightShift = 0.5 - 0.5 * Math.cos(theta); // 0 at start/end, 1 at 30s
+                const skyGrad = ctx.createLinearGradient(0, -50, 0, 1100);
+                skyGrad.addColorStop(0.0, lerpColor([18, 25, 56], [12, 18, 44], twilightShift));
+                skyGrad.addColorStop(0.38, lerpColor([54, 52, 104], [40, 42, 92], twilightShift));
+                skyGrad.addColorStop(0.72, lerpColor([168, 96, 118], [142, 82, 112], twilightShift));
+                skyGrad.addColorStop(1.0, lerpColor([248, 174, 146], [236, 156, 134], twilightShift));
+
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, -100, W, 1250);
+
+                // 1B. Twinkling Geometric Four-Point Stars
+                if (cameraY < 1150) {
+                    for (const star of stars) {
+                        const twinkle = 0.45 + 0.55 * Math.sin(theta * star.freq + star.phase);
+                        const alpha = star.opacity * twinkle;
+                        // Parallax slightly slower than camera
+                        const sy = star.y + cameraY * 0.25;
+                        if (star.isFourPoint) {
+                            drawFourPointStar(star.x, sy, star.size, alpha);
+                        } else {
+                            ctx.fillStyle = `rgba(255, 245, 228, ${alpha})`;
+                            ctx.beginPath();
+                            ctx.arc(star.x, sy, star.size * 0.35, 0, TAU);
+                            ctx.fill();
+                        }
+                    }
+                }
+
+                // 1C. Glowing Crescent Moon (rises gently & breathes across the 60s loop)
+                if (cameraY < 1150) {
+                    const moonX = 770 + Math.sin(theta) * 28;
+                    const moonY = 330 - Math.sin(theta) * 52 + cameraY * 0.32;
+                    const moonGlow = 0.9 + 0.1 * Math.sin(theta * 3);
+                    drawCrescentMoon(moonX, moonY, 76, moonGlow);
+                }
+
+                // 1D. Soft Horizon Clouds (seamless horizontal wrap)
+                if (cameraY < 1150) {
+                    for (const c of clouds) {
+                        const wrapW = W + 360;
+                        const cx = ((c.baseX + tNorm * wrapW * c.speedCycles) % wrapW) - 180;
+                        const cy = c.y + cameraY * 0.18;
+                        drawVectorCloud(cx, cy, c.scale, c.alpha);
+                    }
+                }
+
+                // 1E. Distant Horizon Glow Band
+                const horizonY = 1040;
+                const horizonGlow = ctx.createRadialGradient(W * 0.5, horizonY, 20, W * 0.5, horizonY, 640);
+                horizonGlow.addColorStop(0, 'rgba(255, 212, 178, 0.42)');
+                horizonGlow.addColorStop(0.55, 'rgba(246, 158, 138, 0.14)');
+                horizonGlow.addColorStop(1, 'rgba(246, 158, 138, 0)');
+                ctx.fillStyle = horizonGlow;
+                ctx.fillRect(0, horizonY - 300, W, 360);
+
+                // =====================================================================
+                // LAYER 2: LAYERED ROLLING WAVES & SAILBOAT (Surface Zone Y ~ 1030-1200)
+                // =====================================================================
+
+                // Back Wave Layer (Deep Indigo-Teal)
+                drawWaveLayer(
+                    1036, 14, 0.0085, theta * 3,
+                    '#264E70', '#183654', 1240
+                );
+
+                // Mid Wave Layer (Rich Teal)
+                drawWaveLayer(
+                    1068, 18, 0.007, -theta * 4 + 1.2,
+                    '#1D637A', '#113B56', 1280
+                );
+
+                // Minimalist Flat-Vector Sailboat gliding & bobbing smoothly across horizon
+                // Periodic horizontal path across the 60s loop
+                const boatX = 520 + Math.sin(theta - 0.35) * 235;
+                const boatWaveY = getWaveY(boatX, 1084, 20, 0.0062, theta * 4 + 0.5);
+                // Derivative of wave for natural pitch/bobbing tilt
+                const waveSlope = Math.cos(boatX * 0.0062 + theta * 4 + 0.5) * 20 * 0.0062;
+                const boatTilt = Math.atan(waveSlope) * 1.15 + Math.sin(theta * 6) * 0.015;
+
+                if (cameraY < 1200) {
+                    drawSailboat(boatX, boatWaveY + 4, boatTilt, 0.96);
+                }
+
+                // Foreground Surface Wave Layer (Transitions seamlessly into the Underwater Column)
+                const oceanTopY = 1094;
+                const oceanBottomY = 3550;
+
+                const deepOceanGrad = ctx.createLinearGradient(0, oceanTopY, 0, oceanBottomY);
+                deepOceanGrad.addColorStop(0.00, '#187B8C'); // Luminous Turquoise Surface
+                deepOceanGrad.addColorStop(0.14, '#115874'); // Mid Pelagic Teal-Blue
+                deepOceanGrad.addColorStop(0.42, '#0B3252'); // Twilight Ocean Blue
+                deepOceanGrad.addColorStop(0.75, '#071B36'); // Deep Abyssal Navy
+                deepOceanGrad.addColorStop(1.00, '#040F22'); // Midnight Abyss
+
+                ctx.fillStyle = deepOceanGrad;
+                ctx.beginPath();
+                ctx.moveTo(0, oceanBottomY);
+                const waveStep = 16;
+                for (let x = 0; x <= W + waveStep; x += waveStep) {
+                    const y = getWaveY(x, oceanTopY, 20, 0.0062, theta * 4 + 0.5);
+                    ctx.lineTo(x, y);
+                }
+                ctx.lineTo(W, oceanBottomY);
+                ctx.closePath();
+                ctx.fill();
+
+                // Crisp rim highlight along the ocean surface wave crest
+                ctx.strokeStyle = 'rgba(186, 248, 242, 0.38)';
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                for (let x = 0; x <= W + waveStep; x += waveStep) {
+                    const y = getWaveY(x, oceanTopY, 20, 0.0062, theta * 4 + 0.5);
+                    if (x === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+
+                // =====================================================================
+                // LAYER 3: UNDERWATER REALM (God Rays, Fish Schools, Jellyfish, Bubbles)
+                // =====================================================================
+                const underwaterVis = smoothstep(100, 750, cameraY);
+
+                // 3A. Volumetric Light Shafts (God Rays)
+                drawGodRays(theta, underwaterVis);
+
+                // 3B. Distant Silhouette Seaweed / Coral Hills at very bottom of abyss (parallax)
+                if (cameraY > 650) {
+                    const floorY = 3420;
+                    ctx.fillStyle = '#05142B';
+                    ctx.beginPath();
+                    ctx.moveTo(0, floorY + 200);
+                    for (let x = 0; x <= W; x += 30) {
+                        const hill = Math.sin(x * 0.005 + 0.8) * 55 + Math.cos(x * 0.012) * 28;
+                        ctx.lineTo(x, floorY - 80 + hill);
+                    }
+                    ctx.lineTo(W, floorY + 200);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                // 3C. Schools of Sleek Geometric Tropical Fish
+                if (cameraY > 250) {
+                    for (const school of fishSchools) {
+                        // Seamless periodic horizontal wrap across extended track
+                        const trackW = W + 680;
+                        const rawProgress = (tNorm * school.cyclesX + school.speedOffset) % 1;
+                        const leadX = school.dir === 1
+                            ? -340 + rawProgress * trackW
+                            : (W + 340) - rawProgress * trackW;
+
+                        for (const member of school.members) {
+                            const fx = leadX + member.ox;
+                            const fy = school.baseY + member.oy +
+                                Math.sin(theta * 6 + member.phase + fx * 0.008) * 24;
+
+                            if (fx > -120 && fx < W + 120) {
+                                const swimPhase = theta * 18 + member.phase;
+                                drawGeometricFish(
+                                    fx, fy, member.scale, school.dir,
+                                    swimPhase, school.colorBody, school.colorAccent
+                                );
+                            }
+                        }
+                    }
+                }
+
+                // 3D. Bioluminescent Translucent Jellyfish
+                if (cameraY > 300) {
+                    for (const jf of jellyfishes) {
+                        drawJellyfish(jf, theta, cameraY);
+                    }
+                }
+
+                // 3E. Rising Translucent Bubbles & Glowing Plankton Spores
+                if (cameraY > 150) {
+                    for (const b of bubbles) {
+                        const cycleT = (tNorm * b.cycles + b.phase) % 1;
+                        const by = b.yStart - cycleT * b.riseDistance;
+                        // Fade smoothly at bottom & top of each bubble's lifecycle and below waterline
+                        const lifeFade = Math.sin(cycleT * Math.PI);
+                        const surfaceFade = smoothstep(oceanTopY + 20, oceanTopY + 120, by);
+                        const alpha = b.alpha * lifeFade * surfaceFade * underwaterVis;
+
+                        if (alpha > 0.01 && by > cameraY - 50 && by < cameraY + H + 50) {
+                            const bx = b.x + Math.sin(theta * b.wobbleFreq + b.phase * TAU) * b.wobbleAmp;
+
+                            if (b.isBiolum) {
+                                // Soft glowing bioluminescent particle
+                                const glow = ctx.createRadialGradient(bx, by, 0, bx, by, b.radius * 2.6);
+                                glow.addColorStop(0, `rgba(182, 255, 242, ${alpha * 1.3})`);
+                                glow.addColorStop(0.5, `rgba(130, 232, 248, ${alpha * 0.5})`);
+                                glow.addColorStop(1, 'rgba(130, 232, 248, 0)');
+                                ctx.fillStyle = glow;
+                                ctx.beginPath();
+                                ctx.arc(bx, by, b.radius * 2.6, 0, TAU);
+                                ctx.fill();
+                            } else {
+                                // Crisp translucent vector bubble with specular highlight
+                                ctx.strokeStyle = `rgba(210, 250, 255, ${alpha * 0.95})`;
+                                ctx.fillStyle = `rgba(175, 242, 252, ${alpha * 0.22})`;
+                                ctx.lineWidth = 1.6;
+                                ctx.beginPath();
+                                ctx.arc(bx, by, b.radius, 0, TAU);
+                                ctx.fill();
+                                ctx.stroke();
+
+                                // Tiny specular dot
+                                ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 1.1})`;
+                                ctx.beginPath();
+                                ctx.arc(bx - b.radius * 0.32, by - b.radius * 0.32, b.radius * 0.24, 0, TAU);
+                                ctx.fill();
+                            }
+                        }
+                    }
+                }
+
+                ctx.restore(); // End camera world translation
+
+                // =====================================================================
+                // LAYER 4: SUBTLE CINEMATIC VIGNETTE & SURFACE CROSSING SHIMMER
+                // =====================================================================
+                // Gentle underwater crossing shimmer when camera passes through waterline (cameraY ~ 950-1180)
+                const crossingProx = 1 - clamp(Math.abs(cameraY - 1060) / 220, 0, 1);
+                if (crossingProx > 0.01) {
+                    const shimmerGrad = ctx.createLinearGradient(0, 0, 0, H);
+                    shimmerGrad.addColorStop(0, `rgba(176, 252, 244, ${0.14 * crossingProx})`);
+                    shimmerGrad.addColorStop(0.5, `rgba(255, 255, 255, ${0.22 * crossingProx})`);
+                    shimmerGrad.addColorStop(1, `rgba(24, 123, 140, ${0.12 * crossingProx})`);
+                    ctx.fillStyle = shimmerGrad;
+                    ctx.fillRect(0, 0, W, H);
+                }
+
+                // Soft perimeter vignette for cohesive framing
+                const vignette = ctx.createRadialGradient(
+                    W * 0.5, H * 0.5, H * 0.32,
+                    W * 0.5, H * 0.5, H * 0.72
+                );
+                vignette.addColorStop(0, 'rgba(6, 10, 22, 0)');
+                vignette.addColorStop(1, 'rgba(6, 10, 22, 0.28)');
+                ctx.fillStyle = vignette;
+                ctx.fillRect(0, 0, W, H);
+
+                requestAnimationFrame(render);
+            }
+
+            // Start seamless 60fps animation loop on load
+            window.addEventListener('load', () => {
+                requestAnimationFrame(render);
+            });
+        })();
+    </script>
+</body>
+</html>

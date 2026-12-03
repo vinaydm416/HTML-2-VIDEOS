@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AI Protein Folding — Colorful 3D Synchronized 9:16 Motion Reel</title>
+  <!-- Load Space Grotesk and JetBrains Mono for high-contrast header, scene tag, and bottom karaoke subtitles -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Reset and lock full-viewport dark obsidian ground with zero buttons or scrollbars */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #080A10;
+      color: #F8FAFC;
+      font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Locked 9:16 vertical reel viewport */
+    .reel-frame {
+      position: relative;
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+      background-color: #080A10;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div class="reel-frame" id="reelFrame">
+    <canvas id="reelCanvas"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* =========================================================================
+       * 1. REFERENCE GEOMETRY (1080x1920), VIBRANT PALETTE & SCENE TIMELINE
+       * ========================================================================= */
+      const REF_W = 1080;
+      const REF_H = 1920;
+      const TOPIC_TITLE = "AI PROTEIN FOLDING";
+      const SPEECH_RATE = 1.0;
+
+      const PALETTE = {
+        bgDeep: "#080A10",
+        bgAuraA: "#111936",
+        bgAuraB: "#1E1035",
+        alabaster: "#F8FAFC",
+        dimWord: "rgba(248, 250, 252, 0.36)",
+        cyan: "#22D3EE",
+        violet: "#A855F7",
+        magenta: "#E879F9",
+        amber: "#FBBF24",
+        coral: "#FB7185",
+        emerald: "#34D399",
+        indigo: "#6366F1"
+      };
+
+      // 8 scenes with simple scene numbers & names, vivid 3D themes, and spoken sentences
+      const RAW_SCENES = [
+        {
+          id: 0,
+          sceneCode: "SCENE 01 · SEQUENCE TRIAGE",
+          subtitle: "FILTER MILLIONS OF CHAINS FAST",
+          voiceover: "Millions of protein sequences first get deduplicated and sorted by length before heavy folding.",
+          accent: PALETTE.cyan,
+          secondary: PALETTE.violet,
+          sfx: "triage"
+        },
+        {
+          id: 1,
+          sceneCode: "SCENE 02 · CO-EVOLUTIONARY MAPS",
+          subtitle: "SPOT RESIDUE CONTACTS IN 3D",
+          voiceover: "Evolutionary alignments reveal which distant amino acids lock together inside the 3D fold.",
+          accent: PALETTE.magenta,
+          secondary: PALETTE.cyan,
+          sfx: "matrix"
+        },
+        {
+          id: 2,
+          sceneCode: "SCENE 03 · LANGUAGE EMBEDDINGS",
+          subtitle: "PREDICT FOLDS FROM SEQUENCE PATTERNS",
+          voiceover: "Protein language models learn deep structural grammar directly from massive sequence corpora.",
+          accent: PALETTE.violet,
+          secondary: PALETTE.amber,
+          sfx: "embed"
+        },
+        {
+          id: 3,
+          sceneCode: "SCENE 04 · DIFFUSION DENOISING",
+          subtitle: "SCULPT ATOMS FROM NOISE TO SHAPE",
+          voiceover: "3D structure diffusion denoises rough atomic clouds into crisp helices and beta sheets.",
+          accent: PALETTE.cyan,
+          secondary: PALETTE.emerald,
+          sfx: "diffuse"
+        },
+        {
+          id: 4,
+          sceneCode: "SCENE 05 · CONFIDENCE ROUTING",
+          subtitle: "SEND TRICKY DOMAINS TO DEEP PASS",
+          voiceover: "High-confidence regions finish fast while uncertain loops route into deeper refinement.",
+          accent: PALETTE.emerald,
+          secondary: PALETTE.amber,
+          sfx: "route"
+        },
+        {
+          id: 5,
+          sceneCode: "SCENE 06 · BUCKETED GPU BATCHING",
+          subtitle: "PACK SIMILAR LENGTHS ON GPUS",
+          voiceover: "Grouping chains by length keeps GPU tensor cores saturated across million-scale queues.",
+          accent: PALETTE.amber,
+          secondary: PALETTE.coral,
+          sfx: "batch"
+        },
+        {
+          id: 6,
+          sceneCode: "SCENE 07 · STRUCTURE SEARCH GRAPH",
+          subtitle: "INDEX MILLIONS OF 3D FOLDS",
+          voiceover: "Compact structural codes let search graphs match novel folds across millions of entries in milliseconds.",
+          accent: PALETTE.coral,
+          secondary: PALETTE.cyan,
+          sfx: "search"
+        },
+        {
+          id: 7,
+          sceneCode: "SCENE 08 · FOLD ATLAS",
+          subtitle: "UNLOCK NEW BIOLOGY AT SCALE",
+          voiceover: "Atlas-scale AI folding maps dark proteomes and accelerates enzyme and drug discovery.",
+          accent: PALETTE.emerald,
+          secondary: PALETTE.magenta,
+          sfx: "atlas"
+        }
+      ];
+
+      // Derive per-word weights from syllables and punctuation pauses so narration,
+      // karaoke subtitle highlight, beat timestamps, and camera edits stay strictly aligned.
+      function estimateWordWeights(sentence) {
+        const words = sentence.trim().split(/\s+/);
+        return words.map((w) => {
+          const clean = w.replace(/[^A-Za-z0-9]/g, "");
+          const vowels = (clean.toLowerCase().match(/[aeiouy]+/g) || []).length;
+          const syllables = Math.max(1, vowels);
+          const pause = /[,.;:!?]$/.test(w) ? 0.44 : 0.0;
+          return syllables * 0.24 + pause + 0.09;
+        });
+      }
+
+      function buildSynchronizedTimeline(rawScenes, rate) {
+        let cursor = 0.0;
+        return rawScenes.map((scene) => {
+          const weights = estimateWordWeights(scene.voiceover);
+          const speechSec = weights.reduce((a, b) => a + b, 0) / rate;
+          // Generous scene duration (~4.0s - 5.1s) so sentences finish cleanly before scene cut
+          const duration = Math.max(3.9, Math.round((speechSec + 0.75) * 100) / 100);
+          const start = Math.round(cursor * 100) / 100;
+          const end = Math.round((start + duration) * 100) / 100;
+          cursor = end;
+
+          const totalW = weights.reduce((a, b) => a + b, 0) || 1;
+          let acc = 0;
+          const spokenWindows = weights.map((wt) => {
+            const wStart = acc / totalW;
+            acc += wt;
+            const wEnd = acc / totalW;
+            return { start: wStart, end: wEnd };
+          });
+
+          return Object.assign({}, scene, {
+            start,
+            end,
+            duration,
+            spokenWindows
+          });
+        });
+      }
+
+      const SCENES = buildSynchronizedTimeline(RAW_SCENES, SPEECH_RATE);
+      const TOTAL_DURATION = SCENES[SCENES.length - 1].end;
+
+      /* =========================================================================
+       * 2. EASING, SPRING SOLVER & 3D PERSPECTIVE PROJECTION ENGINE
+       * ========================================================================= */
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeInOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function easeOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function springKick(u) {
+        const t = clamp(u, 0, 1);
+        if (t < 0.16) return -0.15 * Math.sin((t / 0.16) * Math.PI);
+        if (t < 0.52) return lerp(-0.03, 1.08, easeOutCubic((t - 0.16) / 0.36));
+        return lerp(1.08, 1.0, easeInOutCubic((t - 0.52) / 0.48));
+      }
+
+      function stepSpring(spring, target, stiffness, damping, dt) {
+        const safeDt = Math.min(dt, 0.05);
+        const force = (target - spring.value) * stiffness;
+        const accel = force - spring.velocity * damping;
+        spring.velocity += accel * safeDt;
+        spring.value += spring.velocity * safeDt;
+      }
+
+      // Rotate a 3D point (x, y, z) by yaw (ry) and pitch (rx), then project onto stage center
+      function project3D(x, y, z, rotY, rotX, stageCx, stageCy, fov) {
+        const cosY = Math.cos(rotY);
+        const sinY = Math.sin(rotY);
+        const x1 = x * cosY - z * sinY;
+        const z1 = x * sinY + z * cosY;
+
+        const cosX = Math.cos(rotX);
+        const sinX = Math.sin(rotX);
+        const y2 = y * cosX - z1 * sinX;
+        const z2 = y * sinX + z1 * cosX;
+
+        const perspective = fov / Math.max(180, fov + z2);
+        return {
+          sx: stageCx + x1 * perspective,
+          sy: stageCy + y2 * perspective,
+          scale: perspective,
+          depth: z2
+        };
+      }
+
+      /* =========================================================================
+       * 3. PROCEDURAL WEB AUDIO SFX & SYNCHRONIZED SPEECH SYNTHESIS
+       * ========================================================================= */
+      const AudioEngine = {
+        ctx: null,
+        unlocked: false,
+        lastSpokenId: -1,
+
+        unlock() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) {
+                this.ctx = new AudioCtx();
+              }
+            }
+            if (this.ctx && this.ctx.state === "suspended") {
+              this.ctx.resume();
+            }
+            this.unlocked = true;
+          } catch (err) {
+            // Audio context unavailable
+          }
+        },
+
+        playCue(sfxType) {
+          if (!this.unlocked || !this.ctx || this.ctx.state !== "running") return;
+          try {
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+
+            if (sfxType === "triage" || sfxType === "batch") {
+              osc.type = "triangle";
+              osc.frequency.setValueAtTime(240, now);
+              osc.frequency.exponentialRampToValueAtTime(420, now + 0.25);
+              gain.gain.setValueAtTime(0.001, now);
+              gain.gain.linearRampToValueAtTime(0.06, now + 0.03);
+              gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.3);
+              osc.start(now);
+              osc.stop(now + 0.32);
+            } else if (sfxType === "matrix" || sfxType === "diffuse" || sfxType === "search") {
+              osc.type = "sine";
+              osc.frequency.setValueAtTime(330, now);
+              osc.frequency.exponentialRampToValueAtTime(580, now + 0.32);
+              gain.gain.setValueAtTime(0.001, now);
+              gain.gain.linearRampToValueAtTime(0.055, now + 0.04);
+              gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.36);
+              osc.start(now);
+              osc.stop(now + 0.38);
+            } else if (sfxType === "embed" || sfxType === "route") {
+              osc.type = "sine";
+              osc.frequency.setValueAtTime(440, now);
+              osc.frequency.setValueAtTime(660, now + 0.1);
+              gain.gain.setValueAtTime(0.001, now);
+              gain.gain.linearRampToValueAtTime(0.05, now + 0.02);
+              gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.26);
+              osc.start(now);
+              osc.stop(now + 0.28);
+            } else {
+              // atlas resolution chord glide
+              osc.type = "sine";
+              osc.frequency.setValueAtTime(392, now);
+              osc.frequency.exponentialRampToValueAtTime(659.25, now + 0.45);
+              gain.gain.setValueAtTime(0.001, now);
+              gain.gain.linearRampToValueAtTime(0.065, now + 0.05);
+              gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.5);
+              osc.start(now);
+              osc.stop(now + 0.52);
+            }
+          } catch (err) {
+            // Ignore scheduling error
+          }
+        },
+
+        speakScene(scene, force) {
+          if (!this.unlocked) return;
+          if (!force && this.lastSpokenId === scene.id) return;
+          this.lastSpokenId = scene.id;
+          try {
+            if ("speechSynthesis" in window) {
+              window.speechSynthesis.cancel();
+              const utter = new SpeechSynthesisUtterance(scene.voiceover);
+              utter.lang = "en-US";
+              utter.rate = SPEECH_RATE;
+              utter.pitch = 1.02;
+              utter.volume = 0.94;
+              window.speechSynthesis.speak(utter);
+            }
+          } catch (err) {
+            // Speech synthesis unavailable
+          }
+        },
+
+        stopSpeech() {
+          try {
+            if ("speechSynthesis" in window) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (err) {
+            // Ignore
+          }
+        }
+      };
+
+      /* =========================================================================
+       * 4. CANVAS SIZING, 3D CAMERA STATE & DETERMINISTIC SCENE GEOMETRY
+       * ========================================================================= */
+      const canvas = document.getElementById("reelCanvas");
+      const ctx = canvas.getContext("2d");
+      const reelFrame = document.getElementById("reelFrame");
+
+      let viewW = 540;
+      let viewH = 960;
+      let scaleRatio = 0.5;
+
+      function resizeCanvas() {
+        try {
+          const rect = reelFrame.getBoundingClientRect();
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          viewW = Math.max(240, rect.width);
+          viewH = Math.max(426, rect.height);
+          canvas.width = Math.round(viewW * dpr);
+          canvas.height = Math.round(viewH * dpr);
+          scaleRatio = viewW / REF_W;
+          ctx.setTransform(dpr * scaleRatio, 0, 0, dpr * scaleRatio, 0, 0);
+        } catch (err) {
+          // Fallback transform
+        }
+      }
+
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      let timelineSec = 0;
+      let isPlaying = true;
+      let lastFrameTime = null;
+      let prevSceneIdx = -1;
+
+      const cam3D = {
+        yaw: { value: 0.2, velocity: 0 },
+        pitch: { value: 0.15, velocity: 0 },
+        panX: { value: 0, velocity: 0 },
+        panY: { value: 0, velocity: 0 },
+        zoom: { value: 1.0, velocity: 0 }
+      };
+
+      const headerSpring = {
+        scale: { value: 1.0, velocity: 0 }
+      };
+
+      // Deterministic 3D points for sequence ribbons, diffusion clouds, and fold graphs
+      const diffusionSeeds = Array.from({ length: 48 }, (_, i) => {
+        const theta = i * 2.3999632; // Golden angle distribution
+        const r = 180 + (i % 7) * 28;
+        const y = lerp(-240, 240, i / 47);
+        return {
+          nx: Math.cos(theta) * r,
+          ny: y,
+          nz: Math.sin(theta) * r,
+          // Target folded 3D helical ribbon position
+          tx: Math.cos(i * 0.42) * 145,
+          ty: lerp(-230, 230, i / 47),
+          tz: Math.sin(i * 0.42) * 145,
+          color: i % 3 === 0 ? PALETTE.cyan : i % 3 === 1 ? PALETTE.magenta : PALETTE.amber
+        };
+      });
+
+      const atlasConstellation = Array.from({ length: 12 }, (_, i) => {
+        const phi = Math.acos(1 - (2 * (i + 0.5)) / 12);
+        const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+        const radius = 215;
+        return {
+          x: radius * Math.sin(phi) * Math.cos(theta),
+          y: radius * Math.cos(phi),
+          z: radius * Math.sin(phi) * Math.sin(theta),
+          color: i % 4 === 0 ? PALETTE.cyan : i % 4 === 1 ? PALETTE.magenta : i % 4 === 2 ? PALETTE.amber : PALETTE.emerald
+        };
+      });
+
+      function getSceneCameraPose(idx, u, t) {
+        const kick = springKick(u);
+        switch (idx) {
+          case 0:
+            return { yaw: 0.25 + Math.sin(t * 0.8) * 0.18, pitch: 0.18, panX: lerp(-24, 24, easeInOutCubic(u)), panY: 0, zoom: lerp(0.95, 1.04, kick) };
+          case 1:
+            return { yaw: lerp(-0.35, 0.35, easeInOutCubic(u)), pitch: 0.28, panX: 0, panY: -12, zoom: 1.06 };
+          case 2:
+            return { yaw: 0.45 + t * 0.22, pitch: 0.22 + Math.sin(u * Math.PI) * 0.1, panX: 0, panY: 8, zoom: lerp(1.0, 1.1, easeInOutCubic(u)) };
+          case 3:
+            return { yaw: lerp(0.6, -0.4, easeInOutCubic(u)), pitch: lerp(0.32, 0.14, easeInOutCubic(u)), panX: 0, panY: 0, zoom: lerp(0.96, 1.12, easeOutCubic(u)) };
+          case 4:
+            return { yaw: -0.25 + Math.sin(u * Math.PI * 2) * 0.16, pitch: 0.2, panX: lerp(22, -22, easeInOutCubic(u)), panY: -10, zoom: 1.05 };
+          case 5:
+            return { yaw: 0.32, pitch: 0.26, panX: lerp(-18, 18, easeInOutCubic(u)), panY: 10, zoom: lerp(1.0, 1.08, kick) };
+          case 6:
+            return { yaw: lerp(-0.5, 0.5, easeInOutCubic(u)), pitch: 0.18, panX: 0, panY: 0, zoom: 1.07 };
+          default:
+            return { yaw: 0.25 + t * 0.25, pitch: 0.2, panX: lerp(0, -24, easeInOutCubic(u)), panY: 0, zoom: lerp(1.08, 0.95, easeInOutCubic(u)) };
+        }
+      }
+
+      /* =========================================================================
+       * 5. COLORFUL AURA GROUND, 2PX PROGRESS BAR & TOP TOPIC + SCENE HEADER
+       * ========================================================================= */
+      function drawVibrantGround(t, scene) {
+        ctx.fillStyle = PALETTE.bgDeep;
+        ctx.fillRect(0, 0, REF_W, REF_H);
+
+        // Rich multi-hue ambient aura orbs behind the 3D stage (no cluttered boxes or grids)
+        const ax = REF_W * 0.5 + Math.cos(t * 0.42) * 210;
+        const ay = REF_H * 0.44 + Math.sin(t * 0.35) * 180;
+        const gradA = ctx.createRadialGradient(ax, ay, 40, ax, ay, 640);
+        gradA.addColorStop(0, "rgba(34, 211, 238, 0.13)");
+        gradA.addColorStop(0.55, "rgba(168, 85, 247, 0.06)");
+        gradA.addColorStop(1, "rgba(8, 10, 16, 0)");
+        ctx.fillStyle = gradA;
+        ctx.fillRect(0, 0, REF_W, REF_H);
+
+        const bx = REF_W * 0.5 - Math.sin(t * 0.36) * 220;
+        const by = REF_H * 0.56 + Math.cos(t * 0.32) * 170;
+        const gradB = ctx.createRadialGradient(bx, by, 30, bx, by, 580);
+        gradB.addColorStop(0, "rgba(232, 121, 249, 0.11)");
+        gradB.addColorStop(0.6, "rgba(251, 191, 36, 0.04)");
+        gradB.addColorStop(1, "rgba(8, 10, 16, 0)");
+        ctx.fillStyle = gradB;
+        ctx.fillRect(0, 0, REF_W, REF_H);
+      }
+
+      function drawTopProgressBar(t, accent) {
+        const p = clamp(t / TOTAL_DURATION, 0, 1);
+        ctx.fillStyle = "rgba(248, 250, 252, 0.10)";
+        ctx.fillRect(0, 0, REF_W, 2);
+
+        const barGrad = ctx.createLinearGradient(0, 0, REF_W * p, 0);
+        barGrad.addColorStop(0, PALETTE.cyan);
+        barGrad.addColorStop(0.5, accent);
+        barGrad.addColorStop(1, PALETTE.magenta);
+        ctx.fillStyle = barGrad;
+        ctx.fillRect(0, 0, REF_W * p, 2);
+      }
+
+      // Top Header Block (y: 68-230px): Line 1 = Topic Name, Line 2 = Simple Scene Number & Name
+      function drawTopHeader(scene) {
+        const cx = REF_W * 0.5;
+        const maxW = 940;
+
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        // Line 1: Topic Name ("AI PROTEIN FOLDING")
+        ctx.font = "700 54px 'Space Grotesk', sans-serif";
+        const titleW = ctx.measureText(TOPIC_TITLE).width;
+        const titleScale = titleW > maxW ? maxW / titleW : 1;
+
+        ctx.save();
+        ctx.translate(cx, 108);
+        ctx.scale(titleScale, titleScale);
+        ctx.fillStyle = PALETTE.alabaster;
+        ctx.fillText(TOPIC_TITLE, 0, 0);
+        ctx.restore();
+
+        // Line 2: Simple Scene Number & Name ("SCENE 01 · SEQUENCE TRIAGE")
+        ctx.font = "700 32px 'JetBrains Mono', monospace";
+        const codeW = ctx.measureText(scene.sceneCode).width;
+        const codeScale = (codeW > maxW ? maxW / codeW : 1) * headerSpring.scale.value;
+
+        ctx.save();
+        ctx.translate(cx, 174);
+        ctx.scale(codeScale, codeScale);
+        ctx.fillStyle = scene.accent;
+        ctx.fillText(scene.sceneCode, 0, 0);
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      /* =========================================================================
+       * 6. CENTRAL COLORFUL 3D-PROJECTED STAGE (y: 300-1460px)
+       * ========================================================================= */
+      function drawColorful3DStage(scene, u, t) {
+        // Stage center inside y: 300..1460
+        const stageCx = REF_W * 0.5 + cam3D.panX.value;
+        const stageCy = 875 + cam3D.panY.value;
+        const fov = 780 / cam3D.zoom.value;
+        const yaw = cam3D.yaw.value;
+        const pitch = cam3D.pitch.value;
+        const p = easeInOutCubic(u);
+
+        ctx.save();
+
+        if (scene.id === 0) {
+          // Scene 01: 3D multi-strand sequence ribbons sorting & converging by length
+          const strandCount = 6;
+          for (let s = 0; s < strandCount; s++) {
+            const yBase = lerp(-240, 240, s / (strandCount - 1));
+            const hueColor = s % 3 === 0 ? PALETTE.cyan : s % 3 === 1 ? PALETTE.magenta : PALETTE.amber;
+            const pts = [];
+            const segments = 24;
+            for (let k = 0; k <= segments; k++) {
+              const frac = k / segments;
+              const x = lerp(-360, 360, frac);
+              const waveAmp = lerp(75, 26, p);
+              const y = yBase + Math.sin(frac * Math.PI * 3 + t * 3.0 + s) * waveAmp;
+              const z = Math.cos(frac * Math.PI * 2 + t * 2.0 + s * 0.7) * 140;
+              pts.push(project3D(x, y, z, yaw, pitch, stageCx, stageCy, fov));
+            }
+
+            ctx.beginPath();
+            for (let i = 0; i < pts.length; i++) {
+              if (i === 0) ctx.moveTo(pts[i].sx, pts[i].sy);
+              else ctx.lineTo(pts[i].sx, pts[i].sy);
+            }
+            ctx.strokeStyle = hueColor;
+            ctx.lineWidth = 7;
+            ctx.lineCap = "round";
+            ctx.stroke();
+
+            // Glowing residue beads along each strand
+            for (let b = 0; b < pts.length; b += 4) {
+              const pt = pts[b];
+              ctx.beginPath();
+              ctx.arc(pt.sx, pt.sy, 8 * pt.scale, 0, Math.PI * 2);
+              ctx.fillStyle = PALETTE.alabaster;
+              ctx.fill();
+            }
+          }
+        } else if (scene.id === 1) {
+          // Scene 02: 3D co-evolutionary contact lattice & bright inter-residue bridges
+          const gridN = 7;
+          const spacing = 82;
+          const projected = [];
+
+          for (let ix = 0; ix < gridN; ix++) {
+            for (let iy = 0; iy < gridN; iy++) {
+              const x = (ix - (gridN - 1) * 0.5) * spacing;
+              const y = (iy - (gridN - 1) * 0.5) * spacing;
+              const z = Math.sin(ix * 0.9 + iy * 0.7 + t * 2.4) * 110;
+              const pr = project3D(x, y, z, yaw, pitch, stageCx, stageCy, fov);
+              projected.push({ ix, iy, pr });
+            }
+          }
+
+          // Draw vivid co-evolutionary contact links
+          for (let i = 0; i < projected.length; i++) {
+            const a = projected[i];
+            if ((a.ix + a.iy) % 2 === 0 && i + gridN + 1 < projected.length) {
+              const b = projected[i + gridN + 1];
+              ctx.beginPath();
+              ctx.moveTo(a.pr.sx, a.pr.sy);
+              ctx.lineTo(b.pr.sx, b.pr.sy);
+              ctx.strokeStyle = (a.ix + a.iy) % 4 === 0 ? PALETTE.magenta : PALETTE.cyan;
+              ctx.lineWidth = 4 * ((a.pr.scale + b.pr.scale) * 0.5) * (0.4 + 0.6 * p);
+              ctx.stroke();
+            }
+          }
+
+          // Draw 3D contact nodes
+          projected.forEach(({ ix, iy, pr }) => {
+            ctx.beginPath();
+            ctx.arc(pr.sx, pr.sy, 11 * pr.scale, 0, Math.PI * 2);
+            ctx.fillStyle = (ix * iy) % 3 === 0 ? PALETTE.amber : PALETTE.cyan;
+            ctx.fill();
+          });
+        } else if (scene.id === 2) {
+          // Scene 03: Multi-layered 3D protein language attention & helical ribbon
+          const turns = 3.5;
+          const steps = 64;
+          const helixPts = [];
+          for (let i = 0; i <= steps; i++) {
+            const frac = i / steps;
+            const ang = frac * Math.PI * 2 * turns + t * 1.9;
+            const radius = 145 + Math.sin(frac * Math.PI) * 35;
+            const hx = Math.cos(ang) * radius;
+            const hy = lerp(-280, 280, frac);
+            const hz = Math.sin(ang) * radius;
+            helixPts.push({ pr: project3D(hx, hy, hz, yaw, pitch, stageCx, stageCy, fov), frac });
+          }
+
+          for (let i = 0; i < helixPts.length - 1; i++) {
+            const p0 = helixPts[i].pr;
+            const p1 = helixPts[i + 1].pr;
+            ctx.beginPath();
+            ctx.moveTo(p0.sx, p0.sy);
+            ctx.lineTo(p1.sx, p1.sy);
+            ctx.strokeStyle = helixPts[i].frac < 0.5 ? PALETTE.violet : PALETTE.amber;
+            ctx.lineWidth = 11 * ((p0.scale + p1.scale) * 0.5);
+            ctx.lineCap = "round";
+            ctx.stroke();
+          }
+
+          // Orbiting language attention rings in 3D
+          for (let r = 0; r < 3; r++) {
+            const ry = lerp(-180, 180, r / 2);
+            const ringPts = [];
+            for (let k = 0; k <= 24; k++) {
+              const a = (k / 24) * Math.PI * 2;
+              ringPts.push(project3D(Math.cos(a) * 235, ry, Math.sin(a) * 235, yaw, pitch, stageCx, stageCy, fov));
+            }
+            ctx.beginPath();
+            ringPts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.sx, pt.sy) : ctx.lineTo(pt.sx, pt.sy)));
+            ctx.strokeStyle = "rgba(34, 211, 238, 0.34)";
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          }
+        } else if (scene.id === 3) {
+          // Scene 04: 3D diffusion denoising from dispersed cloud into coiled 3D fold
+          const morph = easeInOutCubic(u);
+          const projectedNodes = diffusionSeeds.map((d) => {
+            const x = lerp(d.nx, d.tx, morph);
+            const y = lerp(d.ny, d.ty, morph);
+            const z = lerp(d.nz, d.tz, morph);
+            return { pr: project3D(x, y, z, yaw, pitch, stageCx, stageCy, fov), color: d.color };
+          });
+
+          // Backbone connector emerging as denoising progresses
+          ctx.beginPath();
+          projectedNodes.forEach((item, idx) => {
+            if (idx === 0) ctx.moveTo(item.pr.sx, item.pr.sy);
+            else ctx.lineTo(item.pr.sx, item.pr.sy);
+          });
+          ctx.strokeStyle = `rgba(52, 211, 153, ${0.15 + 0.7 * morph})`;
+          ctx.lineWidth = 5 * morph + 1.5;
+          ctx.stroke();
+
+          projectedNodes.forEach((item) => {
+            ctx.beginPath();
+            ctx.arc(item.pr.sx, item.pr.sy, 11 * item.pr.scale, 0, Math.PI * 2);
+            ctx.fillStyle = item.color;
+            ctx.fill();
+          });
+        } else if (scene.id === 4) {
+          // Scene 05: 3D fold with confident emerald core & amber/coral uncertain loop highlighting
+          const steps = 54;
+          for (let i = 0; i < steps; i++) {
+            const frac = i / steps;
+            const ang = frac * Math.PI * 6 + t * 1.4;
+            const x = Math.cos(ang) * 165;
+            const y = lerp(-260, 260, frac) + Math.sin(frac * Math.PI * 2) * 35;
+            const z = Math.sin(ang) * 165;
+            const pr = project3D(x, y, z, yaw, pitch, stageCx, stageCy, fov);
+
+            // Middle loop acts as lower-confidence region routed to deep refinement
+            const isUncertainLoop = frac > 0.38 && frac < 0.62;
+            ctx.beginPath();
+            ctx.arc(pr.sx, pr.sy, (isUncertainLoop ? 15 : 10) * pr.scale, 0, Math.PI * 2);
+            ctx.fillStyle = isUncertainLoop ? PALETTE.amber : PALETTE.emerald;
+            ctx.fill();
+          }
+        } else if (scene.id === 5) {
+          // Scene 06: 3D stacked GPU length-bucket slabs with colorful active lanes
+          const buckets = 5;
+          for (let b = 0; b < buckets; b++) {
+            const y = lerp(-240, 240, b / (buckets - 1));
+            const width = 360 - b * 36;
+            const depth = 130;
+            const corners3D = [
+              [-width * 0.5, y - 24, -depth * 0.5],
+              [width * 0.5, y - 24, -depth * 0.5],
+              [width * 0.5, y - 24, depth * 0.5],
+              [-width * 0.5, y - 24, depth * 0.5]
+            ];
+            const proj = corners3D.map(([cx3, cy3, cz3]) =>
+              project3D(cx3, cy3, cz3, yaw, pitch, stageCx, stageCy, fov)
+            );
+            const active = ((b + Math.floor(u * buckets)) % buckets) === b;
+            const hue = b % 2 === 0 ? PALETTE.amber : PALETTE.coral;
+
+            ctx.beginPath();
+            proj.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.sx, pt.sy) : ctx.lineTo(pt.sx, pt.sy)));
+            ctx.closePath();
+            ctx.fillStyle = active ? "rgba(251, 191, 36, 0.24)" : "rgba(248, 250, 252, 0.05)";
+            ctx.fill();
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = active ? hue : "rgba(248, 250, 252, 0.22)";
+            ctx.stroke();
+          }
+        } else if (scene.id === 6) {
+          // Scene 07: 3D structural search graph connecting query fold to matching motifs
+          const hub = project3D(0, 0, 0, yaw, pitch, stageCx, stageCy, fov);
+          const outerCount = 8;
+
+          for (let i = 0; i < outerCount; i++) {
+            const a = (i / outerCount) * Math.PI * 2 + t * 0.7;
+            const ox = Math.cos(a) * 230;
+            const oy = Math.sin(a * 1.5) * 190;
+            const oz = Math.sin(a) * 230;
+            const node = project3D(ox, oy, oz, yaw, pitch, stageCx, stageCy, fov);
+            const matched = i % 2 === 0;
+
+            ctx.beginPath();
+            ctx.moveTo(hub.sx, hub.sy);
+            ctx.lineTo(node.sx, node.sy);
+            ctx.strokeStyle = matched ? PALETTE.coral : "rgba(34, 211, 238, 0.35)";
+            ctx.lineWidth = matched ? 5 * node.scale : 2.5 * node.scale;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(node.sx, node.sy, 16 * node.scale, 0, Math.PI * 2);
+            ctx.fillStyle = matched ? PALETTE.coral : PALETTE.cyan;
+            ctx.fill();
+          }
+
+          ctx.beginPath();
+          ctx.arc(hub.sx, hub.sy, 24 * hub.scale, 0, Math.PI * 2);
+          ctx.fillStyle = PALETTE.alabaster;
+          ctx.fill();
+        } else {
+          // Scene 08: 3D Fold Atlas constellation & seamless wrap into Scene 01
+          const wrap = easeInOutCubic(u);
+          const projectedAtlas = atlasConstellation
+            .map((pt, idx) => ({
+              idx,
+              pr: project3D(pt.x, pt.y, pt.z, yaw, pitch, stageCx, stageCy, fov),
+              color: pt.color
+            }))
+            .sort((a, b) => b.pr.depth - a.pr.depth);
+
+          for (let i = 0; i < projectedAtlas.length; i++) {
+            const curr = projectedAtlas[i];
+            const next = projectedAtlas[(i + 1) % projectedAtlas.length];
+            ctx.beginPath();
+            ctx.moveTo(curr.pr.sx, curr.pr.sy);
+            ctx.lineTo(next.pr.sx, next.pr.sy);
+            ctx.strokeStyle = "rgba(52, 211, 153, 0.36)";
+            ctx.lineWidth = 3 * ((curr.pr.scale + next.pr.scale) * 0.5);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(curr.pr.sx, curr.pr.sy, lerp(18, 12, wrap) * curr.pr.scale, 0, Math.PI * 2);
+            ctx.fillStyle = curr.color;
+            ctx.fill();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      /* =========================================================================
+       * 7. BOTTOM KARAOKE SUBTITLES (y: 1530-1780px) STRICTLY IN SYNC WITH AUDIO
+       * ========================================================================= */
+      function getSyncedWordIndex(scene, u, wordCount) {
+        if (!scene.spokenWindows || scene.spokenWindows.length === 0) {
+          return Math.min(wordCount - 1, Math.floor(clamp(u, 0, 0.999) * wordCount));
+        }
+        // Spoken sentence aligns across [0..0.85] of each scene so all words finish cleanly
+        const speechU = clamp(u / 0.85, 0, 1);
+        for (let i = 0; i < scene.spokenWindows.length; i++) {
+          const w = scene.spokenWindows[i];
+          if (speechU >= w.start && speechU <= w.end) {
+            return Math.min(wordCount - 1, i);
+          }
+        }
+        return wordCount - 1;
+      }
+
+      function drawBottomKaraokeSubtitles(scene, u) {
+        // Positioned down in y: 1530..1780px, staying cleanly above mobile bottom edge
+        const maxW = 940;
+        const cx = REF_W * 0.5;
+        const words = scene.subtitle.split(" ");
+
+        const mid = Math.ceil(words.length / 2);
+        const lines = [
+          words.slice(0, mid).map((w, idx) => ({ word: w, globalIdx: idx })),
+          words.slice(mid).map((w, idx) => ({ word: w, globalIdx: mid + idx }))
+        ];
+
+        const activeIdx = getSyncedWordIndex(scene, u, words.length);
+        const activeWin = scene.spokenWindows[activeIdx] || { start: 0, end: 1 };
+        const speechU = clamp(u / 0.85, 0, 1);
+        const localFrac = clamp(
+          (speechU - activeWin.start) / Math.max(0.02, activeWin.end - activeWin.start),
+          0,
+          1
+        );
+
+        const fontSize = 62;
+        const lineGap = 86;
+        const baseY = 1585;
+
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        lines.forEach((lineWords, lineIdx) => {
+          const lineStr = lineWords.map((item) => item.word).join(" ");
+          ctx.font = `700 ${fontSize}px 'Space Grotesk', sans-serif`;
+          const measured = ctx.measureText(lineStr).width;
+          const fitScale = measured > maxW ? maxW / measured : 1;
+
+          const y = baseY + lineIdx * lineGap;
+          const spaceW = ctx.measureText(" ").width * fitScale;
+          const wordWidths = lineWords.map((item) => ctx.measureText(item.word).width * fitScale);
+          const totalW =
+            wordWidths.reduce((acc, val) => acc + val, 0) +
+            spaceW * Math.max(0, lineWords.length - 1);
+
+          let curX = cx - totalW * 0.5;
+
+          lineWords.forEach((item, pos) => {
+            const wWidth = wordWidths[pos];
+            const wordCx = curX + wWidth * 0.5;
+            const isCurrent = item.globalIdx === activeIdx;
+            const isPast = item.globalIdx < activeIdx;
+
+            let popScale = 1.0;
+            if (isCurrent) {
+              popScale = 1.0 + 0.13 * Math.sin(localFrac * Math.PI);
+            }
+
+            ctx.save();
+            ctx.translate(wordCx, y);
+            ctx.scale(fitScale * popScale, fitScale * popScale);
+            ctx.font = `700 ${fontSize}px 'Space Grotesk', sans-serif`;
+
+            if (isCurrent) {
+              ctx.fillStyle = scene.accent;
+            } else if (isPast) {
+              ctx.fillStyle = PALETTE.alabaster;
+            } else {
+              ctx.fillStyle = PALETTE.dimWord;
+            }
+
+            ctx.fillText(item.word, 0, 0);
+            ctx.restore();
+
+            curX += wWidth + spaceW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      /* =========================================================================
+       * 8. MAIN ANIMATION LOOP & CANVAS TAP PLAY/PAUSE + AUDIO UNLOCK
+       * ========================================================================= */
+      function getActiveScene(t) {
+        const clamped = clamp(t, 0, TOTAL_DURATION - 0.0001);
+        for (let i = 0; i < SCENES.length; i++) {
+          if (clamped >= SCENES[i].start && clamped < SCENES[i].end) {
+            return { scene: SCENES[i], index: i };
+          }
+        }
+        return { scene: SCENES[SCENES.length - 1], index: SCENES.length - 1 };
+      }
+
+      function tick(timestamp) {
+        if (lastFrameTime === null) {
+          lastFrameTime = timestamp;
+        }
+        const rawDt = (timestamp - lastFrameTime) / 1000;
+        lastFrameTime = timestamp;
+        const dt = Math.min(rawDt, 0.05);
+
+        if (isPlaying) {
+          timelineSec += dt;
+          if (timelineSec >= TOTAL_DURATION) {
+            timelineSec = timelineSec % TOTAL_DURATION;
+          }
+        }
+
+        const { scene, index } = getActiveScene(timelineSec);
+        const sceneU = clamp((timelineSec - scene.start) / scene.duration, 0, 1);
+
+        if (index !== prevSceneIdx) {
+          prevSceneIdx = index;
+          headerSpring.scale.velocity = 2.5;
+          if (isPlaying) {
+            AudioEngine.playCue(scene.sfx);
+            AudioEngine.speakScene(scene, false);
+          }
+        }
+
+        const pose = getSceneCameraPose(index, sceneU, timelineSec);
+        stepSpring(cam3D.yaw, pose.yaw, 38, 10.5, dt);
+        stepSpring(cam3D.pitch, pose.pitch, 38, 10.5, dt);
+        stepSpring(cam3D.panX, pose.panX, 42, 11, dt);
+        stepSpring(cam3D.panY, pose.panY, 42, 11, dt);
+        stepSpring(cam3D.zoom, pose.zoom, 36, 10, dt);
+        stepSpring(headerSpring.scale, 1.0, 140, 14, dt);
+
+        drawVibrantGround(timelineSec, scene);
+        drawTopProgressBar(timelineSec, scene.accent);
+        drawTopHeader(scene);
+        drawColorful3DStage(scene, sceneU, timelineSec);
+        drawBottomKaraokeSubtitles(scene, sceneU);
+
+        requestAnimationFrame(tick);
+      }
+
+      reelFrame.addEventListener("click", function () {
+        AudioEngine.unlock();
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          const { scene } = getActiveScene(timelineSec);
+          AudioEngine.playCue(scene.sfx);
+          AudioEngine.speakScene(scene, true);
+        } else {
+          AudioEngine.stopSpeech();
+        }
+      });
+
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

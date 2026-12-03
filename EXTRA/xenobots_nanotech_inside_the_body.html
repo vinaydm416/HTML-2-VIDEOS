@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Xenobots & Nanotech Inside the Body — 9:16 Motion Reel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    /* Reset and lock viewport to avoid scrolling or accidental text selection */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0A0B0E;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+      color: #F4F4F6;
+    }
+
+    /* Strict 9:16 vertical reel frame centered cleanly on any screen */
+    #reel-stage {
+      position: relative;
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+      aspect-ratio: 9 / 16;
+      background: #0A0B0E;
+      overflow: hidden;
+      cursor: pointer;
+      box-shadow: 0 28px 90px rgba(0, 0, 0, 0.78);
+    }
+
+    /* Full-bleed continuous motion canvas */
+    canvas#world {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 2px top progress hairline (y: 0-2px in 1080x1920 reference) */
+    #top-progress-track {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      background: rgba(244, 244, 246, 0.14);
+      z-index: 30;
+      pointer-events: none;
+    }
+
+    #top-progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #22D3EE 0%, #10B981 48%, #F59E0B 82%, #FB7185 100%);
+      transform-origin: left center;
+      will-change: width;
+    }
+
+    /* Top kinetic karaoke subtitle zone (y: 88-310px, x: 72-1008px in 1080x1920 reference) */
+    #karaoke-container {
+      position: absolute;
+      top: calc(88 / 1920 * 100%);
+      left: calc(72 / 1080 * 100%);
+      width: calc(936 / 1080 * 100%);
+      max-height: calc(222 / 1920 * 100%);
+      z-index: 25;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    #karaoke-words {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 0.22em 0.34em;
+      font-size: clamp(22px, calc(56 / 1080 * var(--stage-w, 390px)), 60px);
+      line-height: 1.13;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: rgba(244, 244, 246, 0.32);
+    }
+
+    .k-token {
+      display: inline-block;
+      padding: 0.02em 0.09em;
+      border-radius: 0.16em;
+      transform-origin: 50% 80%;
+      transition: transform 0.14s cubic-bezier(0.22, 1.38, 0.36, 1), color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .k-token.spoken {
+      color: #F4F4F6;
+    }
+
+    .k-token.active {
+      color: #0A0B0E;
+      background: #22D3EE;
+      transform: scale(1.1) translateY(-2px);
+      box-shadow: 0 8px 24px rgba(34, 211, 238, 0.35);
+    }
+
+    .k-token.key-word.spoken {
+      color: #10B981;
+    }
+
+    .k-token.key-word.active {
+      background: #10B981;
+      color: #0A0B0E;
+      box-shadow: 0 8px 24px rgba(16, 185, 129, 0.38);
+    }
+  </style>
+</head>
+<body>
+  <div id="reel-stage" aria-label="Xenobots and Nanotech Inside the Body Motion Reel">
+    <div id="top-progress-track"><div id="top-progress-bar"></div></div>
+    <div id="karaoke-container"><div id="karaoke-words"></div></div>
+    <canvas id="world"></canvas>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // Reference coordinate space: 1080 x 1920 (9:16 vertical)
+      const REF_W = 1080;
+      const REF_H = 1920;
+
+      // Strict zone definitions in reference space
+      const ZONES = {
+        stageCenterY: 920,        // Inside central focal stage (y: 420-1420px)
+        stageMinY: 420,
+        stageMaxY: 1420,
+        stageMinX: 110,
+        stageMaxX: 970,
+        bottomSafeStartY: 1540    // Bottom safe zone (y: 1540-1920px) stays clear of hero labels & captions
+      };
+
+      // Master 24.0s 8-beat timeline configuration
+      const TIMELINE = {
+        totalDuration: 24.0,
+        colors: {
+          bg: '#0A0B0E',
+          panel: '#12151D',
+          panelBorder: 'rgba(244, 244, 246, 0.14)',
+          alabaster: '#F4F4F6',
+          muted: 'rgba(244, 244, 246, 0.62)',
+          cyan: '#22D3EE',
+          emerald: '#10B981',
+          amber: '#F59E0B',
+          coral: '#FB7185'
+        },
+        beats: [
+          {
+            id: 0,
+            start: 0.0,
+            end: 3.0,
+            token: 'CELLULAR LIVING BOT',
+            accentColor: '#22D3EE',
+            karaoke: 'Xenobots build robots from living cells',
+            keyWords: ['XENOBOTS', 'LIVING', 'CELLS'],
+            vo: 'Xenobots build tiny robots from living cells instead of metal or silicon.',
+            camX: 0,
+            camY: -12,
+            camZoom: 1.0
+          },
+          {
+            id: 1,
+            start: 3.0,
+            end: 6.0,
+            token: 'SKIN FRAME + PULSE',
+            accentColor: '#10B981',
+            karaoke: 'Structural cells steer as motor cells pulse',
+            keyWords: ['STRUCTURAL', 'MOTOR', 'PULSE'],
+            vo: 'Outer cells shape the body while pulsing cells drive smooth movement.',
+            camX: 36,
+            camY: 10,
+            camZoom: 1.08
+          },
+          {
+            id: 2,
+            start: 6.0,
+            end: 9.0,
+            token: 'MICRO TO NANO SCALE',
+            accentColor: '#22D3EE',
+            karaoke: 'Nanotech reaches barriers medicine misses',
+            keyWords: ['NANOTECH', 'BARRIERS'],
+            vo: 'Pairing cellular bots with nanotech helps reach tight barriers standard medicine misses.',
+            camX: -32,
+            camY: -18,
+            camZoom: 1.12
+          },
+          {
+            id: 3,
+            start: 9.0,
+            end: 12.0,
+            token: 'DIRECT PAYLOAD RELEASE',
+            accentColor: '#10B981',
+            karaoke: 'Targeted delivery hits exact sick tissue',
+            keyWords: ['TARGETED', 'DELIVERY', 'TISSUE'],
+            vo: 'Targeted delivery carries medicine straight to affected tissue with less whole-body spillover.',
+            camX: 28,
+            camY: 16,
+            camZoom: 1.05
+          },
+          {
+            id: 4,
+            start: 12.0,
+            end: 15.0,
+            token: 'CLEAR & SELF-HEAL',
+            accentColor: '#F59E0B',
+            karaoke: 'Clear blockages and patch small damage',
+            keyWords: ['CLEAR', 'PATCH', 'DAMAGE'],
+            vo: 'Future medical bots could help clear blockages and patch small tissue damage.',
+            camX: -24,
+            camY: 8,
+            camZoom: 1.07
+          },
+          {
+            id: 5,
+            start: 15.0,
+            end: 18.0,
+            token: 'PATIENT MATCH + BIODEGRADE',
+            accentColor: '#10B981',
+            karaoke: 'Patient cells lower rejection and biodegrade',
+            keyWords: ['PATIENT', 'BIODEGRADE'],
+            vo: "Using a patient's own cells can lower immune rejection and biodegrade naturally.",
+            camX: 18,
+            camY: -14,
+            camZoom: 1.04
+          },
+          {
+            id: 6,
+            start: 18.0,
+            end: 21.0,
+            token: 'LAB TO CLINIC REALITY',
+            accentColor: '#F59E0B',
+            karaoke: 'Promising in lab, still proving safety',
+            keyWords: ['LAB', 'SAFETY'],
+            vo: 'Most medical uses remain in lab research as scientists test control and safety.',
+            camX: -14,
+            camY: 12,
+            camZoom: 1.02
+          },
+          {
+            id: 7,
+            start: 21.0,
+            end: 24.0,
+            token: 'PROGRAMMABLE BODY CARE',
+            accentColor: '#FB7185',
+            karaoke: 'Programmable biology for future care',
+            keyWords: ['PROGRAMMABLE', 'FUTURE', 'CARE'],
+            vo: 'Programmable cells and nanotech point toward gentler, precision care inside the body.',
+            camX: 0,
+            camY: 0,
+            camZoom: 1.0
+          }
+        ]
+      };
+
+      const stageEl = document.getElementById('reel-stage');
+      const canvas = document.getElementById('world');
+      const ctx = canvas.getContext('2d');
+      const progressBar = document.getElementById('top-progress-bar');
+      const karaokeWordsEl = document.getElementById('karaoke-words');
+
+      // Math & interpolation helpers
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const easeOutCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+      const easeInOutCubic = t => {
+        const x = clamp(t, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      };
+      const spring = (t, damp = 0.55, freq = 13.5) => {
+        const x = clamp(t, 0, 1);
+        if (x === 0 || x === 1) return x;
+        return 1 - Math.exp(-x * freq * (1 - damp)) * Math.cos(x * freq * 1.65);
+      };
+
+      // Procedural Web Audio SFX synthesizer
+      let audioCtx = null;
+      let audioUnlocked = false;
+
+      function unlockAudio() {
+        try {
+          if (!audioCtx) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (AudioContextClass) {
+              audioCtx = new AudioContextClass();
+            }
+          }
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().catch(() => {});
+          }
+          audioUnlocked = Boolean(audioCtx);
+        } catch (_) {
+          audioUnlocked = false;
+        }
+      }
+
+      function playWhoosh(fStart = 180, fEnd = 460, duration = 0.18, peakGain = 0.045) {
+        if (!audioUnlocked || !audioCtx || audioCtx.state !== 'running') return;
+        try {
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(fStart, now);
+          osc.frequency.exponentialRampToValueAtTime(Math.max(55, fEnd), now + duration);
+
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(peakGain, now + 0.025);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (_) {}
+      }
+
+      function playPulse(freq = 110, duration = 0.14, peakGain = 0.05) {
+        if (!audioUnlocked || !audioCtx || audioCtx.state !== 'running') return;
+        try {
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq * 1.25, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.72, now + duration);
+
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(peakGain, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (_) {}
+      }
+
+      function playChime(freq = 680, duration = 0.14, peakGain = 0.03) {
+        if (!audioUnlocked || !audioCtx || audioCtx.state !== 'running') return;
+        try {
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + duration);
+
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(peakGain, now + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + duration + 0.02);
+        } catch (_) {}
+      }
+
+      function playTick(freq = 840) {
+        if (!audioUnlocked || !audioCtx || audioCtx.state !== 'running') return;
+        try {
+          const now = audioCtx.currentTime;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.62, now + 0.038);
+
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.linearRampToValueAtTime(0.018, now + 0.005);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.05);
+        } catch (_) {}
+      }
+
+      // Synced English speechSynthesis narration
+      let voiceEnabled = false;
+      function speakLine(text) {
+        if (!voiceEnabled || !('speechSynthesis' in window)) return;
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = 'en-US';
+          utter.rate = 1.03;
+          utter.pitch = 1.02;
+          utter.volume = 0.92;
+          window.speechSynthesis.speak(utter);
+        } catch (_) {}
+      }
+
+      function stopVoice() {
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch (_) {}
+        }
+      }
+
+      // Karaoke DOM updater synced with master timeline
+      let renderedKaraokeLine = '';
+      let lastActiveWordIndex = -1;
+
+      function syncKaraoke(beat, localTime) {
+        const duration = beat.end - beat.start;
+        const words = beat.karaoke.split(' ');
+
+        if (renderedKaraokeLine !== beat.karaoke) {
+          renderedKaraokeLine = beat.karaoke;
+          karaokeWordsEl.innerHTML = '';
+          words.forEach((word, idx) => {
+            const span = document.createElement('span');
+            span.className = 'k-token';
+            const clean = word.toUpperCase().replace(/[^A-Z]/g, '');
+            if (beat.keyWords.includes(clean)) {
+              span.classList.add('key-word');
+            }
+            span.textContent = word;
+            span.dataset.idx = String(idx);
+            karaokeWordsEl.appendChild(span);
+          });
+        }
+
+        const progress = clamp(localTime / (duration * 0.88), 0, 0.9999);
+        const activeIdx = Math.min(words.length - 1, Math.floor(progress * words.length));
+
+        if (activeIdx !== lastActiveWordIndex) {
+          lastActiveWordIndex = activeIdx;
+          playTick(760 + activeIdx * 36);
+        }
+
+        const nodes = karaokeWordsEl.children;
+        for (let i = 0; i < nodes.length; i++) {
+          const el = nodes[i];
+          el.classList.remove('active', 'spoken');
+          if (i === activeIdx) {
+            el.classList.add('active');
+          } else if (i < activeIdx) {
+            el.classList.add('spoken');
+          }
+        }
+      }
+
+      // Responsive canvas sizing while preserving exact 1080x1920 logical coordinates
+      let stageW = 390;
+      let stageH = 693;
+      let dpr = 1;
+
+      function handleResize() {
+        const rect = stageEl.getBoundingClientRect();
+        stageW = Math.max(240, rect.width);
+        stageH = Math.max(426, rect.height);
+        dpr = Math.min(window.devicePixelRatio || 1, 3);
+        canvas.width = Math.round(stageW * dpr);
+        canvas.height = Math.round(stageH * dpr);
+        stageEl.style.setProperty('--stage-w', `${stageW}px`);
+      }
+
+      window.addEventListener('resize', handleResize);
+      handleResize();
+
+      // Master timeline playback state (auto-starts immediately on load)
+      let isPlaying = true;
+      let masterTime = 0.0;
+      let lastTimestamp = performance.now();
+      let lastBeatId = -1;
+      let lastPulsePhase = -1;
+
+      // Toggle play/pause and unlock audio + English voice on stage tap/click
+      stageEl.addEventListener('pointerdown', () => {
+        unlockAudio();
+        voiceEnabled = true;
+        isPlaying = !isPlaying;
+        lastTimestamp = performance.now();
+
+        if (isPlaying) {
+          const activeBeat = getBeatAtTime(masterTime);
+          speakLine(activeBeat.vo);
+          playWhoosh(220, 480, 0.16, 0.04);
+        } else {
+          stopVoice();
+          playPulse(95, 0.12, 0.035);
+        }
+      });
+
+      function getBeatAtTime(t) {
+        const wrapped = ((t % TIMELINE.totalDuration) + TIMELINE.totalDuration) % TIMELINE.totalDuration;
+        for (let i = 0; i < TIMELINE.beats.length; i++) {
+          const b = TIMELINE.beats[i];
+          if (wrapped >= b.start && wrapped < b.end) return b;
+        }
+        return TIMELINE.beats[TIMELINE.beats.length - 1];
+      }
+
+      // Drawing primitives in 1080x1920 reference space
+      function drawRoundedBox(x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      function drawTokenPill(text, x, y, accentColor) {
+        ctx.save();
+        ctx.font = '700 28px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const padX = 32;
+        const textW = ctx.measureText(text).width;
+        const boxW = Math.min(820, textW + padX * 2);
+        const boxH = 58;
+
+        drawRoundedBox(x - boxW / 2, y - boxH / 2, boxW, boxH, 29);
+        ctx.fillStyle = 'rgba(18, 21, 29, 0.92)';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = accentColor;
+        ctx.stroke();
+
+        // Status dot
+        ctx.beginPath();
+        ctx.arc(x - boxW / 2 + 24, y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = accentColor;
+        ctx.fill();
+
+        ctx.fillStyle = TIMELINE.colors.alabaster;
+        ctx.fillText(text, x + 10, y + 1);
+        ctx.restore();
+      }
+
+      // Continuous organic xenobot cellular cluster drawing helper
+      function drawXenobotCluster(cx, cy, radius, t, pulseAmt, showMotors, showScaleRings) {
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Subtle ambient aura
+        const glow = ctx.createRadialGradient(0, 0, radius * 0.15, 0, 0, radius * 1.45);
+        glow.addColorStop(0, 'rgba(34, 211, 238, 0.18)');
+        glow.addColorStop(0.55, 'rgba(16, 185, 129, 0.08)');
+        glow.addColorStop(1, 'rgba(10, 11, 14, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Outer organic contour path (living cell silhouette)
+        const lobes = 14;
+        ctx.beginPath();
+        for (let i = 0; i <= 120; i++) {
+          const theta = (i / 120) * Math.PI * 2;
+          const wave1 = Math.sin(theta * 3 + t * 2.2) * 0.075;
+          const wave2 = Math.cos(theta * 5 - t * 1.7) * 0.045;
+          const breath = Math.sin(t * 2.8) * 0.04;
+          const r = radius * (1 + wave1 + wave2 + breath);
+          const px = Math.cos(theta) * r;
+          const py = Math.sin(theta) * r * 0.88;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(18, 28, 36, 0.88)';
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = TIMELINE.colors.cyan;
+        ctx.stroke();
+
+        // Packed structural & motor cell units inside silhouette
+        const ringRadii = [0, radius * 0.36, radius * 0.68];
+        const counts = [1, 6, lobes];
+
+        ringRadii.forEach((rr, ringIdx) => {
+          const n = counts[ringIdx];
+          for (let j = 0; j < n; j++) {
+            const angle = (j / n) * Math.PI * 2 + ringIdx * 0.45 + Math.sin(t * 1.2 + ringIdx) * 0.08;
+            const bx = Math.cos(angle) * rr * 1.02;
+            const by = Math.sin(angle) * rr * 0.88;
+            const isMotor = showMotors && (ringIdx === 2 && j % 2 === 0);
+            const contraction = isMotor ? Math.sin(t * 7.5 + j) * pulseAmt * 7 : Math.sin(t * 2.4 + j) * 2.5;
+            const cellR = (ringIdx === 0 ? 34 : ringIdx === 1 ? 28 : 23) + contraction;
+
+            ctx.beginPath();
+            ctx.arc(bx, by, Math.max(10, cellR), 0, Math.PI * 2);
+            if (isMotor) {
+              ctx.fillStyle = 'rgba(16, 185, 129, 0.32)';
+              ctx.fill();
+              ctx.lineWidth = 3;
+              ctx.strokeStyle = TIMELINE.colors.emerald;
+              ctx.stroke();
+
+              // Cilia / pulse wave arcs on motor cells
+              ctx.beginPath();
+              ctx.arc(bx, by, cellR + 10 + Math.sin(t * 7.5 + j) * 5, angle - 0.55, angle + 0.55);
+              ctx.lineWidth = 2.5;
+              ctx.strokeStyle = 'rgba(16, 185, 129, 0.72)';
+              ctx.stroke();
+            } else {
+              ctx.fillStyle = 'rgba(34, 211, 238, 0.16)';
+              ctx.fill();
+              ctx.lineWidth = 2.2;
+              ctx.strokeStyle = 'rgba(244, 244, 246, 0.42)';
+              ctx.stroke();
+            }
+
+            // Inner nucleus dot
+            ctx.beginPath();
+            ctx.arc(bx, by, Math.max(3, cellR * 0.28), 0, Math.PI * 2);
+            ctx.fillStyle = isMotor ? TIMELINE.colors.emerald : TIMELINE.colors.cyan;
+            ctx.fill();
+          }
+        });
+
+        if (showScaleRings) {
+          ctx.setLineDash([8, 10]);
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = 'rgba(244, 244, 246, 0.26)';
+          ctx.beginPath();
+          ctx.arc(0, 0, radius * 1.24, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        ctx.restore();
+      }
+
+      // Helical micro-drill & nanocarrier drawing helper
+      function drawHelixDrill(cx, cy, len, amp, turns, angleRad, color, t) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angleRad);
+
+        // Tip cone
+        ctx.beginPath();
+        ctx.moveTo(len * 0.55, 0);
+        ctx.lineTo(len * 0.38, -amp * 0.55);
+        ctx.lineTo(len * 0.38, amp * 0.55);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+
+        // Helical coil strands
+        ctx.beginPath();
+        const steps = 48;
+        const phase = t * 9.0;
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const x = lerp(-len * 0.45, len * 0.38, u);
+          const y = Math.sin(u * Math.PI * 2 * turns + phase) * amp;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // Master continuous scene renderer across all 8 beats
+      function renderWorld(t) {
+        const beat = getBeatAtTime(t);
+        const localT = clamp(t - beat.start, 0, beat.end - beat.start);
+        const dur = beat.end - beat.start;
+        const u = clamp(localT / dur, 0, 1);
+
+        // Smooth continuous camera state across beats
+        const nextBeat = TIMELINE.beats[(beat.id + 1) % TIMELINE.beats.length];
+        const blend = beat.id === 7 && t > 22.8 ? easeInOutCubic((t - 22.8) / 1.2) : easeInOutCubic(clamp((u - 0.72) / 0.28, 0, 1));
+        const camX = lerp(beat.camX, nextBeat.camX, blend) + Math.sin(t * 0.9) * 10;
+        const camY = lerp(beat.camY, nextBeat.camY, blend) + Math.cos(t * 0.75) * 8;
+        const camZoom = lerp(beat.camZoom, nextBeat.camZoom, blend);
+
+        // Clear full canvas with dark obsidian ground
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        const scaleToRef = Math.min(stageW / REF_W, stageH / REF_H);
+        const offsetX = (stageW - REF_W * scaleToRef) * 0.5;
+        const offsetY = (stageH - REF_H * scaleToRef) * 0.5;
+
+        ctx.fillStyle = TIMELINE.colors.bg;
+        ctx.fillRect(0, 0, stageW, stageH);
+
+        ctx.translate(offsetX, offsetY);
+        ctx.scale(scaleToRef, scaleToRef);
+
+        // Parallax background grid dots (subtle depth layer)
+        ctx.save();
+        ctx.fillStyle = 'rgba(244, 244, 246, 0.06)';
+        const gridStep = 120;
+        const gxShift = ((camX * -0.25) % gridStep + gridStep) % gridStep;
+        const gyShift = ((camY * -0.25) % gridStep + gridStep) % gridStep;
+        for (let gx = 120 + gxShift; gx < REF_W - 80; gx += gridStep) {
+          for (let gy = 380 + gyShift; gy < 1500; gy += gridStep) {
+            ctx.beginPath();
+            ctx.arc(gx, gy, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+
+        // Apply unified camera transform around central focal stage (y: 420-1420px)
+        ctx.save();
+        ctx.translate(REF_W * 0.5 + camX, ZONES.stageCenterY + camY);
+        ctx.scale(camZoom, camZoom);
+        ctx.translate(-REF_W * 0.5, -ZONES.stageCenterY);
+
+        // Render active focal geometry based on continuous timeline t
+        if (t < 3.0) {
+          // BEAT 1 (0.0s - 3.0s): Sub-millimeter living cell form (<1 mm) + token
+          const pop = spring(u * 1.35);
+          const botR = lerp(80, 235, pop);
+          drawXenobotCluster(540, 860, botR, t, 0.25, false, true);
+
+          // Scale callout bracket (<1 MM BIO-FORM)
+          ctx.save();
+          ctx.font = '700 24px "JetBrains Mono", monospace';
+          ctx.fillStyle = TIMELINE.colors.cyan;
+          ctx.textAlign = 'center';
+          ctx.fillText('< 1 MM LIVING CELL FORM', 540, 1185);
+          ctx.restore();
+
+          drawTokenPill(beat.token, 540, 1300, beat.accentColor);
+        } else if (t < 6.0) {
+          // BEAT 2 (3.0s - 6.0s): Structural skin frame + rhythmic pulsing motor cells propelling forward
+          const pushIn = easeOutCubic(u);
+          const forwardDrift = Math.sin(t * 2.2) * 34 + pushIn * 24;
+          drawXenobotCluster(540 + forwardDrift, 855, 245, t, 1.0, true, false);
+
+          // Motion wake lines behind pulsing motor cells
+          ctx.save();
+          for (let i = -2; i <= 2; i++) {
+            const wy = 855 + i * 54;
+            const wx = 215 + forwardDrift - ((t * 160 + i * 25) % 70);
+            ctx.strokeStyle = i % 2 === 0 ? 'rgba(16, 185, 129, 0.45)' : 'rgba(34, 211, 238, 0.35)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(wx - 48, wy);
+            ctx.lineTo(wx, wy);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          drawTokenPill(beat.token, 540, 1295, beat.accentColor);
+        } else if (t < 9.0) {
+          // BEAT 3 (6.0s - 9.0s): Micro-to-nano scale shift linking cellular bot with nanocarriers & helical micro-drills
+          const shift = spring(u * 1.2);
+          // Left: scaled cellular bot
+          drawXenobotCluster(335, 815, lerp(190, 145, shift), t, 0.6, true, false);
+
+          // Connecting bridge line across tissue barrier
+          ctx.save();
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([10, 10]);
+          ctx.beginPath();
+          ctx.moveTo(495, 815);
+          ctx.lineTo(630, 815);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+
+          // Right top: helical micro-drill
+          const drillShift = Math.sin(t * 3.2) * 18;
+          drawHelixDrill(755 + drillShift, 735, 195, 26, 4.5, -0.14, TIMELINE.colors.cyan, t);
+
+          // Right bottom: nanoscale drug carrier spheres
+          const nanoColors = [TIMELINE.colors.emerald, TIMELINE.colors.amber, TIMELINE.colors.coral];
+          for (let k = 0; k < 3; k++) {
+            const nx = 680 + k * 78 + Math.cos(t * 3 + k) * 10;
+            const ny = 935 + Math.sin(t * 3.6 + k * 1.4) * 18;
+            ctx.beginPath();
+            ctx.arc(nx, ny, 24 - k * 3, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(18, 21, 29, 0.9)';
+            ctx.fill();
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = nanoColors[k];
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(nx, ny, 7, 0, Math.PI * 2);
+            ctx.fillStyle = nanoColors[k];
+            ctx.fill();
+          }
+
+          drawTokenPill(beat.token, 540, 1295, beat.accentColor);
+        } else if (t < 12.0) {
+          // BEAT 4 (9.0s - 12.0s): Cargo carrier through branched vessel releasing emerald payload onto target tissue
+          ctx.save();
+          // Vessel walls (upper & lower curved branches)
+          ctx.lineCap = 'round';
+          ctx.lineWidth = 8;
+          ctx.strokeStyle = 'rgba(251, 113, 133, 0.55)';
+
+          // Main trunk & upper branch
+          ctx.beginPath();
+          ctx.moveTo(150, 740);
+          ctx.bezierCurveTo(380, 740, 520, 650, 890, 635);
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(150, 940);
+          ctx.bezierCurveTo(380, 940, 520, 1020, 890, 1035);
+          ctx.stroke();
+
+          // Target tissue zone on right wall
+          const targetPulse = 1 + Math.sin(t * 6) * 0.12;
+          ctx.beginPath();
+          ctx.arc(815, 760, 56 * targetPulse, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = TIMELINE.colors.emerald;
+          ctx.stroke();
+
+          // Cargo carrier traveling along channel
+          const travelU = clamp(u * 1.15, 0, 1);
+          const cx = lerp(240, 720, easeOutCubic(travelU));
+          const cy = lerp(840, 775, easeOutCubic(travelU));
+          drawRoundedBox(cx - 56, cy - 32, 112, 64, 24);
+          ctx.fillStyle = '#12151D';
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = TIMELINE.colors.cyan;
+          ctx.stroke();
+
+          // Released emerald payload spheres moving toward target
+          for (let p = 0; p < 4; p++) {
+            const pProg = clamp((travelU - p * 0.12) / 0.45, 0, 1);
+            if (pProg > 0) {
+              const px = lerp(cx + 35, 815 + (p - 1.5) * 18, easeOutCubic(pProg));
+              const py = lerp(cy - 10, 760 + (p - 1.5) * 16, easeOutCubic(pProg));
+              ctx.beginPath();
+              ctx.arc(px, py, 12, 0, Math.PI * 2);
+              ctx.fillStyle = TIMELINE.colors.emerald;
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+
+          drawTokenPill(beat.token, 540, 1295, beat.accentColor);
+        } else if (t < 15.0) {
+          // BEAT 5 (12.0s - 15.0s): Vessel cutaway where amber deposits clear & repair cells knit a micro-tear
+          ctx.save();
+          // Cutaway vessel chamber
+          drawRoundedBox(170, 620, 740, 460, 64);
+          ctx.fillStyle = 'rgba(18, 21, 29, 0.88)';
+          ctx.fill();
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = 'rgba(244, 244, 246, 0.25)';
+          ctx.stroke();
+
+          // Amber plaque clusters gradually clearing as u advances
+          const clearRatio = easeOutCubic(u);
+          for (let d = 0; d < 5; d++) {
+            const dx = 280 + d * 85;
+            const dy = 705 + (d % 2) * 18;
+            const dr = Math.max(0, (34 - d * 3) * (1 - clearRatio * 0.85));
+            if (dr > 1) {
+              ctx.beginPath();
+              ctx.arc(dx, dy, dr, 0, Math.PI * 2);
+              ctx.fillStyle = 'rgba(245, 158, 11, 0.78)';
+              ctx.fill();
+            }
+          }
+
+          // Micro-tear along lower wall being knitted by emerald repair cells
+          const tearY = 975;
+          const gapHalf = lerp(76, 8, clearRatio);
+          ctx.lineWidth = 6;
+          ctx.strokeStyle = TIMELINE.colors.coral;
+          ctx.beginPath();
+          ctx.moveTo(250, tearY);
+          ctx.lineTo(540 - gapHalf, tearY);
+          ctx.moveTo(540 + gapHalf, tearY);
+          ctx.lineTo(830, tearY);
+          ctx.stroke();
+
+          // Repair nodes bridging the gap
+          const knitProgress = clearRatio;
+          const nodeX = lerp(475, 540, knitProgress);
+          ctx.beginPath();
+          ctx.arc(nodeX, tearY - 12, 22, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.25)';
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = TIMELINE.colors.emerald;
+          ctx.stroke();
+          ctx.restore();
+
+          drawTokenPill(beat.token, 540, 1295, beat.accentColor);
+        } else if (t < 18.0) {
+          // BEAT 6 (15.0s - 18.0s): Patient-matched cell alignment + dissolving timeline arc (biodegradation)
+          const align = spring(u * 1.2);
+          drawXenobotCluster(380, 845, 175, t, 0.45, false, false);
+
+          // Biodegradation timeline arc on right side
+          ctx.save();
+          const arcX = 720;
+          const arcY = 845;
+          const arcR = 135;
+
+          ctx.beginPath();
+          ctx.arc(arcX, arcY, arcR, 0, Math.PI * 2);
+          ctx.lineWidth = 14;
+          ctx.strokeStyle = 'rgba(244, 244, 246, 0.12)';
+          ctx.stroke();
+
+          const dissolveSpan = (1 - easeOutCubic(u) * 0.68) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.arc(arcX, arcY, arcR, -Math.PI * 0.5, -Math.PI * 0.5 + dissolveSpan);
+          ctx.lineWidth = 14;
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = TIMELINE.colors.emerald;
+          ctx.stroke();
+
+          ctx.font = '700 34px "JetBrains Mono", monospace';
+          ctx.fillStyle = TIMELINE.colors.alabaster;
+          ctx.textAlign = 'center';
+          ctx.fillText('BIO-SAFE', arcX, arcY - 8);
+          ctx.font = '600 20px "JetBrains Mono", monospace';
+          ctx.fillStyle = TIMELINE.colors.emerald;
+          ctx.fillText('MATCHED + CLEAN', arcX, arcY + 28);
+          ctx.restore();
+
+          drawTokenPill(beat.token, 540, 1295, beat.accentColor);
+        } else if (t < 21.0) {
+          // BEAT 7 (18.0s - 21.0s): Status gauge contrasting lab progress vs clinical control & safety hurdles
+          ctx.save();
+          const barW = 680;
+          const barX = 200;
+
+          // Row 1: Lab Exploration (cyan/emerald)
+          ctx.font = '700 24px "JetBrains Mono", monospace';
+          ctx.fillStyle = TIMELINE.colors.alabaster;
+          ctx.textAlign = 'left';
+          ctx.fillText('LAB RESEARCH PROGRESS', barX, 710);
+
+          drawRoundedBox(barX, 735, barW, 38, 19);
+          ctx.fillStyle = 'rgba(244, 244, 246, 0.1)';
+          ctx.fill();
+
+          const labFill = lerp(0.35, 0.78, easeOutCubic(u));
+          drawRoundedBox(barX, 735, barW * labFill, 38, 19);
+          ctx.fillStyle = TIMELINE.colors.cyan;
+          ctx.fill();
+
+          // Row 2: Clinical Control & Safety Validation (amber)
+          ctx.fillText('CLINICAL CONTROL & SAFETY', barX, 885);
+          drawRoundedBox(barX, 910, barW, 38, 19);
+          ctx.fillStyle = 'rgba(244, 244, 246, 0.1)';
+          ctx.fill();
+
+          const safetyFill = lerp(0.22, 0.48, easeOutCubic(u));
+          drawRoundedBox(barX, 910, barW * safetyFill, 38, 19);
+          ctx.fillStyle = TIMELINE.colors.amber;
+          ctx.fill();
+          ctx.restore();
+
+          drawTokenPill(beat.token, 540, 1295, beat.accentColor);
+        } else {
+          // BEAT 8 (21.0s - 24.0s): Spotlight beam sweep across living cell + nanotech emblem preparing seamless loop
+          const wrapProgress = easeInOutCubic(u);
+          drawXenobotCluster(540, 845, lerp(215, 225, wrapProgress), t, 0.55, true, true);
+
+          // Sweeping spotlight beam across emblem
+          ctx.save();
+          const beamAngle = lerp(-0.65, 0.65, wrapProgress);
+          ctx.translate(540, 845);
+          ctx.rotate(beamAngle);
+          const grad = ctx.createLinearGradient(-220, -340, 220, 340);
+          grad.addColorStop(0, 'rgba(251, 113, 133, 0)');
+          grad.addColorStop(0.5, 'rgba(251, 113, 133, 0.22)');
+          grad.addColorStop(1, 'rgba(251, 113, 133, 0)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(-130, -340, 260, 680);
+          ctx.restore();
+
+          drawTokenPill(beat.token, 540, 1295, beat.accentColor);
+        }
+
+        ctx.restore(); // end camera transform
+        ctx.restore(); // end reference scale transform
+      }
+
+      // Main animation loop (auto-starts immediately on load)
+      function tick(now) {
+        const dt = Math.min(0.1, Math.max(0, (now - lastTimestamp) / 1000));
+        lastTimestamp = now;
+
+        if (isPlaying) {
+          masterTime += dt;
+          if (masterTime >= TIMELINE.totalDuration) {
+            masterTime = masterTime % TIMELINE.totalDuration;
+            lastBeatId = -1;
+            playWhoosh(240, 520, 0.2, 0.045);
+          }
+        }
+
+        const activeBeat = getBeatAtTime(masterTime);
+        const localT = clamp(masterTime - activeBeat.start, 0, activeBeat.end - activeBeat.start);
+
+        // Trigger beat transition audio & English narration
+        if (activeBeat.id !== lastBeatId) {
+          lastBeatId = activeBeat.id;
+          lastActiveWordIndex = -1;
+          playWhoosh(190 + activeBeat.id * 28, 440 + activeBeat.id * 40, 0.17, 0.042);
+          playChime(520 + activeBeat.id * 55, 0.14, 0.024);
+          if (isPlaying && voiceEnabled) {
+            speakLine(activeBeat.vo);
+          }
+        }
+
+        // Subtle rhythmic bio-pulse SFX every ~0.85s
+        const pulseStep = Math.floor(masterTime / 0.85);
+        if (isPlaying && pulseStep !== lastPulsePhase) {
+          lastPulsePhase = pulseStep;
+          playPulse(108, 0.11, 0.025);
+        }
+
+        // Update 2px top progress bar & top karaoke subtitles
+        const pct = clamp((masterTime / TIMELINE.totalDuration) * 100, 0, 100);
+        progressBar.style.width = `${pct.toFixed(3)}%`;
+        syncKaraoke(activeBeat, localT);
+
+        // Render continuous scene
+        renderWorld(masterTime);
+
+        requestAnimationFrame(tick);
+      }
+
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

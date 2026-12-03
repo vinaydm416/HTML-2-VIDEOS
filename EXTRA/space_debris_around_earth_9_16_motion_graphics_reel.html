@@ -1,0 +1,1913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Space Debris Around Earth</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* Zero-scroll, zero-button full-viewport 9:16 stage */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #050812;
+      color: #F8FAFC;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: manipulation;
+    }
+
+    #reel-viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #0D162C 0%, #050812 100%);
+      overflow: hidden;
+    }
+
+    canvas#debris-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85);
+    }
+  </style>
+</head>
+<body>
+  <!-- Strict zero-button 9:16 vertical stage -->
+  <div id="reel-viewport">
+    <canvas id="debris-canvas" aria-label="Space Debris Around Earth Motion Graphics Reel"></canvas>
+  </div>
+
+  <script>
+    /**
+     * Space Debris Around Earth — 9:16 (1080x1920) Motion Graphics Engine
+     * Single-file self-contained HTML5 Canvas 3D-projected motion graphics + Web Audio SFX + speechSynthesis VO.
+     */
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. MASTER LAYOUT & MULTI-HUE PALETTE CONSTANTS (1080 x 1920 LOGICAL SPACE)
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+      const TOTAL_DURATION = 30.0; // 6 audio-synchronized scenes x 5.0s
+
+      const LAYOUT = Object.freeze({
+        progressBar: { x0: 0, x1: 1080, y0: 0, y1: 4 },
+        headerLine1: { x0: 96, x1: 984, maxW: 888, y0: 52, y1: 98, baseSize: 40, minSize: 28 },
+        headerLine2: { x0: 96, x1: 984, maxW: 888, y0: 106, y1: 146, baseSize: 26, minSize: 20 },
+        gapSceneToSub: { y0: 146, y1: 215 }, // 69px vertical spacing gap
+        subtitles: { x0: 96, x1: 984, maxW: 888, y0: 215, y1: 415, maxLines: 2, baseSize: 50, minSize: 42, maxSize: 54 },
+        gapSubToStage: { y0: 415, y1: 495 }, // 80px vertical spacing gap
+        stage: {
+          x0: 115,
+          x1: 965,
+          maxW: 850,
+          y0: 495,
+          y1: 1650,
+          maxH: 1155,
+          centerX: 540,
+          heroCenterY: 1065
+        },
+        bottomBuffer: { y0: 1650, y1: 1920 }
+      });
+
+      const PALETTE = Object.freeze({
+        bgTop: '#060914',
+        bgMid: '#0D162C',
+        bgBot: '#070B18',
+        textPrimary: '#F8FAFC',
+        textSecondary: '#CBD5E1',
+        textMuted: '#94A3B8',
+        subInactive: 'rgba(203, 213, 225, 0.82)',
+        subSpoken: '#F8FAFC',
+        subActive: '#FFFFFF',
+        leoCyan: '#00E5FF',
+        skyBlue: '#38BDF8',
+        debrisAmber: '#F59E0B',
+        impactOrange: '#F97316',
+        alertCoral: '#F43F5E',
+        alertRose: '#FB7185',
+        orbitViolet: '#A855F7',
+        orbitOrchid: '#C084FC',
+        cleanupEmerald: '#10B981',
+        cleanupMint: '#34D399',
+        hullLight: '#E2E8F0',
+        hullSlate: '#64748B',
+        hullDark: '#1E293B',
+        cardBg: 'rgba(11, 18, 36, 0.88)'
+      });
+
+      // Deterministic starfield inside downward stage
+      const STARS = Array.from({ length: 68 }, (_, i) => ({
+        x: LAYOUT.stage.x0 + ((i * 181 + 37) % LAYOUT.stage.maxW),
+        y: LAYOUT.stage.y0 + ((i * 277 + 61) % LAYOUT.stage.maxH),
+        r: i % 4 === 0 ? 2.1 : 1.25,
+        phase: i * 0.72
+      }));
+
+      // Deterministic orbital debris catalog for Scene 01 & Scene 03
+      const ORBIT_DEBRIS = Array.from({ length: 135 }, (_, i) => {
+        const shell = i % 3; // 0: LEO inner, 1: LEO outer, 2: HEO/MEO
+        const rx = shell === 0 ? 215 + (i % 7) * 7 : shell === 1 ? 275 + (i % 9) * 8 : 345 + (i % 6) * 9;
+        const ry = rx * (0.34 + (i % 5) * 0.03);
+        const tilt = ((i % 7) - 3) * 0.16;
+        const speed = (shell === 0 ? 1.35 : shell === 1 ? 0.95 : 0.62) * (i % 2 === 0 ? 1 : -0.85);
+        const phase = (i * 2.39996) % (Math.PI * 2);
+        const type = i % 5; // 0: rocket body, 1: dead sat, 2-4: fragment
+        const color =
+          type === 0 ? PALETTE.impactOrange :
+          type === 1 ? PALETTE.orbitOrchid :
+          type === 2 ? PALETTE.debrisAmber :
+          type === 3 ? PALETTE.leoCyan :
+          PALETTE.alertRose;
+        return { rx, ry, tilt, speed, phase, type, color, size: type <= 1 ? 4.4 : 2.6 };
+      });
+
+      // =========================================================================
+      // 2. EASING, SPRING & GEOMETRY HELPERS
+      // =========================================================================
+      function clamp(v, min, max) {
+        return v < min ? min : v > max ? max : v;
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function invLerp(a, b, v) {
+        if (Math.abs(b - a) < 1e-6) return 0;
+        return clamp((v - a) / (b - a), 0, 1);
+      }
+
+      function easeOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function easeOutBack(t, overshoot = 1.35) {
+        const x = clamp(t, 0, 1);
+        const c1 = overshoot;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+      }
+
+      function springBounce(t, damping = 0.52, freq = 2.8) {
+        const x = clamp(t, 0, 1);
+        if (x === 0 || x === 1) return x;
+        return 1 - Math.exp(-damping * 7.2 * x) * Math.cos(freq * Math.PI * 2 * x);
+      }
+
+      function hexToRgba(hex, alpha) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        const r = (num >> 16) & 255;
+        const g = (num >> 8) & 255;
+        const b = num & 255;
+        return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      // Draw non-overlapping callout card strictly clamped inside [stage.x0..x1, stage.y0..y1]
+      function drawStageCallout(ctx, x, y, w, h, tag, title, accent, anchorPt = null, pulse = 0) {
+        const cx = clamp(x, LAYOUT.stage.x0 + 6, LAYOUT.stage.x1 - w - 6);
+        const cy = clamp(y, LAYOUT.stage.y0 + 6, LAYOUT.stage.y1 - h - 6);
+        const scale = 1 + pulse * 0.025;
+
+        if (anchorPt) {
+          const ax = clamp(anchorPt.x, LAYOUT.stage.x0 + 10, LAYOUT.stage.x1 - 10);
+          const ay = clamp(anchorPt.y, LAYOUT.stage.y0 + 10, LAYOUT.stage.y1 - 10);
+          const bx = clamp(ax, cx + 18, cx + w - 18);
+          const by = ay < cy ? cy : ay > cy + h ? cy + h : cy + h * 0.5;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(ax, ay);
+          ctx.strokeStyle = hexToRgba(accent, 0.65);
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(ax, ay, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = accent;
+          ctx.fill();
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.translate(cx + w * 0.5, cy + h * 0.5);
+        ctx.scale(scale, scale);
+        ctx.translate(-w * 0.5, -h * 0.5);
+
+        roundRectPath(ctx, 0, 0, w, h, 14);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = hexToRgba(accent, 0.78);
+        ctx.stroke();
+
+        roundRectPath(ctx, 8, 10, 5, h - 20, 3);
+        ctx.fillStyle = accent;
+        ctx.fill();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        if (title) {
+          ctx.font = "700 14px 'JetBrains Mono', monospace";
+          ctx.fillStyle = accent;
+          ctx.fillText(tag, 22, h * 0.34, w - 32);
+
+          ctx.font = "800 18px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.fillText(title, 22, h * 0.68, w - 32);
+        } else {
+          ctx.font = "800 17px 'JetBrains Mono', monospace";
+          ctx.fillStyle = accent;
+          ctx.fillText(tag, 22, h * 0.5, w - 32);
+        }
+        ctx.restore();
+      }
+
+      // Draw 3D-shaded Earth sphere with atmospheric rim & stylized continents
+      function draw3DEarth(ctx, cx, cy, radius, time, opts = {}) {
+        const showGrid = opts.showGrid !== false;
+        const glowColor = opts.glowColor || PALETTE.skyBlue;
+
+        ctx.save();
+        // Outer atmospheric glow halo
+        const halo = ctx.createRadialGradient(cx, cy, radius * 0.85, cx, cy, radius * 1.32);
+        halo.addColorStop(0, hexToRgba(glowColor, 0.42));
+        halo.addColorStop(0.55, hexToRgba(PALETTE.leoCyan, 0.14));
+        halo.addColorStop(1, 'rgba(6, 9, 20, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius * 1.32, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Ocean sphere gradient (3D lit from upper-left)
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.clip();
+
+        const oceanGrad = ctx.createRadialGradient(
+          cx - radius * 0.35,
+          cy - radius * 0.35,
+          radius * 0.1,
+          cx,
+          cy,
+          radius * 1.15
+        );
+        oceanGrad.addColorStop(0.0, '#2563EB');
+        oceanGrad.addColorStop(0.45, '#1D4ED8');
+        oceanGrad.addColorStop(0.82, '#0F294A');
+        oceanGrad.addColorStop(1.0, '#071226');
+        ctx.fillStyle = oceanGrad;
+        ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+
+        // Slowly rotating stylized landmass silhouettes
+        const rot = time * 0.22;
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.36)';
+        for (let c = 0; c < 4; c++) {
+          const ang = rot + c * 1.55;
+          const lx = cx + Math.sin(ang) * radius * 0.62;
+          const ly = cy + ((c % 2 === 0 ? -1 : 1) * radius * 0.28);
+          const lw = radius * 0.48 * Math.max(0.15, Math.cos(ang));
+          const lh = radius * 0.36;
+          if (Math.cos(ang) > -0.2) {
+            ctx.beginPath();
+            ctx.ellipse(lx, ly, Math.abs(lw), lh, 0.25, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Subtle latitude/longitude lines
+        if (showGrid) {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+          ctx.lineWidth = 1.4;
+          [-0.45, 0, 0.45].forEach((lat) => {
+            ctx.beginPath();
+            ctx.ellipse(cx, cy + lat * radius, radius * Math.cos(lat * 1.1), radius * 0.12, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          });
+        }
+
+        // Night-side terminator shadow on lower-right
+        const shadowGrad = ctx.createRadialGradient(
+          cx - radius * 0.4,
+          cy - radius * 0.4,
+          radius * 0.55,
+          cx + radius * 0.25,
+          cy + radius * 0.25,
+          radius * 1.25
+        );
+        shadowGrad.addColorStop(0, 'rgba(5, 8, 18, 0)');
+        shadowGrad.addColorStop(1, 'rgba(5, 8, 18, 0.78)');
+        ctx.fillStyle = shadowGrad;
+        ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
+        ctx.restore();
+
+        // Crisp atmospheric rim stroke
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.strokeStyle = hexToRgba(glowColor, 0.78);
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 3. SIX AUDIO-SYNCHRONIZED SCENES & KARAOKE WORD TIMESTAMPS (30.0s)
+      // =========================================================================
+      const SCENES = [
+        {
+          id: 1,
+          start: 0.0,
+          end: 5.0,
+          label: 'Scene 01 · Orbital Junk Belt',
+          accent: PALETTE.debrisAmber,
+          phrases: [
+            {
+              start: 0.0,
+              end: 2.5,
+              line1: "Thousands of dead satellites and",
+              line2: "spent rocket stages orbit Earth.",
+              words: [
+                { text: "Thousands", line: 1, start: 0.00, end: 0.48 },
+                { text: "of", line: 1, start: 0.48, end: 0.65 },
+                { text: "dead", line: 1, start: 0.65, end: 0.95 },
+                { text: "satellites", line: 1, start: 0.95, end: 1.42 },
+                { text: "and", line: 1, start: 1.42, end: 1.62 },
+                { text: "spent", line: 2, start: 1.62, end: 1.88 },
+                { text: "rocket", line: 2, start: 1.88, end: 2.12 },
+                { text: "stages", line: 2, start: 2.12, end: 2.32 },
+                { text: "orbit", line: 2, start: 2.32, end: 2.42 },
+                { text: "Earth.", line: 2, start: 2.42, end: 2.50 }
+              ]
+            },
+            {
+              start: 2.5,
+              end: 5.0,
+              line1: "Millions of fragments race around",
+              line2: "our planet at 7.8 km/s.",
+              words: [
+                { text: "Millions", line: 1, start: 2.50, end: 2.95 },
+                { text: "of", line: 1, start: 2.95, end: 3.12 },
+                { text: "fragments", line: 1, start: 3.12, end: 3.55 },
+                { text: "race", line: 1, start: 3.55, end: 3.85 },
+                { text: "around", line: 1, start: 3.85, end: 4.15 },
+                { text: "our", line: 2, start: 4.15, end: 4.32 },
+                { text: "planet", line: 2, start: 4.32, end: 4.62 },
+                { text: "at", line: 2, start: 4.62, end: 4.78 },
+                { text: "7.8", line: 2, start: 4.78, end: 4.90 },
+                { text: "km/s.", line: 2, start: 4.90, end: 5.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 2,
+          start: 5.0,
+          end: 10.0,
+          label: 'Scene 02 · Hypervelocity Impact',
+          accent: PALETTE.impactOrange,
+          phrases: [
+            {
+              start: 5.0,
+              end: 7.5,
+              line1: "At orbital speed, even a tiny",
+              line2: "paint fleck packs huge energy.",
+              words: [
+                { text: "At", line: 1, start: 5.00, end: 5.20 },
+                { text: "orbital", line: 1, start: 5.20, end: 5.60 },
+                { text: "speed,", line: 1, start: 5.60, end: 5.95 },
+                { text: "even", line: 1, start: 5.95, end: 6.22 },
+                { text: "a", line: 1, start: 6.22, end: 6.35 },
+                { text: "tiny", line: 1, start: 6.35, end: 6.62 },
+                { text: "paint", line: 2, start: 6.62, end: 6.88 },
+                { text: "fleck", line: 2, start: 6.88, end: 7.12 },
+                { text: "packs", line: 2, start: 7.12, end: 7.30 },
+                { text: "huge", line: 2, start: 7.30, end: 7.40 },
+                { text: "energy.", line: 2, start: 7.40, end: 7.50 }
+              ]
+            },
+            {
+              start: 7.5,
+              end: 10.0,
+              line1: "Impact energy scales with speed",
+              line2: "squared, piercing spacecraft shields.",
+              words: [
+                { text: "Impact", line: 1, start: 7.50, end: 7.90 },
+                { text: "energy", line: 1, start: 7.90, end: 8.28 },
+                { text: "scales", line: 1, start: 8.28, end: 8.60 },
+                { text: "with", line: 1, start: 8.60, end: 8.80 },
+                { text: "speed", line: 1, start: 8.80, end: 9.08 },
+                { text: "squared,", line: 2, start: 9.08, end: 9.42 },
+                { text: "piercing", line: 2, start: 9.42, end: 9.72 },
+                { text: "spacecraft", line: 2, start: 9.72, end: 9.88 },
+                { text: "shields.", line: 2, start: 9.88, end: 10.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 3,
+          start: 10.0,
+          end: 15.0,
+          label: 'Scene 03 · LEO, MEO & GEO Rings',
+          accent: PALETTE.orbitViolet,
+          phrases: [
+            {
+              start: 10.0,
+              end: 12.5,
+              line1: "Low Earth Orbit holds the densest",
+              line2: "cloud of satellites and junk.",
+              words: [
+                { text: "Low", line: 1, start: 10.00, end: 10.28 },
+                { text: "Earth", line: 1, start: 10.28, end: 10.58 },
+                { text: "Orbit", line: 1, start: 10.58, end: 10.90 },
+                { text: "holds", line: 1, start: 10.90, end: 11.18 },
+                { text: "the", line: 1, start: 11.18, end: 11.35 },
+                { text: "densest", line: 1, start: 11.35, end: 11.68 },
+                { text: "cloud", line: 2, start: 11.68, end: 11.95 },
+                { text: "of", line: 2, start: 11.95, end: 12.08 },
+                { text: "satellites", line: 2, start: 12.08, end: 12.32 },
+                { text: "and", line: 2, start: 12.32, end: 12.40 },
+                { text: "junk.", line: 2, start: 12.40, end: 12.50 }
+              ]
+            },
+            {
+              start: 12.5,
+              end: 15.0,
+              line1: "Higher rings move retired craft",
+              line2: "into safe graveyard orbits.",
+              words: [
+                { text: "Higher", line: 1, start: 12.50, end: 12.88 },
+                { text: "rings", line: 1, start: 12.88, end: 13.20 },
+                { text: "move", line: 1, start: 13.20, end: 13.48 },
+                { text: "retired", line: 1, start: 13.48, end: 13.85 },
+                { text: "craft", line: 1, start: 13.85, end: 14.12 },
+                { text: "into", line: 2, start: 14.12, end: 14.32 },
+                { text: "safe", line: 2, start: 14.32, end: 14.55 },
+                { text: "graveyard", line: 2, start: 14.55, end: 14.82 },
+                { text: "orbits.", line: 2, start: 14.82, end: 15.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 4,
+          start: 15.0,
+          end: 20.0,
+          label: 'Scene 04 · Kessler Chain Reaction',
+          accent: PALETTE.alertCoral,
+          phrases: [
+            {
+              start: 15.0,
+              end: 17.5,
+              line1: "When two objects collide in orbit,",
+              line2: "thousands of new shards scatter.",
+              words: [
+                { text: "When", line: 1, start: 15.00, end: 15.30 },
+                { text: "two", line: 1, start: 15.30, end: 15.55 },
+                { text: "objects", line: 1, start: 15.55, end: 15.95 },
+                { text: "collide", line: 1, start: 15.95, end: 16.32 },
+                { text: "in", line: 1, start: 16.32, end: 16.48 },
+                { text: "orbit,", line: 1, start: 16.48, end: 16.75 },
+                { text: "thousands", line: 2, start: 16.75, end: 17.08 },
+                { text: "of", line: 2, start: 17.08, end: 17.18 },
+                { text: "new", line: 2, start: 17.18, end: 17.28 },
+                { text: "shards", line: 2, start: 17.28, end: 17.39 },
+                { text: "scatter.", line: 2, start: 17.39, end: 17.50 }
+              ]
+            },
+            {
+              start: 17.5,
+              end: 20.0,
+              line1: "Kessler syndrome warns of a",
+              line2: "cascading collision chain reaction.",
+              words: [
+                { text: "Kessler", line: 1, start: 17.50, end: 17.92 },
+                { text: "syndrome", line: 1, start: 17.92, end: 18.35 },
+                { text: "warns", line: 1, start: 18.35, end: 18.68 },
+                { text: "of", line: 1, start: 18.68, end: 18.85 },
+                { text: "a", line: 1, start: 18.85, end: 18.98 },
+                { text: "cascading", line: 2, start: 18.98, end: 19.35 },
+                { text: "collision", line: 2, start: 19.35, end: 19.65 },
+                { text: "chain", line: 2, start: 19.65, end: 19.82 },
+                { text: "reaction.", line: 2, start: 19.82, end: 20.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 5,
+          start: 20.0,
+          end: 25.0,
+          label: 'Scene 05 · Ground Radar & Tracking',
+          accent: PALETTE.leoCyan,
+          phrases: [
+            {
+              start: 20.0,
+              end: 22.5,
+              line1: "Ground radar and telescopes track",
+              line2: "over forty thousand space objects.",
+              words: [
+                { text: "Ground", line: 1, start: 20.00, end: 20.38 },
+                { text: "radar", line: 1, start: 20.38, end: 20.72 },
+                { text: "and", line: 1, start: 20.72, end: 20.88 },
+                { text: "telescopes", line: 1, start: 20.88, end: 21.35 },
+                { text: "track", line: 1, start: 21.35, end: 21.62 },
+                { text: "over", line: 2, start: 21.62, end: 21.82 },
+                { text: "forty", line: 2, start: 21.82, end: 22.05 },
+                { text: "thousand", line: 2, start: 22.05, end: 22.26 },
+                { text: "space", line: 2, start: 22.26, end: 22.38 },
+                { text: "objects.", line: 2, start: 22.38, end: 22.50 }
+              ]
+            },
+            {
+              start: 22.5,
+              end: 25.0,
+              line1: "Close-approach alerts trigger thrusters",
+              line2: "to dodge incoming debris safely.",
+              words: [
+                { text: "Close-approach", line: 1, start: 22.50, end: 23.08 },
+                { text: "alerts", line: 1, start: 23.08, end: 23.42 },
+                { text: "trigger", line: 1, start: 23.42, end: 23.75 },
+                { text: "thrusters", line: 1, start: 23.75, end: 24.08 },
+                { text: "to", line: 2, start: 24.08, end: 24.22 },
+                { text: "dodge", line: 2, start: 24.22, end: 24.48 },
+                { text: "incoming", line: 2, start: 24.48, end: 24.75 },
+                { text: "debris", line: 2, start: 24.75, end: 24.88 },
+                { text: "safely.", line: 2, start: 24.88, end: 25.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 6,
+          start: 25.0,
+          end: 30.0,
+          label: 'Scene 06 · Active Cleanup & Deorbit',
+          accent: PALETTE.cleanupEmerald,
+          phrases: [
+            {
+              start: 25.0,
+              end: 27.5,
+              line1: "Cleanup spacecraft capture large",
+              line2: "junk and pull it downward.",
+              words: [
+                { text: "Cleanup", line: 1, start: 25.00, end: 25.45 },
+                { text: "spacecraft", line: 1, start: 25.45, end: 25.92 },
+                { text: "capture", line: 1, start: 25.92, end: 26.32 },
+                { text: "large", line: 1, start: 26.32, end: 26.62 },
+                { text: "junk", line: 2, start: 26.62, end: 26.88 },
+                { text: "and", line: 2, start: 26.88, end: 27.02 },
+                { text: "pull", line: 2, start: 27.02, end: 27.22 },
+                { text: "it", line: 2, start: 27.22, end: 27.34 },
+                { text: "downward.", line: 2, start: 27.34, end: 27.50 }
+              ]
+            },
+            {
+              start: 27.5,
+              end: 30.0,
+              line1: "Controlled reentry burns debris up",
+              line2: "and keeps Earth's orbits clean.",
+              words: [
+                { text: "Controlled", line: 1, start: 27.50, end: 27.98 },
+                { text: "reentry", line: 1, start: 27.98, end: 28.38 },
+                { text: "burns", line: 1, start: 28.38, end: 28.68 },
+                { text: "debris", line: 1, start: 28.68, end: 28.98 },
+                { text: "up", line: 1, start: 28.98, end: 29.15 },
+                { text: "and", line: 2, start: 29.15, end: 29.30 },
+                { text: "keeps", line: 2, start: 29.30, end: 29.52 },
+                { text: "Earth's", line: 2, start: 29.52, end: 29.72 },
+                { text: "orbits", line: 2, start: 29.72, end: 29.88 },
+                { text: "clean.", line: 2, start: 29.88, end: 30.00 }
+              ]
+            }
+          ]
+        }
+      ];
+
+      function getSceneAtTime(t) {
+        const ct = clamp(t, 0, TOTAL_DURATION - 0.0001);
+        for (let i = 0; i < SCENES.length; i++) {
+          if (ct >= SCENES[i].start && ct < SCENES[i].end) {
+            return SCENES[i];
+          }
+        }
+        return SCENES[SCENES.length - 1];
+      }
+
+      // =========================================================================
+      // 4. PROCEDURAL WEB AUDIO SFX + ENGLISH SPEECH SYNTHESIS NARRATION
+      // =========================================================================
+      class DebrisAudioEngine {
+        constructor() {
+          this.ctx = null;
+          this.masterGain = null;
+          this.unlocked = false;
+          this.lastSceneId = -1;
+          this.lastPhraseKey = '';
+          this.cuesFired = new Set();
+        }
+
+        unlock() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) {
+                this.ctx = new AudioCtx();
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.gain.value = 0.25;
+                this.masterGain.connect(this.ctx.destination);
+              }
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume().catch(() => {});
+            }
+            this.unlocked = true;
+          } catch (e) {}
+        }
+
+        playTone(f0, f1, dur, type = 'sine', peak = 0.2, delay = 0) {
+          if (!this.ctx || this.ctx.state !== 'running') return;
+          try {
+            const now = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(f0, now);
+            if (f1 && f1 !== f0) {
+              osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + dur);
+            }
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.linearRampToValueAtTime(peak, now + Math.min(0.02, dur * 0.25));
+            g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+            osc.connect(g);
+            g.connect(this.masterGain);
+            osc.start(now);
+            osc.stop(now + dur + 0.02);
+          } catch (e) {}
+        }
+
+        playNoiseWhoosh(f0, f1, dur, peak = 0.15) {
+          if (!this.ctx || this.ctx.state !== 'running') return;
+          try {
+            const now = this.ctx.currentTime;
+            const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+            const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            const ch = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) {
+              ch[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+            }
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.Q.value = 2.6;
+            filter.frequency.setValueAtTime(f0, now);
+            filter.frequency.exponentialRampToValueAtTime(f1, now + dur);
+
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.linearRampToValueAtTime(peak, now + dur * 0.3);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+            src.connect(filter);
+            filter.connect(g);
+            g.connect(this.masterGain);
+            src.start(now);
+            src.stop(now + dur + 0.02);
+          } catch (e) {}
+        }
+
+        speak(text) {
+          if (!this.unlocked) return;
+          try {
+            if ('speechSynthesis' in window) {
+              window.speechSynthesis.cancel();
+              const u = new SpeechSynthesisUtterance(text);
+              u.lang = 'en-US';
+              u.rate = 1.05;
+              u.pitch = 1.0;
+              u.volume = 0.92;
+              window.speechSynthesis.speak(u);
+            }
+          } catch (e) {}
+        }
+
+        stopSpeech() {
+          try {
+            if ('speechSynthesis' in window) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (e) {}
+        }
+
+        resetCycle() {
+          this.cuesFired.clear();
+          this.lastPhraseKey = '';
+        }
+
+        fireOnce(key, fn) {
+          if (!this.cuesFired.has(key)) {
+            this.cuesFired.add(key);
+            fn();
+          }
+        }
+
+        update(t, playing) {
+          if (!playing) return;
+          const scene = getSceneAtTime(t);
+          if (scene.id !== this.lastSceneId) {
+            this.lastSceneId = scene.id;
+            this.playTone(440, 660, 0.14, 'sine', 0.1);
+          }
+
+          const phrase = scene.phrases.find((p) => t >= p.start && t < p.end);
+          if (phrase) {
+            const pKey = `${scene.id}-${phrase.start}`;
+            if (this.lastPhraseKey !== pKey) {
+              this.lastPhraseKey = pKey;
+              this.speak(`${phrase.line1} ${phrase.line2}`);
+            }
+          }
+
+          // Scene 02: Hypervelocity impact hit at t = 6.75s
+          if (t >= 6.75) {
+            this.fireOnce('s2-impact', () => {
+              this.playTone(130, 38, 0.38, 'sawtooth', 0.24);
+              this.playNoiseWhoosh(1800, 320, 0.35, 0.18);
+            });
+          }
+
+          // Scene 04: Kessler collision cascade at t = 16.4s
+          if (t >= 16.4) {
+            this.fireOnce('s4-kessler', () => {
+              this.playTone(160, 42, 0.42, 'triangle', 0.24);
+              this.playTone(980, 1480, 0.12, 'sine', 0.12, 0.15);
+              this.playTone(1180, 1720, 0.12, 'sine', 0.12, 0.32);
+            });
+          }
+
+          // Scene 05: Ground radar sonar pings + avoidance thruster burn
+          if (t >= 20.5) {
+            this.fireOnce('s5-radar', () => {
+              this.playTone(1320, 1320, 0.14, 'sine', 0.11, 0.0);
+              this.playTone(1320, 1320, 0.14, 'sine', 0.11, 0.7);
+            });
+          }
+          if (t >= 23.0) {
+            this.fireOnce('s5-dodge', () => {
+              this.playNoiseWhoosh(420, 1650, 0.45, 0.15);
+            });
+          }
+
+          // Scene 06: Active capture & controlled reentry burn
+          if (t >= 27.6) {
+            this.fireOnce('s6-deorbit', () => {
+              this.playNoiseWhoosh(360, 1400, 0.55, 0.16);
+              this.playTone(392, 587.33, 0.45, 'sine', 0.14, 0.12);
+            });
+          }
+        }
+      }
+
+      // =========================================================================
+      // 5. TOP HEADER, SCENE INDICATOR & 2-LINE KINETIC KARAOKE SUBTITLES
+      // =========================================================================
+      function drawProgressBar(ctx, t) {
+        const ratio = clamp(t / TOTAL_DURATION, 0, 1);
+        const w = LAYOUT.progressBar.x1 * ratio;
+        if (w <= 0.5) return;
+
+        const grad = ctx.createLinearGradient(0, 0, LAYOUT.progressBar.x1, 0);
+        grad.addColorStop(0.0, PALETTE.debrisAmber);
+        grad.addColorStop(0.35, PALETTE.alertCoral);
+        grad.addColorStop(0.7, PALETTE.leoCyan);
+        grad.addColorStop(1.0, PALETTE.cleanupEmerald);
+
+        ctx.save();
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, LAYOUT.progressBar.y1);
+        ctx.restore();
+      }
+
+      function fitFontSize(ctx, text, maxW, baseSize, minSize, weight) {
+        let size = baseSize;
+        while (size > minSize) {
+          ctx.font = `${weight} ${size}px 'Inter', sans-serif`;
+          if (ctx.measureText(text).width <= maxW) break;
+          size -= 1;
+        }
+        return size;
+      }
+
+      function drawHeaderAndSceneLine(ctx, scene) {
+        const { headerLine1, headerLine2 } = LAYOUT;
+
+        // Line 1: Topic Title ("Space Debris Around Earth") at y: 52..98px
+        const title = 'Space Debris Around Earth';
+        const s1 = fitFontSize(ctx, title, headerLine1.maxW, headerLine1.baseSize, headerLine1.minSize, 800);
+        ctx.save();
+        ctx.font = `800 ${s1}px 'Inter', sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.shadowColor = 'rgba(245, 158, 11, 0.24)';
+        ctx.shadowBlur = 14;
+        ctx.fillText(title, LOGICAL_W * 0.5, (headerLine1.y0 + headerLine1.y1) * 0.5, headerLine1.maxW);
+        ctx.restore();
+
+        // Line 2: Simple Scene Number & Name on next line at y: 106..146px
+        const s2 = fitFontSize(ctx, scene.label, headerLine2.maxW, headerLine2.baseSize, headerLine2.minSize, 600);
+        ctx.save();
+        ctx.font = `600 ${s2}px 'Inter', sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = scene.accent;
+        ctx.fillText(scene.label, LOGICAL_W * 0.5, (headerLine2.y0 + headerLine2.y1) * 0.5, headerLine2.maxW);
+        ctx.restore();
+      }
+
+      function computeKaraokeSize(ctx, phrase) {
+        const { maxW, minSize, maxSize } = LAYOUT.subtitles;
+        for (let sz = maxSize; sz >= minSize; sz--) {
+          ctx.font = `800 ${sz}px 'Inter', sans-serif`;
+          if (
+            ctx.measureText(phrase.line1).width <= maxW &&
+            ctx.measureText(phrase.line2).width <= maxW
+          ) {
+            return sz;
+          }
+        }
+        return minSize;
+      }
+
+      // Draw top 2-line karaoke subtitles inside y: 215..415px
+      function drawKaraokeSubtitles(ctx, scene, t) {
+        const phrase = scene.phrases.find((p) => t >= p.start && t <= p.end + 0.05) || scene.phrases[0];
+        const { x0, x1, maxW, y0, y1 } = LAYOUT.subtitles;
+        const fontSize = computeKaraokeSize(ctx, phrase);
+        const lineGap = Math.round(fontSize * 1.36);
+
+        ctx.save();
+        ctx.font = `800 ${fontSize}px 'Inter', sans-serif`;
+        ctx.textBaseline = 'middle';
+
+        const lines = [phrase.line1, phrase.line2].filter((l) => l && l.trim().length > 0);
+        const midY = (y0 + y1) * 0.5;
+        const startY = clamp(
+          lines.length === 2 ? midY - lineGap * 0.5 : midY,
+          y0 + fontSize * 0.62,
+          y1 - lineGap * 0.62
+        );
+
+        lines.forEach((lineStr, idx) => {
+          const ly = clamp(startY + idx * lineGap, y0 + fontSize * 0.55, y1 - fontSize * 0.55);
+          const tokens = lineStr.split(' ');
+          const lineWords = phrase.words.filter((w) => w.line === idx + 1);
+          const spaceW = ctx.measureText(' ').width;
+
+          let rawW = 0;
+          const tWidths = tokens.map((tok, i) => {
+            const w = ctx.measureText(tok).width;
+            rawW += w + (i < tokens.length - 1 ? spaceW : 0);
+            return w;
+          });
+
+          const scaleX = rawW > maxW ? maxW / rawW : 1;
+          const effW = rawW * scaleX;
+          let cx = clamp(LOGICAL_W * 0.5 - effW * 0.5, x0, x1 - effW);
+
+          tokens.forEach((tok, wIdx) => {
+            const wObj = lineWords[wIdx];
+            const isActive = wObj && t >= wObj.start && t <= wObj.end + 0.04;
+            const isSpoken = wObj && t > wObj.end + 0.04;
+            const tw = tWidths[wIdx] * scaleX;
+            const spW = spaceW * scaleX;
+
+            if (isActive) {
+              const p = clamp(invLerp(wObj.start, wObj.end, t), 0, 1);
+              const pop = 1 + 0.05 * Math.sin(p * Math.PI);
+
+              ctx.save();
+              ctx.translate(cx + tw * 0.5, ly);
+              ctx.scale(scaleX * pop, pop);
+
+              const pillW = tWidths[wIdx] + 18;
+              const pillH = fontSize * 1.14;
+              roundRectPath(ctx, -pillW * 0.5, -pillH * 0.5, pillW, pillH, 12);
+              const pillGrad = ctx.createLinearGradient(-pillW * 0.5, 0, pillW * 0.5, 0);
+              pillGrad.addColorStop(0, hexToRgba(scene.accent, 0.44));
+              pillGrad.addColorStop(1, hexToRgba(PALETTE.leoCyan, 0.30));
+              ctx.fillStyle = pillGrad;
+              ctx.fill();
+              ctx.strokeStyle = scene.accent;
+              ctx.lineWidth = 2;
+              ctx.stroke();
+
+              ctx.textAlign = 'center';
+              ctx.fillStyle = PALETTE.subActive;
+              ctx.shadowColor = scene.accent;
+              ctx.shadowBlur = 14;
+              ctx.fillText(tok, 0, 1);
+              ctx.restore();
+            } else {
+              ctx.save();
+              ctx.translate(cx, ly);
+              ctx.scale(scaleX, 1);
+              ctx.textAlign = 'left';
+              ctx.fillStyle = isSpoken ? PALETTE.subSpoken : PALETTE.subInactive;
+              ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+              ctx.shadowBlur = 8;
+              ctx.fillText(tok, 0, 0);
+              ctx.restore();
+            }
+
+            cx += tw + spW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. SIX SCENE RENDERERS (STRICTLY INSIDE DOWNWARD STAGE y:495..1650)
+      // =========================================================================
+
+      // SCENE 01 (0.0 - 5.0s): Orbital Junk Belt Around 3D Earth + Live Tracked Object Counter
+      function renderScene01(ctx, t, localT) {
+        const entryP = easeOutBack(invLerp(0.0, 1.0, localT), 1.2);
+        const cx = LAYOUT.stage.centerX;
+        const cy = 1045;
+        const earthR = 148 * entryP;
+
+        ctx.save();
+
+        // Back-half orbital debris particles (sin(angle) < 0)
+        for (let i = 0; i < ORBIT_DEBRIS.length; i++) {
+          const d = ORBIT_DEBRIS[i];
+          const ang = d.phase + localT * d.speed;
+          if (Math.sin(ang) < 0) {
+            const lx = Math.cos(ang) * d.rx * entryP;
+            const ly = Math.sin(ang) * d.ry * entryP;
+            const px = cx + lx * Math.cos(d.tilt) - ly * Math.sin(d.tilt);
+            const py = cy + lx * Math.sin(d.tilt) + ly * Math.cos(d.tilt);
+
+            ctx.fillStyle = hexToRgba(d.color, 0.55);
+            ctx.beginPath();
+            ctx.arc(px, py, d.size * 0.85, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // 3D Earth in center
+        draw3DEarth(ctx, cx, cy, Math.max(10, earthR), t, { glowColor: PALETTE.skyBlue });
+
+        // Front-half orbital debris particles (sin(angle) >= 0)
+        for (let i = 0; i < ORBIT_DEBRIS.length; i++) {
+          const d = ORBIT_DEBRIS[i];
+          const ang = d.phase + localT * d.speed;
+          if (Math.sin(ang) >= 0) {
+            const lx = Math.cos(ang) * d.rx * entryP;
+            const ly = Math.sin(ang) * d.ry * entryP;
+            const px = cx + lx * Math.cos(d.tilt) - ly * Math.sin(d.tilt);
+            const py = cy + lx * Math.sin(d.tilt) + ly * Math.cos(d.tilt);
+
+            ctx.fillStyle = d.color;
+            if (d.type === 0) {
+              // Tumbled spent rocket cylinder
+              ctx.save();
+              ctx.translate(px, py);
+              ctx.rotate(ang * 2);
+              ctx.fillRect(-5, -2.5, 10, 5);
+              ctx.restore();
+            } else {
+              ctx.beginPath();
+              ctx.arc(px, py, d.size, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+
+        // Top & Bottom Telemetry Cards inside stage bounds
+        const trackedCount = Math.round(lerp(12400, 40500, easeOutCubic(invLerp(0.2, 4.4, localT))));
+        drawStageCallout(
+          ctx,
+          140,
+          530,
+          380,
+          82,
+          'CATALOGED OBJECTS',
+          `${trackedCount.toLocaleString()}+ TRACKED`,
+          PALETTE.debrisAmber,
+          { x: cx - 190, y: cy - 65 },
+          0.35
+        );
+        drawStageCallout(
+          ctx,
+          560,
+          530,
+          380,
+          82,
+          'ORBITAL VELOCITY',
+          '~7.8 KM/S (28,000 KM/H)',
+          PALETTE.leoCyan,
+          { x: cx + 210, y: cy + 40 },
+          0.35
+        );
+
+        drawStageCallout(
+          ctx,
+          175,
+          1490,
+          730,
+          84,
+          'NON-FUNCTIONAL HUMAN-MADE DEBRIS',
+          'SPENT STAGES, DEAD SATELLITES & MILLIONS OF TINY SHARDS',
+          PALETTE.impactOrange,
+          null,
+          0.2
+        );
+        ctx.restore();
+      }
+
+      // SCENE 02 (5.0 - 10.0s): Hypervelocity 1 cm Projectile Impact on Spacecraft Whipple Shield
+      function renderScene02(ctx, t, localT) {
+        const hitTime = 1.75;
+        const preHit = localT < hitTime;
+        const impactAge = Math.max(0, localT - hitTime);
+        const shieldX = 650;
+        const impactY = 965;
+
+        ctx.save();
+
+        // Spacecraft Hull + Whipple Bumper Shield on right side (x: 650..875, y: 730..1200)
+        // Outer Whipple bumper plate
+        roundRectPath(ctx, shieldX, 745, 18, 440, 6);
+        ctx.fillStyle = PALETTE.hullLight;
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Standoff gap struts
+        [795, 965, 1135].forEach((sy) => {
+          ctx.fillStyle = PALETTE.hullSlate;
+          ctx.fillRect(shieldX + 18, sy - 6, 48, 12);
+        });
+
+        // Inner main pressure wall
+        roundRectPath(ctx, shieldX + 66, 730, 145, 470, 16);
+        ctx.fillStyle = '#18233B';
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.leoCyan;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(shieldX + 138, 965);
+        ctx.rotate(-Math.PI * 0.5);
+        ctx.font = "800 18px 'JetBrains Mono', monospace";
+        ctx.textAlign = 'center';
+        ctx.fillStyle = PALETTE.leoCyan;
+        ctx.fillText('SPACECRAFT WALL', 0, 0);
+        ctx.restore();
+
+        // Incoming 1 cm paint/metal fleck streaking at 7.8 km/s from left
+        if (preHit) {
+          const u = easeInOutCubic(localT / hitTime);
+          const projX = lerp(165, shieldX - 6, u);
+
+          // Hypervelocity motion trail
+          const trailGrad = ctx.createLinearGradient(projX - 160, impactY, projX, impactY);
+          trailGrad.addColorStop(0, 'rgba(249, 115, 22, 0)');
+          trailGrad.addColorStop(1, PALETTE.impactOrange);
+          ctx.beginPath();
+          ctx.moveTo(projX - 160, impactY);
+          ctx.lineTo(projX, impactY);
+          ctx.strokeStyle = trailGrad;
+          ctx.lineWidth = 6;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(projX, impactY, 8, 0, Math.PI * 2);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+        } else {
+          // Hypervelocity shockwave rings & plasma vapor cone inside standoff gap
+          const flash = Math.exp(-impactAge * 2.8);
+          for (let r = 0; r < 3; r++) {
+            const rad = 22 + impactAge * 135 + r * 28;
+            ctx.beginPath();
+            ctx.arc(shieldX + 9, impactY, rad, -Math.PI * 0.65, Math.PI * 0.65);
+            ctx.strokeStyle = hexToRgba(r === 0 ? '#FFFFFF' : PALETTE.impactOrange, Math.max(0, 0.85 - impactAge * 0.35 - r * 0.18));
+            ctx.lineWidth = 4 - r;
+            ctx.stroke();
+          }
+
+          // Crater breach on outer bumper
+          ctx.beginPath();
+          ctx.arc(shieldX + 9, impactY, 18, 0, Math.PI * 2);
+          ctx.fillStyle = PALETTE.bgMid;
+          ctx.fill();
+
+          if (flash > 0.04) {
+            const fGrad = ctx.createRadialGradient(shieldX + 9, impactY, 4, shieldX + 9, impactY, 120);
+            fGrad.addColorStop(0, `rgba(255, 255, 255, ${flash})`);
+            fGrad.addColorStop(0.5, `rgba(249, 115, 22, ${flash * 0.7})`);
+            fGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+            ctx.fillStyle = fGrad;
+            ctx.beginPath();
+            ctx.arc(shieldX + 9, impactY, 120, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Top callouts
+        drawStageCallout(
+          ctx,
+          140,
+          530,
+          380,
+          82,
+          '1 CM DEBRIS FLECK',
+          '7.8 KM/S RELATIVE VELOCITY',
+          PALETTE.debrisAmber,
+          preHit ? null : { x: shieldX, y: impactY - 24 },
+          0.4
+        );
+        drawStageCallout(
+          ctx,
+          560,
+          530,
+          380,
+          82,
+          'WHIPPLE SHIELD',
+          'VAPORIZES & DISPERSES IMPACT',
+          PALETTE.leoCyan,
+          { x: shieldX + 9, y: 765 },
+          0.3
+        );
+
+        // Kinetic energy formula card at bottom of stage (y: 1295..1575)
+        roundRectPath(ctx, 140, 1295, 800, 275, 18);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.impactOrange;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = "800 18px 'JetBrains Mono', monospace";
+        ctx.fillStyle = PALETTE.impactOrange;
+        ctx.fillText('HYPERVELOCITY KINETIC ENERGY · E_k = ½ m v²', 172, 1340);
+
+        ctx.font = "900 38px 'Inter', sans-serif";
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.fillText('1 cm Fragment ≈ Hand Grenade Energy', 172, 1402);
+
+        ctx.font = "600 19px 'Inter', sans-serif";
+        ctx.fillStyle = PALETTE.textSecondary;
+        ctx.fillText('Because speed is squared, millimeter paint chips can pit windows', 172, 1462);
+        ctx.fillText('and centimeter debris can puncture unprotected spacecraft hulls.', 172, 1502);
+        ctx.restore();
+      }
+
+      // SCENE 03 (10.0 - 15.0s): LEO, MEO & GEO / Graveyard Orbital Altitude Shells
+      function renderScene03(ctx, t, localT) {
+        const cx = LAYOUT.stage.centerX;
+        const cy = 1020;
+        const pulse = 0.5 + 0.5 * Math.sin(localT * 4.5);
+
+        ctx.save();
+
+        // 1. Outer Ring: Geostationary & Graveyard Orbit (35,786 km)
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 385, 165, -0.14, 0, Math.PI * 2);
+        ctx.strokeStyle = PALETTE.orbitOrchid;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+
+        // Graveyard orbit dashed ring slightly outside GEO
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 412, 182, -0.14, 0, Math.PI * 2);
+        ctx.strokeStyle = hexToRgba(PALETTE.orbitViolet, 0.55);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 2. Middle Ring: Medium Earth Orbit MEO (~20,200 km)
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 275, 118, -0.14, 0, Math.PI * 2);
+        ctx.strokeStyle = PALETTE.skyBlue;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // 3. Inner Ring: Crowded Low Earth Orbit LEO (160–2,000 km)
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, 175, 78, -0.14, 0, Math.PI * 2);
+        ctx.strokeStyle = PALETTE.debrisAmber;
+        ctx.lineWidth = 4.5;
+        ctx.stroke();
+
+        // Orbiting nodes on each shell
+        const shells = [
+          { rx: 175, ry: 78, count: 24, speed: 1.4, col: PALETTE.debrisAmber, r: 3.4 },
+          { rx: 275, ry: 118, count: 10, speed: 0.85, col: PALETTE.skyBlue, r: 4.5 },
+          { rx: 385, ry: 165, count: 14, speed: 0.45, col: PALETTE.orbitOrchid, r: 5.0 }
+        ];
+        shells.forEach((sh) => {
+          for (let k = 0; k < sh.count; k++) {
+            const ang = (k / sh.count) * Math.PI * 2 + localT * sh.speed;
+            const lx = Math.cos(ang) * sh.rx;
+            const ly = Math.sin(ang) * sh.ry;
+            const px = cx + lx * Math.cos(-0.14) - ly * Math.sin(-0.14);
+            const py = cy + lx * Math.sin(-0.14) + ly * Math.cos(-0.14);
+            ctx.beginPath();
+            ctx.arc(px, py, sh.r, 0, Math.PI * 2);
+            ctx.fillStyle = sh.col;
+            ctx.fill();
+          }
+        });
+
+        // Central 3D Earth
+        draw3DEarth(ctx, cx, cy, 94, t, { glowColor: PALETTE.leoCyan });
+
+        // Quadrant Callout Cards in top and bottom safe zones
+        drawStageCallout(
+          ctx,
+          135,
+          525,
+          385,
+          82,
+          'LEO · 160–2,000 KM',
+          'DENSEST DEBRIS · SLOW DRAG DECAY',
+          PALETTE.debrisAmber,
+          { x: cx - 150, y: cy - 25 },
+          pulse
+        );
+        drawStageCallout(
+          ctx,
+          560,
+          525,
+          385,
+          82,
+          'MEO · ~20,200 KM',
+          'NAVIGATION CONSTELLATIONS',
+          PALETTE.skyBlue,
+          { x: cx + 225, y: cy - 68 },
+          0.2
+        );
+        drawStageCallout(
+          ctx,
+          175,
+          1445,
+          730,
+          115,
+          'GEO & GRAVEYARD RING · 35,786 KM',
+          'Retired comms satellites boost +300 km higher to clear active GEO slots',
+          PALETTE.orbitOrchid,
+          { x: cx + 310, y: cy + 95 },
+          pulse * 0.6
+        );
+        ctx.restore();
+      }
+
+      // SCENE 04 (15.0 - 20.0s): Kessler Syndrome Colliding Satellites & Cascading Fragments
+      function renderScene04(ctx, t, localT) {
+        const hitT = 1.4;
+        const preHit = localT < hitT;
+        const postT = Math.max(0, localT - hitT);
+        const cx = LAYOUT.stage.centerX;
+        const cy = 965;
+
+        ctx.save();
+
+        // Crossing orbital tracks
+        ctx.beginPath();
+        ctx.moveTo(165, 760);
+        ctx.lineTo(915, 1170);
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.35)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(165, 1170);
+        ctx.lineTo(915, 760);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        if (preHit) {
+          const u = easeInOutCubic(localT / hitT);
+          const s1x = lerp(210, cx - 14, u);
+          const s1y = lerp(785, cy - 8, u);
+          const s2x = lerp(210, cx - 14, u);
+          const s2y = lerp(1145, cy + 8, u);
+
+          // Satellite A
+          roundRectPath(ctx, s1x - 24, s1y - 14, 48, 28, 6);
+          ctx.fillStyle = PALETTE.debrisAmber;
+          ctx.fill();
+
+          // Satellite B
+          roundRectPath(ctx, s2x - 24, s2y - 14, 48, 28, 6);
+          ctx.fillStyle = PALETTE.skyBlue;
+          ctx.fill();
+        } else {
+          // Expanding Kessler debris cloud + cascading secondary hits
+          const flash = Math.exp(-postT * 3.0);
+          if (flash > 0.03) {
+            const burst = ctx.createRadialGradient(cx, cy, 6, cx, cy, 180);
+            burst.addColorStop(0, `rgba(255, 255, 255, ${flash})`);
+            burst.addColorStop(0.45, `rgba(244, 63, 94, ${flash * 0.8})`);
+            burst.addColorStop(1, 'rgba(244, 63, 94, 0)');
+            ctx.fillStyle = burst;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 180, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // 64 expanding high-speed shards
+          for (let f = 0; f < 64; f++) {
+            const ang = (f * 2.39996) % (Math.PI * 2);
+            const spd = 48 + (f % 7) * 16;
+            const dist = Math.min(340, postT * spd);
+            const fx = clamp(cx + Math.cos(ang) * dist, LAYOUT.stage.x0 + 18, LAYOUT.stage.x1 - 18);
+            const fy = clamp(cy + Math.sin(ang) * dist * 0.72, LAYOUT.stage.y0 + 145, LAYOUT.stage.y1 - 310);
+
+            ctx.beginPath();
+            ctx.arc(fx, fy, f % 4 === 0 ? 4.5 : 2.8, 0, Math.PI * 2);
+            ctx.fillStyle = f % 2 === 0 ? PALETTE.alertCoral : PALETTE.debrisAmber;
+            ctx.fill();
+          }
+
+          // Secondary chain-reaction pulse rings after t = 2.6s
+          if (postT > 1.1) {
+            const subAge = postT - 1.1;
+            [
+              { x: cx + 145, y: cy - 75 },
+              { x: cx - 135, y: cy + 80 }
+            ].forEach((node) => {
+              const r = (subAge * 65) % 85;
+              ctx.beginPath();
+              ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
+              ctx.strokeStyle = hexToRgba(PALETTE.alertCoral, 1 - r / 85);
+              ctx.lineWidth = 2.5;
+              ctx.stroke();
+            });
+          }
+        }
+
+        // Top warning badges & bottom Kessler Syndrome card
+        const fragmentCount = preHit ? 2 : Math.round(lerp(180, 3400, easeOutCubic(postT / 3.5)));
+        drawStageCallout(
+          ctx,
+          140,
+          530,
+          380,
+          82,
+          'FRAGMENTATION CLOUD',
+          `${fragmentCount.toLocaleString()} NEW SHARDS`,
+          PALETTE.alertCoral,
+          null,
+          preHit ? 0 : 0.6
+        );
+        drawStageCallout(
+          ctx,
+          560,
+          530,
+          380,
+          82,
+          'CONJUNCTION RISK',
+          preHit ? 'APPROACH TRAJECTORIES' : 'CHAIN REACTION ACTIVE',
+          PALETTE.debrisAmber,
+          null,
+          preHit ? 0 : 0.6
+        );
+
+        roundRectPath(ctx, 140, 1320, 800, 245, 18);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.alertCoral;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = "800 18px 'JetBrains Mono', monospace";
+        ctx.fillStyle = PALETTE.alertCoral;
+        ctx.fillText('KESSLER SYNDROME · DONALD J. KESSLER (1978)', 172, 1366);
+
+        ctx.font = "900 32px 'Inter', sans-serif";
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.fillText('Self-Sustaining Collision Cascade', 172, 1422);
+
+        ctx.font = "600 19px 'Inter', sans-serif";
+        ctx.fillStyle = PALETTE.textSecondary;
+        ctx.fillText('Each collision multiplies fragments, raising future impact odds', 172, 1478);
+        ctx.fillText('and forcing active satellites to burn extra fuel dodging debris.', 172, 1516);
+        ctx.restore();
+      }
+
+      // SCENE 05 (20.0 - 25.0s): Ground Radar Tracking + Satellite Collision-Avoidance Maneuver
+      function renderScene05(ctx, t, localT) {
+        const dodgeP = easeInOutCubic(invLerp(2.3, 4.4, localT));
+        const sweepAngle = -Math.PI * 0.5 + Math.sin(localT * 2.4) * 0.42;
+
+        ctx.save();
+
+        // Curved Earth surface at bottom of stage (y: 1420..1650) with Ground Radar Station
+        const radarX = 330;
+        const radarY = 1435;
+
+        ctx.beginPath();
+        ctx.arc(540, 2060, 660, Math.PI * 1.18, Math.PI * 1.82);
+        ctx.fillStyle = '#0F294A';
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.leoCyan;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Phased-array radar dish & sweeping tracking cone
+        roundRectPath(ctx, radarX - 28, radarY - 18, 56, 26, 6);
+        ctx.fillStyle = PALETTE.hullLight;
+        ctx.fill();
+
+        const beamLen = 780;
+        const coneHalf = 0.24;
+        const beamGrad = ctx.createRadialGradient(radarX, radarY, 15, radarX, radarY, beamLen);
+        beamGrad.addColorStop(0, 'rgba(0, 229, 255, 0.34)');
+        beamGrad.addColorStop(1, 'rgba(0, 229, 255, 0)');
+        ctx.beginPath();
+        ctx.moveTo(radarX, radarY);
+        ctx.lineTo(radarX + Math.cos(sweepAngle - coneHalf) * beamLen, radarY + Math.sin(sweepAngle - coneHalf) * beamLen);
+        ctx.lineTo(radarX + Math.cos(sweepAngle + coneHalf) * beamLen, radarY + Math.sin(sweepAngle + coneHalf) * beamLen);
+        ctx.closePath();
+        ctx.fillStyle = beamGrad;
+        ctx.fill();
+
+        // Incoming debris object with locked radar reticle
+        const debX = lerp(845, 420, localT / 5.0);
+        const debY = 890;
+
+        // Dashed incoming debris vector
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.moveTo(880, 890);
+        ctx.lineTo(220, 890);
+        ctx.strokeStyle = hexToRgba(PALETTE.alertCoral, 0.55);
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Debris shard + radar lock box
+        ctx.beginPath();
+        ctx.arc(debX, debY, 8, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.alertCoral;
+        ctx.fill();
+
+        ctx.strokeStyle = PALETTE.leoCyan;
+        ctx.lineWidth = 2.2;
+        ctx.strokeRect(debX - 24, debY - 24, 48, 48);
+
+        // Active Satellite executing upward collision-avoidance thruster burn
+        const satX = 565;
+        const satY = lerp(890, 745, dodgeP);
+
+        // Original trajectory vs new safe trajectory
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(220, 890);
+        ctx.lineTo(880, 890);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Avoidance thruster plume firing downward to boost altitude
+        if (dodgeP > 0.05 && dodgeP < 0.92) {
+          ctx.beginPath();
+          ctx.moveTo(satX - 8, satY + 22);
+          ctx.lineTo(satX, satY + 72);
+          ctx.lineTo(satX + 8, satY + 22);
+          ctx.closePath();
+          ctx.fillStyle = PALETTE.cleanupMint;
+          ctx.fill();
+        }
+
+        // Satellite icon
+        roundRectPath(ctx, satX - 26, satY - 16, 52, 32, 6);
+        ctx.fillStyle = PALETTE.cleanupEmerald;
+        ctx.fill();
+        ctx.fillStyle = PALETTE.skyBlue;
+        ctx.fillRect(satX - 78, satY - 8, 46, 16);
+        ctx.fillRect(satX + 32, satY - 8, 46, 16);
+
+        drawStageCallout(
+          ctx,
+          140,
+          530,
+          380,
+          82,
+          'SPACE SURVEILLANCE',
+          'RADAR & OPTICAL TRACKING',
+          PALETTE.leoCyan,
+          { x: debX, y: debY - 24 },
+          0.4
+        );
+        drawStageCallout(
+          ctx,
+          560,
+          530,
+          380,
+          82,
+          'AVOIDANCE MANEUVER',
+          dodgeP > 0.2 ? 'SAFE ORBIT SHIFT COMPLETE' : 'CONJUNCTION WARNING',
+          PALETTE.cleanupEmerald,
+          { x: satX, y: satY - 20 },
+          dodgeP * 0.5
+        );
+
+        drawStageCallout(
+          ctx,
+          455,
+          1470,
+          485,
+          84,
+          'GROUND TRACKING NETWORK',
+          'PREDICTS CLOSE APPROACHES HOURS AHEAD',
+          PALETTE.skyBlue,
+          { x: radarX + 28, y: radarY - 8 },
+          0.2
+        );
+        ctx.restore();
+      }
+
+      // SCENE 06 (25.0 - 30.0s): Active Debris Removal (ADR) & Controlled Atmospheric Reentry
+      function renderScene06(ctx, t, localT) {
+        const captureP = easeInOutCubic(invLerp(0.2, 2.0, localT));
+        const deorbitP = easeInOutCubic(invLerp(2.1, 4.7, localT));
+        const wrapP = easeInOutCubic(invLerp(4.2, 4.98, localT));
+
+        const cx = LAYOUT.stage.centerX;
+        const earthY = 1830;
+        const earthR = 520;
+
+        ctx.save();
+
+        // Atmospheric reentry glow layer above Earth limb
+        const atmoGrad = ctx.createRadialGradient(cx, earthY, earthR - 6, cx, earthY, earthR + 85);
+        atmoGrad.addColorStop(0, 'rgba(249, 115, 22, 0.45)');
+        atmoGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.28)');
+        atmoGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = atmoGrad;
+        ctx.beginPath();
+        ctx.arc(cx, earthY, earthR + 85, Math.PI, Math.PI * 2);
+        ctx.fill();
+
+        // Curved Earth limb in lower stage
+        const earthGrad = ctx.createRadialGradient(cx, earthY - 160, 40, cx, earthY, earthR);
+        earthGrad.addColorStop(0, '#1D4ED8');
+        earthGrad.addColorStop(0.65, '#0F294A');
+        earthGrad.addColorStop(1, '#081226');
+        ctx.beginPath();
+        ctx.arc(cx, earthY, earthR, Math.PI, Math.PI * 2);
+        ctx.fillStyle = earthGrad;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.skyBlue;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Debris target + ADR servicer descending into upper atmosphere
+        const targetX = lerp(610, 560, deorbitP);
+        const targetY = lerp(890, 1255, deorbitP);
+        const servicerX = lerp(350, targetX - 96, captureP);
+        const servicerY = lerp(845, targetY - 18, captureP);
+
+        // Dashed deorbit reentry trajectory curve
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.moveTo(240, 840);
+        ctx.quadraticCurveTo(540, 880, 620, 1310);
+        ctx.strokeStyle = hexToRgba(PALETTE.cleanupEmerald, 0.55);
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Tether / robotic capture grapple arms linking ADR servicer to spent rocket body
+        if (captureP > 0.35) {
+          ctx.beginPath();
+          ctx.moveTo(servicerX + 34, servicerY);
+          ctx.lineTo(targetX - 44, targetY);
+          ctx.strokeStyle = PALETTE.cleanupMint;
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+        }
+
+        // ADR Servicer Spacecraft (Emerald/Cyan)
+        ctx.save();
+        ctx.translate(servicerX, servicerY);
+        roundRectPath(ctx, -34, -22, 68, 44, 10);
+        ctx.fillStyle = PALETTE.cleanupEmerald;
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Retro-thruster firing forward-left to brake orbital speed
+        if (deorbitP > 0.05 && deorbitP < 0.75) {
+          ctx.beginPath();
+          ctx.moveTo(-34, -10);
+          ctx.lineTo(-92, 0);
+          ctx.lineTo(-34, 10);
+          ctx.closePath();
+          ctx.fillStyle = PALETTE.leoCyan;
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Captured Spent Rocket Body + Reentry Plasma Burn-Up Glow
+        ctx.save();
+        ctx.translate(targetX, targetY);
+        ctx.rotate(lerp(localT * 1.8, 0.45, captureP));
+
+        const burnIntensity = clamp((deorbitP - 0.35) / 0.65, 0, 1);
+        if (burnIntensity > 0.05) {
+          const pGrad = ctx.createRadialGradient(0, 10, 6, 0, 10, 88 * burnIntensity);
+          pGrad.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+          pGrad.addColorStop(0.45, 'rgba(249, 115, 22, 0.85)');
+          pGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
+          ctx.fillStyle = pGrad;
+          ctx.beginPath();
+          ctx.arc(0, 10, 88 * burnIntensity, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        const debrisAlpha = clamp(1 - Math.max(0, (deorbitP - 0.72) / 0.28), 0.15, 1);
+        ctx.globalAlpha = debrisAlpha;
+        roundRectPath(ctx, -44, -20, 88, 40, 8);
+        ctx.fillStyle = PALETTE.hullSlate;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.debrisAmber;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+
+        drawStageCallout(
+          ctx,
+          135,
+          530,
+          390,
+          82,
+          'ACTIVE DEBRIS REMOVAL',
+          'RENDEZVOUS & CAPTURE SERVICER',
+          PALETTE.cleanupEmerald,
+          { x: servicerX, y: servicerY - 24 },
+          0.4
+        );
+        drawStageCallout(
+          ctx,
+          555,
+          530,
+          390,
+          82,
+          'CONTROLLED REENTRY',
+          deorbitP > 0.4 ? 'HARMLESS ATMOSPHERIC BURN-UP' : 'RETRO-BURN DEORBIT INITIATED',
+          PALETTE.impactOrange,
+          { x: targetX, y: targetY - 24 },
+          deorbitP * 0.5
+        );
+
+        // Smooth fade-wrap at final 0.8s so loop back to Scene 01 feels effortless
+        if (wrapP > 0.01) {
+          ctx.fillStyle = hexToRgba(PALETTE.bgTop, wrapP * 0.85);
+          ctx.fillRect(LAYOUT.stage.x0 - 20, LAYOUT.stage.y0, LAYOUT.stage.maxW + 40, LAYOUT.stage.maxH);
+        }
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. MASTER ANIMATION LOOP, RESPONSIVE CANVAS RESIZING & TAP HANDLER
+      // =========================================================================
+      const canvas = document.getElementById('debris-canvas');
+      const ctx = canvas.getContext('2d');
+      const audio = new DebrisAudioEngine();
+
+      let masterTime = 0;
+      let lastTs = null;
+      let isPlaying = true;
+      let tapFeedback = { label: '', timer: 0 };
+
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const targetAspect = LOGICAL_W / LOGICAL_H; // 9:16 = 0.5625
+        const screenAspect = vw / vh;
+
+        let w, h;
+        if (screenAspect > targetAspect) {
+          h = vh;
+          w = Math.floor(vh * targetAspect);
+        } else {
+          w = vw;
+          h = Math.floor(vw / targetAspect);
+        }
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.style.width = `${w}px`;
+        canvas.style.height = `${h}px`;
+        canvas.width = Math.max(1, Math.floor(w * dpr));
+        canvas.height = Math.max(1, Math.floor(h * dpr));
+      }
+
+      function drawBackground(ctx, scene, t) {
+        const grad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+        grad.addColorStop(0, PALETTE.bgTop);
+        grad.addColorStop(0.55, PALETTE.bgMid);
+        grad.addColorStop(1, PALETTE.bgBot);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Ambient radial accent glow centered inside downward stage
+        const gx = LAYOUT.stage.centerX + Math.sin(t * 0.65) * 75;
+        const gy = LAYOUT.stage.heroCenterY + Math.cos(t * 0.5) * 60;
+        const rad = ctx.createRadialGradient(gx, gy, 24, gx, gy, 620);
+        rad.addColorStop(0, hexToRgba(scene.accent, 0.16));
+        rad.addColorStop(0.65, hexToRgba(PALETTE.leoCyan, 0.05));
+        rad.addColorStop(1, 'rgba(6, 9, 20, 0)');
+        ctx.fillStyle = rad;
+        ctx.fillRect(0, LAYOUT.stage.y0, LOGICAL_W, LAYOUT.stage.maxH);
+
+        // Twinkling starfield inside stage
+        ctx.save();
+        for (let i = 0; i < STARS.length; i++) {
+          const st = STARS[i];
+          const twinkle = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.6 + st.phase));
+          ctx.fillStyle = `rgba(226, 232, 240, ${twinkle})`;
+          ctx.beginPath();
+          ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawTapIndicator(ctx) {
+        if (tapFeedback.timer <= 0) return;
+        const alpha = clamp(tapFeedback.timer / 0.6, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const w = 245;
+        const h = 64;
+        const x = LOGICAL_W * 0.5 - w * 0.5;
+        const y = LAYOUT.stage.heroCenterY - h * 0.5;
+        roundRectPath(ctx, x, y, w, h, 32);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.debrisAmber;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.font = "800 20px 'Inter', sans-serif";
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(tapFeedback.label, LOGICAL_W * 0.5, y + h * 0.5 + 1);
+        ctx.restore();
+      }
+
+      function renderFrame(t) {
+        const scene = getSceneAtTime(t);
+        const localT = clamp(t - scene.start, 0, scene.end - scene.start);
+
+        ctx.save();
+        ctx.scale(canvas.width / LOGICAL_W, canvas.height / LOGICAL_H);
+
+        drawBackground(ctx, scene, t);
+        drawProgressBar(ctx, t);
+        drawHeaderAndSceneLine(ctx, scene);
+        drawKaraokeSubtitles(ctx, scene, t);
+
+        // Downward-shifted 3D focal stage (y: 495..1650)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(LAYOUT.stage.x0 - 20, LAYOUT.stage.y0, LAYOUT.stage.maxW + 40, LAYOUT.stage.maxH);
+        ctx.clip();
+
+        switch (scene.id) {
+          case 1:
+            renderScene01(ctx, t, localT);
+            break;
+          case 2:
+            renderScene02(ctx, t, localT);
+            break;
+          case 3:
+            renderScene03(ctx, t, localT);
+            break;
+          case 4:
+            renderScene04(ctx, t, localT);
+            break;
+          case 5:
+            renderScene05(ctx, t, localT);
+            break;
+          case 6:
+            renderScene06(ctx, t, localT);
+            break;
+        }
+        ctx.restore();
+
+        drawTapIndicator(ctx);
+        ctx.restore();
+      }
+
+      function loop(timestamp) {
+        if (lastTs === null) lastTs = timestamp;
+        const dt = clamp((timestamp - lastTs) / 1000, 0, 0.1);
+        lastTs = timestamp;
+
+        if (tapFeedback.timer > 0) {
+          tapFeedback.timer = Math.max(0, tapFeedback.timer - dt);
+        }
+
+        if (isPlaying) {
+          masterTime += dt;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            audio.resetCycle();
+          }
+          audio.update(masterTime, true);
+        }
+
+        renderFrame(masterTime);
+        requestAnimationFrame(loop);
+      }
+
+      // Full-canvas tap/click toggles play/pause & unlocks Web Audio + speechSynthesis
+      canvas.addEventListener('click', () => {
+        audio.unlock();
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastTs = performance.now();
+          audio.lastPhraseKey = '';
+          audio.update(masterTime, true);
+          tapFeedback = { label: 'PLAYING · AUDIO ON', timer: 0.6 };
+        } else {
+          audio.stopSpeech();
+          tapFeedback = { label: 'PAUSED', timer: 0.6 };
+        }
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('orientationchange', resizeCanvas);
+
+      resizeCanvas();
+      renderFrame(0);
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

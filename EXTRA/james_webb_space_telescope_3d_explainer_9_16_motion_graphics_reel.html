@@ -1,0 +1,2077 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>James Webb Space Telescope</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* Strict zero-scroll, zero-button full-viewport 9:16 stage */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #050811;
+      color: #F8FAFC;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: manipulation;
+    }
+
+    #reel-viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #0C1428 0%, #050811 100%);
+      overflow: hidden;
+    }
+
+    canvas#jwst-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85);
+    }
+  </style>
+</head>
+<body>
+  <!-- Strict zero-button 9:16 vertical stage -->
+  <div id="reel-viewport">
+    <canvas id="jwst-canvas" aria-label="James Webb Space Telescope 3D Motion Graphics Reel"></canvas>
+  </div>
+
+  <script>
+    /**
+     * James Webb Space Telescope — 3D Explainer 9:16 (1080x1920) Motion Graphics Engine
+     * Single-file self-contained HTML5 Canvas 3D-projected motion graphics + Web Audio SFX + speechSynthesis VO.
+     */
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. MASTER LAYOUT & MULTI-HUE COSMIC PALETTE CONSTANTS (1080 x 1920)
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+      const TOTAL_DURATION = 36.0; // 8 scenes x 4.5s
+
+      const LAYOUT = Object.freeze({
+        progressBar: { x0: 0, x1: 1080, y0: 0, y1: 4 },
+        headerLine1: { x0: 96, x1: 984, maxW: 888, y0: 52, y1: 98, baseSize: 40, minSize: 28 },
+        headerLine2: { x0: 96, x1: 984, maxW: 888, y0: 106, y1: 146, baseSize: 26, minSize: 20 },
+        gapSceneToSub: { y0: 146, y1: 215 }, // 69px vertical spacing gap
+        subtitles: { x0: 96, x1: 984, maxW: 888, y0: 215, y1: 415, maxLines: 2, baseSize: 50, minSize: 42, maxSize: 54 },
+        gapSubToStage: { y0: 415, y1: 495 }, // 80px vertical spacing gap
+        stage: {
+          x0: 115,
+          x1: 965,
+          maxW: 850,
+          y0: 495,
+          y1: 1650,
+          maxH: 1155,
+          centerX: 540,
+          heroCenterY: 1050
+        },
+        bottomBuffer: { y0: 1650, y1: 1920 }
+      });
+
+      const PALETTE = Object.freeze({
+        bgTop: '#050811',
+        bgMid: '#0C1428',
+        bgBot: '#060A14',
+        textPrimary: '#F8FAFC',
+        textSecondary: '#CBD5E1',
+        textMuted: '#94A3B8',
+        subInactive: 'rgba(203, 213, 225, 0.82)',
+        subSpoken: '#F8FAFC',
+        subActive: '#FFFFFF',
+        goldBright: '#FBBF24',
+        goldAmber: '#F59E0B',
+        goldSpec: '#FEF08A',
+        heatOrange: '#F97316',
+        shieldCyan: '#38BDF8',
+        coldIndigo: '#818CF8',
+        irMagenta: '#EC4899',
+        alignEmerald: '#34D399',
+        specViolet: '#A855F7',
+        specOrchid: '#C084FC',
+        hullSlate: '#475569',
+        hullDark: '#1E293B',
+        cardBg: 'rgba(10, 17, 34, 0.88)'
+      });
+
+      // Deterministic starfield inside downward stage
+      const STARS = Array.from({ length: 72 }, (_, i) => ({
+        x: LAYOUT.stage.x0 + ((i * 181 + 31) % LAYOUT.stage.maxW),
+        y: LAYOUT.stage.y0 + ((i * 277 + 59) % LAYOUT.stage.maxH),
+        r: i % 4 === 0 ? 2.1 : 1.25,
+        phase: i * 0.68
+      }));
+
+      // 18 hexagonal mirror segment local coordinates (forming JWST's 3-ring honeycomb array)
+      const HEX_18_CENTERS = (() => {
+        const pts = [];
+        const rHex = 38;
+        const dx = rHex * 1.52;
+        const dy = rHex * 1.32;
+
+        // Ring 1 (6 inner segments around center aperture)
+        for (let k = 0; k < 6; k++) {
+          const ang = (k * Math.PI) / 3 + Math.PI / 6;
+          pts.push({
+            id: k,
+            x: Math.cos(ang) * dx,
+            y: Math.sin(ang) * dy,
+            ring: 1
+          });
+        }
+        // Ring 2 (12 outer segments)
+        for (let k = 0; k < 12; k++) {
+          const ang = (k * Math.PI) / 6;
+          const distScale = k % 2 === 0 ? 1.96 : 1.72;
+          pts.push({
+            id: 6 + k,
+            x: Math.cos(ang) * dx * distScale,
+            y: Math.sin(ang) * dy * distScale,
+            ring: 2
+          });
+        }
+        return pts;
+      })();
+
+      // =========================================================================
+      // 2. EASING, SPRING & 3D PROJECTION UTILITIES
+      // =========================================================================
+      function clamp(v, min, max) {
+        return v < min ? min : v > max ? max : v;
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function invLerp(a, b, v) {
+        if (Math.abs(b - a) < 1e-6) return 0;
+        return clamp((v - a) / (b - a), 0, 1);
+      }
+
+      function easeOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function easeOutBack(t, overshoot = 1.35) {
+        const x = clamp(t, 0, 1);
+        const c1 = overshoot;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+      }
+
+      function springBounce(t, damping = 0.52, freq = 2.8) {
+        const x = clamp(t, 0, 1);
+        if (x === 0 || x === 1) return x;
+        return 1 - Math.exp(-damping * 7.2 * x) * Math.cos(freq * Math.PI * 2 * x);
+      }
+
+      function hexToRgba(hex, alpha) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        const r = (num >> 16) & 255;
+        const g = (num >> 8) & 255;
+        const b = num & 255;
+        return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
+      }
+
+      // Project 3D coordinates (lx, ly, lz) and clamp strictly inside downward stage bounds
+      function project3D(lx, ly, lz, cam, ox = LAYOUT.stage.centerX, oy = LAYOUT.stage.heroCenterY) {
+        const cosY = Math.cos(cam.yaw || 0);
+        const sinY = Math.sin(cam.yaw || 0);
+        const cosX = Math.cos(cam.pitch || 0);
+        const sinX = Math.sin(cam.pitch || 0);
+        const cosZ = Math.cos(cam.roll || 0);
+        const sinZ = Math.sin(cam.roll || 0);
+
+        const x1 = lx * cosY + lz * sinY;
+        const z1 = -lx * sinY + lz * cosY;
+
+        const y2 = ly * cosX - z1 * sinX;
+        const z2 = ly * sinX + z1 * cosX;
+
+        const x3 = x1 * cosZ - y2 * sinZ;
+        const y3 = x1 * sinZ + y2 * cosZ;
+
+        const fov = cam.fov || 1120;
+        const dist = Math.max(260, (cam.dist || 1120) + z2);
+        const persp = (fov / dist) * (cam.zoom || 1);
+
+        const rawX = ox + (cam.panX || 0) + x3 * persp;
+        const rawY = oy + (cam.panY || 0) + y3 * persp;
+
+        return {
+          x: clamp(rawX, LAYOUT.stage.x0 + 8, LAYOUT.stage.x1 - 8),
+          y: clamp(rawY, LAYOUT.stage.y0 + 8, LAYOUT.stage.y1 - 8),
+          z: z2,
+          scale: persp
+        };
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      // Draw non-overlapping callout card strictly inside [stage.x0..x1, stage.y0..y1]
+      function drawStageCallout(ctx, x, y, w, h, tag, title, accent, anchorPt = null, pulse = 0) {
+        const cx = clamp(x, LAYOUT.stage.x0 + 6, LAYOUT.stage.x1 - w - 6);
+        const cy = clamp(y, LAYOUT.stage.y0 + 6, LAYOUT.stage.y1 - h - 6);
+        const scale = 1 + pulse * 0.025;
+
+        if (anchorPt) {
+          const ax = clamp(anchorPt.x, LAYOUT.stage.x0 + 10, LAYOUT.stage.x1 - 10);
+          const ay = clamp(anchorPt.y, LAYOUT.stage.y0 + 10, LAYOUT.stage.y1 - 10);
+          const bx = clamp(ax, cx + 18, cx + w - 18);
+          const by = ay < cy ? cy : ay > cy + h ? cy + h : cy + h * 0.5;
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(bx, by);
+          ctx.lineTo(ax, ay);
+          ctx.strokeStyle = hexToRgba(accent, 0.65);
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(ax, ay, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = accent;
+          ctx.fill();
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.save();
+        ctx.translate(cx + w * 0.5, cy + h * 0.5);
+        ctx.scale(scale, scale);
+        ctx.translate(-w * 0.5, -h * 0.5);
+
+        roundRectPath(ctx, 0, 0, w, h, 14);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = hexToRgba(accent, 0.78);
+        ctx.stroke();
+
+        roundRectPath(ctx, 8, 10, 5, h - 20, 3);
+        ctx.fillStyle = accent;
+        ctx.fill();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        if (title) {
+          ctx.font = "700 14px 'JetBrains Mono', monospace";
+          ctx.fillStyle = accent;
+          ctx.fillText(tag, 22, h * 0.34, w - 32);
+
+          ctx.font = "800 18px 'Inter', sans-serif";
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.fillText(title, 22, h * 0.68, w - 32);
+        } else {
+          ctx.font = "800 17px 'JetBrains Mono', monospace";
+          ctx.fillStyle = accent;
+          ctx.fillText(tag, 22, h * 0.5, w - 32);
+        }
+        ctx.restore();
+      }
+
+      // Draw a single 3D-projected hexagon segment in local telescope coordinates
+      function drawHexSegment3D(ctx, hx, hy, hz, radius, cam, ox, oy, fillColor, strokeColor, lineWidth = 1.8) {
+        const verts = [];
+        for (let k = 0; k < 6; k++) {
+          const ang = (k * Math.PI) / 3;
+          const vx = hx + Math.cos(ang) * radius;
+          const vy = hy + Math.sin(ang) * radius;
+          verts.push(project3D(vx, vy, hz, cam, ox, oy));
+        }
+
+        ctx.save();
+        ctx.beginPath();
+        verts.forEach((p, i) => {
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        });
+        ctx.closePath();
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Draw the 5-layer Kapton sunshield kite/diamond membranes in 3D projection
+      function drawSunshield3D(ctx, cam, ox, oy, layerSpread = 1.0, hotToCold = false) {
+        const layers = 5;
+        const baseW = 245;
+        const baseL = 165;
+
+        // Draw from bottom (sun-facing layer 0) to top (coldest layer 4)
+        for (let i = 0; i < layers; i++) {
+          const u = i / (layers - 1); // 0 = hot bottom, 1 = cold top
+          const ly = (i - 2) * 16 * layerSpread;
+          const wScale = 1 + i * 0.035;
+          const lScale = 1 + i * 0.03;
+
+          const pLeft = project3D(-baseW * wScale, ly, 0, cam, ox, oy);
+          const pRight = project3D(baseW * wScale, ly, 0, cam, ox, oy);
+          const pFront = project3D(0, ly, baseL * lScale, cam, ox, oy);
+          const pBack = project3D(0, ly, -baseL * lScale, cam, ox, oy);
+
+          let fillCol, strokeCol;
+          if (hotToCold) {
+            if (i === 0) {
+              fillCol = hexToRgba(PALETTE.heatOrange, 0.52);
+              strokeCol = PALETTE.heatOrange;
+            } else if (i === 1) {
+              fillCol = hexToRgba(PALETTE.goldAmber, 0.42);
+              strokeCol = PALETTE.goldBright;
+            } else if (i === 2) {
+              fillCol = hexToRgba(PALETTE.shieldCyan, 0.36);
+              strokeCol = PALETTE.shieldCyan;
+            } else {
+              fillCol = hexToRgba(PALETTE.coldIndigo, 0.38);
+              strokeCol = PALETTE.coldIndigo;
+            }
+          } else {
+            fillCol = i === 0 ? hexToRgba(PALETTE.heatOrange, 0.34) : hexToRgba(PALETTE.shieldCyan, 0.20 + u * 0.14);
+            strokeCol = i === 0 ? PALETTE.heatOrange : i === layers - 1 ? PALETTE.coldIndigo : PALETTE.shieldCyan;
+          }
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(pFront.x, pFront.y);
+          ctx.lineTo(pRight.x, pRight.y);
+          ctx.lineTo(pBack.x, pBack.y);
+          ctx.lineTo(pLeft.x, pLeft.y);
+          ctx.closePath();
+          ctx.fillStyle = fillCol;
+          ctx.fill();
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      // Draw complete 3D-projected JWST assembly (18-hex mirror + tripod secondary + sunshield + bus)
+      function drawJWST3DModel(ctx, cam, ox, oy, opts = {}) {
+        const alignError = opts.alignError || 0; // 0 = aligned, >0 = misaligned segments
+        const layerSpread = opts.layerSpread || 1.0;
+        const hotToCold = opts.hotToCold || false;
+        const time = opts.time || 0;
+
+        // 1. Sunshield beneath observatory (local Y = +105)
+        const shieldCam = {
+          ...cam,
+          panY: (cam.panY || 0) + 92 * (cam.zoom || 1)
+        };
+        drawSunshield3D(ctx, shieldCam, ox, oy, layerSpread, hotToCold);
+
+        // 2. Spacecraft bus below sunshield (local Y = +145)
+        const busP1 = project3D(-52, 138, -32, cam, ox, oy);
+        const busP2 = project3D(52, 138, -32, cam, ox, oy);
+        const busP3 = project3D(52, 178, 32, cam, ox, oy);
+        const busP4 = project3D(-52, 178, 32, cam, ox, oy);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(busP1.x, busP1.y);
+        ctx.lineTo(busP2.x, busP2.y);
+        ctx.lineTo(busP3.x, busP3.y);
+        ctx.lineTo(busP4.x, busP4.y);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.hullDark;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.hullSlate;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+
+        // 3. Primary Mirror Backplane & 18 Gold Hexagonal Segments (local Y = -45)
+        const mirrorOx = ox;
+        const mirrorOy = oy - 55 * (cam.zoom || 1);
+
+        // Sort segments back-to-front by projected Z so near segments overlap cleanly
+        const segItems = HEX_18_CENTERS.map((h) => {
+          const jitterZ = alignError * Math.sin(time * 3.5 + h.id * 1.4) * 26;
+          const jitterX = alignError * Math.cos(time * 2.8 + h.id * 1.9) * 8;
+          const jitterY = alignError * Math.sin(time * 3.1 + h.id * 2.2) * 8;
+          const proj = project3D(h.x + jitterX, h.y + jitterY, jitterZ, cam, mirrorOx, mirrorOy);
+          return { h, jitterX, jitterY, jitterZ, z: proj.z };
+        });
+        segItems.sort((a, b) => a.z - b.z);
+
+        segItems.forEach(({ h, jitterX, jitterY, jitterZ }) => {
+          const shimmer = 0.78 + 0.22 * Math.sin(time * 4.0 + h.id * 0.8);
+          const gradColor = shimmer > 0.88 ? PALETTE.goldSpec : shimmer > 0.82 ? PALETTE.goldBright : PALETTE.goldAmber;
+          drawHexSegment3D(
+            ctx,
+            h.x + jitterX,
+            h.y + jitterY,
+            jitterZ,
+            34,
+            cam,
+            mirrorOx,
+            mirrorOy,
+            hexToRgba(gradColor, 0.88),
+            PALETTE.goldSpec,
+            1.8
+          );
+        });
+
+        // 4. Secondary Mirror Tripod Struts & Circular Secondary Mirror in front (+Z)
+        const secPt = project3D(0, 0, 145, cam, mirrorOx, mirrorOy);
+        const strutAnchors = [
+          project3D(-115, -75, 0, cam, mirrorOx, mirrorOy),
+          project3D(115, -75, 0, cam, mirrorOx, mirrorOy),
+          project3D(0, 115, 0, cam, mirrorOx, mirrorOy)
+        ];
+
+        ctx.save();
+        strutAnchors.forEach((sa) => {
+          ctx.beginPath();
+          ctx.moveTo(sa.x, sa.y);
+          ctx.lineTo(secPt.x, secPt.y);
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.55)';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        });
+
+        ctx.beginPath();
+        ctx.arc(secPt.x, secPt.y, 20 * secPt.scale, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.goldBright;
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 3. EIGHT AUDIO-SYNCHRONIZED SCENES & KARAOKE TIMESTAMPS (36.0s)
+      // =========================================================================
+      const SCENES = [
+        {
+          id: 1,
+          start: 0.0,
+          end: 4.5,
+          label: 'Scene 01 · 3D Overview & Infrared Role',
+          accent: PALETTE.goldBright,
+          phrases: [
+            {
+              start: 0.0,
+              end: 2.25,
+              line1: "Webb observes the universe",
+              line2: "in sensitive infrared light.",
+              words: [
+                { text: "Webb", line: 1, start: 0.00, end: 0.35 },
+                { text: "observes", line: 1, start: 0.35, end: 0.78 },
+                { text: "the", line: 1, start: 0.78, end: 0.95 },
+                { text: "universe", line: 1, start: 0.95, end: 1.38 },
+                { text: "in", line: 2, start: 1.38, end: 1.54 },
+                { text: "sensitive", line: 2, start: 1.54, end: 1.86 },
+                { text: "infrared", line: 2, start: 1.86, end: 2.10 },
+                { text: "light.", line: 2, start: 2.10, end: 2.25 }
+              ]
+            },
+            {
+              start: 2.25,
+              end: 4.5,
+              line1: "Infrared peers through dust",
+              line2: "and early cosmic light.",
+              words: [
+                { text: "Infrared", line: 1, start: 2.25, end: 2.68 },
+                { text: "peers", line: 1, start: 2.68, end: 2.98 },
+                { text: "through", line: 1, start: 2.98, end: 3.28 },
+                { text: "dust", line: 1, start: 3.28, end: 3.58 },
+                { text: "and", line: 2, start: 3.58, end: 3.74 },
+                { text: "early", line: 2, start: 3.74, end: 3.98 },
+                { text: "cosmic", line: 2, start: 3.98, end: 4.26 },
+                { text: "light.", line: 2, start: 4.26, end: 4.50 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 2,
+          start: 4.5,
+          end: 9.0,
+          label: 'Scene 02 · 6.5m 18-Hex Mirror Array',
+          accent: PALETTE.goldAmber,
+          phrases: [
+            {
+              start: 4.5,
+              end: 6.75,
+              line1: "Eighteen gold hexagons form",
+              line2: "a 6.5-meter primary mirror.",
+              words: [
+                { text: "Eighteen", line: 1, start: 4.50, end: 4.92 },
+                { text: "gold", line: 1, start: 4.92, end: 5.22 },
+                { text: "hexagons", line: 1, start: 5.22, end: 5.68 },
+                { text: "form", line: 1, start: 5.68, end: 5.95 },
+                { text: "a", line: 2, start: 5.95, end: 6.08 },
+                { text: "6.5-meter", line: 2, start: 6.08, end: 6.42 },
+                { text: "primary", line: 2, start: 6.42, end: 6.60 },
+                { text: "mirror.", line: 2, start: 6.60, end: 6.75 }
+              ]
+            },
+            {
+              start: 6.75,
+              end: 9.0,
+              line1: "Tiny actuators align each",
+              line2: "segment to one sharp focus.",
+              words: [
+                { text: "Tiny", line: 1, start: 6.75, end: 7.05 },
+                { text: "actuators", line: 1, start: 7.05, end: 7.52 },
+                { text: "align", line: 1, start: 7.52, end: 7.82 },
+                { text: "each", line: 1, start: 7.82, end: 8.08 },
+                { text: "segment", line: 2, start: 8.08, end: 8.38 },
+                { text: "to", line: 2, start: 8.38, end: 8.50 },
+                { text: "one", line: 2, start: 8.50, end: 8.65 },
+                { text: "sharp", line: 2, start: 8.65, end: 8.82 },
+                { text: "focus.", line: 2, start: 8.82, end: 9.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 3,
+          start: 9.0,
+          end: 13.5,
+          label: 'Scene 03 · Optical Light Path & Secondary',
+          accent: PALETTE.irMagenta,
+          phrases: [
+            {
+              start: 9.0,
+              end: 11.25,
+              line1: "Light strikes the big mirror",
+              line2: "and reflects to the secondary.",
+              words: [
+                { text: "Light", line: 1, start: 9.00, end: 9.32 },
+                { text: "strikes", line: 1, start: 9.32, end: 9.68 },
+                { text: "the", line: 1, start: 9.68, end: 9.85 },
+                { text: "big", line: 1, start: 9.85, end: 10.10 },
+                { text: "mirror", line: 1, start: 10.10, end: 10.42 },
+                { text: "and", line: 2, start: 10.42, end: 10.58 },
+                { text: "reflects", line: 2, start: 10.58, end: 10.88 },
+                { text: "to", line: 2, start: 10.88, end: 10.98 },
+                { text: "the", line: 2, start: 10.98, end: 11.10 },
+                { text: "secondary.", line: 2, start: 11.10, end: 11.25 }
+              ]
+            },
+            {
+              start: 11.25,
+              end: 13.5,
+              line1: "Then it focuses back through",
+              line2: "the center into instruments.",
+              words: [
+                { text: "Then", line: 1, start: 11.25, end: 11.50 },
+                { text: "it", line: 1, start: 11.50, end: 11.65 },
+                { text: "focuses", line: 1, start: 11.65, end: 12.02 },
+                { text: "back", line: 1, start: 12.02, end: 12.28 },
+                { text: "through", line: 1, start: 12.28, end: 12.55 },
+                { text: "the", line: 2, start: 12.55, end: 12.70 },
+                { text: "center", line: 2, start: 12.70, end: 12.98 },
+                { text: "into", line: 2, start: 12.98, end: 13.20 },
+                { text: "instruments.", line: 2, start: 13.20, end: 13.50 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 4,
+          start: 13.5,
+          end: 18.0,
+          label: 'Scene 04 · 5-Layer Kapton Sunshield',
+          accent: PALETTE.shieldCyan,
+          phrases: [
+            {
+              start: 13.5,
+              end: 15.75,
+              line1: "Five thin Kapton layers block",
+              line2: "Sun, Earth, and Moon heat.",
+              words: [
+                { text: "Five", line: 1, start: 13.50, end: 13.82 },
+                { text: "thin", line: 1, start: 13.82, end: 14.12 },
+                { text: "Kapton", line: 1, start: 14.12, end: 14.52 },
+                { text: "layers", line: 1, start: 14.52, end: 14.88 },
+                { text: "block", line: 1, start: 14.88, end: 15.15 },
+                { text: "Sun,", line: 2, start: 15.15, end: 15.32 },
+                { text: "Earth,", line: 2, start: 15.32, end: 15.48 },
+                { text: "and", line: 2, start: 15.48, end: 15.56 },
+                { text: "Moon", line: 2, start: 15.56, end: 15.66 },
+                { text: "heat.", line: 2, start: 15.66, end: 15.75 }
+              ]
+            },
+            {
+              start: 15.75,
+              end: 18.0,
+              line1: "Each spaced layer radiates",
+              line2: "excess heat out to space.",
+              words: [
+                { text: "Each", line: 1, start: 15.75, end: 16.05 },
+                { text: "spaced", line: 1, start: 16.05, end: 16.38 },
+                { text: "layer", line: 1, start: 16.38, end: 16.68 },
+                { text: "radiates", line: 1, start: 16.68, end: 17.08 },
+                { text: "excess", line: 2, start: 17.08, end: 17.38 },
+                { text: "heat", line: 2, start: 17.38, end: 17.58 },
+                { text: "out", line: 2, start: 17.58, end: 17.72 },
+                { text: "to", line: 2, start: 17.72, end: 17.85 },
+                { text: "space.", line: 2, start: 17.85, end: 18.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 5,
+          start: 18.0,
+          end: 22.5,
+          label: 'Scene 05 · Cold Side vs. Hot Side',
+          accent: PALETTE.coldIndigo,
+          phrases: [
+            {
+              start: 18.0,
+              end: 20.25,
+              line1: "The sun-facing side runs hot",
+              line2: "while layers step down heat.",
+              words: [
+                { text: "The", line: 1, start: 18.00, end: 18.20 },
+                { text: "sun-facing", line: 1, start: 18.20, end: 18.72 },
+                { text: "side", line: 1, start: 18.72, end: 19.02 },
+                { text: "runs", line: 1, start: 19.02, end: 19.28 },
+                { text: "hot", line: 1, start: 19.28, end: 19.52 },
+                { text: "while", line: 2, start: 19.52, end: 19.72 },
+                { text: "layers", line: 2, start: 19.72, end: 19.92 },
+                { text: "step", line: 2, start: 19.92, end: 20.06 },
+                { text: "down", line: 2, start: 20.06, end: 20.16 },
+                { text: "heat.", line: 2, start: 20.16, end: 20.25 }
+              ]
+            },
+            {
+              start: 20.25,
+              end: 22.5,
+              line1: "Extreme cold keeps the optics",
+              line2: "from glowing in infrared.",
+              words: [
+                { text: "Extreme", line: 1, start: 20.25, end: 20.65 },
+                { text: "cold", line: 1, start: 20.65, end: 20.95 },
+                { text: "keeps", line: 1, start: 20.95, end: 21.22 },
+                { text: "the", line: 1, start: 21.22, end: 21.38 },
+                { text: "optics", line: 1, start: 21.38, end: 21.72 },
+                { text: "from", line: 2, start: 21.72, end: 21.92 },
+                { text: "glowing", line: 2, start: 21.92, end: 22.16 },
+                { text: "in", line: 2, start: 22.16, end: 22.30 },
+                { text: "infrared.", line: 2, start: 22.30, end: 22.50 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 6,
+          start: 22.5,
+          end: 27.0,
+          label: 'Scene 06 · Orbit at L2 (1.5M km Out)',
+          accent: PALETTE.alignEmerald,
+          phrases: [
+            {
+              start: 22.5,
+              end: 24.75,
+              line1: "Webb orbits near L2, about",
+              line2: "1.5 million km from Earth.",
+              words: [
+                { text: "Webb", line: 1, start: 22.50, end: 22.82 },
+                { text: "orbits", line: 1, start: 22.82, end: 23.18 },
+                { text: "near", line: 1, start: 23.18, end: 23.45 },
+                { text: "L2,", line: 1, start: 23.45, end: 23.75 },
+                { text: "about", line: 1, start: 23.75, end: 24.02 },
+                { text: "1.5", line: 2, start: 24.02, end: 24.25 },
+                { text: "million", line: 2, start: 24.25, end: 24.46 },
+                { text: "km", line: 2, start: 24.46, end: 24.58 },
+                { text: "from", line: 2, start: 24.58, end: 24.68 },
+                { text: "Earth.", line: 2, start: 24.68, end: 24.75 }
+              ]
+            },
+            {
+              start: 24.75,
+              end: 27.0,
+              line1: "Its shield stays aimed at",
+              line2: "Sun, Earth, and Moon together.",
+              words: [
+                { text: "Its", line: 1, start: 24.75, end: 24.95 },
+                { text: "shield", line: 1, start: 24.95, end: 25.25 },
+                { text: "stays", line: 1, start: 25.25, end: 25.55 },
+                { text: "aimed", line: 1, start: 25.55, end: 25.85 },
+                { text: "at", line: 1, start: 25.85, end: 26.02 },
+                { text: "Sun,", line: 2, start: 26.02, end: 26.22 },
+                { text: "Earth,", line: 2, start: 26.22, end: 26.42 },
+                { text: "and", line: 2, start: 26.42, end: 26.55 },
+                { text: "Moon", line: 2, start: 26.55, end: 26.75 },
+                { text: "together.", line: 2, start: 26.75, end: 27.00 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 7,
+          start: 27.0,
+          end: 31.5,
+          label: 'Scene 07 · Science Instruments Suite',
+          accent: PALETTE.specViolet,
+          phrases: [
+            {
+              start: 27.0,
+              end: 29.25,
+              line1: "NIRCam and NIRSpec capture",
+              line2: "near-infrared images and spectra.",
+              words: [
+                { text: "NIRCam", line: 1, start: 27.00, end: 27.42 },
+                { text: "and", line: 1, start: 27.42, end: 27.60 },
+                { text: "NIRSpec", line: 1, start: 27.60, end: 28.05 },
+                { text: "capture", line: 1, start: 28.05, end: 28.38 },
+                { text: "near-infrared", line: 2, start: 28.38, end: 28.78 },
+                { text: "images", line: 2, start: 28.78, end: 28.98 },
+                { text: "and", line: 2, start: 28.98, end: 29.08 },
+                { text: "spectra.", line: 2, start: 29.08, end: 29.25 }
+              ]
+            },
+            {
+              start: 29.25,
+              end: 31.5,
+              line1: "MIRI and NIRISS expand",
+              line2: "infrared and exoplanet science.",
+              words: [
+                { text: "MIRI", line: 1, start: 29.25, end: 29.62 },
+                { text: "and", line: 1, start: 29.62, end: 29.80 },
+                { text: "NIRISS", line: 1, start: 29.80, end: 30.22 },
+                { text: "expand", line: 1, start: 30.22, end: 30.55 },
+                { text: "infrared", line: 2, start: 30.55, end: 30.85 },
+                { text: "and", line: 2, start: 30.85, end: 30.98 },
+                { text: "exoplanet", line: 2, start: 30.98, end: 31.28 },
+                { text: "science.", line: 2, start: 31.28, end: 31.50 }
+              ]
+            }
+          ]
+        },
+        {
+          id: 8,
+          start: 31.5,
+          end: 36.0,
+          label: 'Scene 08 · Full 3D Observatory & Loop',
+          accent: PALETTE.goldBright,
+          phrases: [
+            {
+              start: 31.5,
+              end: 33.75,
+              line1: "Gold mirror, five-layer shield,",
+              line2: "and instruments work as one.",
+              words: [
+                { text: "Gold", line: 1, start: 31.50, end: 31.82 },
+                { text: "mirror,", line: 1, start: 31.82, end: 32.18 },
+                { text: "five-layer", line: 1, start: 32.18, end: 32.62 },
+                { text: "shield,", line: 1, start: 32.62, end: 32.92 },
+                { text: "and", line: 2, start: 32.92, end: 33.08 },
+                { text: "instruments", line: 2, start: 33.08, end: 33.38 },
+                { text: "work", line: 2, start: 33.38, end: 33.52 },
+                { text: "as", line: 2, start: 33.52, end: 33.62 },
+                { text: "one.", line: 2, start: 33.62, end: 33.75 }
+              ]
+            },
+            {
+              start: 33.75,
+              end: 36.0,
+              line1: "Together they uncover stars,",
+              line2: "galaxies, and distant worlds.",
+              words: [
+                { text: "Together", line: 1, start: 33.75, end: 34.18 },
+                { text: "they", line: 1, start: 34.18, end: 34.38 },
+                { text: "uncover", line: 1, start: 34.38, end: 34.72 },
+                { text: "stars,", line: 1, start: 34.72, end: 34.98 },
+                { text: "galaxies,", line: 2, start: 34.98, end: 35.32 },
+                { text: "and", line: 2, start: 35.32, end: 35.46 },
+                { text: "distant", line: 2, start: 35.46, end: 35.72 },
+                { text: "worlds.", line: 2, start: 35.72, end: 36.00 }
+              ]
+            }
+          ]
+        }
+      ];
+
+      function getSceneAtTime(t) {
+        const ct = clamp(t, 0, TOTAL_DURATION - 0.0001);
+        for (let i = 0; i < SCENES.length; i++) {
+          if (ct >= SCENES[i].start && ct < SCENES[i].end) {
+            return SCENES[i];
+          }
+        }
+        return SCENES[SCENES.length - 1];
+      }
+
+      // =========================================================================
+      // 4. PROCEDURAL WEB AUDIO SFX + ENGLISH SPEECH SYNTHESIS NARRATION
+      // =========================================================================
+      class JWSTAudioEngine {
+        constructor() {
+          this.ctx = null;
+          this.masterGain = null;
+          this.unlocked = false;
+          this.lastSceneId = -1;
+          this.lastPhraseKey = '';
+          this.cuesFired = new Set();
+        }
+
+        unlock() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (AudioCtx) {
+                this.ctx = new AudioCtx();
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.gain.value = 0.25;
+                this.masterGain.connect(this.ctx.destination);
+              }
+            }
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume().catch(() => {});
+            }
+            this.unlocked = true;
+          } catch (e) {}
+        }
+
+        playTone(f0, f1, dur, type = 'sine', peak = 0.2, delay = 0) {
+          if (!this.ctx || this.ctx.state !== 'running') return;
+          try {
+            const now = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(f0, now);
+            if (f1 && f1 !== f0) {
+              osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + dur);
+            }
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.linearRampToValueAtTime(peak, now + Math.min(0.02, dur * 0.25));
+            g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+            osc.connect(g);
+            g.connect(this.masterGain);
+            osc.start(now);
+            osc.stop(now + dur + 0.02);
+          } catch (e) {}
+        }
+
+        playSweep(f0, f1, dur, peak = 0.14) {
+          if (!this.ctx || this.ctx.state !== 'running') return;
+          try {
+            const now = this.ctx.currentTime;
+            const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+            const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            const ch = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) {
+              ch[i] = (Math.random() * 2 - 1) * Math.sin((i / len) * Math.PI);
+            }
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.Q.value = 2.5;
+            filter.frequency.setValueAtTime(f0, now);
+            filter.frequency.exponentialRampToValueAtTime(f1, now + dur);
+
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.0001, now);
+            g.gain.linearRampToValueAtTime(peak, now + dur * 0.3);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+            src.connect(filter);
+            filter.connect(g);
+            g.connect(this.masterGain);
+            src.start(now);
+            src.stop(now + dur + 0.02);
+          } catch (e) {}
+        }
+
+        speak(text) {
+          if (!this.unlocked) return;
+          try {
+            if ('speechSynthesis' in window) {
+              window.speechSynthesis.cancel();
+              const u = new SpeechSynthesisUtterance(text);
+              u.lang = 'en-US';
+              u.rate = 1.05;
+              u.pitch = 1.0;
+              u.volume = 0.92;
+              window.speechSynthesis.speak(u);
+            }
+          } catch (e) {}
+        }
+
+        stopSpeech() {
+          try {
+            if ('speechSynthesis' in window) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (e) {}
+        }
+
+        resetCycle() {
+          this.cuesFired.clear();
+          this.lastPhraseKey = '';
+        }
+
+        fireOnce(key, fn) {
+          if (!this.cuesFired.has(key)) {
+            this.cuesFired.add(key);
+            fn();
+          }
+        }
+
+        update(t, playing) {
+          if (!playing) return;
+          const scene = getSceneAtTime(t);
+          if (scene.id !== this.lastSceneId) {
+            this.lastSceneId = scene.id;
+            this.playTone(440, 660, 0.14, 'sine', 0.1);
+          }
+
+          const phrase = scene.phrases.find((p) => t >= p.start && t < p.end);
+          if (phrase) {
+            const pKey = `${scene.id}-${phrase.start}`;
+            if (this.lastPhraseKey !== pKey) {
+              this.lastPhraseKey = pKey;
+              this.speak(`${phrase.line1} ${phrase.line2}`);
+            }
+          }
+
+          // Scene-specific audio cues
+          if (t >= 6.9) {
+            this.fireOnce('s2-align', () => {
+              this.playTone(880, 1320, 0.22, 'sine', 0.13);
+            });
+          }
+          if (t >= 10.2) {
+            this.fireOnce('s3-rays', () => {
+              this.playTone(660, 990, 0.16, 'sine', 0.11, 0.0);
+              this.playTone(990, 1480, 0.18, 'sine', 0.11, 0.25);
+            });
+          }
+          if (t >= 14.5) {
+            this.fireOnce('s4-shield', () => {
+              this.playSweep(320, 1200, 0.45, 0.14);
+            });
+          }
+          if (t >= 19.2) {
+            this.fireOnce('s5-cold', () => {
+              this.playTone(587.33, 293.66, 0.35, 'sine', 0.12);
+            });
+          }
+          if (t >= 23.6) {
+            this.fireOnce('s6-l2', () => {
+              this.playTone(523.25, 783.99, 0.25, 'sine', 0.12);
+            });
+          }
+          if (t >= 27.6) {
+            this.fireOnce('s7-inst', () => {
+              [587.33, 783.99, 987.77, 1174.66].forEach((n, idx) => {
+                this.playTone(n, n, 0.12, 'sine', 0.10, idx * 0.16);
+              });
+            });
+          }
+          if (t >= 34.6) {
+            this.fireOnce('s8-wrap', () => {
+              this.playTone(392, 587.33, 0.45, 'sine', 0.14);
+            });
+          }
+        }
+      }
+
+      // =========================================================================
+      // 5. TOP HEADER, SCENE INDICATOR & 2-LINE KINETIC KARAOKE SUBTITLES
+      // =========================================================================
+      function drawProgressBar(ctx, t) {
+        const ratio = clamp(t / TOTAL_DURATION, 0, 1);
+        const w = LAYOUT.progressBar.x1 * ratio;
+        if (w <= 0.5) return;
+
+        const grad = ctx.createLinearGradient(0, 0, LAYOUT.progressBar.x1, 0);
+        grad.addColorStop(0.0, PALETTE.goldBright);
+        grad.addColorStop(0.35, PALETTE.irMagenta);
+        grad.addColorStop(0.7, PALETTE.shieldCyan);
+        grad.addColorStop(1.0, PALETTE.alignEmerald);
+
+        ctx.save();
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, LAYOUT.progressBar.y1);
+        ctx.restore();
+      }
+
+      function fitFontSize(ctx, text, maxW, baseSize, minSize, weight) {
+        let size = baseSize;
+        while (size > minSize) {
+          ctx.font = `${weight} ${size}px 'Inter', sans-serif`;
+          if (ctx.measureText(text).width <= maxW) break;
+          size -= 1;
+        }
+        return size;
+      }
+
+      function drawHeaderAndSceneLine(ctx, scene) {
+        const { headerLine1, headerLine2 } = LAYOUT;
+
+        // Line 1: Topic Title ("James Webb Space Telescope") at y: 52..98px
+        const title = 'James Webb Space Telescope';
+        const s1 = fitFontSize(ctx, title, headerLine1.maxW, headerLine1.baseSize, headerLine1.minSize, 800);
+        ctx.save();
+        ctx.font = `800 ${s1}px 'Inter', sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.shadowColor = 'rgba(251, 191, 36, 0.25)';
+        ctx.shadowBlur = 14;
+        ctx.fillText(title, LOGICAL_W * 0.5, (headerLine1.y0 + headerLine1.y1) * 0.5, headerLine1.maxW);
+        ctx.restore();
+
+        // Line 2: Simple Scene Number & Name on next line at y: 106..146px
+        const s2 = fitFontSize(ctx, scene.label, headerLine2.maxW, headerLine2.baseSize, headerLine2.minSize, 600);
+        ctx.save();
+        ctx.font = `600 ${s2}px 'Inter', sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = scene.accent;
+        ctx.fillText(scene.label, LOGICAL_W * 0.5, (headerLine2.y0 + headerLine2.y1) * 0.5, headerLine2.maxW);
+        ctx.restore();
+      }
+
+      function computeKaraokeSize(ctx, phrase) {
+        const { maxW, minSize, maxSize } = LAYOUT.subtitles;
+        for (let sz = maxSize; sz >= minSize; sz--) {
+          ctx.font = `800 ${sz}px 'Inter', sans-serif`;
+          if (
+            ctx.measureText(phrase.line1).width <= maxW &&
+            ctx.measureText(phrase.line2).width <= maxW
+          ) {
+            return sz;
+          }
+        }
+        return minSize;
+      }
+
+      // Draw top 2-line karaoke subtitles inside y: 215..415px
+      function drawKaraokeSubtitles(ctx, scene, t) {
+        const phrase = scene.phrases.find((p) => t >= p.start && t <= p.end + 0.05) || scene.phrases[0];
+        const { x0, x1, maxW, y0, y1 } = LAYOUT.subtitles;
+        const fontSize = computeKaraokeSize(ctx, phrase);
+        const lineGap = Math.round(fontSize * 1.36);
+
+        ctx.save();
+        ctx.font = `800 ${fontSize}px 'Inter', sans-serif`;
+        ctx.textBaseline = 'middle';
+
+        const lines = [phrase.line1, phrase.line2].filter((l) => l && l.trim().length > 0);
+        const midY = (y0 + y1) * 0.5;
+        const startY = clamp(
+          lines.length === 2 ? midY - lineGap * 0.5 : midY,
+          y0 + fontSize * 0.62,
+          y1 - lineGap * 0.62
+        );
+
+        lines.forEach((lineStr, idx) => {
+          const ly = clamp(startY + idx * lineGap, y0 + fontSize * 0.55, y1 - fontSize * 0.55);
+          const tokens = lineStr.split(' ');
+          const lineWords = phrase.words.filter((w) => w.line === idx + 1);
+          const spaceW = ctx.measureText(' ').width;
+
+          let rawW = 0;
+          const tWidths = tokens.map((tok, i) => {
+            const w = ctx.measureText(tok).width;
+            rawW += w + (i < tokens.length - 1 ? spaceW : 0);
+            return w;
+          });
+
+          const scaleX = rawW > maxW ? maxW / rawW : 1;
+          const effW = rawW * scaleX;
+          let cx = clamp(LOGICAL_W * 0.5 - effW * 0.5, x0, x1 - effW);
+
+          tokens.forEach((tok, wIdx) => {
+            const wObj = lineWords[wIdx];
+            const isActive = wObj && t >= wObj.start && t <= wObj.end + 0.04;
+            const isSpoken = wObj && t > wObj.end + 0.04;
+            const tw = tWidths[wIdx] * scaleX;
+            const spW = spaceW * scaleX;
+
+            if (isActive) {
+              const p = clamp(invLerp(wObj.start, wObj.end, t), 0, 1);
+              const pop = 1 + 0.05 * Math.sin(p * Math.PI);
+
+              ctx.save();
+              ctx.translate(cx + tw * 0.5, ly);
+              ctx.scale(scaleX * pop, pop);
+
+              const pillW = tWidths[wIdx] + 18;
+              const pillH = fontSize * 1.14;
+              roundRectPath(ctx, -pillW * 0.5, -pillH * 0.5, pillW, pillH, 12);
+              const pillGrad = ctx.createLinearGradient(-pillW * 0.5, 0, pillW * 0.5, 0);
+              pillGrad.addColorStop(0, hexToRgba(scene.accent, 0.44));
+              pillGrad.addColorStop(1, hexToRgba(PALETTE.shieldCyan, 0.30));
+              ctx.fillStyle = pillGrad;
+              ctx.fill();
+              ctx.strokeStyle = scene.accent;
+              ctx.lineWidth = 2;
+              ctx.stroke();
+
+              ctx.textAlign = 'center';
+              ctx.fillStyle = PALETTE.subActive;
+              ctx.shadowColor = scene.accent;
+              ctx.shadowBlur = 14;
+              ctx.fillText(tok, 0, 1);
+              ctx.restore();
+            } else {
+              ctx.save();
+              ctx.translate(cx, ly);
+              ctx.scale(scaleX, 1);
+              ctx.textAlign = 'left';
+              ctx.fillStyle = isSpoken ? PALETTE.subSpoken : PALETTE.subInactive;
+              ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+              ctx.shadowBlur = 8;
+              ctx.fillText(tok, 0, 0);
+              ctx.restore();
+            }
+
+            cx += tw + spW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. EIGHT 3D SCENE RENDERERS (STRICTLY INSIDE DOWNWARD STAGE y:495..1650)
+      // =========================================================================
+
+      // SCENE 01 (0.0 - 4.5s): 3D Overview + Infrared Rays Piercing Cosmic Dust Cloud
+      function renderScene01(ctx, t, localT) {
+        const entryP = easeOutBack(invLerp(0.0, 1.0, localT), 1.2);
+        const cx = LAYOUT.stage.centerX;
+        const cy = 1045;
+
+        const cam = {
+          yaw: -0.34 + Math.sin(localT * 1.2) * 0.14,
+          pitch: 0.44 + Math.cos(localT * 0.9) * 0.06,
+          roll: 0,
+          panX: 0,
+          panY: lerp(-90, 0, entryP),
+          zoom: lerp(0.84, 0.98, entryP),
+          dist: 1120,
+          fov: 1120
+        };
+
+        ctx.save();
+
+        // Cosmic dust band on left side of stage (x: 155..320, y: 740..1320)
+        const dustGrad = ctx.createRadialGradient(225, 1020, 15, 225, 1020, 175);
+        dustGrad.addColorStop(0, 'rgba(168, 85, 247, 0.28)');
+        dustGrad.addColorStop(0.55, 'rgba(236, 72, 153, 0.14)');
+        dustGrad.addColorStop(1, 'rgba(168, 85, 247, 0)');
+        ctx.fillStyle = dustGrad;
+        ctx.beginPath();
+        ctx.arc(225, 1020, 175, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Infrared rays piercing through dust cloud toward JWST mirror
+        for (let r = 0; r < 4; r++) {
+          const ry = 870 + r * 95;
+          const pulseU = (localT * 0.85 + r * 0.22) % 1;
+          ctx.beginPath();
+          ctx.moveTo(165, ry);
+          ctx.lineTo(445, ry - 15 + (1.5 - r) * 18);
+          ctx.strokeStyle = hexToRgba(PALETTE.irMagenta, 0.55);
+          ctx.lineWidth = 3;
+          ctx.stroke();
+
+          // Traveling IR photon wave crest
+          const px = lerp(165, 445, pulseU);
+          const py = lerp(ry, ry - 15 + (1.5 - r) * 18, pulseU);
+          ctx.beginPath();
+          ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = PALETTE.goldBright;
+          ctx.fill();
+        }
+
+        drawJWST3DModel(ctx, cam, cx + 45, cy, { time: t });
+
+        drawStageCallout(
+          ctx,
+          135,
+          530,
+          380,
+          82,
+          'INFRARED OBSERVATORY',
+          'SEES THROUGH COSMIC DUST',
+          PALETTE.irMagenta,
+          { x: 225, y: 870 },
+          0.35
+        );
+        drawStageCallout(
+          ctx,
+          560,
+          1475,
+          385,
+          82,
+          'JAMES WEBB (JWST)',
+          '6.5M GOLD MIRROR + SUNSHIELD',
+          PALETTE.goldBright,
+          { x: cx + 45, y: cy - 55 },
+          0.35
+        );
+        ctx.restore();
+      }
+
+      // SCENE 02 (4.5 - 9.0s): 6.5m 18-Hexagonal Mirror Array Aligning Segments
+      function renderScene02(ctx, t, localT) {
+        const alignP = easeInOutCubic(invLerp(0.6, 3.2, localT));
+        const errorAmt = 1 - alignP;
+        const lockedCount = Math.round(lerp(6, 18, alignP));
+        const cx = LAYOUT.stage.centerX;
+        const cy = 1020;
+
+        const cam = {
+          yaw: -0.22 + Math.sin(localT * 1.1) * 0.12,
+          pitch: 0.34,
+          roll: 0,
+          panX: 0,
+          panY: 0,
+          zoom: 1.25,
+          dist: 980,
+          fov: 980
+        };
+
+        ctx.save();
+
+        // Sort 18 segments back-to-front in 3D projection
+        const segs = HEX_18_CENTERS.map((h) => {
+          const jz = errorAmt * Math.sin(t * 4.2 + h.id * 1.5) * 34;
+          const jx = errorAmt * Math.cos(t * 3.5 + h.id * 1.8) * 14;
+          const jy = errorAmt * Math.sin(t * 3.8 + h.id * 2.1) * 14;
+          const proj = project3D(h.x + jx, h.y + jy, jz, cam, cx, cy);
+          return { h, jx, jy, jz, z: proj.z };
+        });
+        segs.sort((a, b) => a.z - b.z);
+
+        segs.forEach(({ h, jx, jy, jz }) => {
+          const isLocked = alignP > 0.75 || h.id < lockedCount;
+          drawHexSegment3D(
+            ctx,
+            h.x + jx,
+            h.y + jy,
+            jz,
+            38,
+            cam,
+            cx,
+            cy,
+            isLocked ? hexToRgba(PALETTE.goldBright, 0.9) : hexToRgba(PALETTE.goldAmber, 0.65),
+            isLocked ? PALETTE.alignEmerald : PALETTE.goldSpec,
+            isLocked ? 2.4 : 1.6
+          );
+        });
+
+        drawStageCallout(
+          ctx,
+          140,
+          530,
+          380,
+          82,
+          '6.5 METER APERTURE',
+          '18 GOLD HEX SEGMENTS',
+          PALETTE.goldBright,
+          { x: cx - 95, y: cy - 55 },
+          0.35
+        );
+        drawStageCallout(
+          ctx,
+          560,
+          530,
+          380,
+          82,
+          'WAVEFRONT ALIGNMENT',
+          `${lockedCount} / 18 ACTUATORS LOCKED`,
+          PALETTE.alignEmerald,
+          { x: cx + 95, y: cy - 55 },
+          alignP * 0.5
+        );
+
+        drawStageCallout(
+          ctx,
+          175,
+          1485,
+          730,
+          82,
+          'BERYLLIUM + GOLD COATING',
+          'OPTIMIZED TO REFLECT LONG-WAVELENGTH INFRARED LIGHT',
+          PALETTE.goldAmber,
+          null,
+          0.25
+        );
+        ctx.restore();
+      }
+
+      // SCENE 03 (9.0 - 13.5s): Optical Light Path (Primary -> Secondary -> Center -> Instruments)
+      function renderScene03(ctx, t, localT) {
+        const cx = LAYOUT.stage.centerX;
+        const cy = 1020;
+
+        // Side-angled 3D view so incoming & reflected rays are clearly visible
+        const cam = {
+          yaw: -0.68,
+          pitch: 0.28,
+          roll: 0,
+          panX: 0,
+          panY: 0,
+          zoom: 1.05,
+          dist: 1080,
+          fov: 1080
+        };
+
+        ctx.save();
+
+        // Key 3D optical points
+        const pPrimaryTop = project3D(-75, -65, 0, cam, cx, cy);
+        const pPrimaryBot = project3D(-75, 65, 0, cam, cx, cy);
+        const pSecondary = project3D(0, 0, 155, cam, cx, cy);
+        const pCenterHole = project3D(0, 0, -10, cam, cx, cy);
+        const pInstrBay = project3D(0, 0, -95, cam, cx, cy);
+
+        // Draw curved primary mirror arc + secondary mirror node + rear instrument module
+        drawJWST3DModel(ctx, cam, cx, cy, { time: t });
+
+        // Ray 1: Incoming IR ray hitting primary mirror
+        const rayU = (localT * 0.75) % 1;
+        ctx.beginPath();
+        ctx.moveTo(pSecondary.x + 165, pPrimaryTop.y - 35);
+        ctx.lineTo(pPrimaryTop.x, pPrimaryTop.y);
+        ctx.strokeStyle = PALETTE.irMagenta;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+
+        // Ray 2: Primary mirror reflecting forward to Secondary mirror
+        ctx.beginPath();
+        ctx.moveTo(pPrimaryTop.x, pPrimaryTop.y);
+        ctx.lineTo(pSecondary.x, pSecondary.y);
+        ctx.moveTo(pPrimaryBot.x, pPrimaryBot.y);
+        ctx.lineTo(pSecondary.x, pSecondary.y);
+        ctx.strokeStyle = PALETTE.goldBright;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+
+        // Ray 3: Secondary mirror focusing back through center aperture to instruments
+        ctx.beginPath();
+        ctx.moveTo(pSecondary.x, pSecondary.y);
+        ctx.lineTo(pCenterHole.x, pCenterHole.y);
+        ctx.lineTo(pInstrBay.x, pInstrBay.y);
+        ctx.strokeStyle = PALETTE.alignEmerald;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+
+        // Animated photon dot along optical path
+        const ptX = rayU < 0.5
+          ? lerp(pPrimaryTop.x, pSecondary.x, rayU * 2)
+          : lerp(pSecondary.x, pInstrBay.x, (rayU - 0.5) * 2);
+        const ptY = rayU < 0.5
+          ? lerp(pPrimaryTop.y, pSecondary.y, rayU * 2)
+          : lerp(pSecondary.y, pInstrBay.y, (rayU - 0.5) * 2);
+        ctx.beginPath();
+        ctx.arc(ptX, ptY, 7, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fill();
+
+        drawStageCallout(
+          ctx,
+          135,
+          530,
+          380,
+          82,
+          'SECONDARY MIRROR',
+          'BOUNCES LIGHT BACKWARD',
+          PALETTE.goldBright,
+          { x: pSecondary.x, y: pSecondary.y },
+          0.35
+        );
+        drawStageCallout(
+          ctx,
+          560,
+          530,
+          380,
+          82,
+          'CENTER APERTURE',
+          'FEEDS SCIENCE INSTRUMENTS',
+          PALETTE.alignEmerald,
+          { x: pInstrBay.x, y: pInstrBay.y },
+          0.35
+        );
+
+        drawStageCallout(
+          ctx,
+          175,
+          1485,
+          730,
+          82,
+          'THREE-MIRROR ANASTIGMAT PATH',
+          'PRIMARY -> SECONDARY -> CENTER BAFFLE -> DETECTORS',
+          PALETTE.irMagenta,
+          null,
+          0.25
+        );
+        ctx.restore();
+      }
+
+      // SCENE 04 (13.5 - 18.0s): 5-Layer Kapton Sunshield Blocking & Radiating Heat Sideways
+      function renderScene04(ctx, t, localT) {
+        const spreadP = springBounce(invLerp(0.3, 2.2, localT), 0.55, 2.5);
+        const cx = LAYOUT.stage.centerX;
+        const cy = 1020;
+
+        const cam = {
+          yaw: -0.35 + Math.sin(localT * 1.1) * 0.08,
+          pitch: 0.52,
+          roll: 0,
+          panX: 0,
+          panY: 0,
+          zoom: 1.05,
+          dist: 1080,
+          fov: 1080
+        };
+
+        ctx.save();
+
+        // Draw exploded 5-layer Kapton sunshield centered in stage
+        drawSunshield3D(ctx, cam, cx, cy, 0.85 + spreadP * 1.35, false);
+
+        // Sideways thermal radiation arrows escaping out left & right between layers
+        for (let l = 0; l < 5; l++) {
+          const ly = cy - 75 + l * 38;
+          const wave = (localT * 1.2 + l * 0.2) % 1;
+
+          // Left heat escape arrow
+          const lx = lerp(260, 150, wave);
+          ctx.beginPath();
+          ctx.moveTo(lx + 32, ly);
+          ctx.lineTo(lx, ly);
+          ctx.strokeStyle = hexToRgba(PALETTE.heatOrange, 1 - wave * 0.7);
+          ctx.lineWidth = 2.8;
+          ctx.stroke();
+
+          // Right heat escape arrow
+          const rx = lerp(820, 930, wave);
+          ctx.beginPath();
+          ctx.moveTo(rx - 32, ly);
+          ctx.lineTo(rx, ly);
+          ctx.strokeStyle = hexToRgba(PALETTE.heatOrange, 1 - wave * 0.7);
+          ctx.lineWidth = 2.8;
+          ctx.stroke();
+        }
+
+        drawStageCallout(
+          ctx,
+          135,
+          530,
+          380,
+          82,
+          '5 KAPTON MEMBRANES',
+          'COATED FOR IR REFLECTION',
+          PALETTE.shieldCyan,
+          { x: cx, y: cy - 95 },
+          0.35
+        );
+        drawStageCallout(
+          ctx,
+          560,
+          530,
+          380,
+          82,
+          'SIDEWAYS HEAT LOSS',
+          'RADIATES BETWEEN LAYERS',
+          PALETTE.heatOrange,
+          { x: 845, y: cy },
+          0.4
+        );
+
+        drawStageCallout(
+          ctx,
+          175,
+          1485,
+          730,
+          82,
+          'VACUUM-SPACED THERMAL SHIELD',
+          'EACH LAYER STEPS DOWN HEAT BEFORE REACHING THE MIRROR',
+          PALETTE.coldIndigo,
+          null,
+          0.25
+        );
+        ctx.restore();
+      }
+
+      // SCENE 05 (18.0 - 22.5s): Hot Sun-Facing Side vs. ~ -230 C Cold Optics Side
+      function renderScene05(ctx, t, localT) {
+        const coolP = easeOutCubic(invLerp(0.3, 2.8, localT));
+        const coldTemp = Math.round(lerp(-40, -230, coolP));
+        const cx = LAYOUT.stage.centerX;
+        const cy = 965;
+
+        const cam = {
+          yaw: -0.45,
+          pitch: 0.36,
+          roll: 0,
+          panX: 0,
+          panY: 0,
+          zoom: 0.92,
+          dist: 1120,
+          fov: 1120
+        };
+
+        ctx.save();
+        drawJWST3DModel(ctx, cam, cx, cy, {
+          layerSpread: 1.15,
+          hotToCold: true,
+          time: t
+        });
+
+        drawStageCallout(
+          ctx,
+          135,
+          525,
+          385,
+          82,
+          'COLD SIDE (TELESCOPE)',
+          `~${coldTemp} °C · CRYOGENIC`,
+          PALETTE.coldIndigo,
+          { x: cx, y: cy - 115 },
+          0.35
+        );
+        drawStageCallout(
+          ctx,
+          560,
+          525,
+          385,
+          82,
+          'WARM SIDE (SUNWARD)',
+          '~+100 °C · SUN & EARTH',
+          PALETTE.heatOrange,
+          { x: cx, y: cy + 150 },
+          0.35
+        );
+
+        // Thermal Gradient Comparison Card in lower stage (y: 1295..1575)
+        roundRectPath(ctx, 140, 1295, 800, 275, 18);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.shieldCyan;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = "800 18px 'JetBrains Mono', monospace";
+        ctx.fillStyle = PALETTE.shieldCyan;
+        ctx.fillText('THERMAL GRADIENT ACROSS SUNSHIELD', 172, 1340);
+
+        // Temperature bar from Hot Orange (+100 C) to Cold Indigo (-230 C)
+        roundRectPath(ctx, 172, 1368, 736, 32, 16);
+        const tGrad = ctx.createLinearGradient(172, 0, 908, 0);
+        tGrad.addColorStop(0.0, PALETTE.heatOrange);
+        tGrad.addColorStop(0.45, PALETTE.goldAmber);
+        tGrad.addColorStop(0.75, PALETTE.shieldCyan);
+        tGrad.addColorStop(1.0, PALETTE.coldIndigo);
+        ctx.fillStyle = tGrad;
+        ctx.fill();
+
+        ctx.font = "700 17px 'JetBrains Mono', monospace";
+        ctx.fillStyle = PALETTE.heatOrange;
+        ctx.fillText('+100 °C HOT', 172, 1430);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = PALETTE.coldIndigo;
+        ctx.fillText(`${coldTemp} °C COLD`, 908, 1430);
+
+        ctx.textAlign = 'left';
+        ctx.font = "600 18px 'Inter', sans-serif";
+        ctx.fillStyle = PALETTE.textSecondary;
+        ctx.fillText('Keeping optics ultra-cold prevents self-generated infrared glow', 172, 1484);
+        ctx.fillText('from overwhelming faint light from distant galaxies.', 172, 1522);
+        ctx.restore();
+      }
+
+      // SCENE 06 (22.5 - 27.0s): Orbit Around L2 (~1.5 Million km from Earth)
+      function renderScene06(ctx, t, localT) {
+        const orbitAng = localT * 1.35;
+        const earthX = 250;
+        const earthY = 1045;
+        const l2X = 720;
+        const l2Y = 1045;
+        const haloRx = 92;
+        const haloRy = 195;
+
+        const jwstX = l2X + Math.cos(orbitAng) * haloRx * 0.45;
+        const jwstY = l2Y + Math.sin(orbitAng) * haloRy;
+
+        ctx.save();
+
+        // Sun-Earth-L2 alignment line
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.moveTo(130, earthY);
+        ctx.lineTo(l2X + 110, l2Y);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Earth sphere on left
+        const earthGrad = ctx.createRadialGradient(earthX - 24, earthY - 24, 10, earthX, earthY, 82);
+        earthGrad.addColorStop(0, '#38BDF8');
+        earthGrad.addColorStop(0.6, '#1D4ED8');
+        earthGrad.addColorStop(1, '#0A1933');
+        ctx.beginPath();
+        ctx.arc(earthX, earthY, 82, 0, Math.PI * 2);
+        ctx.fillStyle = earthGrad;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.shieldCyan;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.font = "800 16px 'JetBrains Mono', monospace";
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText('EARTH', earthX, earthY + 6);
+
+        // Distance bracket label (~1.5M km)
+        ctx.font = "700 16px 'JetBrains Mono', monospace";
+        ctx.fillStyle = PALETTE.alignEmerald;
+        ctx.fillText('~1.5M KM', (earthX + l2X) * 0.5, earthY - 24);
+
+        // L2 Halo Orbit ellipse around L2 point
+        ctx.beginPath();
+        ctx.ellipse(l2X, l2Y, haloRx, haloRy, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = hexToRgba(PALETTE.alignEmerald, 0.65);
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // L2 marker dot
+        ctx.beginPath();
+        ctx.arc(l2X, l2Y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.goldBright;
+        ctx.fill();
+
+        // JWST icon along L2 orbit with sunshield facing left (Sun/Earth/Moon side)
+        ctx.save();
+        ctx.translate(jwstX, jwstY);
+        // Sunshield bar on left (-X)
+        roundRectPath(ctx, -28, -26, 10, 52, 4);
+        ctx.fillStyle = PALETTE.heatOrange;
+        ctx.fill();
+        // Gold mirror dish on right (+X)
+        roundRectPath(ctx, 4, -22, 16, 44, 6);
+        ctx.fillStyle = PALETTE.goldBright;
+        ctx.fill();
+        ctx.restore();
+
+        drawStageCallout(
+          ctx,
+          140,
+          530,
+          380,
+          82,
+          'L2 ORBIT · ~1.5M KM',
+          'BEYOND EARTH ORBIT FROM SUN',
+          PALETTE.alignEmerald,
+          { x: l2X, y: l2Y - haloRy },
+          0.35
+        );
+        drawStageCallout(
+          ctx,
+          560,
+          530,
+          380,
+          82,
+          'SUNSHIELD ORIENTATION',
+          'BLOCKS SUN, EARTH & MOON',
+          PALETTE.heatOrange,
+          { x: jwstX - 24, y: jwstY },
+          0.35
+        );
+
+        drawStageCallout(
+          ctx,
+          175,
+          1485,
+          730,
+          82,
+          'STABLE INFRARED VANTAGE',
+          'ONE SHIELD AIM KEEPS ALL THREE BRIGHT HEAT SOURCES BEHIND WEBB',
+          PALETTE.shieldCyan,
+          null,
+          0.25
+        );
+        ctx.restore();
+      }
+
+      // SCENE 07 (27.0 - 31.5s): Science Instruments Suite (NIRCam, NIRSpec, MIRI, NIRISS)
+      function renderScene07(ctx, t, localT) {
+        const pulse = 0.5 + 0.5 * Math.sin(localT * 5.0);
+        const cx = LAYOUT.stage.centerX;
+        const cy = 1020;
+
+        ctx.save();
+
+        // Central optical collector hub receiving focused infrared beam
+        roundRectPath(ctx, cx - 125, cy - 85, 250, 170, 20);
+        ctx.fillStyle = '#0F172A';
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.goldBright;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.font = "800 16px 'JetBrains Mono', monospace";
+        ctx.fillStyle = PALETTE.goldBright;
+        ctx.fillText('FOCUSED IR BEAM', cx, cy - 22);
+        ctx.font = "900 24px 'Inter', sans-serif";
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText('ISIM SUITE', cx, cy + 12);
+        ctx.font = "600 15px 'Inter', sans-serif";
+        ctx.fillStyle = PALETTE.textSecondary;
+        ctx.fillText('0.6 to ~28 Microns', cx, cy + 44);
+
+        const instruments = [
+          { x: 140, y: 540, w: 365, h: 155, code: 'NIRCAM', role: 'NEAR-IR IMAGER & WAVEFRONT', col: PALETTE.goldBright, delay: 0.1 },
+          { x: 575, y: 540, w: 365, h: 155, code: 'NIRSPEC', role: 'MULTI-OBJECT SPECTROGRAPH', col: PALETTE.specViolet, delay: 0.35 },
+          { x: 140, y: 1385, w: 365, h: 155, code: 'MIRI', role: 'MID-INFRARED CAMERA & SPEC', col: PALETTE.irMagenta, delay: 0.6 },
+          { x: 575, y: 1385, w: 365, h: 155, code: 'NIRISS', role: 'SLITLESS SPEC & EXOPLANETS', col: PALETTE.alignEmerald, delay: 0.85 }
+        ];
+
+        instruments.forEach((inst, idx) => {
+          const sp = springBounce(invLerp(inst.delay, inst.delay + 0.65, localT), 0.56, 2.8);
+          const ix = inst.x + inst.w * 0.5;
+          const iy = inst.y + (inst.y < cy ? inst.h : 0);
+
+          // Signal beam connecting ISIM hub to each instrument
+          ctx.beginPath();
+          ctx.moveTo(cx + (idx % 2 === 0 ? -65 : 65), cy + (inst.y < cy ? -85 : 85));
+          ctx.lineTo(ix, iy);
+          ctx.strokeStyle = hexToRgba(inst.col, 0.65);
+          ctx.lineWidth = 3;
+          ctx.stroke();
+
+          // Traveling IR data dot
+          const u = (localT * 1.25 + idx * 0.25) % 1;
+          const dx = lerp(cx + (idx % 2 === 0 ? -65 : 65), ix, u);
+          const dy = lerp(cy + (inst.y < cy ? -85 : 85), iy, u);
+          ctx.beginPath();
+          ctx.arc(dx, dy, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = inst.col;
+          ctx.fill();
+
+          drawStageCallout(ctx, inst.x, inst.y, inst.w, inst.h, inst.code, inst.role, inst.col, null, sp * pulse * 0.5);
+        });
+        ctx.restore();
+      }
+
+      // SCENE 08 (31.5 - 36.0s): Full 3D Observatory Rotation + Seamless Loop Wrap into 0.0s
+      function renderScene08(ctx, t, localT) {
+        const wrapP = easeInOutCubic(invLerp(3.75, 4.48, localT));
+        const cx = LAYOUT.stage.centerX;
+        const cy = 1045;
+
+        // Smoothly rotate and settle into exact opening pose (-0.34 yaw, 0.44 pitch) at end of scene
+        const cam = {
+          yaw: lerp(-0.34 + Math.sin(localT * 1.3) * 0.28, -0.34, wrapP),
+          pitch: lerp(0.44 + Math.cos(localT * 1.0) * 0.08, 0.44, wrapP),
+          roll: 0,
+          panX: 0,
+          panY: 0,
+          zoom: 0.98,
+          dist: 1120,
+          fov: 1120
+        };
+
+        ctx.save();
+        drawJWST3DModel(ctx, cam, cx, cy, { time: t });
+
+        // Subtle golden starlight diffraction spikes on mirror highlight
+        const spX = cx + 28;
+        const spY = cy - 75;
+        const spLen = 34 + 8 * Math.sin(localT * 5);
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(spX - spLen, spY);
+        ctx.lineTo(spX + spLen, spY);
+        ctx.moveTo(spX, spY - spLen);
+        ctx.lineTo(spX, spY + spLen);
+        ctx.stroke();
+
+        drawStageCallout(
+          ctx,
+          140,
+          530,
+          380,
+          82,
+          '3D OBSERVATORY COMPLETE',
+          'GOLD OPTICS + 5-LAYER SHIELD',
+          PALETTE.goldBright,
+          { x: spX, y: spY },
+          0.35
+        );
+        drawStageCallout(
+          ctx,
+          560,
+          530,
+          380,
+          82,
+          'COSMIC INFRARED SCIENCE',
+          'GALAXIES, STARS & EXOPLANETS',
+          PALETTE.alignEmerald,
+          { x: cx, y: cy + 125 },
+          0.35
+        );
+
+        drawStageCallout(
+          ctx,
+          175,
+          1485,
+          730,
+          82,
+          'JAMES WEBB SPACE TELESCOPE',
+          'UNFOLDING PRECISION INFRARED ASTRONOMY AT L2',
+          PALETTE.specViolet,
+          null,
+          0.25
+        );
+
+        // Smooth fade-wrap in final 0.75s so loop into 00:00.0 is seamless
+        if (wrapP > 0.01) {
+          ctx.fillStyle = hexToRgba(PALETTE.bgTop, wrapP * 0.85);
+          ctx.fillRect(LAYOUT.stage.x0 - 20, LAYOUT.stage.y0, LAYOUT.stage.maxW + 40, LAYOUT.stage.maxH);
+        }
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. MASTER ANIMATION LOOP, RESPONSIVE CANVAS RESIZING & TAP HANDLER
+      // =========================================================================
+      const canvas = document.getElementById('jwst-canvas');
+      const ctx = canvas.getContext('2d');
+      const audio = new JWSTAudioEngine();
+
+      let masterTime = 0;
+      let lastTs = null;
+      let isPlaying = true;
+      let tapFeedback = { label: '', timer: 0 };
+
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const targetAspect = LOGICAL_W / LOGICAL_H; // 9:16 = 0.5625
+        const screenAspect = vw / vh;
+
+        let w, h;
+        if (screenAspect > targetAspect) {
+          h = vh;
+          w = Math.floor(vh * targetAspect);
+        } else {
+          w = vw;
+          h = Math.floor(vw / targetAspect);
+        }
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.style.width = `${w}px`;
+        canvas.style.height = `${h}px`;
+        canvas.width = Math.max(1, Math.floor(w * dpr));
+        canvas.height = Math.max(1, Math.floor(h * dpr));
+      }
+
+      function drawCosmicBackground(ctx, scene, t) {
+        const grad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+        grad.addColorStop(0, PALETTE.bgTop);
+        grad.addColorStop(0.55, PALETTE.bgMid);
+        grad.addColorStop(1, PALETTE.bgBot);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Ambient radial accent glow centered inside downward 3D stage
+        const gx = LAYOUT.stage.centerX + Math.sin(t * 0.65) * 75;
+        const gy = LAYOUT.stage.heroCenterY + Math.cos(t * 0.5) * 60;
+        const rad = ctx.createRadialGradient(gx, gy, 24, gx, gy, 620);
+        rad.addColorStop(0, hexToRgba(scene.accent, 0.16));
+        rad.addColorStop(0.65, hexToRgba(PALETTE.shieldCyan, 0.05));
+        rad.addColorStop(1, 'rgba(5, 8, 17, 0)');
+        ctx.fillStyle = rad;
+        ctx.fillRect(0, LAYOUT.stage.y0, LOGICAL_W, LAYOUT.stage.maxH);
+
+        // Twinkling starfield inside stage
+        ctx.save();
+        for (let i = 0; i < STARS.length; i++) {
+          const st = STARS[i];
+          const twinkle = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.6 + st.phase));
+          ctx.fillStyle = `rgba(226, 232, 240, ${twinkle})`;
+          ctx.beginPath();
+          ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawTapIndicator(ctx) {
+        if (tapFeedback.timer <= 0) return;
+        const alpha = clamp(tapFeedback.timer / 0.6, 0, 1);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const w = 245;
+        const h = 64;
+        const x = LOGICAL_W * 0.5 - w * 0.5;
+        const y = LAYOUT.stage.heroCenterY - h * 0.5;
+        roundRectPath(ctx, x, y, w, h, 32);
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.goldBright;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.font = "800 20px 'Inter', sans-serif";
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(tapFeedback.label, LOGICAL_W * 0.5, y + h * 0.5 + 1);
+        ctx.restore();
+      }
+
+      function renderFrame(t) {
+        const scene = getSceneAtTime(t);
+        const localT = clamp(t - scene.start, 0, scene.end - scene.start);
+
+        ctx.save();
+        ctx.scale(canvas.width / LOGICAL_W, canvas.height / LOGICAL_H);
+
+        drawCosmicBackground(ctx, scene, t);
+        drawProgressBar(ctx, t);
+        drawHeaderAndSceneLine(ctx, scene);
+        drawKaraokeSubtitles(ctx, scene, t);
+
+        // Downward-shifted 3D stage (y: 495..1650)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(LAYOUT.stage.x0 - 20, LAYOUT.stage.y0, LAYOUT.stage.maxW + 40, LAYOUT.stage.maxH);
+        ctx.clip();
+
+        switch (scene.id) {
+          case 1:
+            renderScene01(ctx, t, localT);
+            break;
+          case 2:
+            renderScene02(ctx, t, localT);
+            break;
+          case 3:
+            renderScene03(ctx, t, localT);
+            break;
+          case 4:
+            renderScene04(ctx, t, localT);
+            break;
+          case 5:
+            renderScene05(ctx, t, localT);
+            break;
+          case 6:
+            renderScene06(ctx, t, localT);
+            break;
+          case 7:
+            renderScene07(ctx, t, localT);
+            break;
+          case 8:
+            renderScene08(ctx, t, localT);
+            break;
+        }
+        ctx.restore();
+
+        drawTapIndicator(ctx);
+        ctx.restore();
+      }
+
+      function loop(timestamp) {
+        if (lastTs === null) lastTs = timestamp;
+        const dt = clamp((timestamp - lastTs) / 1000, 0, 0.1);
+        lastTs = timestamp;
+
+        if (tapFeedback.timer > 0) {
+          tapFeedback.timer = Math.max(0, tapFeedback.timer - dt);
+        }
+
+        if (isPlaying) {
+          masterTime += dt;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            audio.resetCycle();
+          }
+          audio.update(masterTime, true);
+        }
+
+        renderFrame(masterTime);
+        requestAnimationFrame(loop);
+      }
+
+      // Full-canvas tap/click toggles play/pause & unlocks Web Audio + speechSynthesis
+      canvas.addEventListener('click', () => {
+        audio.unlock();
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastTs = performance.now();
+          audio.lastPhraseKey = '';
+          audio.update(masterTime, true);
+          tapFeedback = { label: 'PLAYING · AUDIO ON', timer: 0.6 };
+        } else {
+          audio.stopSpeech();
+          tapFeedback = { label: 'PAUSED', timer: 0.6 };
+        }
+      });
+
+      window.addEventListener('resize', resizeCanvas);
+      window.addEventListener('orientationchange', resizeCanvas);
+
+      resizeCanvas();
+      renderFrame(0);
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
