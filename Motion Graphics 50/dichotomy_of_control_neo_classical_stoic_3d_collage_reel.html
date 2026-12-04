@@ -1,0 +1,1453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dichotomy of Control — Neo-Classical Stoic 3D Sculpture Collage</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Reset and lock viewport to prevent scrollbars and ensure crisp 9:16 framing */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #16171b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    /* Responsive 9:16 stage container scaled cleanly inside any preview pane */
+    #reel-container {
+      position: relative;
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+      background-color: #e4e5e9;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow:
+        0 28px 90px rgba(0, 0, 0, 0.55),
+        0 0 0 1px rgba(255, 255, 255, 0.14);
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <!-- Single 9:16 motion graphics canvas container with zero buttons and zero audio -->
+  <div id="reel-container" aria-label="Dichotomy of Control Neo-Classical Stoic 3D Sculpture Collage">
+    <canvas id="reel-canvas"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. MASTER TIMELINE & SPATIAL ZONE CONFIGURATION (1080x1920)
+      // =========================================================================
+      const VIRTUAL_W = 1080;
+      const VIRTUAL_H = 1920;
+      const LOOP_DURATION = 24.0; // 4 scenes * 6.0s each
+      const SCENE_DURATION = 6.0;
+
+      const ZONES = {
+        progressTop: 0,
+        progressBottom: 4,
+        headerLeft: 96,
+        headerRight: 984,
+        topicTop: 52,
+        topicBottom: 98,
+        sceneTop: 106,
+        sceneBottom: 146,
+        captionTop: 215,
+        captionBottom: 415,
+        captionLeft: 96,
+        captionRight: 984,
+        captionMaxWidth: 888,
+        stageLeft: 115,
+        stageRight: 965,
+        stageTop: 495,
+        stageBottom: 1650,
+        focalCenterY: 1020
+      };
+
+      const PALETTE = {
+        studioTop: '#e7e8ec',
+        studioMid: '#dfe1e6',
+        studioBottom: '#d2d4dc',
+        windowLight: 'rgba(255, 253, 248, 0.55)',
+        windowShadow: 'rgba(98, 104, 118, 0.13)',
+        inkDark: '#14161d',
+        inkMuted: '#4b5162',
+        inkSubtle: 'rgba(20, 22, 29, 0.055)',
+        violetPrimary: '#7c3aed',
+        violetBright: '#a855f7',
+        violetGlow: 'rgba(124, 58, 237, 0.35)',
+        amberAccent: '#d97706',
+        amberBright: '#f59e0b',
+        coralNoise: '#e11d48',
+        emeraldCalm: '#059669',
+        cobaltCalm: '#2563eb',
+        cardBg: '#eceef2',
+        cardBorder: 'rgba(20, 22, 29, 0.16)',
+        timelineBg: '#13151c',
+        timelineSurface: '#1c202b',
+        timelineBorder: 'rgba(255, 255, 255, 0.14)'
+      };
+
+      const SCENES = [
+        {
+          id: 0,
+          start: 0.0,
+          end: 6.0,
+          headerLabel: 'Scene 01 · The Inner Citadel',
+          lines: [
+            'Some things are up to us,',
+            'and others are beyond our reach.'
+          ],
+          calloutLeft: 'INTERNAL · 100%',
+          calloutRight: 'CITADEL · LOCKED',
+          accentColor: '#7c3aed'
+        },
+        {
+          id: 1,
+          start: 6.0,
+          end: 12.0,
+          headerLabel: 'Scene 02 · External Storms',
+          lines: [
+            'Opinions, noise, and fortune',
+            'swirl outside your inner walls.'
+          ],
+          calloutLeft: 'EXTERNAL · NOISE',
+          calloutRight: 'SHIELD · ACTIVE',
+          accentColor: '#e11d48'
+        },
+        {
+          id: 2,
+          start: 12.0,
+          end: 18.0,
+          headerLabel: 'Scene 03 · Rational Filter',
+          lines: [
+            'Refract every sudden impression',
+            'through calm, deliberate reason.'
+          ],
+          calloutLeft: 'FILTER · LOGOS',
+          calloutRight: 'PRISM · Z-DEPTH',
+          accentColor: '#a855f7'
+        },
+        {
+          id: 3,
+          start: 18.0,
+          end: 24.0,
+          headerLabel: 'Scene 04 · Stoic Equilibrium',
+          lines: [
+            'Master your own response,',
+            'and remain unshakeable inside.'
+          ],
+          calloutLeft: 'VIRTUE · ALIGNED',
+          calloutRight: 'STILLNESS · 100%',
+          accentColor: '#059669'
+        }
+      ];
+
+      // =========================================================================
+      // 2. CANVAS SETUP, HIGH-DPI SCALING & DETERMINISTIC PLAYBACK CLOCK
+      // =========================================================================
+      const containerEl = document.getElementById('reel-container');
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+
+      let dpr = 1;
+      let scaleX = 1;
+      let scaleY = 1;
+
+      function resizeCanvas() {
+        try {
+          const rect = containerEl.getBoundingClientRect();
+          const w = Math.max(1, rect.width);
+          const h = Math.max(1, rect.height);
+          dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+
+          scaleX = canvas.width / VIRTUAL_W;
+          scaleY = canvas.height / VIRTUAL_H;
+        } catch (err) {
+          console.error('Canvas resize error:', err);
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Master clock state
+      let isPlaying = true;
+      let simTime = 0.0;
+      let lastTimestamp = null;
+
+      function togglePlayState() {
+        isPlaying = !isPlaying;
+        lastTimestamp = performance.now();
+      }
+
+      function restartTimeline() {
+        simTime = 0.0;
+        isPlaying = true;
+        lastTimestamp = performance.now();
+      }
+
+      let lastTapTime = 0;
+      containerEl.addEventListener('click', (e) => {
+        e.preventDefault();
+        const now = performance.now();
+        if (now - lastTapTime < 300) {
+          lastTapTime = 0;
+          restartTimeline();
+        } else {
+          lastTapTime = now;
+          togglePlayState();
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlayState();
+        } else if (e.key === 'r' || e.key === 'R') {
+          restartTimeline();
+        }
+      });
+
+      // =========================================================================
+      // 3. MATH, EASING, CLAMPING & 3D PROJECTION UTILITIES
+      // =========================================================================
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - c, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      }
+
+      function easeOutBack(t) {
+        const c = clamp(t, 0, 1);
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(c - 1, 3) + c1 * Math.pow(c - 1, 2);
+      }
+
+      function smoothstep(edge0, edge1, x) {
+        const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      /**
+       * Clamp coordinates strictly inside the main stage zone [x: 115..965, y: 495..1650]
+       */
+      function clampToStage(x, y, padX = 0, padY = 0) {
+        return {
+          x: clamp(x, ZONES.stageLeft + padX, ZONES.stageRight - padX),
+          y: clamp(y, ZONES.stageTop + padY, ZONES.stageBottom - padY)
+        };
+      }
+
+      /**
+       * Project 3D coordinates around origin (ox, oy) with yaw/pitch and focal depth
+       */
+      function project3D(x, y, z, ox, oy, yaw, pitch, fov = 840) {
+        const cosY = Math.cos(yaw);
+        const sinY = Math.sin(yaw);
+        const cosP = Math.cos(pitch);
+        const sinP = Math.sin(pitch);
+
+        const x1 = x * cosY - z * sinY;
+        const z1 = x * sinY + z * cosY;
+
+        const y2 = y * cosP - z1 * sinP;
+        const z2 = y * sinP + z1 * cosP;
+
+        const depth = Math.max(220, fov + z2);
+        const scale = fov / depth;
+
+        return {
+          x: clamp(ox + x1 * scale, ZONES.stageLeft + 10, ZONES.stageRight - 10),
+          y: clamp(oy + y2 * scale, ZONES.stageTop + 10, ZONES.stageBottom - 10),
+          z: z2,
+          scale
+        };
+      }
+
+      function roundRectPath(context, x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        context.beginPath();
+        context.moveTo(x + rad, y);
+        context.arcTo(x + w, y, x + w, y + h, rad);
+        context.arcTo(x + w, y + h, x, y + h, rad);
+        context.arcTo(x, y + h, x, y, rad);
+        context.arcTo(x, y, x + w, y, rad);
+        context.closePath();
+      }
+
+      // =========================================================================
+      // 4. STUDIO GALLERY BACKDROP, WINDOW LIGHT, PARALLAX SERIF & PALM SHADOWS
+      // =========================================================================
+      function drawStudioBackdrop(t) {
+        // Soft light-grey studio gradient
+        const grad = ctx.createLinearGradient(0, 0, VIRTUAL_W, VIRTUAL_H);
+        grad.addColorStop(0, PALETTE.studioTop);
+        grad.addColorStop(0.55, PALETTE.studioMid);
+        grad.addColorStop(1, PALETTE.studioBottom);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+
+        // Diagonal architectural window-light shafts
+        const lightShift = Math.sin(t * 0.35) * 28;
+        ctx.save();
+        ctx.fillStyle = PALETTE.windowLight;
+        ctx.beginPath();
+        ctx.moveTo(140 + lightShift, 0);
+        ctx.lineTo(540 + lightShift, 0);
+        ctx.lineTo(1080, 740 + lightShift);
+        ctx.lineTo(1080, 1260 + lightShift);
+        ctx.lineTo(140 + lightShift, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // Secondary diagonal studio mullion shadow bands
+        ctx.fillStyle = PALETTE.windowShadow;
+        ctx.beginPath();
+        ctx.moveTo(0, 320 - lightShift * 0.5);
+        ctx.lineTo(1080, 1480 - lightShift * 0.5);
+        ctx.lineTo(1080, 1920);
+        ctx.lineTo(0, 1920);
+        ctx.closePath();
+        ctx.fill();
+
+        // Diagonal window frame bar shadow
+        ctx.strokeStyle = 'rgba(85, 92, 108, 0.08)';
+        ctx.lineWidth = 26;
+        ctx.beginPath();
+        ctx.moveTo(220 + lightShift, 0);
+        ctx.lineTo(1080, 960 + lightShift);
+        ctx.stroke();
+        ctx.restore();
+
+        // Faint oversized background editorial serif typography drifting in parallax
+        const bgWords = [
+          { text: 'CONTROL', y: 590, speed: 14, dir: 1 },
+          { text: 'VIRTUE', y: 880, speed: 11, dir: -1 },
+          { text: 'REASON', y: 1180, speed: 15, dir: 1 },
+          { text: 'STILLNESS', y: 1460, speed: 12, dir: -1 }
+        ];
+
+        ctx.save();
+        ctx.font = '700 172px Georgia, "Times New Roman", serif';
+        ctx.fillStyle = PALETTE.inkSubtle;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        bgWords.forEach((bw, idx) => {
+          const offset = Math.sin(t * 0.28 + idx * 1.4) * 58 * bw.dir;
+          ctx.fillText(bw.text, VIRTUAL_W * 0.5 + offset, bw.y);
+        });
+        ctx.restore();
+      }
+
+      /**
+       * Animated drifting botanical palm-frond shadow overlay cast across studio & card
+       */
+      function drawPalmShadowOverlay(t, opacityMultiplier = 1.0) {
+        const sway = Math.sin(t * 0.85) * 0.055;
+        const driftX = Math.cos(t * 0.6) * 14;
+        const driftY = Math.sin(t * 0.5) * 10;
+
+        ctx.save();
+        ctx.globalAlpha = 0.095 * opacityMultiplier;
+        ctx.fillStyle = '#1b1f2a';
+
+        // Upper-right palm frond cluster
+        ctx.save();
+        ctx.translate(990 + driftX, 460 + driftY);
+        ctx.rotate(-0.55 + sway);
+
+        // Central rachis stem
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(-240, 120, -520, 340);
+        ctx.lineWidth = 9;
+        ctx.strokeStyle = '#1b1f2a';
+        ctx.stroke();
+
+        // Individual palm leaflets
+        const leafletCount = 13;
+        for (let i = 1; i <= leafletCount; i++) {
+          const frac = i / (leafletCount + 1);
+          const sx = -520 * frac;
+          const sy = 340 * frac * frac + 90 * frac;
+          const leafLen = Math.sin(frac * Math.PI) * 240 + 65;
+
+          // Left leaflet
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(0.55 + Math.sin(t * 1.4 + i) * 0.03);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(-leafLen * 0.5, -18, -leafLen, 6);
+          ctx.quadraticCurveTo(-leafLen * 0.5, 16, 0, 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+
+          // Right leaflet
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(-0.65 - Math.sin(t * 1.4 + i) * 0.03);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(-leafLen * 0.5, 18, -leafLen, -4);
+          ctx.quadraticCurveTo(-leafLen * 0.5, -16, 0, -4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+
+        // Lower-left subtle frond shadow
+        ctx.save();
+        ctx.translate(90 - driftX * 0.7, 1340 - driftY * 0.7);
+        ctx.rotate(2.45 - sway * 0.8);
+        for (let j = 1; j <= 9; j++) {
+          const f = j / 10;
+          const lx = -360 * f;
+          const ly = 160 * f;
+          const lLen = Math.sin(f * Math.PI) * 185 + 50;
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(0.5);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(-lLen * 0.5, -14, -lLen, 5);
+          ctx.quadraticCurveTo(-lLen * 0.5, 13, 0, 3);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 5. TOP PROGRESS BAR, EDITORIAL HEADER & 2-LINE KARAOKE SUBTITLES
+      // =========================================================================
+      function drawTopProgressBar(t) {
+        const ratio = clamp(t / LOOP_DURATION, 0, 1);
+        const w = VIRTUAL_W * ratio;
+
+        ctx.fillStyle = 'rgba(20, 22, 29, 0.08)';
+        ctx.fillRect(0, ZONES.progressTop, VIRTUAL_W, ZONES.progressBottom);
+
+        if (w > 0) {
+          const grad = ctx.createLinearGradient(0, 0, VIRTUAL_W, 0);
+          grad.addColorStop(0.0, PALETTE.violetPrimary);
+          grad.addColorStop(0.5, PALETTE.violetBright);
+          grad.addColorStop(1.0, PALETTE.amberBright);
+
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, ZONES.progressTop, w, ZONES.progressBottom);
+        }
+      }
+
+      function drawTopHeader(scene, sceneLocalT) {
+        const fade = easeOutCubic(clamp(sceneLocalT / 0.35, 0, 1));
+        ctx.save();
+        ctx.globalAlpha = fade;
+
+        // Line 1: Topic Name (y: 52..98px, x: 96..984px)
+        ctx.font = '800 34px Georgia, "Times New Roman", serif';
+        ctx.fillStyle = PALETTE.inkDark;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('DICHOTOMY OF CONTROL', ZONES.headerLeft, 75, ZONES.headerRight - ZONES.headerLeft);
+
+        // Line 2: Simple Scene Number & Name (y: 106..146px, x: 96..984px)
+        ctx.font = '600 24px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = PALETTE.inkMuted;
+        ctx.fillText(scene.headerLabel, ZONES.headerLeft, 126, ZONES.headerRight - ZONES.headerLeft);
+
+        // Clean hairline editorial rule at y = 158px
+        ctx.strokeStyle = 'rgba(20, 22, 29, 0.14)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(ZONES.headerLeft, 158);
+        ctx.lineTo(ZONES.headerRight, 158);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      /**
+       * Top Big-Font 2-Line Max Kinetic Karaoke Subtitle Zone (y: 215..415px, x: 96..984px)
+       */
+      function drawKaraokeCaptions(scene, sceneLocalT) {
+        const fontSize = 50;
+        const lineHeight = 68;
+        const maxWidth = ZONES.captionMaxWidth;
+
+        ctx.save();
+        ctx.font = `700 ${fontSize}px Georgia, "Times New Roman", serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+
+        const lines = scene.lines.slice(0, 2);
+        const totalHeight = lines.length * lineHeight;
+        const centerY = (ZONES.captionTop + ZONES.captionBottom) * 0.5;
+        const startY = centerY - totalHeight * 0.5 + lineHeight * 0.5;
+
+        const spaceWidth = ctx.measureText(' ').width;
+        const positionedWords = [];
+
+        lines.forEach((lineStr, lineIdx) => {
+          const words = lineStr.split(/\s+/);
+          const rawLineWidth = ctx.measureText(lineStr).width;
+          const lineScale = rawLineWidth > maxWidth ? maxWidth / rawLineWidth : 1;
+          const y = clamp(startY + lineIdx * lineHeight, ZONES.captionTop + 36, ZONES.captionBottom - 36);
+
+          let cursorX = ZONES.captionLeft;
+          words.forEach((w) => {
+            const wordW = ctx.measureText(w).width * lineScale;
+            positionedWords.push({
+              word: w,
+              x: cursorX,
+              y,
+              w: wordW,
+              h: fontSize,
+              lineScale
+            });
+            cursorX += wordW + spaceWidth * lineScale;
+          });
+        });
+
+        const sweepStart = 0.25;
+        const sweepEnd = 4.95;
+        const sweepProgress = clamp((sceneLocalT - sweepStart) / (sweepEnd - sweepStart), 0, 1);
+        const activeFloatIdx = sweepProgress * positionedWords.length;
+        const enterAlpha = easeOutCubic(clamp(sceneLocalT / 0.3, 0, 1));
+
+        ctx.globalAlpha = enterAlpha;
+
+        positionedWords.forEach((pw, idx) => {
+          const spokenFactor = clamp(activeFloatIdx - idx + 0.35, 0, 1);
+          const isCurrent = idx <= activeFloatIdx && activeFloatIdx < idx + 1.1;
+          const lift = isCurrent ? -4 * Math.sin(clamp(activeFloatIdx - idx, 0, 1) * Math.PI) : 0;
+
+          ctx.save();
+          ctx.translate(pw.x, pw.y + lift);
+          if (pw.lineScale < 1) {
+            ctx.scale(pw.lineScale, 1);
+          }
+
+          // Editorial violet highlight pill behind active/spoken word
+          if (spokenFactor > 0.08) {
+            const padX = 10;
+            const padY = 6;
+            const boxW = pw.w / (pw.lineScale || 1) + padX * 2;
+            const boxH = pw.h + padY * 2;
+
+            ctx.save();
+            ctx.globalAlpha = (isCurrent ? 0.92 : 0.14) * spokenFactor * enterAlpha;
+            ctx.fillStyle = isCurrent ? PALETTE.violetPrimary : PALETTE.violetBright;
+            roundRectPath(ctx, -padX, -boxH * 0.5, boxW, boxH, 12);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          if (isCurrent) {
+            ctx.fillStyle = '#ffffff';
+          } else if (spokenFactor > 0.5) {
+            ctx.fillStyle = PALETTE.inkDark;
+          } else {
+            ctx.fillStyle = 'rgba(75, 81, 98, 0.55)';
+          }
+
+          ctx.fillText(pw.word, 0, 0);
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. NEO-CLASSICAL 3D MARBLE STOIC BUST & VIBRANT PURPLE GLASSES
+      // =========================================================================
+
+      /**
+       * Renders a richly shaded pseudo-3D monochrome classical marble Stoic bust
+       * with chiseled facial geometry, sculpted beard/hair curls, draped toga,
+       * and vibrant purple tinted sunglasses with Z-depth prism separation in Scene 3.
+       */
+      function drawMarbleStoicBust(scene, sceneLocalT, t, cardCenterX, cardCenterY) {
+        // Smooth 3D yaw/pitch/roll motion tailored per scene
+        let yaw = Math.sin(t * 0.7) * 0.22;
+        let pitch = Math.cos(t * 0.55) * 0.06;
+        let roll = Math.sin(t * 0.45) * 0.035;
+
+        if (scene.id === 0) {
+          // Scene 1: rotates smoothly into 3/4 heroic view
+          yaw = lerp(-0.36, 0.18, easeInOutCubic(clamp(sceneLocalT / 3.2, 0, 1))) + Math.sin(t * 0.8) * 0.05;
+        } else if (scene.id === 1) {
+          // Scene 2: poised stillness amidst external storm
+          yaw = 0.16 + Math.sin(t * 1.1) * 0.08;
+        } else if (scene.id === 2) {
+          // Scene 3: slight turn as purple prism lens separates in Z-depth
+          yaw = -0.14 + Math.sin(t * 0.9) * 0.07;
+        } else {
+          // Scene 4: heroic symmetry
+          yaw = lerp(yaw, 0.0, easeInOutCubic(clamp(sceneLocalT / 2.0, 0, 1)));
+          roll = lerp(roll, 0.0, easeInOutCubic(clamp(sceneLocalT / 2.0, 0, 1)));
+        }
+
+        const shiftX = Math.sin(yaw) * 28;
+        const shiftY = Math.sin(pitch) * 18;
+
+        ctx.save();
+        ctx.translate(cardCenterX, cardCenterY + 35);
+        ctx.rotate(roll);
+
+        // Soft studio halo behind bust inside card
+        const haloRadius = scene.id === 3 ? 290 + Math.sin(t * 2.5) * 12 : 250;
+        const haloGrad = ctx.createRadialGradient(0, -40, 20, 0, -40, haloRadius);
+        if (scene.id === 3) {
+          haloGrad.addColorStop(0, 'rgba(245, 158, 11, 0.28)');
+          haloGrad.addColorStop(0.55, 'rgba(124, 58, 237, 0.16)');
+          haloGrad.addColorStop(1, 'rgba(124, 58, 237, 0)');
+        } else {
+          haloGrad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
+          haloGrad.addColorStop(0.65, 'rgba(124, 58, 237, 0.10)');
+          haloGrad.addColorStop(1, 'rgba(236, 238, 242, 0)');
+        }
+        ctx.fillStyle = haloGrad;
+        ctx.beginPath();
+        ctx.arc(0, -40, haloRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Alignment rings in Scene 04
+        if (scene.id === 3) {
+          const ringAlpha = easeOutCubic(clamp(sceneLocalT / 0.8, 0, 1));
+          ctx.save();
+          ctx.globalAlpha = ringAlpha;
+          ctx.strokeStyle = 'rgba(217, 119, 6, 0.55)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, -65, 215, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(124, 58, 237, 0.45)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([10, 8]);
+          ctx.beginPath();
+          ctx.arc(0, -65, 236, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 1. Classical Pedestal Socle
+        const pedGrad = ctx.createLinearGradient(-95, 250, 95, 360);
+        pedGrad.addColorStop(0, '#d8dae0');
+        pedGrad.addColorStop(0.45, '#b6bac4');
+        pedGrad.addColorStop(1, '#7c8290');
+        ctx.fillStyle = pedGrad;
+        roundRectPath(ctx, -88, 265, 176, 36, 10);
+        ctx.fill();
+        roundRectPath(ctx, -112, 298, 224, 42, 12);
+        ctx.fill();
+
+        // Pedestal rim highlight
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-84, 267);
+        ctx.lineTo(84, 267);
+        ctx.stroke();
+
+        // 2. Draped Classical Toga Shoulders & Chest
+        ctx.save();
+        const chestGrad = ctx.createLinearGradient(-230, 80, 230, 275);
+        chestGrad.addColorStop(0, '#f4f5f8'); // Key light from upper-left window
+        chestGrad.addColorStop(0.45, '#cfd3dc');
+        chestGrad.addColorStop(0.82, '#999fab');
+        chestGrad.addColorStop(1, '#6f7582');
+
+        ctx.fillStyle = chestGrad;
+        ctx.beginPath();
+        ctx.moveTo(-215, 225);
+        ctx.quadraticCurveTo(-225, 130, -125, 98);
+        ctx.lineTo(-55, 78);
+        ctx.lineTo(55, 78);
+        ctx.lineTo(125, 98);
+        ctx.quadraticCurveTo(225, 130, 215, 225);
+        ctx.quadraticCurveTo(130, 272, 0, 274);
+        ctx.quadraticCurveTo(-130, 272, -215, 225);
+        ctx.closePath();
+        ctx.fill();
+
+        // Sculpted toga drapery folds
+        const folds = [
+          { x1: -145, y1: 112, cx: -60, cy: 195, x2: 45, y2: 262, w: 18 },
+          { x1: -110, y1: 102, cx: -15, cy: 175, x2: 115, y2: 245, w: 14 },
+          { x1: 135, y1: 108, cx: 65, cy: 175, x2: -25, y2: 235, w: 16 }
+        ];
+        folds.forEach((f) => {
+          ctx.strokeStyle = 'rgba(72, 78, 92, 0.34)';
+          ctx.lineWidth = f.w;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(f.x1, f.y1);
+          ctx.quadraticCurveTo(f.cx + shiftX * 0.3, f.cy, f.x2, f.y2);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+          ctx.lineWidth = f.w * 0.35;
+          ctx.beginPath();
+          ctx.moveTo(f.x1 - 4, f.y1 - 4);
+          ctx.quadraticCurveTo(f.cx + shiftX * 0.3 - 4, f.cy - 4, f.x2 - 4, f.y2 - 4);
+          ctx.stroke();
+        });
+        ctx.restore();
+
+        // 3. Sculpted Marble Neck Column
+        const neckGrad = ctx.createLinearGradient(-62, 10, 62, 115);
+        neckGrad.addColorStop(0, '#eef0f4');
+        neckGrad.addColorStop(0.55, '#c4c8d2');
+        neckGrad.addColorStop(1, '#848a98');
+        ctx.fillStyle = neckGrad;
+        ctx.beginPath();
+        ctx.moveTo(-54, 15);
+        ctx.lineTo(54, 15);
+        ctx.lineTo(66, 112);
+        ctx.quadraticCurveTo(0, 128, -66, 112);
+        ctx.closePath();
+        ctx.fill();
+
+        // 4. Sculpted Stoic Head, Curly Hair Crown & Philosopher Beard
+        ctx.save();
+        ctx.translate(shiftX, shiftY);
+
+        // Back curly hair volume
+        const hairBackGrad = ctx.createRadialGradient(-35, -145, 20, 0, -110, 165);
+        hairBackGrad.addColorStop(0, '#e5e7ec');
+        hairBackGrad.addColorStop(0.6, '#b4b8c3');
+        hairBackGrad.addColorStop(1, '#797f8d');
+        ctx.fillStyle = hairBackGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, -118, 124, 134, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Cranium & facial marble oval
+        const faceGrad = ctx.createLinearGradient(-95, -195, 105, 45);
+        faceGrad.addColorStop(0, '#fafbfe'); // Crisp key light
+        faceGrad.addColorStop(0.45, '#dcdfe7');
+        faceGrad.addColorStop(0.82, '#aeb3bf');
+        faceGrad.addColorStop(1, '#7d8392');
+
+        ctx.fillStyle = faceGrad;
+        ctx.beginPath();
+        ctx.moveTo(-94, -125);
+        ctx.bezierCurveTo(-98, -205, 98, -205, 94, -125);
+        ctx.bezierCurveTo(96, -35, 66, 48, 0, 64);
+        ctx.bezierCurveTo(-66, 48, -96, -35, -94, -125);
+        ctx.closePath();
+        ctx.fill();
+
+        // Chiseled Stoic brow ridge & nose bridge
+        const noseX = shiftX * 0.45;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(noseX - 8, -115);
+        ctx.lineTo(noseX + 6, -115);
+        ctx.lineTo(noseX + 14, -46);
+        ctx.lineTo(noseX - 11, -46);
+        ctx.closePath();
+        ctx.fill();
+
+        // Shadow side of nose
+        ctx.fillStyle = 'rgba(84, 90, 104, 0.36)';
+        ctx.beginPath();
+        ctx.moveTo(noseX + 6, -115);
+        ctx.lineTo(noseX + 20, -48);
+        ctx.lineTo(noseX + 14, -46);
+        ctx.closePath();
+        ctx.fill();
+
+        // Sculpted curly locks across forehead & temples
+        const curls = [
+          { x: -82, y: -158, r: 28 },
+          { x: -52, y: -182, r: 32 },
+          { x: -14, y: -192, r: 34 },
+          { x: 26, y: -188, r: 33 },
+          { x: 62, y: -172, r: 30 },
+          { x: 86, y: -144, r: 27 },
+          { x: -94, y: -124, r: 25 },
+          { x: 94, y: -116, r: 24 }
+        ];
+        curls.forEach((c, idx) => {
+          const cx = c.x + shiftX * 0.15;
+          const cy = c.y;
+          const cGrad = ctx.createRadialGradient(cx - 7, cy - 7, 3, cx, cy, c.r);
+          cGrad.addColorStop(0, '#f3f4f7');
+          cGrad.addColorStop(0.65, '#bec2cd');
+          cGrad.addColorStop(1, '#7e8493');
+          ctx.fillStyle = cGrad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, c.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Spiral carve detail
+          ctx.strokeStyle = 'rgba(75, 81, 95, 0.35)';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, c.r * 0.52, idx * 0.6, idx * 0.6 + Math.PI * 1.35);
+          ctx.stroke();
+        });
+
+        // Sculpted Stoic Philosopher Beard (Marcus Aurelius style)
+        const beardGrad = ctx.createLinearGradient(-85, -35, 85, 82);
+        beardGrad.addColorStop(0, '#e2e5ec');
+        beardGrad.addColorStop(0.5, '#b6bac5');
+        beardGrad.addColorStop(1, '#767c8a');
+        ctx.fillStyle = beardGrad;
+        ctx.beginPath();
+        ctx.moveTo(-88, -56);
+        ctx.bezierCurveTo(-96, 15, -58, 78, 0, 86);
+        ctx.bezierCurveTo(58, 78, 96, 15, 88, -56);
+        ctx.quadraticCurveTo(44, -22, 0, -28);
+        ctx.quadraticCurveTo(-44, -22, -88, -56);
+        ctx.closePath();
+        ctx.fill();
+
+        // Beard curl tufts
+        const beardTufts = [
+          { x: -56, y: 12, r: 22 },
+          { x: -30, y: 42, r: 24 },
+          { x: 0, y: 56, r: 26 },
+          { x: 30, y: 42, r: 24 },
+          { x: 56, y: 12, r: 22 },
+          { x: -18, y: -16, r: 16 },
+          { x: 18, y: -16, r: 16 }
+        ];
+        beardTufts.forEach((bt) => {
+          const bx = bt.x + shiftX * 0.3;
+          const bGrad = ctx.createRadialGradient(bx - 5, bt.y - 5, 2, bx, bt.y, bt.r);
+          bGrad.addColorStop(0, '#eceef3');
+          bGrad.addColorStop(0.7, '#b5b9c4');
+          bGrad.addColorStop(1, '#7b8190');
+          ctx.fillStyle = bGrad;
+          ctx.beginPath();
+          ctx.arc(bx, bt.y, bt.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // 5. Vibrant Purple Tinted Sunglasses (with Scene 1 snap-on & Scene 3 Z-depth separation)
+        let glassesOffsetY = 0;
+        let glassesScale = 1.0;
+        let glassesAlpha = 1.0;
+
+        if (scene.id === 0) {
+          // Scene 01: snap onto bridge of nose
+          const snap = easeOutBack(clamp((sceneLocalT - 0.55) / 0.65, 0, 1));
+          glassesOffsetY = lerp(-85, 0, snap);
+          glassesScale = lerp(1.16, 1.0, snap);
+          glassesAlpha = clamp((sceneLocalT - 0.45) / 0.25, 0, 1);
+        } else if (scene.id === 2) {
+          // Scene 03: translucent purple prism lens separates forward in Z-depth
+          const zSep = Math.sin(clamp((sceneLocalT - 0.3) / 4.8, 0, 1) * Math.PI);
+          glassesScale = 1.0 + zSep * 0.24;
+          glassesOffsetY = -zSep * 10;
+        }
+
+        ctx.save();
+        ctx.globalAlpha = glassesAlpha;
+        ctx.translate(shiftX * 0.48, -86 + glassesOffsetY);
+        ctx.scale(glassesScale, glassesScale);
+
+        // Soft drop shadow of glasses onto marble face
+        ctx.fillStyle = 'rgba(20, 22, 29, 0.26)';
+        roundRectPath(ctx, -96, -18, 84, 52, 14);
+        ctx.fill();
+        roundRectPath(ctx, 12, -18, 84, 52, 14);
+        ctx.fill();
+
+        // Dark architectural acetate frame
+        ctx.fillStyle = '#14161f';
+        // Left frame rim
+        roundRectPath(ctx, -100, -24, 88, 56, 15);
+        ctx.fill();
+        // Right frame rim
+        roundRectPath(ctx, 12, -24, 88, 56, 15);
+        ctx.fill();
+        // Top brow bar & bridge
+        ctx.fillRect(-100, -24, 200, 10);
+        roundRectPath(ctx, -16, -16, 32, 12, 5);
+        ctx.fill();
+
+        // Vibrant Purple / Violet Tinted Lenses
+        const lensGrad = ctx.createLinearGradient(-95, -20, 95, 30);
+        lensGrad.addColorStop(0, 'rgba(168, 85, 247, 0.86)');
+        lensGrad.addColorStop(0.5, 'rgba(124, 58, 237, 0.90)');
+        lensGrad.addColorStop(1, 'rgba(91, 33, 182, 0.92)');
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(168, 85, 247, 0.65)';
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = lensGrad;
+        roundRectPath(ctx, -93, -17, 74, 42, 11);
+        ctx.fill();
+        roundRectPath(ctx, 19, -17, 74, 42, 11);
+        ctx.fill();
+        ctx.restore();
+
+        // Animated diagonal specular reflection glints across purple lenses
+        const glintSweep = ((t * 0.55) % 1.4) - 0.2;
+        const glintX = lerp(-85, 85, clamp(glintSweep, 0, 1));
+
+        ctx.save();
+        // Clip to left lens
+        roundRectPath(ctx, -93, -17, 74, 42, 11);
+        ctx.clip();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.beginPath();
+        ctx.moveTo(-78 + glintX * 0.25, -22);
+        ctx.lineTo(-56 + glintX * 0.25, -22);
+        ctx.lineTo(-76 + glintX * 0.25, 32);
+        ctx.lineTo(-98 + glintX * 0.25, 32);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        // Clip to right lens
+        roundRectPath(ctx, 19, -17, 74, 42, 11);
+        ctx.clip();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+        ctx.beginPath();
+        ctx.moveTo(34 + glintX * 0.25, -22);
+        ctx.lineTo(56 + glintX * 0.25, -22);
+        ctx.lineTo(36 + glintX * 0.25, 32);
+        ctx.lineTo(14 + glintX * 0.25, 32);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        ctx.restore(); // end glasses
+        ctx.restore(); // end head
+        ctx.restore(); // end bust
+      }
+
+      // =========================================================================
+      // 7. CENTRAL VERTICAL ROUNDED COLLAGE CARD & 3D SPHERE OF CONTROL
+      // =========================================================================
+      function drawCentralCollageCard(scene, sceneLocalT, t) {
+        // Spring entrance on Scene 01, subtle 3D parallax sway throughout
+        const enter = scene.id === 0 ? easeOutBack(clamp(sceneLocalT / 0.65, 0, 1)) : 1.0;
+        const cardW = 640;
+        const cardH = 920;
+        const centerX = 540 + Math.sin(t * 0.65) * 6;
+        const centerY = 985 + Math.cos(t * 0.55) * 5;
+
+        const cardX = clamp(centerX - cardW / 2, ZONES.stageLeft + 25, ZONES.stageRight - cardW - 25);
+        const cardY = clamp(centerY - cardH / 2, ZONES.stageTop + 15, ZONES.stageBottom - cardH - 165);
+
+        ctx.save();
+        ctx.translate(cardX + cardW / 2, cardY + cardH / 2);
+        ctx.scale(enter, enter);
+        ctx.translate(-(cardX + cardW / 2), -(cardY + cardH / 2));
+
+        // Elevated drop shadow behind vertical rounded card
+        ctx.save();
+        ctx.shadowColor = 'rgba(20, 22, 29, 0.22)';
+        ctx.shadowBlur = 46;
+        ctx.shadowOffsetY = 22;
+        ctx.fillStyle = PALETTE.cardBg;
+        roundRectPath(ctx, cardX, cardY, cardW, cardH, 36);
+        ctx.fill();
+        ctx.restore();
+
+        // Clip inside vertical rounded card for interior gradient, bust, and palm shadow
+        ctx.save();
+        roundRectPath(ctx, cardX, cardY, cardW, cardH, 36);
+        ctx.clip();
+
+        const innerGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+        innerGrad.addColorStop(0, '#f3f4f7');
+        innerGrad.addColorStop(0.55, '#e3e5eb');
+        innerGrad.addColorStop(1, '#cfd2dc');
+        ctx.fillStyle = innerGrad;
+        ctx.fillRect(cardX, cardY, cardW, cardH);
+
+        // Subtle architectural grid lines inside card
+        ctx.strokeStyle = 'rgba(20, 22, 29, 0.045)';
+        ctx.lineWidth = 1.5;
+        for (let gx = cardX + 80; gx < cardX + cardW; gx += 80) {
+          ctx.beginPath();
+          ctx.moveTo(gx, cardY);
+          ctx.lineTo(gx, cardY + cardH);
+          ctx.stroke();
+        }
+
+        // Top interior editorial stamp inside vertical frame
+        ctx.font = '700 18px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = 'rgba(20, 22, 29, 0.45)';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('STOIC ARCHIVE · NO. 04', cardX + 34, cardY + 38);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = PALETTE.violetPrimary;
+        ctx.fillText('LOGOS // 3D', cardX + cardW - 34, cardY + 38);
+
+        // Draw the 3D Marble Stoic Bust with Purple Glasses
+        drawMarbleStoicBust(scene, sceneLocalT, t, cardX + cardW / 2, cardY + cardH * 0.53);
+
+        // Cast subtle palm-leaf shadow across corner of card
+        drawPalmShadowOverlay(t, 0.85);
+
+        ctx.restore(); // end card clip
+
+        // Crisp outer card border
+        ctx.strokeStyle = PALETTE.cardBorder;
+        ctx.lineWidth = 2.5;
+        roundRectPath(ctx, cardX, cardY, cardW, cardH, 36);
+        ctx.stroke();
+
+        ctx.restore();
+
+        return { cardX, cardY, cardW, cardH };
+      }
+
+      /**
+       * 3D Projected Sphere of Control Astrolabe, Deflected External Chaos Shards,
+       * and Inner Harmonic Vectors around the central card (all clamped inside stage)
+       */
+      function drawSphereOfControl3D(scene, sceneLocalT, t, cardRect) {
+        const cx = cardRect.cardX + cardRect.cardW / 2;
+        const cy = cardRect.cardY + cardRect.cardH * 0.48;
+        const yaw = t * 0.45;
+        const pitch = 0.28 + Math.sin(t * 0.6) * 0.08;
+
+        ctx.save();
+
+        // 1. 3D Projected Orbital Astrolabe Ring
+        const ringR = 375;
+        const segs = 40;
+        const pts = [];
+        for (let i = 0; i < segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          pts.push(project3D(Math.cos(a) * ringR, 0, Math.sin(a) * ringR, cx, cy, yaw, pitch, 920));
+        }
+
+        ctx.strokeStyle =
+          scene.id === 1
+            ? 'rgba(225, 29, 72, 0.35)'
+            : scene.id === 3
+            ? 'rgba(5, 150, 105, 0.38)'
+            : 'rgba(124, 58, 237, 0.34)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        pts.forEach((p, idx) => {
+          if (idx === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        });
+        ctx.closePath();
+        ctx.stroke();
+
+        // 2. Orbiting 3D Geometric Fragments & Control Nodes
+        const nodes = [
+          { label: 'THOUGHT', angle: 0.3, r: 340, y: -180, color: PALETTE.violetPrimary, internal: true },
+          { label: 'CHOICE', angle: 2.4, r: 340, y: 140, color: PALETTE.emeraldCalm, internal: true },
+          { label: 'ACTION', angle: 4.2, r: 340, y: -120, color: PALETTE.cobaltCalm, internal: true },
+          { label: 'OPINION', angle: 1.2, r: 395, y: -240, color: PALETTE.coralNoise, internal: false },
+          { label: 'FORTUNE', angle: 3.5, r: 395, y: 210, color: PALETTE.amberAccent, internal: false },
+          { label: 'STATUS', angle: 5.3, r: 395, y: -40, color: PALETTE.coralNoise, internal: false }
+        ];
+
+        nodes.forEach((n, idx) => {
+          const speed = n.internal ? 0.32 : scene.id === 1 ? 0.85 : 0.48;
+          const theta = n.angle + t * speed * (n.internal ? 1 : -1);
+          const x3 = Math.cos(theta) * n.r;
+          const z3 = Math.sin(theta) * n.r;
+          const y3 = n.y + Math.sin(t * 2.0 + idx) * 14;
+
+          const p = project3D(x3, y3, z3, cx, cy, 0.15, 0.12, 920);
+          const clamped = clampToStage(p.x, p.y, 48, 30);
+
+          ctx.save();
+          ctx.translate(clamped.x, clamped.y);
+          ctx.rotate(t * (n.internal ? 0.6 : -1.1) + idx);
+
+          if (n.internal) {
+            // Calm diamond node
+            ctx.fillStyle = n.color;
+            ctx.beginPath();
+            ctx.moveTo(0, -12);
+            ctx.lineTo(12, 0);
+            ctx.lineTo(0, 12);
+            ctx.lineTo(-12, 0);
+            ctx.closePath();
+            ctx.fill();
+          } else {
+            // External noise triangle shard deflected at boundary
+            ctx.fillStyle = n.color;
+            ctx.beginPath();
+            ctx.moveTo(0, -13);
+            ctx.lineTo(12, 10);
+            ctx.lineTo(-12, 10);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Small editorial tag pill next to node
+          ctx.save();
+          ctx.font = '800 14px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.fillStyle = PALETTE.inkDark;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillText(n.label, clamped.x, clamped.y + 15);
+          ctx.restore();
+        });
+
+        // 3. Scene 03 Rational Filter Prism Beam (refracting chaotic rays into aligned vectors)
+        if (scene.id === 2) {
+          const beamAlpha = easeOutCubic(clamp(sceneLocalT / 0.5, 0, 1));
+          const lensCenter = clampToStage(cx, cy - 95, 40, 40);
+
+          ctx.save();
+          ctx.globalAlpha = beamAlpha * 0.78;
+
+          // Incoming warm/coral chaotic rays from left
+          const inOffsets = [-45, 0, 45];
+          inOffsets.forEach((off, i) => {
+            ctx.strokeStyle = i % 2 === 0 ? PALETTE.coralNoise : PALETTE.amberBright;
+            ctx.lineWidth = 3;
+            ctx.setLineDash([10, 8]);
+            ctx.lineDashOffset = -t * 45;
+            ctx.beginPath();
+            ctx.moveTo(ZONES.stageLeft + 24, lensCenter.y + off * 1.8);
+            ctx.lineTo(lensCenter.x - 40, lensCenter.y + off * 0.3);
+            ctx.stroke();
+          });
+
+          // Outgoing aligned cobalt/emerald/violet harmonic rays to right
+          const outColors = [PALETTE.violetPrimary, PALETTE.cobaltCalm, PALETTE.emeraldCalm];
+          inOffsets.forEach((off, i) => {
+            ctx.strokeStyle = outColors[i];
+            ctx.lineWidth = 3.5;
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.moveTo(lensCenter.x + 40, lensCenter.y + off * 0.3);
+            ctx.lineTo(ZONES.stageRight - 24, lensCenter.y + off * 0.3);
+            ctx.stroke();
+          });
+
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      /**
+       * Tactile After Effects / Magnet-style corner registration crosshairs & callout tags
+       */
+      function drawMagnetCallouts(scene, sceneLocalT, cardRect) {
+        const enter = easeOutCubic(clamp((sceneLocalT - 0.18) / 0.4, 0, 1));
+        ctx.save();
+        ctx.globalAlpha = enter;
+
+        // Left floating callout badge
+        const leftPos = clampToStage(198, 615, 78, 24);
+        ctx.fillStyle = PALETTE.inkDark;
+        roundRectPath(ctx, leftPos.x - 76, leftPos.y - 20, 152, 40, 10);
+        ctx.fill();
+
+        ctx.font = '800 15px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(scene.calloutLeft, leftPos.x, leftPos.y);
+
+        // Right floating callout badge
+        const rightPos = clampToStage(882, 615, 78, 24);
+        ctx.fillStyle = scene.accentColor;
+        roundRectPath(ctx, rightPos.x - 76, rightPos.y - 20, 152, 40, 10);
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(scene.calloutRight, rightPos.x, rightPos.y);
+
+        // Corner registration crosshairs inside stage bounds
+        const corners = [
+          { x: ZONES.stageLeft + 18, y: ZONES.stageTop + 18 },
+          { x: ZONES.stageRight - 18, y: ZONES.stageTop + 18 }
+        ];
+        ctx.strokeStyle = 'rgba(20, 22, 29, 0.35)';
+        ctx.lineWidth = 2;
+        corners.forEach((c) => {
+          ctx.beginPath();
+          ctx.moveTo(c.x - 10, c.y);
+          ctx.lineTo(c.x + 10, c.y);
+          ctx.moveTo(c.x, c.y - 10);
+          ctx.lineTo(c.x, c.y + 10);
+          ctx.stroke();
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. DARK VIDEO-TIMELINE FOOTER CARD ANCHORED AT LOWER STAGE
+      // =========================================================================
+      function drawDarkTimelineCard(scene, sceneLocalT, t) {
+        // Anchored strictly inside stage bounds: x: 155..925px, y: 1485..1635px
+        const cardX = 155;
+        const cardY = 1485;
+        const cardW = 770;
+        const cardH = 148;
+
+        const progress = clamp(t / LOOP_DURATION, 0, 1);
+
+        ctx.save();
+
+        // Card shadow & body
+        ctx.shadowColor = 'rgba(20, 22, 29, 0.28)';
+        ctx.shadowBlur = 26;
+        ctx.shadowOffsetY = 12;
+
+        ctx.fillStyle = PALETTE.timelineBg;
+        roundRectPath(ctx, cardX, cardY, cardW, cardH, 22);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+        ctx.strokeStyle = PALETTE.timelineBorder;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Top mini header inside timeline card
+        ctx.font = '700 15px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#94a3b8';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('COMP 01 · STOIC_COLLAGE_9X16', cardX + 24, cardY + 26);
+
+        // Live timecode synced to master clock
+        const secs = Math.floor(t);
+        const frames = Math.floor((t - secs) * 30);
+        const tc = `00:${String(secs).padStart(2, '0')}:${String(frames).padStart(2, '0')}`;
+        ctx.textAlign = 'right';
+        ctx.fillStyle = PALETTE.violetBright;
+        ctx.fillText(tc, cardX + cardW - 24, cardY + 26);
+
+        // Three keyframe tracks
+        const tracks = [
+          { name: 'BUST_3D.OBJ', color: '#a855f7', y: cardY + 60, keys: [0.05, 0.25, 0.55, 0.82] },
+          { name: 'LENS_PRISM', color: '#f59e0b', y: cardY + 92, keys: [0.08, 0.35, 0.58, 0.90] },
+          { name: 'PALM_SHDW', color: '#10b981', y: cardY + 124, keys: [0.02, 0.42, 0.72, 0.95] }
+        ];
+
+        const trackBarX = cardX + 185;
+        const trackBarW = cardW - 215;
+
+        tracks.forEach((tr) => {
+          // Track label
+          ctx.font = '700 14px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#cbd5e1';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(tr.name, cardX + 24, tr.y);
+
+          // Track lane bar
+          ctx.fillStyle = PALETTE.timelineSurface;
+          roundRectPath(ctx, trackBarX, tr.y - 9, trackBarW, 18, 6);
+          ctx.fill();
+
+          // Colored active clip segment
+          ctx.fillStyle = tr.color;
+          ctx.globalAlpha = 0.28;
+          roundRectPath(ctx, trackBarX + 4, tr.y - 7, trackBarW - 8, 14, 5);
+          ctx.fill();
+          ctx.globalAlpha = 1.0;
+
+          // Diamond keyframes
+          tr.keys.forEach((kPos) => {
+            const kx = trackBarX + trackBarW * kPos;
+            const isPassed = progress >= kPos;
+            ctx.save();
+            ctx.translate(kx, tr.y);
+            ctx.rotate(Math.PI / 4);
+            ctx.fillStyle = isPassed ? '#ffffff' : tr.color;
+            ctx.fillRect(-5, -5, 10, 10);
+            ctx.restore();
+          });
+        });
+
+        // Vertical scrub playhead synced to master timeline
+        const playheadX = trackBarX + trackBarW * progress;
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(playheadX, cardY + 42);
+        ctx.lineTo(playheadX, cardY + cardH - 10);
+        ctx.stroke();
+
+        // Playhead top cap
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath();
+        ctx.moveTo(playheadX - 7, cardY + 40);
+        ctx.lineTo(playheadX + 7, cardY + 40);
+        ctx.lineTo(playheadX, cardY + 50);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. SUBTLE PAUSE INDICATOR (CANVAS-DRAWN, ZERO BUTTONS)
+      // =========================================================================
+      function drawPausedIndicator() {
+        if (isPlaying) return;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(19, 21, 28, 0.86)';
+        roundRectPath(ctx, VIRTUAL_W / 2 - 145, 1735, 290, 56, 28);
+        ctx.fill();
+
+        ctx.font = '700 20px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED · TAP TO RESUME', VIRTUAL_W / 2, 1763);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. MASTER FRAME RENDERER & ANIMATION LOOP
+      // =========================================================================
+      function getCurrentScene(t) {
+        const wrapped = ((t % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
+        const idx = Math.min(SCENES.length - 1, Math.floor(wrapped / SCENE_DURATION));
+        const scene = SCENES[idx];
+        return {
+          scene,
+          localT: wrapped - scene.start,
+          wrapped
+        };
+      }
+
+      function render(t) {
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const { scene, localT, wrapped } = getCurrentScene(t);
+
+        // 1. Soft light-grey studio backdrop with diagonal window light & serif parallax
+        drawStudioBackdrop(wrapped);
+
+        // 2. Top hairline progress bar (y: 0..4px)
+        drawTopProgressBar(wrapped);
+
+        // 3. Top Topic & Scene Header (y: 52..146px)
+        drawTopHeader(scene, localT);
+
+        // 4. Top Big-Font 2-Line Max Kinetic Karaoke Subtitle Zone (y: 215..415px)
+        drawKaraokeCaptions(scene, localT);
+
+        // 5. Clipped Main 3D & Multi-Object Focal Stage (y: 495..1650px, x: 115..965px)
+        ctx.save();
+        roundRectPath(
+          ctx,
+          ZONES.stageLeft,
+          ZONES.stageTop,
+          ZONES.stageRight - ZONES.stageLeft,
+          ZONES.stageBottom - ZONES.stageTop,
+          32
+        );
+        ctx.clip();
+
+        // Ambient palm-leaf shadow overlay across studio wall
+        drawPalmShadowOverlay(wrapped, 1.0);
+
+        // Central vertical rounded collage card with 3D marble Stoic bust & purple glasses
+        const cardRect = drawCentralCollageCard(scene, localT, wrapped);
+
+        // 3D Sphere of Control astrolabe & prism rays
+        drawSphereOfControl3D(scene, localT, wrapped, cardRect);
+
+        // Magnet / After Effects style callouts & registration crosshairs
+        drawMagnetCallouts(scene, localT, cardRect);
+
+        // Dark video-timeline card anchored behind/at bottom edge of stage
+        drawDarkTimelineCard(scene, localT, wrapped);
+
+        ctx.restore();
+
+        // 6. Subtle pause badge if paused
+        drawPausedIndicator();
+
+        ctx.restore();
+      }
+
+      function tick(timestamp) {
+        try {
+          if (lastTimestamp === null) {
+            lastTimestamp = timestamp;
+          }
+          const dt = Math.min(0.1, Math.max(0, (timestamp - lastTimestamp) / 1000));
+          lastTimestamp = timestamp;
+
+          if (isPlaying) {
+            simTime = (simTime + dt) % LOOP_DURATION;
+          }
+
+          render(simTime);
+        } catch (err) {
+          console.error('Render loop error:', err);
+        }
+        requestAnimationFrame(tick);
+      }
+
+      window.onload = function () {
+        resizeCanvas();
+        render(0);
+        requestAnimationFrame(tick);
+      };
+    })();
+  </script>
+</body>
+</html>

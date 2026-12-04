@@ -1,0 +1,1521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Token Bucket Rate Limiting — 2D Visualization Motion Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Reset and lock viewport to prevent scrollbars and ensure crisp 9:16 framing */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090e17;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    /* Responsive 9:16 stage container scaled cleanly inside any viewport */
+    #reel-frame {
+      position: relative;
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+      background-color: #0d131f;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow:
+        0 28px 95px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(6, 182, 212, 0.22);
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <!-- Single 9:16 motion graphics canvas container with zero buttons and zero audio -->
+  <div id="reel-frame" aria-label="Token Bucket Rate Limiting 2D Visualization Motion Reel">
+    <canvas id="reel-canvas"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. MASTER TIMELINE & SPATIAL SAFE ZONES (1080x1920)
+      // =========================================================================
+      const VIRTUAL_W = 1080;
+      const VIRTUAL_H = 1920;
+      const LOOP_DURATION = 24.0; // 4 scenes * 6.0s each
+      const SCENE_DURATION = 6.0;
+
+      // Exact Spatial Layout Zones (Zero overlap, zero border clipping)
+      const ZONES = {
+        progressTop: 0,
+        progressBottom: 4,
+        headerLeft: 96,
+        headerRight: 984,
+        topicTop: 52,
+        topicBottom: 98,
+        sceneTop: 106,
+        sceneBottom: 146,
+        captionTop: 215,
+        captionBottom: 415,
+        captionLeft: 96,
+        captionRight: 984,
+        captionMaxWidth: 888,
+        stageLeft: 115,
+        stageRight: 965,
+        stageTop: 495,
+        stageBottom: 1650,
+        focalCenterY: 1020,
+        telemetryLeft: 135,
+        telemetryRight: 945,
+        telemetryTop: 1450,
+        telemetryBottom: 1620
+      };
+
+      // Architectural Slate & Color-Coded Pipeline Palette Tokens
+      const PALETTE = {
+        bgTop: '#0d131f',
+        bgMid: '#101827',
+        bgBottom: '#0b101b',
+        dotGrid: 'rgba(148, 163, 184, 0.11)',
+        gridLine: 'rgba(148, 163, 184, 0.05)',
+        boardSurface: 'rgba(20, 29, 46, 0.86)',
+        boardBorder: 'rgba(148, 163, 184, 0.18)',
+        cyan: '#06b6d4',
+        cyanLight: '#22d3ee',
+        emerald: '#10b981',
+        emeraldBright: '#34d399',
+        amber: '#f59e0b',
+        amberLight: '#fbbf24',
+        coral: '#f43f5e',
+        coralLight: '#fb7185',
+        slateNode: '#64748b',
+        inkDark: '#090e17',
+        textPrimary: '#f8fafc',
+        textMuted: '#94a3b8',
+        textDim: '#64748b'
+      };
+
+      // Pipeline Node Anchor Coordinates (Strictly inside x: 115..965, y: 495..1430)
+      const NODES = {
+        drip: { x: 540, y: 635 },
+        ingress: { x: 245, y: 760 },
+        bucket: { x: 540, y: 1020 },
+        coreApi: { x: 785, y: 860 },
+        retryQueue: { x: 785, y: 1180 }
+      };
+
+      // Four Deterministic Timeline-Synchronized Scenes (00:00 - 00:24)
+      const SCENES = [
+        {
+          id: 0,
+          start: 0.0,
+          end: 6.0,
+          headerLabel: 'Scene 01 · Token Replenishment',
+          caption: 'A fixed-rate clock drops fresh tokens into a bounded capacity bucket.',
+          refillText: '10 / SEC',
+          tokensStart: 4,
+          tokensEnd: 11,
+          allowedText: '12 REQ',
+          throttledText: '0 REQ',
+          accentColor: PALETTE.emerald,
+          callouts: [
+            { label: 'REFILL: 10 TOKENS/S', tx: 540, ty: 685, ex: 685, ey: 565, align: 'left', color: PALETTE.emeraldBright },
+            { label: 'BUCKET CAP: 12', tx: 465, ty: 1015, ex: 325, ey: 1165, align: 'right', color: PALETTE.cyan }
+          ]
+        },
+        {
+          id: 1,
+          start: 6.0,
+          end: 12.0,
+          headerLabel: 'Scene 02 · Burst Admission',
+          caption: 'Saved tokens absorb sudden traffic spikes without dropping requests.',
+          refillText: '10 / SEC',
+          tokensStart: 11,
+          tokensEnd: 3,
+          allowedText: '30 REQ',
+          throttledText: '0 REQ',
+          accentColor: PALETTE.cyan,
+          callouts: [
+            { label: 'BURST: 18 REQ', tx: 295, ty: 825, ex: 225, ey: 965, align: 'right', color: PALETTE.cyanLight },
+            { label: '1:1 TOKEN PAIRING', tx: 655, ty: 940, ex: 715, ey: 740, align: 'left', color: PALETTE.emerald }
+          ]
+        },
+        {
+          id: 2,
+          start: 12.0,
+          end: 18.0,
+          headerLabel: 'Scene 03 · Capacity Throttle',
+          caption: 'Once the bucket empties, excess requests route cleanly to backoff.',
+          refillText: '10 / SEC',
+          tokensStart: 3,
+          tokensEnd: 0,
+          allowedText: '33 REQ',
+          throttledText: '14 REQ',
+          accentColor: PALETTE.coral,
+          callouts: [
+            { label: 'BUCKET CAP: 0 / 12', tx: 475, ty: 1045, ex: 335, ey: 1185, align: 'right', color: PALETTE.amber },
+            { label: 'THROTTLE: 429', tx: 660, ty: 1105, ex: 715, ey: 1320, align: 'left', color: PALETTE.coral }
+          ]
+        },
+        {
+          id: 3,
+          start: 18.0,
+          end: 24.0,
+          headerLabel: 'Scene 04 · Priority Queuing',
+          caption: 'Critical traffic reserves tokens while background jobs wait smoothly.',
+          refillText: '10 / SEC',
+          tokensStart: 1,
+          tokensEnd: 6,
+          allowedText: '41 REQ',
+          throttledText: '4 QUEUED',
+          accentColor: PALETTE.amber,
+          callouts: [
+            { label: 'CRITICAL LANE · P0', tx: 375, ty: 880, ex: 245, ey: 985, align: 'right', color: PALETTE.amberLight },
+            { label: 'RING BUFFER · WAIT', tx: 655, ty: 1185, ex: 710, ey: 1330, align: 'left', color: PALETTE.cyan }
+          ]
+        }
+      ];
+
+      // =========================================================================
+      // 2. CANVAS SETUP, HIGH-DPI SCALING & DETERMINISTIC CLOCK
+      // =========================================================================
+      const frameEl = document.getElementById('reel-frame');
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+
+      let dpr = 1;
+      let scaleX = 1;
+      let scaleY = 1;
+
+      function resizeCanvas() {
+        try {
+          const rect = frameEl.getBoundingClientRect();
+          const w = Math.max(1, rect.width);
+          const h = Math.max(1, rect.height);
+          dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+
+          scaleX = canvas.width / VIRTUAL_W;
+          scaleY = canvas.height / VIRTUAL_H;
+        } catch (err) {
+          console.error('Canvas resize error:', err);
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Master clock state (strictly 100% silent, zero audio)
+      let isPlaying = true;
+      let simTime = 0.0;
+      let lastTimestamp = null;
+
+      function togglePlayState() {
+        isPlaying = !isPlaying;
+        lastTimestamp = performance.now();
+      }
+
+      function restartTimeline() {
+        simTime = 0.0;
+        isPlaying = true;
+        lastTimestamp = performance.now();
+      }
+
+      let lastTapTime = 0;
+      frameEl.addEventListener('click', (e) => {
+        e.preventDefault();
+        const now = performance.now();
+        if (now - lastTapTime < 300) {
+          lastTapTime = 0;
+          restartTimeline();
+        } else {
+          lastTapTime = now;
+          togglePlayState();
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlayState();
+        } else if (e.key === 'r' || e.key === 'R') {
+          restartTimeline();
+        }
+      });
+
+      // =========================================================================
+      // 3. MATH, EASING, BEZIER INTERPOLATION & CLAMPING UTILITIES
+      // =========================================================================
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - c, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      }
+
+      function easeOutBack(t) {
+        const c = clamp(t, 0, 1);
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(c - 1, 3) + c1 * Math.pow(c - 1, 2);
+      }
+
+      function clampToStage(x, y, padX = 0, padY = 0) {
+        return {
+          x: clamp(x, ZONES.stageLeft + padX, ZONES.stageRight - padX),
+          y: clamp(y, ZONES.stageTop + padY, ZONES.stageBottom - padY)
+        };
+      }
+
+      /**
+       * Quadratic Bezier point evaluation for smooth packet travel along conduits
+       */
+      function evalQuadBezier(p0, p1, p2, t) {
+        const u = 1 - t;
+        return {
+          x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
+          y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y
+        };
+      }
+
+      function roundRectPath(context, x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        context.beginPath();
+        context.moveTo(x + rad, y);
+        context.arcTo(x + w, y, x + w, y + h, rad);
+        context.arcTo(x + w, y + h, x, y + h, rad);
+        context.arcTo(x, y + h, x, y, rad);
+        context.arcTo(x, y, x + w, y, rad);
+        context.closePath();
+      }
+
+      /**
+       * Helper to draw crisp directional chevron along a vector angle
+       */
+      function drawChevron(x, y, angle, size, fillColor) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.moveTo(size, 0);
+        ctx.lineTo(-size * 0.65, -size * 0.6);
+        ctx.lineTo(-size * 0.25, 0);
+        ctx.lineTo(-size * 0.65, size * 0.6);
+        ctx.closePath();
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 4. ARCHITECTURAL DOT-GRID BACKDROP, TOP PROGRESS, HEADER & KARAOKE
+      // =========================================================================
+      function drawArchitecturalBackdrop(t) {
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, VIRTUAL_H);
+        bgGrad.addColorStop(0.0, PALETTE.bgTop);
+        bgGrad.addColorStop(0.55, PALETTE.bgMid);
+        bgGrad.addColorStop(1.0, PALETTE.bgBottom);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+
+        // Ambient radial glows behind focal pipeline zones
+        const cyanBloom = ctx.createRadialGradient(260, 770, 20, 260, 770, 420);
+        cyanBloom.addColorStop(0, 'rgba(6, 182, 212, 0.11)');
+        cyanBloom.addColorStop(1, 'rgba(6, 182, 212, 0)');
+        ctx.fillStyle = cyanBloom;
+        ctx.fillRect(0, 440, VIRTUAL_W, 1250);
+
+        const emeraldBloom = ctx.createRadialGradient(540, 1020, 20, 540, 1020, 460);
+        emeraldBloom.addColorStop(0, 'rgba(16, 185, 129, 0.10)');
+        emeraldBloom.addColorStop(1, 'rgba(16, 185, 129, 0)');
+        ctx.fillStyle = emeraldBloom;
+        ctx.fillRect(0, 440, VIRTUAL_W, 1250);
+
+        // Crisp architectural engineering dot-grid & subtle orthogonal rules
+        ctx.save();
+        ctx.strokeStyle = PALETTE.gridLine;
+        ctx.lineWidth = 1.5;
+        const step = 48;
+        for (let gx = 48; gx <= VIRTUAL_W - 48; gx += step * 2) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 168);
+          ctx.lineTo(gx, 1690);
+          ctx.stroke();
+        }
+        for (let gy = 192; gy <= 1690; gy += step * 2) {
+          ctx.beginPath();
+          ctx.moveTo(48, gy);
+          ctx.lineTo(VIRTUAL_W - 48, gy);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = PALETTE.dotGrid;
+        for (let dx = 48; dx <= VIRTUAL_W - 48; dx += step) {
+          for (let dy = 192; dy <= 1690; dy += step) {
+            ctx.beginPath();
+            ctx.arc(dx, dy, 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawTopProgressBar(t) {
+        const progress = clamp(t / LOOP_DURATION, 0, 1);
+        const w = VIRTUAL_W * progress;
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+        ctx.fillRect(0, ZONES.progressTop, VIRTUAL_W, ZONES.progressBottom);
+
+        if (w > 0) {
+          const grad = ctx.createLinearGradient(0, 0, VIRTUAL_W, 0);
+          grad.addColorStop(0.0, '#06B6D4');
+          grad.addColorStop(0.35, '#10B981');
+          grad.addColorStop(0.7, '#F59E0B');
+          grad.addColorStop(1.0, '#F43F5E');
+
+          ctx.save();
+          ctx.shadowColor = PALETTE.cyan;
+          ctx.shadowBlur = 10;
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, ZONES.progressTop, w, ZONES.progressBottom);
+          ctx.restore();
+        }
+      }
+
+      function drawTopHeader(scene, sceneLocalT) {
+        const fade = easeOutCubic(clamp(sceneLocalT / 0.35, 0, 1));
+        ctx.save();
+        ctx.globalAlpha = fade;
+
+        // Line 1: Topic Title (y: 52..98px, x: 96..984px)
+        ctx.font = '800 34px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = PALETTE.cyanLight;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('Token Bucket Rate Limiting', ZONES.headerLeft, 75, ZONES.headerRight - ZONES.headerLeft);
+
+        // Line 2: Clean Scene Number & Name (y: 106..146px, x: 96..984px)
+        ctx.font = '600 24px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = PALETTE.textMuted;
+        ctx.fillText(scene.headerLabel, ZONES.headerLeft, 126, ZONES.headerRight - ZONES.headerLeft);
+
+        // Crisp architectural divider rule at y = 158px
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(ZONES.headerLeft, 158);
+        ctx.lineTo(ZONES.headerRight, 158);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      /**
+       * Top Big-Font 2-Line Max Kinetic Karaoke Subtitle Zone (y: 215..415px, x: 96..984px, maxWidth: 888px)
+       */
+      function drawKaraokeSubtitles(scene, sceneLocalT) {
+        const words = scene.caption.split(/\s+/);
+        const fontSize = 46;
+        const lineHeight = 64;
+        const maxWidth = ZONES.captionMaxWidth;
+
+        ctx.save();
+        ctx.font = `800 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+
+        // Wrap strictly into 1 or 2 balanced lines inside maxWidth (888px)
+        const lines = [];
+        let currentLine = [];
+
+        for (let i = 0; i < words.length; i++) {
+          const w = words[i];
+          const candidate = currentLine.length === 0 ? w : `${currentLine.join(' ')} ${w}`;
+          const width = ctx.measureText(candidate).width;
+
+          if (width <= maxWidth) {
+            currentLine.push(w);
+          } else if (lines.length === 0) {
+            lines.push(currentLine);
+            currentLine = [w];
+          } else {
+            currentLine.push(w);
+          }
+        }
+        if (currentLine.length > 0 && lines.length < 2) {
+          lines.push(currentLine);
+        } else if (currentLine.length > 0 && lines.length === 2) {
+          lines[1] = lines[1].concat(currentLine);
+        }
+
+        const totalBlockH = lines.length * lineHeight;
+        const centerY = (ZONES.captionTop + ZONES.captionBottom) * 0.5;
+        const startY = centerY - totalBlockH * 0.5 + lineHeight * 0.5;
+
+        const spaceWidth = ctx.measureText(' ').width;
+        const positionedWords = [];
+
+        lines.forEach((lineWords, lineIdx) => {
+          const fullStr = lineWords.join(' ');
+          const rawWidth = ctx.measureText(fullStr).width;
+          const lineScale = rawWidth > maxWidth ? maxWidth / rawWidth : 1;
+          const y = clamp(startY + lineIdx * lineHeight, ZONES.captionTop + 34, ZONES.captionBottom - 34);
+
+          let cursorX = ZONES.captionLeft;
+          lineWords.forEach((word) => {
+            const wordW = ctx.measureText(word).width * lineScale;
+            positionedWords.push({
+              word,
+              x: cursorX,
+              y,
+              w: wordW,
+              h: fontSize,
+              lineScale
+            });
+            cursorX += wordW + spaceWidth * lineScale;
+          });
+        });
+
+        // Deterministic word-by-word karaoke sweep synced to the 6.0s scene window
+        const sweepStart = 0.22;
+        const sweepEnd = 4.95;
+        const sweepProgress = clamp((sceneLocalT - sweepStart) / (sweepEnd - sweepStart), 0, 1);
+        const activeFloatIdx = sweepProgress * positionedWords.length;
+        const enterAlpha = easeOutCubic(clamp(sceneLocalT / 0.28, 0, 1));
+
+        ctx.globalAlpha = enterAlpha;
+
+        positionedWords.forEach((pw, idx) => {
+          const spokenFactor = clamp(activeFloatIdx - idx + 0.35, 0, 1);
+          const isCurrent = idx <= activeFloatIdx && activeFloatIdx < idx + 1.12;
+          const lift = isCurrent ? -4 * Math.sin(clamp(activeFloatIdx - idx, 0, 1) * Math.PI) : 0;
+
+          ctx.save();
+          ctx.translate(pw.x, pw.y + lift);
+          if (pw.lineScale < 1) {
+            ctx.scale(pw.lineScale, 1);
+          }
+
+          // Crisp highlight badge behind active/spoken words
+          if (spokenFactor > 0.08) {
+            const padX = 10;
+            const padY = 6;
+            const boxW = pw.w / (pw.lineScale || 1) + padX * 2;
+            const boxH = pw.h + padY * 2;
+
+            ctx.save();
+            ctx.globalAlpha = (isCurrent ? 0.30 : 0.13) * spokenFactor * enterAlpha;
+            ctx.fillStyle = isCurrent ? scene.accentColor : PALETTE.cyan;
+            roundRectPath(ctx, -padX, -boxH * 0.5, boxW, boxH, 12);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          if (isCurrent) {
+            ctx.shadowColor = scene.accentColor;
+            ctx.shadowBlur = 14;
+            ctx.fillStyle = scene.accentColor === PALETTE.coral ? '#fb7185' : PALETTE.emeraldBright;
+          } else if (spokenFactor > 0.5) {
+            ctx.fillStyle = PALETTE.textPrimary;
+          } else {
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.5)';
+          }
+
+          ctx.fillText(pw.word, 0, 0);
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 5. 2.5D/3D-TILTED ISOMETRIC FLOW BOARD, CONDUITS, TOKEN BUCKET & NODES
+      // =========================================================================
+
+      /**
+       * Subtle 2.5D isometric-tilted vector circuit baseplate inside the main stage
+       */
+      function drawIsometricFlowBoard(scene, t) {
+        const bx = ZONES.stageLeft + 16;
+        const by = ZONES.stageTop + 18;
+        const bw = ZONES.stageRight - ZONES.stageLeft - 32; // 818px
+        const bh = ZONES.telemetryTop - ZONES.stageTop - 36; // 919px
+
+        ctx.save();
+
+        // 2.5D Bottom Depth Extrusion Lip
+        ctx.fillStyle = 'rgba(6, 10, 18, 0.92)';
+        roundRectPath(ctx, bx, by + 10, bw, bh, 28);
+        ctx.fill();
+
+        // Main Slate Vector Board Surface
+        ctx.fillStyle = PALETTE.boardSurface;
+        roundRectPath(ctx, bx, by, bw, bh, 28);
+        ctx.fill();
+
+        ctx.strokeStyle = PALETTE.boardBorder;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Top-left board registration header tag
+        ctx.font = '700 14px "JetBrains Mono", monospace';
+        ctx.fillStyle = PALETTE.textDim;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PIPELINE TOPOLOGY · TOKEN_BUCKET_V2', bx + 24, by + 26);
+
+        // Top-right live clock pulse badge
+        const tickOn = Math.sin(t * Math.PI * 4) > 0;
+        ctx.fillStyle = tickOn ? PALETTE.emeraldBright : PALETTE.textDim;
+        ctx.beginPath();
+        ctx.arc(bx + bw - 122, by + 26, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.textMuted;
+        ctx.textAlign = 'right';
+        ctx.fillText('CLK: 100ms', bx + bw - 24, by + 26);
+
+        ctx.restore();
+      }
+
+      /**
+       * Smooth Bezier & Orthogonal Vector Data-Flow Conduits with Directional Chevrons
+       */
+      function drawDataFlowConduits(scene, sceneLocalT, t) {
+        const isThrottling = scene.id === 2;
+        const isPriority = scene.id === 3;
+
+        ctx.save();
+
+        // 1. Vertical Drip Conduit: Drip Generator (540, 675) -> Token Bucket Top (540, 885)
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.28)';
+        ctx.lineWidth = 6;
+        ctx.setLineDash([8, 8]);
+        ctx.lineDashOffset = -t * 34;
+        ctx.beginPath();
+        ctx.moveTo(NODES.drip.x, NODES.drip.y + 42);
+        ctx.lineTo(NODES.bucket.x, NODES.bucket.y - 135);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 2. Ingress -> Bucket Admission Conduit (Cyan)
+        const ingStart = { x: NODES.ingress.x + 86, y: NODES.ingress.y + 22 };
+        const ingCtrl = { x: 385, y: 810 };
+        const ingEnd = { x: NODES.bucket.x - 95, y: NODES.bucket.y - 45 };
+
+        ctx.strokeStyle = 'rgba(6, 182, 212, 0.24)';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(ingStart.x, ingStart.y);
+        ctx.quadraticCurveTo(ingCtrl.x, ingCtrl.y, ingEnd.x, ingEnd.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = PALETTE.cyan;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([12, 10]);
+        ctx.lineDashOffset = -t * 42;
+        ctx.beginPath();
+        ctx.moveTo(ingStart.x, ingStart.y);
+        ctx.quadraticCurveTo(ingCtrl.x, ingCtrl.y, ingEnd.x, ingEnd.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 3. Bucket -> Core API 200 OK Conduit (Emerald Green)
+        const apiStart = { x: NODES.bucket.x + 95, y: NODES.bucket.y - 45 };
+        const apiCtrl = { x: 665, y: 920 };
+        const apiEnd = { x: NODES.coreApi.x - 86, y: NODES.coreApi.y + 10 };
+
+        ctx.strokeStyle = isThrottling ? 'rgba(148, 163, 184, 0.16)' : 'rgba(16, 185, 129, 0.28)';
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(apiStart.x, apiStart.y);
+        ctx.quadraticCurveTo(apiCtrl.x, apiCtrl.y, apiEnd.x, apiEnd.y);
+        ctx.stroke();
+
+        if (!isThrottling) {
+          ctx.strokeStyle = PALETTE.emerald;
+          ctx.lineWidth = 3.5;
+          ctx.setLineDash([12, 10]);
+          ctx.lineDashOffset = -t * 48;
+          ctx.beginPath();
+          ctx.moveTo(apiStart.x, apiStart.y);
+          ctx.quadraticCurveTo(apiCtrl.x, apiCtrl.y, apiEnd.x, apiEnd.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // 4. Bucket / Ingress Deflection -> 429 Backoff Queue Conduit (Coral/Amber)
+        const rejStart = { x: NODES.bucket.x + 88, y: NODES.bucket.y + 62 };
+        const rejCtrl = { x: 655, y: 1125 };
+        const rejEnd = { x: NODES.retryQueue.x - 86, y: NODES.retryQueue.y - 6 };
+
+        ctx.strokeStyle = isThrottling || isPriority ? 'rgba(244, 63, 94, 0.30)' : 'rgba(148, 163, 184, 0.14)';
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(rejStart.x, rejStart.y);
+        ctx.quadraticCurveTo(rejCtrl.x, rejCtrl.y, rejEnd.x, rejEnd.y);
+        ctx.stroke();
+
+        if (isThrottling || isPriority) {
+          ctx.strokeStyle = isPriority ? PALETTE.amber : PALETTE.coral;
+          ctx.lineWidth = 3.5;
+          ctx.setLineDash([12, 10]);
+          ctx.lineDashOffset = -t * 46;
+          ctx.beginPath();
+          ctx.moveTo(rejStart.x, rejStart.y);
+          ctx.quadraticCurveTo(rejCtrl.x, rejCtrl.y, rejEnd.x, rejEnd.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Directional flow chevrons at midpoint of each conduit
+        const midIng = evalQuadBezier(ingStart, ingCtrl, ingEnd, 0.52);
+        drawChevron(midIng.x, midIng.y, 0.46, 10, PALETTE.cyan);
+
+        const midApi = evalQuadBezier(apiStart, apiCtrl, apiEnd, 0.52);
+        drawChevron(midApi.x, midApi.y, -0.55, 10, isThrottling ? PALETTE.textDim : PALETTE.emerald);
+
+        const midRej = evalQuadBezier(rejStart, rejCtrl, rejEnd, 0.52);
+        drawChevron(midRej.x, midRej.y, 0.55, 10, isThrottling || isPriority ? PALETTE.coral : PALETTE.textDim);
+
+        ctx.restore();
+      }
+
+      /**
+       * Central 3D-Extruded Token Bucket Reservoir Vessel (`x: 540, y: 1020`)
+       * with live capacity ticks, spring water-level physics, and glowing emerald tokens
+       */
+      function drawTokenBucketReservoir(scene, sceneLocalT, t) {
+        const cx = NODES.bucket.x;
+        const cy = NODES.bucket.y;
+        const w = 176;
+        const h = 236;
+        const x = cx - w / 2;
+        const y = cy - h / 2;
+        const rx = w / 2;
+        const ry = 24;
+
+        // Smoothly interpolate token fill ratio across the 6.0s scene with spring micro-bounce
+        const prog = easeInOutCubic(clamp(sceneLocalT / 4.8, 0, 1));
+        const currentTokensFloat = lerp(scene.tokensStart, scene.tokensEnd, prog);
+        const currentTokensInt = Math.max(0, Math.round(currentTokensFloat));
+        const fillRatio = clamp(currentTokensFloat / 12, 0, 1);
+
+        // Spring slosh oscillation when tokens drop or burst drains
+        const slosh = Math.sin(t * 6.5) * 4.5 * (fillRatio > 0.04 ? 1 : 0);
+        const isEmptyThrottle = scene.id === 2 && fillRatio < 0.06;
+
+        ctx.save();
+
+        // Ambient glow behind vessel
+        const vesselGlow = ctx.createRadialGradient(cx, cy, 20, cx, cy, 175);
+        vesselGlow.addColorStop(
+          0,
+          isEmptyThrottle ? 'rgba(244, 63, 94, 0.24)' : 'rgba(16, 185, 129, 0.24)'
+        );
+        vesselGlow.addColorStop(1, 'rgba(16, 185, 129, 0)');
+        ctx.fillStyle = vesselGlow;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 175, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 1. Back Glass Cylinder Body
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.beginPath();
+        ctx.moveTo(x, y + ry);
+        ctx.lineTo(x, y + h - ry);
+        ctx.ellipse(cx, y + h - ry, rx, ry, 0, Math.PI, 0, true);
+        ctx.lineTo(x + w, y + ry);
+        ctx.ellipse(cx, y + ry, rx, ry, 0, 0, Math.PI, true);
+        ctx.closePath();
+        ctx.fill();
+
+        // 2. Emerald Liquid & Stacked Token Discs inside the Vessel
+        if (fillRatio > 0.01) {
+          const usableH = h - ry * 2.2;
+          const liquidH = usableH * fillRatio;
+          const liquidTopY = y + h - ry - liquidH + slosh;
+
+          ctx.save();
+          // Clip to cylinder interior
+          ctx.beginPath();
+          ctx.moveTo(x + 4, y + ry);
+          ctx.lineTo(x + 4, y + h - ry);
+          ctx.ellipse(cx, y + h - ry, rx - 4, ry - 2, 0, Math.PI, 0, true);
+          ctx.lineTo(x + w - 4, y + ry);
+          ctx.closePath();
+          ctx.clip();
+
+          // Emerald fluid column
+          const liqGrad = ctx.createLinearGradient(0, liquidTopY, 0, y + h);
+          liqGrad.addColorStop(0, 'rgba(52, 211, 153, 0.55)');
+          liqGrad.addColorStop(1, 'rgba(16, 185, 129, 0.85)');
+          ctx.fillStyle = liqGrad;
+          ctx.fillRect(x, liquidTopY, w, y + h - liquidTopY + 30);
+
+          // Stacked discrete emerald token discs inside reservoir
+          const discCount = Math.min(12, Math.ceil(currentTokensFloat));
+          for (let d = 0; d < discCount; d++) {
+            const col = d % 2 === 0 ? -34 : 34;
+            const row = Math.floor(d / 2);
+            const dy = y + h - ry - 14 - row * 28 + slosh * 0.4;
+            const dx = cx + col;
+
+            ctx.fillStyle = PALETTE.emeraldBright;
+            ctx.beginPath();
+            ctx.ellipse(dx, dy, 26, 9, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#064e3b';
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          }
+
+          // Top liquid meniscus ellipse
+          ctx.fillStyle = 'rgba(110, 231, 183, 0.72)';
+          ctx.beginPath();
+          ctx.ellipse(cx, liquidTopY, rx - 4, ry - 3, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        }
+
+        // 3. Front Cylinder Glass Rim, Specular Vertical Glint & 12-Token Capacity Ticks
+        ctx.strokeStyle = isEmptyThrottle ? PALETTE.coral : PALETTE.emeraldBright;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x, y + ry);
+        ctx.lineTo(x, y + h - ry);
+        ctx.ellipse(cx, y + h - ry, rx, ry, 0, Math.PI, 0, true);
+        ctx.lineTo(x + w, y + ry);
+        ctx.stroke();
+
+        // Top open aperture ellipse
+        ctx.fillStyle = 'rgba(6, 182, 212, 0.14)';
+        ctx.beginPath();
+        ctx.ellipse(cx, y + ry, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Specular vertical glass reflection bar
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+        roundRectPath(ctx, x + 16, y + ry + 14, 10, h - ry * 2 - 24, 5);
+        ctx.fill();
+
+        // Graduated Capacity Tick Marks (0..12) along right glass wall
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
+        ctx.lineWidth = 2;
+        for (let tick = 1; tick <= 6; tick++) {
+          const ty = y + h - ry - (tick / 6) * (h - ry * 2.3);
+          const tickLen = tick % 2 === 0 ? 16 : 10;
+          ctx.beginPath();
+          ctx.moveTo(x + w - tickLen - 6, ty);
+          ctx.lineTo(x + w - 6, ty);
+          ctx.stroke();
+        }
+
+        // Live Numeric Token Counter Pill inside upper vessel center
+        const pillW = 104;
+        const pillH = 34;
+        ctx.fillStyle = 'rgba(9, 14, 23, 0.88)';
+        roundRectPath(ctx, cx - pillW / 2, cy - pillH / 2, pillW, pillH, 17);
+        ctx.fill();
+        ctx.strokeStyle = isEmptyThrottle ? PALETTE.coral : PALETTE.emeraldBright;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.font = '800 17px "JetBrains Mono", monospace';
+        ctx.fillStyle = isEmptyThrottle ? PALETTE.coralLight : PALETTE.emeraldBright;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${currentTokensInt} / 12`, cx, cy + 0.5);
+
+        // 4. Scene 03 Coral-Red Shield Deflection Gate across right outlet when empty
+        if (isEmptyThrottle) {
+          const shieldPulse = 0.75 + 0.25 * Math.sin(t * 9);
+          ctx.save();
+          ctx.globalAlpha = shieldPulse;
+          ctx.strokeStyle = PALETTE.coral;
+          ctx.shadowColor = PALETTE.coral;
+          ctx.shadowBlur = 16;
+          ctx.lineWidth = 5;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x + w + 14, cy - 58);
+          ctx.lineTo(x + w + 14, cy + 16);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 5. Scene 04 Priority Reservation Divider Band inside Bucket
+        if (scene.id === 3) {
+          const resY = y + h - ry - (3 / 12) * (h - ry * 2.2);
+          ctx.save();
+          ctx.strokeStyle = PALETTE.amberLight;
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([6, 5]);
+          ctx.beginPath();
+          ctx.moveTo(x + 8, resY);
+          ctx.lineTo(x + w - 8, resY);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      /**
+       * Color-Coded Pipeline Nodes:
+       * 1. Top Token Drip Clock Generator (#34D399)
+       * 2. Left Ingress Gateway (#06B6D4)
+       * 3. Top-Right 200 OK Core API (#10B981)
+       * 4. Bottom-Right 429 Backoff Queue (#F43F5E / #F59E0B)
+       */
+      function drawPipelineNodes(scene, sceneLocalT, t) {
+        // 1. Top Drip Clock Generator Node (`x: 540, y: 635`)
+        {
+          const nx = NODES.drip.x;
+          const ny = NODES.drip.y;
+          const nw = 196;
+          const nh = 76;
+          const tickPulse = Math.pow(Math.max(0, Math.sin(t * Math.PI * 2)), 4);
+
+          ctx.save();
+          ctx.fillStyle = '#0f172a';
+          roundRectPath(ctx, nx - nw / 2, ny - nh / 2, nw, nh, 20);
+          ctx.fill();
+
+          ctx.strokeStyle = PALETTE.emeraldBright;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          // Clock icon with rotating sweep hand
+          const iconX = nx - nw / 2 + 32;
+          ctx.strokeStyle = PALETTE.emeraldBright;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(iconX, ny, 14 + tickPulse * 2, 0, Math.PI * 2);
+          ctx.stroke();
+
+          const handA = t * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(iconX, ny);
+          ctx.lineTo(iconX + Math.cos(handA) * 9, ny + Math.sin(handA) * 9);
+          ctx.stroke();
+
+          ctx.font = '800 16px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('TOKEN CLOCK', nx - nw / 2 + 56, ny - 10);
+
+          ctx.font = '700 13px "JetBrains Mono", monospace';
+          ctx.fillStyle = PALETTE.emeraldBright;
+          ctx.fillText('10 TOKENS / S', nx - nw / 2 + 56, ny + 12);
+          ctx.restore();
+        }
+
+        // 2. Left Ingress Gateway Node (`x: 245, y: 760`, Electric Cyan #06B6D4)
+        {
+          const nx = NODES.ingress.x;
+          const ny = NODES.ingress.y;
+          const nw = 176;
+          const nh = 96;
+
+          ctx.save();
+          ctx.shadowColor = 'rgba(6, 182, 212, 0.25)';
+          ctx.shadowBlur = 22;
+          ctx.fillStyle = '#0f172a';
+          roundRectPath(ctx, nx - nw / 2, ny - nh / 2, nw, nh, 22);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          ctx.strokeStyle = PALETTE.cyan;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          // Top cyan header bar
+          ctx.fillStyle = 'rgba(6, 182, 212, 0.18)';
+          roundRectPath(ctx, nx - nw / 2 + 8, ny - nh / 2 + 8, nw - 16, 28, 10);
+          ctx.fill();
+
+          ctx.font = '800 13px "JetBrains Mono", monospace';
+          ctx.fillStyle = PALETTE.cyanLight;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('INGRESS API', nx, ny - nh / 2 + 22);
+
+          ctx.font = '800 18px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.fillText(scene.id === 1 ? 'BURST SPIKE' : scene.id === 3 ? 'P0 / P1 SPLIT' : 'GATEWAY', nx, ny + 12);
+
+          ctx.font = '600 13px "JetBrains Mono", monospace';
+          ctx.fillStyle = PALETTE.textMuted;
+          ctx.fillText(scene.id === 1 ? '18 REQ / S' : 'TRAFFIC IN', nx, ny + 33);
+          ctx.restore();
+        }
+
+        // 3. Downstream 200 OK · Core API Node (`x: 785, y: 860`, Emerald Green #10B981)
+        {
+          const nx = NODES.coreApi.x;
+          const ny = NODES.coreApi.y;
+          const nw = 176;
+          const nh = 104;
+          const active = scene.id !== 2;
+
+          ctx.save();
+          if (active) {
+            ctx.shadowColor = 'rgba(16, 185, 129, 0.28)';
+            ctx.shadowBlur = 24;
+          }
+          ctx.fillStyle = '#0f172a';
+          roundRectPath(ctx, nx - nw / 2, ny - nh / 2, nw, nh, 22);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          ctx.strokeStyle = active ? PALETTE.emerald : 'rgba(148, 163, 184, 0.32)';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          ctx.fillStyle = active ? 'rgba(16, 185, 129, 0.2)' : 'rgba(148, 163, 184, 0.1)';
+          roundRectPath(ctx, nx - nw / 2 + 8, ny - nh / 2 + 8, nw - 16, 28, 10);
+          ctx.fill();
+
+          ctx.font = '800 13px "JetBrains Mono", monospace';
+          ctx.fillStyle = active ? PALETTE.emeraldBright : PALETTE.textMuted;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('200 OK', nx, ny - nh / 2 + 22);
+
+          ctx.font = '800 18px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.fillText('CORE API', nx, ny + 12);
+
+          ctx.font = '600 13px "JetBrains Mono", monospace';
+          ctx.fillStyle = active ? PALETTE.emeraldBright : PALETTE.textDim;
+          ctx.fillText(active ? 'ADMITTED' : 'IDLE (0 TOK)', nx, ny + 34);
+          ctx.restore();
+        }
+
+        // 4. Downstream 429 Retry · Backoff Queue Node (`x: 785, y: 1180`, Coral #F43F5E & Amber #F59E0B)
+        {
+          const nx = NODES.retryQueue.x;
+          const ny = NODES.retryQueue.y;
+          const nw = 176;
+          const nh = 104;
+          const isThrottling = scene.id === 2;
+          const isPriorityQueue = scene.id === 3;
+
+          ctx.save();
+          if (isThrottling || isPriorityQueue) {
+            ctx.shadowColor = isThrottling ? 'rgba(244, 63, 94, 0.32)' : 'rgba(245, 158, 11, 0.28)';
+            ctx.shadowBlur = 24;
+          }
+          ctx.fillStyle = '#0f172a';
+          roundRectPath(ctx, nx - nw / 2, ny - nh / 2, nw, nh, 22);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          ctx.strokeStyle = isThrottling
+            ? PALETTE.coral
+            : isPriorityQueue
+            ? PALETTE.amber
+            : 'rgba(148, 163, 184, 0.32)';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          ctx.fillStyle = isThrottling
+            ? 'rgba(244, 63, 94, 0.2)'
+            : isPriorityQueue
+            ? 'rgba(245, 158, 11, 0.2)'
+            : 'rgba(148, 163, 184, 0.1)';
+          roundRectPath(ctx, nx - nw / 2 + 8, ny - nh / 2 + 8, nw - 16, 28, 10);
+          ctx.fill();
+
+          ctx.font = '800 13px "JetBrains Mono", monospace';
+          ctx.fillStyle = isThrottling
+            ? PALETTE.coralLight
+            : isPriorityQueue
+            ? PALETTE.amberLight
+            : PALETTE.textMuted;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(isPriorityQueue ? 'RING BUFFER' : '429 RETRY', nx, ny - nh / 2 + 22);
+
+          ctx.font = '800 18px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.fillStyle = PALETTE.textPrimary;
+          ctx.fillText(isPriorityQueue ? 'WAIT QUEUE' : 'BACKOFF', nx, ny + 12);
+
+          // Animated Retry-After circular timer arc inside right side of badge
+          if (isThrottling || isPriorityQueue) {
+            const arcX = nx + 56;
+            const arcY = ny + 33;
+            ctx.strokeStyle = isThrottling ? PALETTE.coral : PALETTE.amber;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(arcX, arcY, 9, -Math.PI / 2, -Math.PI / 2 + ((t * 1.4) % 1) * Math.PI * 2);
+            ctx.stroke();
+          }
+
+          ctx.font = '600 13px "JetBrains Mono", monospace';
+          ctx.fillStyle = isThrottling ? PALETTE.coralLight : isPriorityQueue ? PALETTE.amberLight : PALETTE.textDim;
+          ctx.fillText(isThrottling ? 'RETRY-AFTER' : isPriorityQueue ? 'DEFERRED P1' : 'STANDBY', nx - (isThrottling || isPriorityQueue ? 12 : 0), ny + 34);
+          ctx.restore();
+        }
+      }
+
+      /**
+       * Animated Token Drops & Request Packets Moving Along Conduits
+       */
+      function drawAnimatedTokensAndPackets(scene, sceneLocalT, t) {
+        const ingStart = { x: NODES.ingress.x + 86, y: NODES.ingress.y + 22 };
+        const ingCtrl = { x: 385, y: 810 };
+        const ingEnd = { x: NODES.bucket.x - 95, y: NODES.bucket.y - 45 };
+
+        const apiStart = { x: NODES.bucket.x + 95, y: NODES.bucket.y - 45 };
+        const apiCtrl = { x: 665, y: 920 };
+        const apiEnd = { x: NODES.coreApi.x - 86, y: NODES.coreApi.y + 10 };
+
+        const rejStart = { x: NODES.bucket.x + 88, y: NODES.bucket.y + 62 };
+        const rejCtrl = { x: 655, y: 1125 };
+        const rejEnd = { x: NODES.retryQueue.x - 86, y: NODES.retryQueue.y - 6 };
+
+        // 1. Fresh Emerald Tokens Dropping from Clock Generator into Bucket
+        const dropCount = 3;
+        for (let d = 0; d < dropCount; d++) {
+          const phase = (t * 0.85 + d / dropCount) % 1;
+          const dy = lerp(NODES.drip.y + 44, NODES.bucket.y - 110, phase);
+          const dx = NODES.drip.x;
+          const alpha = Math.sin(phase * Math.PI);
+
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.shadowColor = PALETTE.emeraldBright;
+          ctx.shadowBlur = 14;
+          ctx.fillStyle = PALETTE.emeraldBright;
+          ctx.beginPath();
+          ctx.arc(dx, dy, 10, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(dx - 3, dy - 3, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 2. Incoming Request Packets (Cyan in Scenes 1-3; Amber P0 / Slate P1 in Scene 4)
+        const reqCount = scene.id === 1 || scene.id === 2 ? 6 : 3;
+        const reqSpeed = scene.id === 1 || scene.id === 2 ? 0.95 : 0.55;
+        for (let r = 0; r < reqCount; r++) {
+          const phase = (t * reqSpeed + r / reqCount) % 1;
+          const pos = evalQuadBezier(ingStart, ingCtrl, ingEnd, phase);
+          const isP0 = scene.id === 3 && r % 2 === 0;
+          const isP1 = scene.id === 3 && r % 2 === 1;
+          const pColor = isP0 ? PALETTE.amberLight : isP1 ? PALETTE.slateNode : PALETTE.cyanLight;
+
+          ctx.save();
+          ctx.translate(pos.x, pos.y);
+          ctx.shadowColor = pColor;
+          ctx.shadowBlur = 12;
+          ctx.fillStyle = pColor;
+          roundRectPath(ctx, -11, -11, 22, 22, 6);
+          ctx.fill();
+
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = PALETTE.inkDark;
+          ctx.font = '800 11px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(isP0 ? 'P0' : isP1 ? 'P1' : 'RQ', 0, 0.5);
+          ctx.restore();
+        }
+
+        // 3. Admitted Paired [Request + Emerald Token] Packets Surging to 200 OK Core API
+        if (scene.id !== 2) {
+          const outCount = scene.id === 1 ? 5 : 2;
+          const outSpeed = scene.id === 1 ? 0.92 : 0.55;
+          for (let a = 0; a < outCount; a++) {
+            const phase = (t * outSpeed + a / outCount) % 1;
+            const pos = evalQuadBezier(apiStart, apiCtrl, apiEnd, phase);
+            const reqColor = scene.id === 3 ? PALETTE.amberLight : PALETTE.cyanLight;
+
+            ctx.save();
+            ctx.translate(pos.x, pos.y);
+            // Paired dual-core pill: Request + Emerald Token fused together
+            ctx.shadowColor = PALETTE.emerald;
+            ctx.shadowBlur = 14;
+            ctx.fillStyle = PALETTE.emerald;
+            roundRectPath(ctx, -16, -11, 32, 22, 11);
+            ctx.fill();
+
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = reqColor;
+            ctx.beginPath();
+            ctx.arc(-6, 0, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(6, 0, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        // 4. Throttled / Deferred Packets Deflecting to 429 Backoff / Wait Queue
+        if (scene.id === 2 || scene.id === 3) {
+          const rejCount = scene.id === 2 ? 5 : 3;
+          const rejSpeed = scene.id === 2 ? 0.9 : 0.52;
+          for (let j = 0; j < rejCount; j++) {
+            const phase = (t * rejSpeed + j / rejCount) % 1;
+            const pos = evalQuadBezier(rejStart, rejCtrl, rejEnd, phase);
+            const rColor = scene.id === 2 ? PALETTE.coral : PALETTE.slateNode;
+
+            ctx.save();
+            ctx.translate(pos.x, pos.y);
+            ctx.shadowColor = rColor;
+            ctx.shadowBlur = 12;
+            ctx.fillStyle = rColor;
+            roundRectPath(ctx, -12, -11, 24, 22, 6);
+            ctx.fill();
+
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '800 10px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(scene.id === 2 ? '429' : 'P1', 0, 0.5);
+            ctx.restore();
+          }
+        }
+      }
+
+      /**
+       * Crisp SVG-Style Vector Leader Callouts with Terminal Dots (Clamped inside Stage)
+       */
+      function drawVectorLeaderCallouts(scene, sceneLocalT) {
+        scene.callouts.forEach((c, idx) => {
+          const anim = easeOutBack(clamp((sceneLocalT - (0.22 + idx * 0.22)) / 0.45, 0, 1));
+          if (anim <= 0.01) return;
+
+          ctx.save();
+          ctx.globalAlpha = clamp(anim, 0, 1);
+
+          const shelfLen = 22;
+          const endX = c.align === 'right' ? c.ex - shelfLen : c.ex + shelfLen;
+
+          ctx.strokeStyle = c.color;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(c.tx, c.ty);
+          ctx.lineTo(c.ex, c.ey);
+          ctx.lineTo(endX, c.ey);
+          ctx.stroke();
+
+          // Terminal target ring & dot
+          ctx.fillStyle = PALETTE.inkDark;
+          ctx.beginPath();
+          ctx.arc(c.tx, c.ty, 6.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = c.color;
+          ctx.beginPath();
+          ctx.arc(c.tx, c.ty, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Measure & clamp pill tag strictly inside [125..955, 505..1435]
+          ctx.font = '800 14px "JetBrains Mono", monospace';
+          const textW = ctx.measureText(c.label).width;
+          const pillW = textW + 26;
+          const pillH = 32;
+
+          let pillX = c.align === 'right' ? endX - pillW : endX;
+          let pillY = c.ey - pillH / 2;
+
+          pillX = clamp(pillX, ZONES.stageLeft + 14, ZONES.stageRight - pillW - 14);
+          pillY = clamp(pillY, ZONES.stageTop + 14, ZONES.telemetryTop - pillH - 14);
+
+          ctx.fillStyle = 'rgba(9, 14, 23, 0.94)';
+          roundRectPath(ctx, pillX, pillY, pillW, pillH, 16);
+          ctx.fill();
+
+          ctx.strokeStyle = c.color;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = c.color;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(c.label, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+
+          ctx.restore();
+        });
+      }
+
+      // =========================================================================
+      // 6. BOTTOM ANCHORED FLAT-VECTOR TELEMETRY STRIP (y: 1450..1620px, x: 135..945px)
+      // =========================================================================
+      function drawBottomTelemetryStrip(scene, sceneLocalT) {
+        const x = ZONES.telemetryLeft;
+        const y = ZONES.telemetryTop;
+        const w = ZONES.telemetryRight - ZONES.telemetryLeft; // 810px
+        const h = ZONES.telemetryBottom - ZONES.telemetryTop; // 170px
+
+        const enter = easeOutCubic(clamp(sceneLocalT / 0.35, 0, 1));
+        const prog = easeInOutCubic(clamp(sceneLocalT / 4.8, 0, 1));
+        const liveTokens = Math.max(0, Math.round(lerp(scene.tokensStart, scene.tokensEnd, prog)));
+
+        ctx.save();
+
+        // Crisp flat-vector slate telemetry card container
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.95)';
+        roundRectPath(ctx, x, y, w, h, 24);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.globalAlpha = enter;
+
+        // Top mini header inside telemetry strip
+        ctx.font = '800 14px "JetBrains Mono", monospace';
+        ctx.fillStyle = PALETTE.textMuted;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('LIVE RATE-LIMITER TELEMETRY', x + 24, y + 24);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = scene.accentColor;
+        ctx.fillText(`STAGE 0${scene.id + 1} / 04`, x + w - 24, y + 24);
+
+        // 4 Color-Coded State Pills Row
+        const pills = [
+          {
+            label: 'REFILL RATE',
+            value: scene.refillText,
+            color: PALETTE.emeraldBright,
+            active: scene.id === 0
+          },
+          {
+            label: 'BUCKET TOKENS',
+            value: `${liveTokens} / 12`,
+            color: liveTokens === 0 ? PALETTE.coral : PALETTE.cyanLight,
+            active: scene.id === 0 || scene.id === 1
+          },
+          {
+            label: 'ALLOWED 200',
+            value: scene.allowedText,
+            color: PALETTE.emerald,
+            active: scene.id === 1 || scene.id === 3
+          },
+          {
+            label: 'THROTTLED 429',
+            value: scene.throttledText,
+            color: scene.id === 3 ? PALETTE.amberLight : PALETTE.coralLight,
+            active: scene.id === 2 || scene.id === 3
+          }
+        ];
+
+        const innerW = w - 48;
+        const gap = 14;
+        const pillW = (innerW - gap * (pills.length - 1)) / pills.length;
+        const pillH = 104;
+        const pillY = y + 46;
+
+        pills.forEach((p, idx) => {
+          const px = x + 24 + idx * (pillW + gap);
+
+          ctx.save();
+          ctx.fillStyle = p.active ? 'rgba(30, 41, 59, 0.95)' : 'rgba(15, 23, 42, 0.72)';
+          roundRectPath(ctx, px, pillY, pillW, pillH, 16);
+          ctx.fill();
+
+          ctx.strokeStyle = p.active ? p.color : 'rgba(148, 163, 184, 0.18)';
+          ctx.lineWidth = p.active ? 2.5 : 1.5;
+          ctx.stroke();
+
+          // Top colored indicator bar inside pill
+          ctx.fillStyle = p.color;
+          roundRectPath(ctx, px + 14, pillY + 12, pillW - 28, 6, 3);
+          ctx.fill();
+
+          // Metric label
+          ctx.font = '700 12px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.fillStyle = PALETTE.textMuted;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(p.label, px + pillW / 2, pillY + 42, pillW - 14);
+
+          // Metric value
+          ctx.font = '800 20px "JetBrains Mono", monospace';
+          ctx.fillStyle = p.color;
+          ctx.fillText(p.value, px + pillW / 2, pillY + 76, pillW - 14);
+
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. SUBTLE PAUSE INDICATOR (CANVAS-DRAWN, ZERO HTML BUTTONS)
+      // =========================================================================
+      function drawPausedOverlay() {
+        if (isPlaying) return;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(9, 14, 23, 0.92)';
+        roundRectPath(ctx, VIRTUAL_W / 2 - 155, 1730, 310, 56, 28);
+        ctx.fill();
+
+        ctx.strokeStyle = PALETTE.cyan;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.font = '800 20px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED · TAP TO RESUME', VIRTUAL_W / 2, 1758);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. MASTER FRAME RENDERER & DETERMINISTIC ANIMATION LOOP
+      // =========================================================================
+      function getCurrentScene(t) {
+        const wrapped = ((t % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
+        const idx = Math.min(SCENES.length - 1, Math.floor(wrapped / SCENE_DURATION));
+        const scene = SCENES[idx];
+        return {
+          scene,
+          localT: wrapped - scene.start,
+          wrapped
+        };
+      }
+
+      function renderFrame(t) {
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const { scene, localT, wrapped } = getCurrentScene(t);
+
+        // 1. Deep navy-slate architectural dot-grid backdrop (#0D131F)
+        drawArchitecturalBackdrop(wrapped);
+
+        // 2. Top multi-stop progress hairline (y: 0..4px)
+        drawTopProgressBar(wrapped);
+
+        // 3. Top Topic & Scene Header (y: 52..146px, x: 96..984px)
+        drawTopHeader(scene, localT);
+
+        // 4. Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px)
+        drawKaraokeSubtitles(scene, localT);
+
+        // 5. Clipped Downward-Shifted Main 2D Visualization & 3D-Tilted Data Flow Stage (y: 495..1650px)
+        ctx.save();
+        roundRectPath(
+          ctx,
+          ZONES.stageLeft,
+          ZONES.stageTop,
+          ZONES.stageRight - ZONES.stageLeft,
+          ZONES.stageBottom - ZONES.stageTop,
+          28
+        );
+        ctx.clip();
+
+        // 2.5D isometric-tilted vector flow board
+        drawIsometricFlowBoard(scene, wrapped);
+
+        // Smooth bezier data-flow conduits & directional chevrons
+        drawDataFlowConduits(scene, localT, wrapped);
+
+        // Central 3D-extruded Token Bucket Reservoir with liquid spring physics
+        drawTokenBucketReservoir(scene, localT, wrapped);
+
+        // Color-coded pipeline nodes (Token Clock, Ingress, 200 OK Core API, 429 Retry Queue)
+        drawPipelineNodes(scene, localT, wrapped);
+
+        // Animated emerald tokens & request packets along conduits
+        drawAnimatedTokensAndPackets(scene, localT, wrapped);
+
+        // Crisp SVG-style vector leader callouts with terminal dots
+        drawVectorLeaderCallouts(scene, localT);
+
+        // Bottom anchored flat-vector telemetry strip (y: 1450..1620px, x: 135..945px)
+        drawBottomTelemetryStrip(scene, localT);
+
+        ctx.restore();
+
+        // 6. Subtle pause indicator if paused
+        drawPausedOverlay();
+
+        ctx.restore();
+      }
+
+      function animate(timestamp) {
+        try {
+          if (lastTimestamp === null) {
+            lastTimestamp = timestamp;
+          }
+          const dt = Math.min(0.1, Math.max(0, (timestamp - lastTimestamp) / 1000));
+          lastTimestamp = timestamp;
+
+          if (isPlaying) {
+            simTime = (simTime + dt) % LOOP_DURATION;
+          }
+
+          renderFrame(simTime);
+        } catch (err) {
+          console.error('Animation loop error:', err);
+        }
+        requestAnimationFrame(animate);
+      }
+
+      window.onload = function () {
+        resizeCanvas();
+        renderFrame(0);
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>

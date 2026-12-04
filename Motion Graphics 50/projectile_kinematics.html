@@ -1,0 +1,1542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PROJECTILE KINEMATICS</title>
+  <style>
+    /* Full-bleed dark-navy letterbox backdrop with zero UI buttons or chrome */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #061124;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    #blueprint-viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      display: block;
+      box-shadow: 0 32px 96px rgba(0, 0, 0, 0.88), 0 0 0 1px rgba(56, 189, 248, 0.22);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <div id="blueprint-viewport">
+    <canvas id="blueprintCanvas"></canvas>
+  </div>
+
+  <script>
+    /**
+     * PROJECTILE KINEMATICS
+     * 100% Silent, Audio-Free, Zero-UI-Button 9:16 (1080x1920) Physics Blueprint Reel
+     * Click or tap anywhere on the canvas to pause/resume cleanly.
+     */
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL DIMENSIONS & STRICT SPATIAL ARCHITECTURE (1080 x 1920)
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+
+      const ZONES = {
+        progressH: 4,
+
+        // Top Topic & Scene Header (x: 96..984px, maxW = 888px)
+        headerXMin: 96,
+        headerXMax: 984,
+        headerMaxW: 888,
+        headerLine1Y: 75,     // y: 52..98px
+        headerLine2Y: 126,    // y: 106..146px
+
+        // Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px, x: 96..984px)
+        subtitleXMin: 96,
+        subtitleXMax: 984,
+        subtitleMaxW: 888,
+        subtitleYMin: 215,
+        subtitleYMax: 415,
+
+        // Downward-Shifted Central Blueprint Stage (x: 115..965px, y: 495..1650px)
+        stageXMin: 115,
+        stageXMax: 965,
+        stageYMin: 495,
+        stageYMax: 1650,
+        stageW: 850,          // 965 - 115
+        stageH: 1155,         // 1650 - 495
+        stageCenterX: 540,
+        stageCenterY: 1072.5
+      };
+
+      // Cyanotype Physics Blueprint Palette
+      const PALETTE = {
+        letterbox: '#061529',
+        bgDeep: '#061529',
+        bgMid: '#081d38',
+        bgGlow: '#0a2342',
+        iceWhite: '#F0F7FF',
+        iceMuted: '#E2E8F0',
+        cyan: '#38BDF8',
+        cyanDim: 'rgba(56, 189, 248, 0.35)',
+        amber: '#F59E0B',
+        coral: '#FB7185',
+        emerald: '#10B981',
+        violet: '#A78BFA',
+        panelBg: 'rgba(6, 21, 41, 0.92)'
+      };
+
+      const FONT_SANS = '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+      const FONT_MONO = '"JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace';
+
+      // =========================================================================
+      // 2. MASTER 16.0-SECOND SEAMLESS LOOP & SCENE TIMELINE
+      // =========================================================================
+      const LOOP_DURATION = 16.0;
+
+      const SCENES = [
+        {
+          id: 1,
+          start: 0.0,
+          end: 4.0,
+          label: 'Scene 01 · Launch Vector & Components',
+          subtitle: 'Split initial launch speed into horizontal and vertical vectors.'
+        },
+        {
+          id: 2,
+          start: 4.0,
+          end: 8.0,
+          label: 'Scene 02 · Parabolic Apex & Gravity',
+          subtitle: 'Gravity pulls downward while horizontal velocity stays constant.'
+        },
+        {
+          id: 3,
+          start: 8.0,
+          end: 12.0,
+          label: 'Scene 03 · Angle Sweep & Max Range',
+          subtitle: 'Complementary angles tie while forty-five degrees maximizes range.'
+        },
+        {
+          id: 4,
+          start: 12.0,
+          end: 16.0,
+          label: 'Scene 04 · Energy Conservation Loop',
+          subtitle: 'Kinetic and potential energy trade places without losing total energy.'
+        }
+      ];
+
+      // =========================================================================
+      // 3. CANVAS SETUP & HIGH-DPI RESPONSIVE SCALING
+      // =========================================================================
+      const canvas = document.getElementById('blueprintCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      let dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+
+      // Subtle pre-baked blueprint paper grain texture
+      const grainCanvas = document.createElement('canvas');
+      grainCanvas.width = 240;
+      grainCanvas.height = 240;
+      const gCtx = grainCanvas.getContext('2d');
+      (function generatePaperGrain() {
+        const img = gCtx.createImageData(240, 240);
+        const d = img.data;
+        let seed = 4219;
+        for (let i = 0; i < d.length; i += 4) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const v = (seed & 255);
+          d[i] = 180 + (v % 60);
+          d[i + 1] = 215 + (v % 40);
+          d[i + 2] = 255;
+          d[i + 3] = 7;
+        }
+        gCtx.putImageData(img, 0, 0);
+      })();
+      let grainPattern = null;
+
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const targetRatio = LOGICAL_W / LOGICAL_H;
+        const windowRatio = vw / vh;
+
+        let displayW, displayH;
+        if (windowRatio < targetRatio) {
+          displayW = vw;
+          displayH = vw / targetRatio;
+        } else {
+          displayH = vh;
+          displayW = vh * targetRatio;
+        }
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.style.width = `${Math.floor(displayW)}px`;
+        canvas.style.height = `${Math.floor(displayH)}px`;
+        canvas.width = Math.round(LOGICAL_W * dpr);
+        canvas.height = Math.round(LOGICAL_H * dpr);
+        grainPattern = ctx.createPattern(grainCanvas, 'repeat');
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 4. DETERMINISTIC MATH, EASING & BALLISTIC PHYSICS ENGINE
+      // =========================================================================
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function smoothstep(e0, e1, x) {
+        const t = clamp((x - e0) / (e1 - e0), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      function easeOutCubic(t) {
+        const p = clamp(t, 0, 1) - 1;
+        return p * p * p + 1;
+      }
+
+      function easeInOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function easeSpring(t) {
+        const x = clamp(t, 0, 1);
+        const c4 = (2 * Math.PI) / 3.1;
+        return x === 0
+          ? 0
+          : x === 1
+            ? 1
+            : Math.pow(2, -8.5 * x) * Math.sin((x * 10 - 0.75) * c4) + 1;
+      }
+
+      // Physical Ballistic Constants (v0 = 40.0 m/s, g = 9.81 m/s^2)
+      const V0 = 40.0;
+      const GRAVITY = 9.81;
+      const R_MAX_METERS = (V0 * V0) / GRAVITY; // 163.10 m at 45 deg
+      const H_MAX_45_METERS = (V0 * V0 * 0.5) / (2 * GRAVITY); // 40.77 m at 45 deg
+
+      // Blueprint Stage Coordinate Mapping (strictly inside x: 115..965, y: 495..1650)
+      const STAGE_ORIGIN = { x: 210, y: 1295 };
+      const MAX_AXIS_W = 695; // 210 + 695 = 905 (safe margin inside x: 965)
+      const MAX_AXIS_H = 665; // 1295 - 665 = 630 (safe margin inside y: 495)
+      const PX_PER_METER_X = MAX_AXIS_W / 172.0; // ~4.04 px/m -> 163.1m = 659px
+      const PX_PER_METER_Y = 12.2;               // 40.77m = 497px -> apex at y = 798px
+
+      /**
+       * Evaluates ballistic state at normalized flight fraction u in [0..1] for launch angle thetaRad
+       */
+      function evalBallistic(thetaRad, u) {
+        const cosT = Math.cos(thetaRad);
+        const sinT = Math.sin(thetaRad);
+        const tFlight = (2 * V0 * sinT) / GRAVITY;
+        const t = clamp(u, 0, 1) * tFlight;
+
+        const xm = V0 * cosT * t;
+        const ym = Math.max(0, V0 * sinT * t - 0.5 * GRAVITY * t * t);
+
+        const vx = V0 * cosT;
+        const vy = V0 * sinT - GRAVITY * t;
+        const speed = Math.hypot(vx, vy);
+
+        // Energy fractions (normalized to total initial kinetic energy E0 = 0.5 * m * V0^2)
+        const keFrac = clamp((speed * speed) / (V0 * V0), 0, 1);
+        const peFrac = clamp(1.0 - keFrac, 0, 1);
+
+        const sx = clamp(STAGE_ORIGIN.x + xm * PX_PER_METER_X, ZONES.stageXMin + 12, ZONES.stageXMax - 12);
+        const sy = clamp(STAGE_ORIGIN.y - ym * PX_PER_METER_Y, ZONES.stageYMin + 12, ZONES.stageYMax - 12);
+
+        return {
+          t,
+          tFlight,
+          xm,
+          ym,
+          vx,
+          vy,
+          speed,
+          keFrac,
+          peFrac,
+          x: sx,
+          y: sy
+        };
+      }
+
+      // =========================================================================
+      // 5. TECHNICAL VECTOR PRIMITIVES (ARROWS, GIMBAL 3D, DIMENSIONS, CALLOUTS)
+      // =========================================================================
+      /**
+       * Draws a crisp blueprint vector arrow with triangular arrowhead and optional label
+       */
+      function drawVectorArrow(ctx, x1, y1, x2, y2, opts = {}) {
+        const {
+          color = PALETTE.amber,
+          width = 4.0,
+          headLen = 16,
+          headWidth = 10,
+          dashed = false,
+          glow = true,
+          alpha = 1.0
+        } = opts;
+
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy);
+        if (len < 3 || alpha <= 0.01) return;
+
+        const ux = dx / len;
+        const uy = dy / len;
+        const nx = -uy;
+        const ny = ux;
+        const effectiveHead = Math.min(headLen, len * 0.45);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        if (glow) {
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 10;
+        }
+
+        if (dashed) {
+          ctx.setLineDash([8, 6]);
+        }
+
+        // Shaft stopping cleanly at base of arrowhead
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2 - ux * (effectiveHead * 0.75), y2 - uy * (effectiveHead * 0.75));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Filled sharp engineering arrowhead
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - ux * effectiveHead + nx * (headWidth * 0.5), y2 - uy * effectiveHead + ny * (headWidth * 0.5));
+        ctx.lineTo(x2 - ux * effectiveHead - nx * (headWidth * 0.5), y2 - uy * effectiveHead - ny * (headWidth * 0.5));
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      /**
+       * Draws an engineering crosshair (+) with optional concentric reticle ring
+       */
+      function drawEngineeringCrosshair(ctx, cx, cy, radius = 12, color = PALETTE.cyan, alpha = 1.0, ring = true) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.8;
+
+        ctx.beginPath();
+        ctx.moveTo(cx - radius, cy);
+        ctx.lineTo(cx + radius, cy);
+        ctx.moveTo(cx, cy - radius);
+        ctx.lineTo(cx, cy + radius);
+        ctx.stroke();
+
+        if (ring) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius * 0.65, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      /**
+       * Draws a pseudo-3D isometric/perspective ground plane grid under the trajectory
+       */
+      function drawPerspectiveGroundPlane3D(ctx, originX, originY, widthPx, alpha = 1.0) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        const depthY = 58;
+        const skewX = -36;
+        const cols = 10;
+        const rows = 4;
+
+        // Subtle cyan isometric ground fill
+        const planeGrad = ctx.createLinearGradient(0, originY, 0, originY + depthY);
+        planeGrad.addColorStop(0.0, 'rgba(56, 189, 248, 0.14)');
+        planeGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.02)');
+        ctx.fillStyle = planeGrad;
+        ctx.beginPath();
+        ctx.moveTo(originX, originY);
+        ctx.lineTo(originX + widthPx, originY);
+        ctx.lineTo(originX + widthPx + skewX, originY + depthY);
+        ctx.lineTo(originX + skewX, originY + depthY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Depth grid rulings
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.26)';
+        ctx.lineWidth = 1.2;
+
+        for (let r = 0; r <= rows; r++) {
+          const f = r / rows;
+          const y = originY + f * depthY;
+          const xStart = originX + f * skewX;
+          ctx.beginPath();
+          ctx.moveTo(xStart, y);
+          ctx.lineTo(xStart + widthPx, y);
+          ctx.stroke();
+        }
+
+        for (let c = 0; c <= cols; c++) {
+          const f = c / cols;
+          const xTop = originX + f * widthPx;
+          ctx.beginPath();
+          ctx.moveTo(xTop, originY);
+          ctx.lineTo(xTop + skewX, originY + depthY);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      /**
+       * Draws the 3D-shaded precision ballistic launcher gimbal at (ox, oy) elevated to thetaRad
+       */
+      function drawLauncherGimbal3D(ctx, ox, oy, thetaRad, recoil = 0.0, alpha = 1.0) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // 1. Isometric 3D Base Pedestal Plate
+        ctx.fillStyle = '#0D2854';
+        ctx.strokeStyle = PALETTE.cyan;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(ox - 42, oy + 12);
+        ctx.lineTo(ox + 34, oy + 12);
+        ctx.lineTo(ox + 22, oy + 26);
+        ctx.lineTo(ox - 54, oy + 26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 2. Elevation Trunnion A-Frame Support
+        ctx.fillStyle = '#13356E';
+        ctx.beginPath();
+        ctx.moveTo(ox - 24, oy + 12);
+        ctx.lineTo(ox, oy - 14);
+        ctx.lineTo(ox + 22, oy + 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 3. Rotating Barrel Tube aligned along -thetaRad
+        ctx.save();
+        ctx.translate(ox, oy);
+        ctx.rotate(-thetaRad);
+
+        const barrelLen = 68 - recoil * 12;
+        const barrelRad = 11;
+
+        const barrelGrad = ctx.createLinearGradient(0, -barrelRad, 0, barrelRad);
+        barrelGrad.addColorStop(0.0, '#7DD3FC');
+        barrelGrad.addColorStop(0.45, '#0284C7');
+        barrelGrad.addColorStop(1.0, '#082F49');
+
+        ctx.fillStyle = barrelGrad;
+        ctx.strokeStyle = PALETTE.iceWhite;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(-14, -barrelRad, barrelLen, barrelRad * 2, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        // Muzzle collar ring
+        ctx.fillStyle = PALETTE.amber;
+        ctx.fillRect(barrelLen - 22, -barrelRad - 2, 7, (barrelRad + 2) * 2);
+
+        ctx.restore();
+
+        // 4. Center Trunnion Pivot Hub
+        ctx.fillStyle = '#081833';
+        ctx.strokeStyle = PALETTE.amber;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      /**
+       * Draws a glowing multi-ring blueprint projectile reticle at (px, py)
+       */
+      function drawProjectileReticle(ctx, px, py, color = PALETTE.amber, radius = 11, alpha = 1.0) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Outer translucent pulse halo
+        ctx.fillStyle = color;
+        ctx.globalAlpha = alpha * 0.24;
+        ctx.beginPath();
+        ctx.arc(px, py, radius * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp concentric ring
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(px, py, radius * 1.35, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Solid luminous core
+        ctx.fillStyle = PALETTE.iceWhite;
+        ctx.beginPath();
+        ctx.arc(px, py, radius * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      /**
+       * Draws a clamped technical blueprint formula callout box with leader line
+       */
+      function drawBlueprintCallout(ctx, targetX, targetY, boxX, boxY, title, formula, accent = PALETTE.cyan, alpha = 1.0, boxW = 278) {
+        if (alpha <= 0.02) return;
+        const boxH = 66;
+        const cx = clamp(boxX, ZONES.stageXMin + 14, ZONES.stageXMax - boxW - 14);
+        const cy = clamp(boxY, ZONES.stageYMin + 14, ZONES.stageYMax - boxH - 14);
+
+        const attachX = targetX > cx + boxW * 0.5 ? cx + boxW : cx;
+        const attachY = cy + boxH * 0.5;
+        const elbowX = lerp(targetX, attachX, 0.55);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Leader line & target node
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(targetX, targetY);
+        ctx.lineTo(elbowX, attachY);
+        ctx.lineTo(attachX, attachY);
+        ctx.stroke();
+
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.arc(targetX, targetY, 5.0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Blueprint drafting callout box
+        ctx.fillStyle = PALETTE.panelBg;
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(cx, cy, boxW, boxH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // Corner ticks inside box
+        ctx.fillStyle = accent;
+        ctx.fillRect(cx, cy + 8, 4, boxH - 16);
+
+        ctx.fillStyle = PALETTE.iceMuted;
+        ctx.font = `700 14px ${FONT_MONO}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(title, cx + 14, cy + 10);
+
+        ctx.fillStyle = PALETTE.iceWhite;
+        ctx.font = `800 19px ${FONT_MONO}`;
+        ctx.fillText(formula, cx + 14, cy + 33);
+
+        ctx.restore();
+      }
+
+      /**
+       * Draws an architectural dimension ruler (|<--- label --->|) between (x1, y) and (x2, y)
+       */
+      function drawDimensionRuler(ctx, x1, x2, y, label, color = PALETTE.emerald, alpha = 1.0) {
+        if (alpha <= 0.02 || Math.abs(x2 - x1) < 20) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = 2.0;
+
+        // Vertical extension ticks
+        ctx.beginPath();
+        ctx.moveTo(x1, y - 14);
+        ctx.lineTo(x1, y + 14);
+        ctx.moveTo(x2, y - 14);
+        ctx.lineTo(x2, y + 14);
+        ctx.stroke();
+
+        // Horizontal dimension line with inward arrowheads
+        ctx.beginPath();
+        ctx.moveTo(x1, y);
+        ctx.lineTo(x2, y);
+        ctx.stroke();
+
+        // Left & right arrowheads
+        ctx.beginPath();
+        ctx.moveTo(x1, y);
+        ctx.lineTo(x1 + 11, y - 5);
+        ctx.lineTo(x1 + 11, y + 5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(x2, y);
+        ctx.lineTo(x2 - 11, y - 5);
+        ctx.lineTo(x2 - 11, y + 5);
+        ctx.closePath();
+        ctx.fill();
+
+        // Centered formula pill over dimension line
+        ctx.font = `800 18px ${FONT_MONO}`;
+        const textW = ctx.measureText(label).width;
+        const midX = (x1 + x2) * 0.5;
+        ctx.fillStyle = PALETTE.bgDeep;
+        ctx.fillRect(midX - textW * 0.5 - 10, y - 13, textW + 20, 26);
+
+        ctx.fillStyle = color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, midX, y + 1);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. CYANOTYPE BLUEPRINT GRID BACKDROP & TOP KARAOKE CHROME
+      // =========================================================================
+      function renderBlueprintBackdrop(ctx) {
+        // Deep Prussian-blue cyanotype gradient (#061529 -> #0a2342)
+        const bgGrad = ctx.createRadialGradient(
+          ZONES.stageCenterX, 1040, 100,
+          ZONES.stageCenterX, 1040, 1300
+        );
+        bgGrad.addColorStop(0.0, PALETTE.bgGlow);
+        bgGrad.addColorStop(0.55, PALETTE.bgMid);
+        bgGrad.addColorStop(1.0, PALETTE.bgDeep);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Subtle cyanotype paper grain overlay
+        if (grainPattern) {
+          ctx.save();
+          ctx.fillStyle = grainPattern;
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+          ctx.restore();
+        }
+
+        // Minor 24px drafting sub-grid lines
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.065)';
+        ctx.lineWidth = 1.0;
+        for (let x = 24; x < LOGICAL_W; x += 24) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, LOGICAL_H);
+          ctx.stroke();
+        }
+        for (let y = 24; y < LOGICAL_H; y += 24) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(LOGICAL_W, y);
+          ctx.stroke();
+        }
+
+        // Major 120px engineering grid lines
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.15)';
+        ctx.lineWidth = 1.4;
+        for (let x = 60; x < LOGICAL_W; x += 120) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, LOGICAL_H);
+          ctx.stroke();
+        }
+        for (let y = 40; y < LOGICAL_H; y += 120) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(LOGICAL_W, y);
+          ctx.stroke();
+        }
+
+        // Outer architectural blueprint border frame & millimeter ruler ticks
+        const bx = 42, by = 28, bw = LOGICAL_W - 84, bh = LOGICAL_H - 56;
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+        ctx.lineWidth = 2.0;
+        ctx.strokeRect(bx, by, bw, bh);
+
+        // Millimeter tick marks along left & right outer blueprint border
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+        ctx.lineWidth = 1.2;
+        for (let ty = by + 40; ty < by + bh - 20; ty += 24) {
+          const isMajor = (ty - by) % 120 === 0;
+          const tickLen = isMajor ? 12 : 6;
+          ctx.beginPath();
+          ctx.moveTo(bx, ty);
+          ctx.lineTo(bx + tickLen, ty);
+          ctx.moveTo(bx + bw, ty);
+          ctx.lineTo(bx + bw - tickLen, ty);
+          ctx.stroke();
+        }
+
+        // Corner engineering registration crosshairs (in top & bottom buffer margins)
+        drawEngineeringCrosshair(ctx, 74, 52, 10, 'rgba(56, 189, 248, 0.45)', 1, true);
+        drawEngineeringCrosshair(ctx, LOGICAL_W - 74, 52, 10, 'rgba(56, 189, 248, 0.45)', 1, true);
+        drawEngineeringCrosshair(ctx, 74, LOGICAL_H - 52, 10, 'rgba(56, 189, 248, 0.45)', 1, true);
+        drawEngineeringCrosshair(ctx, LOGICAL_W - 74, LOGICAL_H - 52, 10, 'rgba(56, 189, 248, 0.45)', 1, true);
+
+        ctx.restore();
+      }
+
+      /**
+       * Renders Top Progress Hairline (y: 0..4px), Topic & Scene Header (y: 52..146px),
+       * and Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px).
+       */
+      function renderTopHeaderAndSubtitles(ctx, elapsed, currentScene) {
+        // 1. Top Progress Hairline (y: 0..4px)
+        const globalProg = clamp(elapsed / LOOP_DURATION, 0, 1);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+        ctx.fillRect(0, 0, LOGICAL_W, ZONES.progressH);
+
+        const progGrad = ctx.createLinearGradient(0, 0, LOGICAL_W, 0);
+        progGrad.addColorStop(0.0, PALETTE.cyan);
+        progGrad.addColorStop(0.5, PALETTE.amber);
+        progGrad.addColorStop(1.0, PALETTE.coral);
+        ctx.fillStyle = progGrad;
+        ctx.fillRect(0, 0, LOGICAL_W * globalProg, ZONES.progressH);
+
+        // 2. Top Topic & Scene Header (strictly inside x: 96..984px)
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // Line 1: Topic Name (y: 52..98px -> center y: 75)
+        const topicText = 'PROJECTILE KINEMATICS';
+        let topicSize = 38;
+        ctx.font = `900 ${topicSize}px ${FONT_SANS}`;
+        while (ctx.measureText(topicText).width > ZONES.headerMaxW && topicSize > 24) {
+          topicSize -= 1;
+          ctx.font = `900 ${topicSize}px ${FONT_SANS}`;
+        }
+        ctx.fillStyle = PALETTE.iceWhite;
+        ctx.fillText(topicText, LOGICAL_W * 0.5, ZONES.headerLine1Y);
+
+        // Line 2: Simple Scene Number & Name (y: 106..146px -> center y: 126)
+        const sceneText = currentScene.label;
+        let sceneSize = 25;
+        ctx.font = `600 ${sceneSize}px ${FONT_SANS}`;
+        while (ctx.measureText(sceneText).width > ZONES.headerMaxW && sceneSize > 18) {
+          sceneSize -= 1;
+          ctx.font = `600 ${sceneSize}px ${FONT_SANS}`;
+        }
+        ctx.fillStyle = PALETTE.cyan;
+        ctx.fillText(sceneText, LOGICAL_W * 0.5, ZONES.headerLine2Y);
+
+        // Subtle blueprint rule in spacing gap (y: 175px)
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(ZONES.headerXMin + 60, 175);
+        ctx.lineTo(ZONES.headerXMax - 60, 175);
+        ctx.stroke();
+        ctx.restore();
+
+        // 3. Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px, x: 96..984px)
+        renderKineticKaraokeSubtitles(ctx, elapsed, currentScene);
+      }
+
+      /**
+       * Renders strictly 1–2 lines of bold geometric typography ([42px..56px])
+       * inside x: 96..984px (maxWidth 888px) with deterministic word-by-word karaoke highlight.
+       */
+      function renderKineticKaraokeSubtitles(ctx, elapsed, scene) {
+        const words = scene.subtitle.split(' ');
+        const sceneDur = scene.end - scene.start;
+        const sceneLocal = clamp(elapsed - scene.start, 0, sceneDur);
+        const sceneNorm = clamp(sceneLocal / sceneDur, 0, 1);
+
+        const activeCursor = sceneNorm * (words.length + 0.35);
+
+        let fontSize = 50;
+        let lines = [];
+
+        while (fontSize >= 42) {
+          ctx.font = `800 ${fontSize}px ${FONT_SANS}`;
+          let bestSplit = Math.ceil(words.length / 2);
+          let bestDiff = Infinity;
+
+          for (let s = 1; s < words.length; s++) {
+            const l1 = words.slice(0, s).join(' ');
+            const l2 = words.slice(s).join(' ');
+            const w1 = ctx.measureText(l1).width;
+            const w2 = ctx.measureText(l2).width;
+            if (w1 <= ZONES.subtitleMaxW && w2 <= ZONES.subtitleMaxW) {
+              const diff = Math.abs(w1 - w2);
+              if (diff < bestDiff) {
+                bestDiff = diff;
+                bestSplit = s;
+              }
+            }
+          }
+
+          const line1 = words.slice(0, bestSplit);
+          const line2 = words.slice(bestSplit);
+          if (
+            ctx.measureText(line1.join(' ')).width <= ZONES.subtitleMaxW &&
+            ctx.measureText(line2.join(' ')).width <= ZONES.subtitleMaxW
+          ) {
+            lines = [line1, line2];
+            break;
+          }
+          fontSize -= 2;
+        }
+
+        if (lines.length === 0) {
+          fontSize = 42;
+          const mid = Math.ceil(words.length / 2);
+          lines = [words.slice(0, mid), words.slice(mid)];
+        }
+
+        ctx.save();
+        ctx.font = `800 ${fontSize}px ${FONT_SANS}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+
+        const spaceW = ctx.measureText(' ').width;
+        const lineHeight = fontSize * 1.36;
+        const zoneMidY = (ZONES.subtitleYMin + ZONES.subtitleYMax) * 0.5;
+        const startY = zoneMidY - lineHeight * 0.5;
+
+        let globalWordIdx = 0;
+        for (let lIdx = 0; lIdx < lines.length; lIdx++) {
+          const lineWords = lines[lIdx];
+          const lineText = lineWords.join(' ');
+          const lineW = ctx.measureText(lineText).width;
+          let cursorX = LOGICAL_W * 0.5 - lineW * 0.5;
+          const lineY = startY + lIdx * lineHeight;
+
+          for (let wIdx = 0; wIdx < lineWords.length; wIdx++) {
+            const word = lineWords[wIdx];
+            const wordW = ctx.measureText(word).width;
+            const wordProg = clamp(activeCursor - globalWordIdx, 0, 1);
+            const isCurrent = activeCursor >= globalWordIdx && activeCursor < globalWordIdx + 1.0;
+
+            const popScale = isCurrent ? 1.0 + Math.sin(wordProg * Math.PI) * 0.04 : 1.0;
+
+            ctx.save();
+            ctx.translate(cursorX + wordW * 0.5, lineY);
+            ctx.scale(popScale, popScale);
+            ctx.translate(-wordW * 0.5, 0);
+
+            // Glowing cyan/amber highlight pill behind currently active word
+            if (isCurrent) {
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+              ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.roundRect(-8, -fontSize * 0.56, wordW + 16, fontSize * 1.12, 10);
+              ctx.fill();
+              ctx.stroke();
+            }
+
+            // Base word fill (crisp #e2e8f0 upcoming, #f0f7ff completed)
+            ctx.fillStyle = wordProg >= 1.0 ? PALETTE.iceWhite : PALETTE.iceMuted;
+            ctx.fillText(word, 0, 0);
+
+            // Progressive karaoke sweep in warm amber #f59e0b / cyan #38bdf8
+            if (wordProg > 0 && wordProg < 1) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(-4, -fontSize * 0.7, (wordW + 8) * wordProg, fontSize * 1.4);
+              ctx.clip();
+              ctx.fillStyle = PALETTE.amber;
+              ctx.fillText(word, 0, 0);
+              ctx.restore();
+            } else if (isCurrent) {
+              ctx.fillStyle = PALETTE.amber;
+              ctx.fillText(word, 0, 0);
+            }
+
+            // Crisp blueprint underline under active/spoken words
+            if (wordProg > 0.05) {
+              const uY = fontSize * 0.54;
+              ctx.fillStyle = isCurrent ? PALETTE.amber : PALETTE.cyan;
+              ctx.fillRect(0, uY, wordW * wordProg, isCurrent ? 3.8 : 2.4);
+            }
+
+            ctx.restore();
+            cursorX += wordW + spaceW;
+            globalWordIdx++;
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. CENTRAL BLUEPRINT STAGE & 4-SCENE CHOREOGRAPHY (x:115..965, y:495..1650)
+      // =========================================================================
+      function renderCentralBlueprintStage(ctx, elapsed, currentScene) {
+        const sx = ZONES.stageXMin; // 115
+        const sy = ZONES.stageYMin; // 495
+        const sw = ZONES.stageW;    // 850
+        const sh = ZONES.stageH;    // 1155
+
+        ctx.save();
+        // Hard clamp clip strictly inside x: 115..965, y: 495..1650
+        ctx.beginPath();
+        ctx.rect(sx, sy, sw, sh);
+        ctx.clip();
+
+        // 1. Blueprint Drafting Sheet Panel Frame inside Stage
+        ctx.fillStyle = 'rgba(8, 24, 51, 0.55)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.roundRect(sx + 6, sy + 6, sw - 12, sh - 12, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        // Top Blueprint Title Block Strip inside Stage (y: 515..562)
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.10)';
+        ctx.fillRect(sx + 22, sy + 20, sw - 44, 42);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.32)';
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(sx + 22, sy + 20, sw - 44, 42);
+
+        ctx.fillStyle = PALETTE.cyan;
+        ctx.font = `700 16px ${FONT_MONO}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`DWG NO. PK-0${currentScene.id} // v₀ = 40.0 m/s · g = 9.81 m/s²`, sx + 38, sy + 41);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = PALETTE.amber;
+        ctx.fillText('SCALE 1:250', sx + sw - 38, sy + 41);
+
+        // 2. Shared Coordinate Axes (X Range & Y Altitude) + 3D Isometric Ground Plane
+        const axisReveal = currentScene.id === 1
+          ? easeSpring(clamp((elapsed / 4.0) / 0.35, 0, 1))
+          : 1.0;
+
+        const ox = STAGE_ORIGIN.x; // 210
+        const oy = STAGE_ORIGIN.y; // 1335
+        const xEnd = ox + MAX_AXIS_W * axisReveal;
+        const yEnd = oy - MAX_AXIS_H * axisReveal;
+
+        // 3D-tilted ground plane grid under X axis
+        drawPerspectiveGroundPlane3D(ctx, ox, oy, MAX_AXIS_W * axisReveal, 0.9);
+
+        // Primary X & Y Blueprint Axes
+        drawVectorArrow(ctx, ox, oy, xEnd, oy, { color: PALETTE.cyan, width: 3.2, headLen: 14, glow: false });
+        drawVectorArrow(ctx, ox, oy, ox, yEnd, { color: PALETTE.cyan, width: 3.2, headLen: 14, glow: false });
+
+        // Axis Ticks & Labels
+        if (axisReveal > 0.6) {
+          ctx.save();
+          ctx.fillStyle = PALETTE.iceMuted;
+          ctx.font = `700 15px ${FONT_MONO}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+
+          for (let xm = 40; xm <= 160; xm += 40) {
+            const tx = ox + xm * PX_PER_METER_X;
+            ctx.strokeStyle = PALETTE.cyan;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(tx, oy - 6);
+            ctx.lineTo(tx, oy + 6);
+            ctx.stroke();
+            ctx.fillText(`${xm}m`, tx, oy + 12);
+          }
+
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          for (let ym = 20; ym <= 40; ym += 20) {
+            const ty = oy - ym * PX_PER_METER_Y;
+            ctx.strokeStyle = PALETTE.cyan;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(ox - 6, ty);
+            ctx.lineTo(ox + 6, ty);
+            ctx.stroke();
+            ctx.fillText(`${ym}m`, ox - 14, ty);
+          }
+
+          ctx.fillStyle = PALETTE.cyan;
+          ctx.font = `800 17px ${FONT_MONO}`;
+          ctx.textAlign = 'left';
+          ctx.fillText('X (RANGE)', xEnd - 86, oy - 24);
+          ctx.fillText('Y (ALT)', ox + 16, yEnd + 10);
+          ctx.restore();
+        }
+
+        // =====================================================================
+        // SCENE 01 (0.0s – 4.0s): Launch Vector & Components
+        // =====================================================================
+        if (currentScene.id === 1) {
+          const t = clamp(elapsed / 4.0, 0, 1);
+          const elevProg = easeInOutCubic(clamp((t - 0.15) / 0.35, 0, 1));
+          const theta = lerp(0.12, Math.PI / 4, elevProg); // elevates smoothly to 45 deg
+          const vecProg = easeOutCubic(clamp((t - 0.38) / 0.42, 0, 1));
+
+          // Launcher Gimbal at (ox, oy)
+          drawLauncherGimbal3D(ctx, ox, oy, theta, 0, 1.0);
+
+          // Angle Arc Sector (theta)
+          const arcR = 112;
+          ctx.save();
+          ctx.strokeStyle = PALETTE.amber;
+          ctx.fillStyle = 'rgba(251, 191, 36, 0.14)';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(ox, oy);
+          ctx.arc(ox, oy, arcR, -theta, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(ox, oy, arcR, -theta, 0);
+          ctx.stroke();
+
+          const degVal = Math.round((theta * 180) / Math.PI);
+          ctx.fillStyle = PALETTE.amber;
+          ctx.font = `800 20px ${FONT_MONO}`;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(`θ = ${degVal}°`, ox + arcR + 14, oy - 36);
+          ctx.restore();
+
+          // Vector Decomposition Triangle (v0, vx, vy)
+          const vecLen = 295 * vecProg;
+          const vxTipX = ox + Math.cos(theta) * vecLen;
+          const vyTipY = oy - Math.sin(theta) * vecLen;
+
+          if (vecProg > 0.02) {
+            // Dashed right-triangle projection guides
+            ctx.save();
+            ctx.strokeStyle = 'rgba(240, 247, 255, 0.42)';
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([6, 6]);
+            ctx.beginPath();
+            ctx.moveTo(vxTipX, oy);
+            ctx.lineTo(vxTipX, vyTipY);
+            ctx.lineTo(ox, vyTipY);
+            ctx.stroke();
+            ctx.restore();
+
+            // Right-angle square symbol at (vxTipX, oy)
+            if (vecProg > 0.5) {
+              ctx.strokeStyle = PALETTE.cyan;
+              ctx.lineWidth = 1.8;
+              ctx.strokeRect(vxTipX - 16, oy - 16, 16, 16);
+            }
+
+            // Horizontal Component vx (Electric Cyan)
+            drawVectorArrow(ctx, ox, oy, vxTipX, oy, { color: PALETTE.cyan, width: 4.6 });
+            // Vertical Component vy (Emerald)
+            drawVectorArrow(ctx, ox, oy, ox, vyTipY, { color: PALETTE.emerald, width: 4.6 });
+            // Total Launch Velocity Vector v0 (Warm Amber)
+            drawVectorArrow(ctx, ox, oy, vxTipX, vyTipY, { color: PALETTE.amber, width: 5.4 });
+
+            // Inline vector labels
+            ctx.save();
+            ctx.font = `800 18px ${FONT_MONO}`;
+            ctx.fillStyle = PALETTE.amber;
+            ctx.textAlign = 'left';
+            ctx.fillText('v₀ = 40.0 m/s', vxTipX + 16, vyTipY - 12);
+
+            ctx.fillStyle = PALETTE.cyan;
+            ctx.textAlign = 'center';
+            ctx.fillText('vₓ = 28.3 m/s', (ox + vxTipX) * 0.5, oy + 44);
+
+            ctx.fillStyle = PALETTE.emerald;
+            ctx.textAlign = 'left';
+            ctx.fillText('vᵧ = 28.3 m/s', ox + 16, vyTipY - 18);
+            ctx.restore();
+          }
+
+          // Clamped Formula Callout Cards inside Stage
+          const badgeAlpha = smoothstep(0.52, 0.78, t);
+          drawBlueprintCallout(
+            ctx,
+            vxTipX,
+            vyTipY,
+            585,
+            640,
+            'HORIZONTAL COMPONENT',
+            'vₓ = v₀·cos(45°) = 28.3 m/s',
+            PALETTE.cyan,
+            badgeAlpha,
+            345
+          );
+          drawBlueprintCallout(
+            ctx,
+            ox,
+            vyTipY,
+            585,
+            730,
+            'VERTICAL COMPONENT',
+            'vᵧ = v₀·sin(45°) = 28.3 m/s',
+            PALETTE.emerald,
+            badgeAlpha,
+            345
+          );
+        }
+
+        // =====================================================================
+        // SCENE 02 (4.0s – 8.0s): Parabolic Apex & Gravity
+        // =====================================================================
+        else if (currentScene.id === 2) {
+          const t = clamp((elapsed - 4.0) / 4.0, 0, 1);
+          const theta = Math.PI / 4;
+          const flightU = easeInOutCubic(clamp(t / 0.88, 0, 1));
+          const recoil = Math.max(0, 1 - t * 6) * 0.8;
+
+          drawLauncherGimbal3D(ctx, ox, oy, theta, recoil, 1.0);
+
+          // Draw Parabolic Trajectory Curve up to flightU
+          const steps = 64;
+          const maxStep = Math.floor(steps * flightU);
+
+          ctx.save();
+          // Faint full blueprint prediction curve
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.22)';
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([8, 8]);
+          ctx.beginPath();
+          for (let i = 0; i <= steps; i++) {
+            const pt = evalBallistic(theta, i / steps);
+            if (i === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+          }
+          ctx.stroke();
+
+          // Illuminated active trajectory arc
+          ctx.strokeStyle = PALETTE.amber;
+          ctx.lineWidth = 4.0;
+          ctx.setLineDash([]);
+          ctx.shadowColor = PALETTE.amber;
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          for (let i = 0; i <= maxStep; i++) {
+            const pt = evalBallistic(theta, i / steps);
+            if (i === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+          }
+          ctx.stroke();
+          ctx.restore();
+
+          // Strobe Ghost Positions at u = 0.2, 0.4, 0.5 (Apex), 0.6, 0.8
+          const strobeMarks = [0.2, 0.35, 0.5, 0.65, 0.8];
+          for (const su of strobeMarks) {
+            if (flightU < su) continue;
+            const sp = evalBallistic(theta, su);
+            const isApex = Math.abs(su - 0.5) < 0.01;
+
+            ctx.save();
+            ctx.fillStyle = isApex ? PALETTE.emerald : 'rgba(56, 189, 248, 0.65)';
+            ctx.beginPath();
+            ctx.arc(sp.x, sp.y, isApex ? 6.5 : 4.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Constant horizontal vx tick on strobe frames
+            drawVectorArrow(ctx, sp.x, sp.y, sp.x + 56, sp.y, {
+              color: 'rgba(56, 189, 248, 0.55)', width: 2.2, headLen: 9, headWidth: 6, glow: false
+            });
+            // Downward coral gravity vector g on strobe frames
+            drawVectorArrow(ctx, sp.x, sp.y, sp.x, sp.y + 58, {
+              color: 'rgba(251, 113, 133, 0.72)', width: 2.4, headLen: 9, headWidth: 6, glow: false
+            });
+            ctx.restore();
+          }
+
+          // Active Projectile + Live Force/Velocity Vectors
+          const cur = evalBallistic(theta, flightU);
+          const vxScale = 3.4;
+          const vyScale = 3.4;
+
+          // Constant horizontal velocity vector vx (Cyan)
+          drawVectorArrow(ctx, cur.x, cur.y, cur.x + cur.vx * vxScale, cur.y, {
+            color: PALETTE.cyan, width: 3.8, headLen: 13
+          });
+
+          // Shrinking/reversing vertical velocity vector vy (Emerald)
+          if (Math.abs(cur.vy) > 1.2) {
+            drawVectorArrow(ctx, cur.x, cur.y, cur.x, cur.y - cur.vy * vyScale, {
+              color: PALETTE.emerald, width: 3.8, headLen: 13
+            });
+          }
+
+          // Continuous downward gravitational acceleration vector g (Coral)
+          drawVectorArrow(ctx, cur.x, cur.y, cur.x, cur.y + 88, {
+            color: PALETTE.coral, width: 4.2, headLen: 14
+          });
+
+          // Projectile reticle
+          drawProjectileReticle(ctx, cur.x, cur.y, PALETTE.amber, 11, 1.0);
+
+          // Apex Crosshair & Callout when projectile reaches/passes u = 0.5
+          const apexPt = evalBallistic(theta, 0.5);
+          const apexAlpha = smoothstep(0.45, 0.62, flightU);
+          if (apexAlpha > 0.01) {
+            // Vertical altitude dashed line from apex to ground
+            ctx.save();
+            ctx.globalAlpha = apexAlpha * 0.65;
+            ctx.strokeStyle = PALETTE.emerald;
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([6, 6]);
+            ctx.beginPath();
+            ctx.moveTo(apexPt.x, apexPt.y);
+            ctx.lineTo(apexPt.x, oy);
+            ctx.stroke();
+            ctx.restore();
+
+            drawEngineeringCrosshair(ctx, apexPt.x, apexPt.y, 18, PALETTE.emerald, apexAlpha, true);
+            drawBlueprintCallout(
+              ctx,
+              apexPt.x,
+              apexPt.y,
+              565,
+              605,
+              'PARABOLIC APEX (vᵧ = 0)',
+              'H_max = v₀²sin²θ / 2g = 40.8 m',
+              PALETTE.emerald,
+              apexAlpha,
+              375
+            );
+          }
+
+          // Gravity formula badge
+          drawBlueprintCallout(
+            ctx,
+            cur.x,
+            cur.y + 88,
+            145,
+            1445,
+            'GRAVITATIONAL ACCEL',
+            'g = -9.81 m/s² (CONSTANT)',
+            PALETTE.coral,
+            smoothstep(0.08, 0.25, t),
+            345
+          );
+        }
+
+        // =====================================================================
+        // SCENE 03 (8.0s – 12.0s): Angle Sweep & Max Range
+        // =====================================================================
+        else if (currentScene.id === 3) {
+          const t = clamp((elapsed - 8.0) / 4.0, 0, 1);
+          const sweepProg = easeInOutCubic(clamp(t / 0.78, 0, 1));
+
+          drawLauncherGimbal3D(ctx, ox, oy, Math.PI / 4, 0, 1.0);
+
+          // Three synchronized trajectories: 65 deg (Violet), 25 deg (Coral), 45 deg (Amber)
+          const arcs = [
+            { deg: 65, rad: (65 * Math.PI) / 180, color: PALETTE.violet, width: 3.4, label: 'θ = 65°' },
+            { deg: 25, rad: (25 * Math.PI) / 180, color: PALETTE.coral, width: 3.4, label: 'θ = 25°' },
+            { deg: 45, rad: (45 * Math.PI) / 180, color: PALETTE.amber, width: 4.8, label: 'θ = 45° (MAX)' }
+          ];
+
+          const steps = 64;
+          const maxStep = Math.floor(steps * sweepProg);
+
+          for (const arc of arcs) {
+            ctx.save();
+            ctx.strokeStyle = arc.color;
+            ctx.lineWidth = arc.width;
+            if (arc.deg !== 45) {
+              ctx.setLineDash([8, 6]);
+            } else {
+              ctx.shadowColor = arc.color;
+              ctx.shadowBlur = 12;
+            }
+
+            ctx.beginPath();
+            for (let i = 0; i <= maxStep; i++) {
+              const pt = evalBallistic(arc.rad, i / steps);
+              if (i === 0) ctx.moveTo(pt.x, pt.y);
+              else ctx.lineTo(pt.x, pt.y);
+            }
+            ctx.stroke();
+            ctx.restore();
+
+            // Lead projectile dot on each arc
+            const leadPt = evalBallistic(arc.rad, sweepProg);
+            drawProjectileReticle(ctx, leadPt.x, leadPt.y, arc.color, arc.deg === 45 ? 10 : 7, 1.0);
+
+            // Peak angle label badge once arc passes apex
+            if (sweepProg > 0.52) {
+              const peakPt = evalBallistic(arc.rad, 0.5);
+              ctx.save();
+              ctx.globalAlpha = smoothstep(0.52, 0.72, sweepProg);
+              ctx.fillStyle = arc.color;
+              ctx.font = `800 17px ${FONT_MONO}`;
+              ctx.textAlign = 'center';
+              ctx.fillText(arc.label, peakPt.x, peakPt.y - 18);
+              ctx.restore();
+            }
+          }
+
+          // Shared Complementary Range Impact Marker (25° & 65° both land at R = 124.9 m)
+          const compLand = evalBallistic((25 * Math.PI) / 180, 1.0);
+          const maxLand = evalBallistic((45 * Math.PI) / 180, 1.0);
+          const dimAlpha = smoothstep(0.68, 0.92, t);
+
+          if (dimAlpha > 0.01) {
+            drawEngineeringCrosshair(ctx, compLand.x, oy, 14, PALETTE.violet, dimAlpha, true);
+            drawEngineeringCrosshair(ctx, maxLand.x, oy, 16, PALETTE.amber, dimAlpha, true);
+
+            // Complementary range dimension line
+            drawDimensionRuler(
+              ctx,
+              ox,
+              compLand.x,
+              oy + 64,
+              'R(25°)=R(65°) = 124.9 m',
+              PALETTE.violet,
+              dimAlpha
+            );
+
+            // Optimal 45° max range dimension line
+            drawDimensionRuler(
+              ctx,
+              ox,
+              maxLand.x,
+              oy + 114,
+              'R_max = v₀²sin(2θ)/g = 163.1 m',
+              PALETTE.emerald,
+              dimAlpha
+            );
+
+            drawBlueprintCallout(
+              ctx,
+              maxLand.x,
+              oy,
+              545,
+              605,
+              'OPTIMAL LAUNCH ANGLE',
+              'sin(2·45°) = 1.00 → MAX RANGE',
+              PALETTE.amber,
+              dimAlpha,
+              385
+            );
+          }
+        }
+
+        // =====================================================================
+        // SCENE 04 (12.0s – 16.0s): Energy Conservation Loop
+        // =====================================================================
+        else {
+          const t = clamp((elapsed - 12.0) / 4.0, 0, 1);
+          // Smooth loop reset in final 0.65s (t: 0.84..1.0) so 16:00 matches 00:00 seamlessly
+          const loopReset = smoothstep(0.84, 1.0, t);
+          const theta = Math.PI / 4;
+          const flightU = easeInOutCubic(clamp(t / 0.84, 0, 1));
+
+          drawLauncherGimbal3D(ctx, ox, oy, lerp(theta, 0.12, loopReset), 0, 1.0);
+
+          // Full 45° trajectory guide curve (fades smoothly during loopReset)
+          const curveAlpha = 1.0 - loopReset;
+          if (curveAlpha > 0.01) {
+            ctx.save();
+            ctx.globalAlpha = curveAlpha;
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+            ctx.lineWidth = 2.6;
+            ctx.setLineDash([8, 6]);
+            ctx.beginPath();
+            for (let i = 0; i <= 64; i++) {
+              const pt = evalBallistic(theta, i / 64);
+              if (i === 0) ctx.moveTo(pt.x, pt.y);
+              else ctx.lineTo(pt.x, pt.y);
+            }
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Active Projectile oscillating across the energy curve
+          const cur = evalBallistic(theta, flightU);
+          if (curveAlpha > 0.01) {
+            // Altitude height projection drop line (h)
+            ctx.save();
+            ctx.globalAlpha = curveAlpha * 0.6;
+            ctx.strokeStyle = PALETTE.cyan;
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(cur.x, cur.y);
+            ctx.lineTo(cur.x, oy);
+            ctx.stroke();
+            ctx.restore();
+
+            drawProjectileReticle(ctx, cur.x, cur.y, PALETTE.emerald, 12, curveAlpha);
+          }
+
+          // Synchronized Energy Conservation Telemetry Panel inside Bottom of Stage (y: 1365..1585)
+          if (curveAlpha > 0.01) {
+            const panelX = sx + 34;
+            const panelY = 1368;
+            const panelW = sw - 68; // 782px (strictly inside x: 115..965)
+            const panelH = 216;     // 1368..1584 (strictly inside y: 495..1650)
+
+            ctx.save();
+            ctx.globalAlpha = curveAlpha;
+            ctx.fillStyle = PALETTE.panelBg;
+            ctx.strokeStyle = PALETTE.cyan;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.roundRect(panelX, panelY, panelW, panelH, 10);
+            ctx.fill();
+            ctx.stroke();
+
+            // Panel header
+            ctx.fillStyle = PALETTE.iceWhite;
+            ctx.font = `800 17px ${FONT_MONO}`;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillText('MECHANICAL ENERGY CONSERVATION:  E_total = KE + PE = 100%', panelX + 20, panelY + 16);
+
+            const barStartX = panelX + 225;
+            const barMaxW = panelW - 335;
+            const barH = 26;
+
+            // 1. Kinetic Energy Bar (KE = 1/2 m v^2 — Cyan #38bdf8)
+            const keY = panelY + 58;
+            ctx.fillStyle = PALETTE.cyan;
+            ctx.font = `800 17px ${FONT_MONO}`;
+            ctx.fillText('KE = ½mv²', panelX + 20, keY + 4);
+
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+            ctx.fillRect(barStartX, keY, barMaxW, barH);
+            ctx.fillStyle = PALETTE.cyan;
+            ctx.fillRect(barStartX, keY, barMaxW * cur.keFrac, barH);
+
+            ctx.textAlign = 'right';
+            ctx.fillText(`${Math.round(cur.keFrac * 100)}%`, panelX + panelW - 22, keY + 4);
+
+            // 2. Potential Energy Bar (PE = mgh — Amber #f59e0b)
+            const peY = panelY + 108;
+            ctx.textAlign = 'left';
+            ctx.fillStyle = PALETTE.amber;
+            ctx.fillText('PE = mgh', panelX + 20, peY + 4);
+
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
+            ctx.fillRect(barStartX, peY, barMaxW, barH);
+            ctx.fillStyle = PALETTE.amber;
+            ctx.fillRect(barStartX, peY, barMaxW * cur.peFrac, barH);
+
+            ctx.textAlign = 'right';
+            ctx.fillText(`${Math.round(cur.peFrac * 100)}%`, panelX + panelW - 22, peY + 4);
+
+            // 3. Total Energy Bar (E_total = 100% Constant Emerald Line)
+            const totY = panelY + 158;
+            ctx.textAlign = 'left';
+            ctx.fillStyle = PALETTE.emerald;
+            ctx.fillText('E_total', panelX + 20, totY + 4);
+
+            ctx.fillStyle = PALETTE.emerald;
+            ctx.fillRect(barStartX, totY, barMaxW, barH);
+
+            ctx.textAlign = 'right';
+            ctx.fillText('100%', panelX + panelW - 22, totY + 4);
+
+            ctx.restore();
+          }
+        }
+
+        ctx.restore(); // End central blueprint stage clip
+      }
+
+      // =========================================================================
+      // 8. MASTER RENDER LOOP & CLICK/TAP PLAY-PAUSE INTERACTION
+      // =========================================================================
+      let isPlaying = true;
+      let elapsed = 0;
+      let lastTimestamp = null;
+
+      // Full-canvas click/tap toggles play/pause cleanly with zero UI buttons
+      canvas.addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastTimestamp = performance.now();
+        }
+      });
+
+      function renderLoop(timestamp) {
+        if (lastTimestamp === null) {
+          lastTimestamp = timestamp;
+        }
+        const dt = Math.min((timestamp - lastTimestamp) / 1000, 0.1);
+        lastTimestamp = timestamp;
+
+        if (isPlaying) {
+          elapsed = (elapsed + dt) % LOOP_DURATION;
+        }
+
+        // Determine active scene from master 16.0s timeline
+        let currentScene = SCENES[0];
+        for (let i = 0; i < SCENES.length; i++) {
+          if (elapsed >= SCENES[i].start && elapsed < SCENES[i].end) {
+            currentScene = SCENES[i];
+            break;
+          }
+        }
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1. Deep cyanotype Prussian-blue grid backdrop
+        renderBlueprintBackdrop(ctx);
+
+        // 2. Top progress hairline, header, and 2-line kinetic karaoke subtitles
+        renderTopHeaderAndSubtitles(ctx, elapsed, currentScene);
+
+        // 3. Downward-shifted central blueprint stage (y: 495..1650, x: 115..965)
+        renderCentralBlueprintStage(ctx, elapsed, currentScene);
+
+        ctx.restore();
+
+        requestAnimationFrame(renderLoop);
+      }
+
+      requestAnimationFrame(renderLoop);
+    })();
+  </script>
+</body>
+</html>

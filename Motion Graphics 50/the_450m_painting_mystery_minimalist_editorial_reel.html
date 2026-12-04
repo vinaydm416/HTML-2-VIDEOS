@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The $450M Painting Mystery — Minimalist Editorial Newsprint Reel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=JetBrains+Mono:wght@500;700&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600;1,700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #121212;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* 9:16 Responsive Stage Wrapper */
+    #stage-wrapper {
+      position: relative;
+      height: 100vh;
+      max-height: 100vh;
+      aspect-ratio: 9 / 16;
+      max-width: 100vw;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      background: #F6F3EC;
+      overflow: hidden;
+    }
+
+    @media (max-aspect-ratio: 9/16) {
+      #stage-wrapper {
+        width: 100vw;
+        height: auto;
+      }
+    }
+
+    canvas#reelCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Unobtrusive Hover Playback HUD */
+    #hud-controls {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(17, 17, 17, 0.88);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(246, 243, 236, 0.16);
+      padding: 7px 14px;
+      border-radius: 999px;
+      opacity: 0;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 20;
+    }
+
+    #stage-wrapper:hover #hud-controls,
+    #stage-wrapper.paused #hud-controls {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .hud-btn {
+      background: transparent;
+      border: none;
+      color: #F6F3EC;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+      padding: 4px 9px;
+      border-radius: 999px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .hud-btn:hover {
+      background: #C8102E;
+      color: #FFFFFF;
+    }
+
+    #time-readout {
+      color: rgba(246, 243, 236, 0.72);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      min-width: 78px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-wrapper">
+    <canvas id="reelCanvas" width="1080" height="1920"></canvas>
+    <div id="hud-controls">
+      <button class="hud-btn" id="btnPlayPause" title="Play / Pause (Space)">PAUSE</button>
+      <span id="time-readout">00:00 / 01:00</span>
+      <button class="hud-btn" id="btnRestart" title="Restart Reel (R)">REPLAY</button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * MINIMALIST EDITORIAL NEWSPRINT / KINETIC SERIF REEL ENGINE (1080x1920)
+     * Subject: THE $450M PAINTING MYSTERY (Salvator Mundi)
+     * Duration: 60.0 Seconds (Silent Documentary Motion Graphics)
+     * ============================================================================
+     */
+
+    const WIDTH = 1080;
+    const HEIGHT = 1920;
+    const DURATION = 60.0;
+
+    const THEME = {
+      bg: '#F6F3EC',
+      bgWarm: '#EFECE3',
+      cardWhite: '#FFFFFF',
+      ink: '#141414',
+      inkSoft: '#4A4742',
+      inkMuted: '#7B766E',
+      crimson: '#C8102E',
+      crimsonSoft: 'rgba(200, 16, 46, 0.10)',
+      hairline: 'rgba(20, 20, 20, 0.11)',
+      hairlineDark: 'rgba(20, 20, 20, 0.24)',
+      pillBlack: '#111111',
+      pillText: '#F6F3EC'
+    };
+
+    const canvas = document.getElementById('reelCanvas');
+    const ctx = canvas.getContext('2d');
+    const wrapper = document.getElementById('stage-wrapper');
+    const btnPlayPause = document.getElementById('btnPlayPause');
+    const btnRestart = document.getElementById('btnRestart');
+    const timeReadout = document.getElementById('time-readout');
+
+    let elapsed = 0;
+    let isPlaying = true;
+    let lastFrameTime = performance.now();
+    let paperPattern = null;
+
+    // ============================================================================
+    // 1. EASING & MATH UTILITIES
+    // ============================================================================
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const invLerp = (a, b, v) => clamp((v - a) / (b - a), 0, 1);
+
+    function easeOutCubic(x) {
+      return 1 - Math.pow(1 - x, 3);
+    }
+
+    function easeOutQuart(x) {
+      return 1 - Math.pow(1 - x, 4);
+    }
+
+    function easeInOutCubic(x) {
+      return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    }
+
+    function easeOutBackSoft(x) {
+      const c1 = 1.25;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    }
+
+    function mulberry32(seed) {
+      return function () {
+        let t = (seed += 0x6D2B79F5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    // ============================================================================
+    // 2. PROCEDURAL ARCHIVAL PAPER TEXTURE
+    // ============================================================================
+    function initPaperTexture() {
+      const off = document.createElement('canvas');
+      off.width = 240;
+      off.height = 240;
+      const octx = off.getContext('2d');
+      const img = octx.createImageData(240, 240);
+      const rng = mulberry32(9021);
+
+      for (let i = 0; i < img.data.length; i += 4) {
+        const dark = rng() > 0.5 ? 255 : 30;
+        const alpha = Math.floor(rng() * 8); // Ultra-refined archival grain
+        img.data[i] = dark;
+        img.data[i + 1] = dark - 4;
+        img.data[i + 2] = dark - 10;
+        img.data[i + 3] = alpha;
+      }
+      octx.putImageData(img, 0, 0);
+
+      // Subtle cotton-rag fibers
+      octx.strokeStyle = 'rgba(20, 18, 15, 0.035)';
+      octx.lineWidth = 0.8;
+      for (let f = 0; f < 28; f++) {
+        const fx = rng() * 240;
+        const fy = rng() * 240;
+        octx.beginPath();
+        octx.moveTo(fx, fy);
+        octx.quadraticCurveTo(
+          fx + (rng() - 0.5) * 16,
+          fy + (rng() - 0.5) * 16,
+          fx + (rng() - 0.5) * 22,
+          fy + (rng() - 0.5) * 22
+        );
+        octx.stroke();
+      }
+      paperPattern = ctx.createPattern(off, 'repeat');
+    }
+
+    // ============================================================================
+    // 3. 5-SCENE EDITORIAL DATA & 60-SECOND CAPTION TIMELINE
+    // ============================================================================
+    const SCENES = [
+      {
+        index: 1,
+        start: 0.0,
+        end: 12.0,
+        chapter: '01 · THE RUMOR',
+        badge: 'ART MARKET ARCHIVE',
+        tiltDeg: -1.45,
+        headline: [
+          [{ text: 'A Forgotten Panel', highlight: false }],
+          [{ text: 'Sold For ', highlight: false }, { text: '$1,175', highlight: true }],
+          [{ text: 'In Louisiana.', highlight: false }]
+        ],
+        clipMeta: 'NEW ORLEANS ESTATE LOG · APRIL 2005',
+        clipSource: 'LOT #664 — "AFTER LEONARDO" (CRACKED WALNUT PANEL)',
+        quoteLines: [
+          'Listed as a heavily repainted copy by a',
+          'follower of Leonardo, the warped walnut',
+          'panel drew almost no serious collectors.'
+        ]
+      },
+      {
+        index: 2,
+        start: 12.0,
+        end: 24.0,
+        chapter: '02 · THE DISCOVERY',
+        badge: 'FORENSIC X-RAY DOSSIER',
+        tiltDeg: 1.35,
+        headline: [
+          [{ text: 'Beneath Overpaint,', highlight: false }],
+          [{ text: 'X-Rays', highlight: true }, { text: ' Uncovered', highlight: false }],
+          [{ text: 'A Hidden Thumb.', highlight: false }]
+        ],
+        clipMeta: 'CONSERVATION LAB REPORT · NYU IFA',
+        clipSource: 'INFRARED REFLECTOGRAPHY & PENTIMENTO SCAN',
+        quoteLines: [
+          'Infrared scans revealed an adjusted thumb',
+          'position—a hallmark correction proving the',
+          'artist composed the work live on the wood.'
+        ]
+      },
+      {
+        index: 3,
+        start: 24.0,
+        end: 36.0,
+        chapter: '03 · THE RESTORATION',
+        badge: 'ATTRIBUTION DEBATE',
+        tiltDeg: -1.3,
+        headline: [
+          [{ text: 'Six Years Of', highlight: false }],
+          [{ text: 'Delicate ', highlight: false }, { text: 'Surgery', highlight: true }],
+          [{ text: 'Split The Experts.', highlight: false }]
+        ],
+        clipMeta: 'NATIONAL GALLERY LONDON · NOV 2011',
+        clipSource: 'CURATORIAL SYMPOSIUM & PIGMENT ANALYSIS',
+        quoteLines: [
+          'Stripping centuries of varnish left pale',
+          'lacunae across the face, sparking fierce',
+          'debate over how much Leonardo remained.'
+        ]
+      },
+      {
+        index: 4,
+        start: 36.0,
+        end: 48.0,
+        chapter: '04 · THE RECORD',
+        badge: 'CHRISTIE’S EVENING SALE',
+        tiltDeg: 1.4,
+        headline: [
+          [{ text: 'Nineteen Minutes', highlight: false }],
+          [{ text: 'Shattered Every', highlight: false }],
+          [{ text: 'Record At ', highlight: false }, { text: '$450.3M.', highlight: true }]
+        ],
+        clipMeta: 'ROCKEFELLER PLAZA · NOV 15, 2017',
+        clipSource: 'LOT 9B — POST-WAR & CONTEMPORARY EVENING SALE',
+        quoteLines: [
+          'Two anonymous telephone bidders escalated',
+          'in $30M leaps, multiplying the $1,175',
+          'estate price by more than 380,000 times.'
+        ]
+      },
+      {
+        index: 5,
+        start: 48.0,
+        end: 60.0,
+        chapter: '05 · THE VERDICT',
+        badge: 'WHEREABOUTS UNKNOWN',
+        tiltDeg: -1.2,
+        headline: [
+          [{ text: 'Bought For ', highlight: false }, { text: 'Abu Dhabi,', highlight: true }],
+          [{ text: 'Yet Vanished From', highlight: false }],
+          [{ text: 'Public View.', highlight: false }]
+        ],
+        clipMeta: 'LOUVRE EXHIBITION ARCHIVE · 2019–2026',
+        clipSource: 'STATUS: UNEXHIBITED PRIVATE COLLECTION',
+        quoteLines: [
+          'Acquired for the Louvre Abu Dhabi, the',
+          'painting was abruptly pulled from display',
+          'and has not been seen in public since 2017.'
+        ]
+      }
+    ];
+
+    // Synchronized Bottom Rounded Black Pill Captions (60.0s total)
+    const CAPTIONS = [
+      // Scene 1 (0 - 12s)
+      {
+        start: 0.4, end: 5.8,
+        words: [
+          { t: 'In', s: 0.4, e: 0.9 },
+          { t: '2005,', s: 0.9, e: 1.6 },
+          { t: 'a', s: 1.6, e: 1.9 },
+          { t: 'damaged', s: 1.9, e: 2.7 },
+          { t: 'painting', s: 2.7, e: 3.5 },
+          { t: 'sold', s: 3.5, e: 4.1 },
+          { t: 'for', s: 4.1, e: 4.5 },
+          { t: 'just', s: 4.5, e: 5.0 },
+          { t: '$1,175.', s: 5.0, e: 5.8 }
+        ]
+      },
+      {
+        start: 6.1, end: 11.7,
+        words: [
+          { t: 'Cataloged', s: 6.1, e: 7.0 },
+          { t: 'as', s: 7.0, e: 7.4 },
+          { t: 'a', s: 7.4, e: 7.7 },
+          { t: 'minor', s: 7.7, e: 8.4 },
+          { t: 'copy,', s: 8.4, e: 9.2 },
+          { t: 'nobody', s: 9.2, e: 10.0 },
+          { t: 'suspected', s: 10.0, e: 10.9 },
+          { t: 'Leonardo.', s: 10.9, e: 11.7 }
+        ]
+      },
+
+      // Scene 2 (12 - 24s)
+      {
+        start: 12.4, end: 17.8,
+        words: [
+          { t: 'Infrared', s: 12.4, e: 13.3 },
+          { t: 'scans', s: 13.3, e: 14.0 },
+          { t: 'spotted', s: 14.0, e: 14.8 },
+          { t: 'an', s: 14.8, e: 15.2 },
+          { t: 'earlier', s: 15.2, e: 16.0 },
+          { t: 'painted', s: 16.0, e: 16.8 },
+          { t: 'thumb.', s: 16.8, e: 17.8 }
+        ]
+      },
+      {
+        start: 18.1, end: 23.7,
+        words: [
+          { t: 'Only', s: 18.1, e: 18.8 },
+          { t: 'an', s: 18.8, e: 19.2 },
+          { t: 'original', s: 19.2, e: 20.1 },
+          { t: 'masterwork', s: 20.1, e: 21.2 },
+          { t: 'contains', s: 21.2, e: 22.1 },
+          { t: 'live', s: 22.1, e: 22.8 },
+          { t: 'revisions.', s: 22.8, e: 23.7 }
+        ]
+      },
+
+      // Scene 3 (24 - 36s)
+      {
+        start: 24.4, end: 29.8,
+        words: [
+          { t: 'Restorers', s: 24.4, e: 25.3 },
+          { t: 'removed', s: 25.3, e: 26.1 },
+          { t: 'thick', s: 26.1, e: 26.8 },
+          { t: 'overpaint', s: 26.8, e: 27.8 },
+          { t: 'revealing', s: 27.8, e: 28.8 },
+          { t: 'sfumato.', s: 28.8, e: 29.8 }
+        ]
+      },
+      {
+        start: 30.1, end: 35.7,
+        words: [
+          { t: 'Scholars', s: 30.1, e: 31.0 },
+          { t: 'clashed', s: 31.0, e: 31.9 },
+          { t: 'over', s: 31.9, e: 32.5 },
+          { t: 'autograph', s: 32.5, e: 33.6 },
+          { t: 'versus', s: 33.6, e: 34.4 },
+          { t: 'workshop.', s: 34.4, e: 35.7 }
+        ]
+      },
+
+      // Scene 4 (36 - 48s)
+      {
+        start: 36.4, end: 41.8,
+        words: [
+          { t: 'At', s: 36.4, e: 36.9 },
+          { t: 'Christie’s,', s: 36.9, e: 37.9 },
+          { t: 'bids', s: 37.9, e: 38.6 },
+          { t: 'rocketed', s: 38.6, e: 39.6 },
+          { t: 'past', s: 39.6, e: 40.3 },
+          { t: '$400', s: 40.3, e: 41.0 },
+          { t: 'million.', s: 41.0, e: 41.8 }
+        ]
+      },
+      {
+        start: 42.1, end: 47.7,
+        words: [
+          { t: 'The', s: 42.1, e: 42.6 },
+          { t: 'final', s: 42.6, e: 43.3 },
+          { t: 'hammer', s: 43.3, e: 44.1 },
+          { t: 'hit', s: 44.1, e: 44.7 },
+          { t: '$450.3M—an', s: 44.7, e: 46.2 },
+          { t: 'all-time', s: 46.2, e: 47.0 },
+          { t: 'record.', s: 47.0, e: 47.7 }
+        ]
+      },
+
+      // Scene 5 (48 - 60s)
+      {
+        start: 48.4, end: 53.8,
+        words: [
+          { t: 'Slated', s: 48.4, e: 49.2 },
+          { t: 'for', s: 49.2, e: 49.7 },
+          { t: 'Louvre', s: 49.7, e: 50.5 },
+          { t: 'Abu', s: 50.5, e: 51.1 },
+          { t: 'Dhabi,', s: 51.1, e: 51.9 },
+          { t: 'its', s: 51.9, e: 52.4 },
+          { t: 'unveiling', s: 52.4, e: 53.2 },
+          { t: 'halted.', s: 53.2, e: 53.8 }
+        ]
+      },
+      {
+        start: 54.1, end: 59.6,
+        words: [
+          { t: 'Today,', s: 54.1, e: 54.9 },
+          { t: 'history’s', s: 54.9, e: 55.9 },
+          { t: 'priciest', s: 55.9, e: 56.9 },
+          { t: 'artwork', s: 56.9, e: 57.9 },
+          { t: 'remains', s: 57.9, e: 58.7 },
+          { t: 'hidden.', s: 58.7, e: 59.6 }
+        ]
+      }
+    ];
+
+    // ============================================================================
+    // 4. EDITORIAL LAYOUT & COMPONENT RENDERERS
+    // ============================================================================
+
+    /**
+     * Warm Off-White Backdrop (#F6F3EC) + Hairline Editorial Margin Rules
+     */
+    function renderEditorialBackdrop(ctx, t) {
+      ctx.fillStyle = THEME.bg;
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      if (paperPattern) {
+        ctx.fillStyle = paperPattern;
+        ctx.fillRect(0, 0, WIDTH, HEIGHT);
+      }
+
+      // Subtle architectural newsprint column & margin hairlines
+      const marginX = 76;
+      ctx.strokeStyle = THEME.hairline;
+      ctx.lineWidth = 1.5;
+
+      // Left and right vertical editorial guide rules
+      ctx.beginPath();
+      ctx.moveTo(marginX, 64);
+      ctx.lineTo(marginX, HEIGHT - 64);
+      ctx.moveTo(WIDTH - marginX, 64);
+      ctx.lineTo(WIDTH - marginX, HEIGHT - 64);
+      ctx.stroke();
+
+      // Subtle bottom edition footer metadata
+      ctx.save();
+      ctx.font = '500 20px "JetBrains Mono", monospace';
+      ctx.fillStyle = THEME.inkMuted;
+      ctx.textAlign = 'left';
+      ctx.fillText('ARCHIVAL EDITION · VOL. XIV', marginX, HEIGHT - 42);
+      ctx.textAlign = 'right';
+      const secNow = String(Math.floor(t)).padStart(2, '0');
+      ctx.fillText(`00:${secNow} / 01:00`, WIDTH - marginX, HEIGHT - 42);
+      ctx.restore();
+    }
+
+    /**
+     * Top-Left Red Dot + Monospace Chapter Tag + Thin Progress Underline
+     */
+    function renderTopChapterHeader(ctx, scene, t) {
+      const marginX = 76;
+      const topY = 98;
+      const sceneLocal = t - scene.start;
+      const sceneFade = Math.min(
+        easeOutCubic(clamp(sceneLocal / 0.35, 0, 1)),
+        easeOutCubic(clamp((scene.end - t) / 0.25, 0, 1))
+      );
+
+      // Pulsing Crimson Indicator Dot (#C8102E)
+      const pulse = 1 + Math.sin(t * 5.2) * 0.14;
+      ctx.save();
+      ctx.translate(marginX + 10, topY);
+
+      // Outer subtle halo
+      ctx.fillStyle = 'rgba(200, 16, 46, 0.18)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 15 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Solid crimson dot
+      ctx.fillStyle = THEME.crimson;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Monospace Chapter Tag ("01 · THE RUMOR")
+      ctx.save();
+      ctx.globalAlpha = sceneFade;
+      ctx.font = '700 26px "JetBrains Mono", monospace';
+      ctx.fillStyle = THEME.ink;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(scene.chapter, marginX + 34, topY + 1);
+
+      // Right-aligned chapter index ("1 / 5")
+      ctx.font = '500 22px "JetBrains Mono", monospace';
+      ctx.fillStyle = THEME.inkMuted;
+      ctx.textAlign = 'right';
+      ctx.fillText(`PART 0${scene.index} / 05`, WIDTH - marginX, topY + 1);
+      ctx.restore();
+
+      // Thin Horizontal Progress Underline directly beneath chapter header
+      const ruleY = topY + 34;
+      const ruleW = WIDTH - marginX * 2;
+      const totalProgress = clamp(t / DURATION, 0, 1);
+
+      // Hairline base track
+      ctx.fillStyle = THEME.hairlineDark;
+      ctx.fillRect(marginX, ruleY, ruleW, 2);
+
+      // Active crimson progress bar (2.5px crisp editorial rule)
+      ctx.fillStyle = THEME.crimson;
+      ctx.fillRect(marginX, ruleY - 0.5, ruleW * totalProgress, 3);
+    }
+
+    /**
+     * Centered Crimson Pill Badge (#C8102E) above Headline
+     */
+    function renderCrimsonPillBadge(ctx, scene, t) {
+      const localT = t - scene.start;
+      const enter = easeOutCubic(clamp(localT / 0.4, 0, 1));
+      const exit = easeOutCubic(clamp((scene.end - t) / 0.25, 0, 1));
+      const alpha = Math.min(enter, exit);
+      const slideY = (1 - enter) * 14;
+
+      const centerY = 232 + slideY;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = '700 22px "JetBrains Mono", monospace';
+      const textW = ctx.measureText(scene.badge).width;
+      const pillW = textW + 52;
+      const pillH = 46;
+
+      // Crimson rounded pill
+      ctx.fillStyle = THEME.crimson;
+      ctx.beginPath();
+      ctx.roundRect(WIDTH / 2 - pillW / 2, centerY - pillH / 2, pillW, pillH, pillH / 2);
+      ctx.fill();
+
+      // White uppercase monospace label
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(scene.badge, WIDTH / 2, centerY + 1);
+      ctx.restore();
+    }
+
+    /**
+     * Kinetic High-Contrast Serif Headline with Masked Line-by-Line Reveal & Crimson Highlights
+     */
+    function renderKineticSerifHeadline(ctx, scene, t) {
+      const localT = t - scene.start;
+      const exit = easeOutCubic(clamp((scene.end - t) / 0.25, 0, 1));
+
+      const startY = 342;
+      const lineHeight = 96;
+
+      ctx.save();
+      ctx.globalAlpha = exit;
+      ctx.font = '800 82px "Playfair Display", Georgia, serif';
+      ctx.textBaseline = 'middle';
+
+      scene.headline.forEach((segments, lineIdx) => {
+        const delay = 0.12 + lineIdx * 0.13;
+        const p = easeOutQuart(clamp((localT - delay) / 0.52, 0, 1));
+        const yCenter = startY + lineIdx * lineHeight;
+
+        // Measure total line width for exact centering
+        const widths = segments.map(seg => ctx.measureText(seg.text).width);
+        const totalLineW = widths.reduce((a, b) => a + b, 0);
+        let cursorX = (WIDTH - totalLineW) / 2;
+
+        // Masked clip box per line so characters rise cleanly out of an invisible baseline
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(60, yCenter - lineHeight * 0.56, WIDTH - 120, lineHeight * 1.12);
+        ctx.clip();
+
+        const offsetY = (1 - p) * (lineHeight * 0.92);
+
+        segments.forEach((seg, sIdx) => {
+          const segW = widths[sIdx];
+
+          if (seg.highlight) {
+            // Subtle animated crimson underline beneath highlighted key word
+            const uProgress = easeOutCubic(clamp((localT - (delay + 0.35)) / 0.45, 0, 1));
+            ctx.fillStyle = 'rgba(200, 16, 46, 0.14)';
+            ctx.fillRect(
+              cursorX - 4,
+              yCenter + offsetY + 26,
+              (segW + 8) * uProgress,
+              10
+            );
+            ctx.fillStyle = THEME.crimson;
+          } else {
+            ctx.fillStyle = THEME.ink;
+          }
+
+          ctx.fillText(seg.text, cursorX, yCenter + offsetY);
+          cursorX += segW;
+        });
+
+        ctx.restore();
+      });
+
+      ctx.restore();
+    }
+
+    /**
+     * Slightly Tilted White Press-Clipping Card (#FFFFFF) with Top Rule, Crimson Quote Bar & Scene Graphic
+     */
+    function renderPressClippingCard(ctx, scene, t) {
+      const localT = t - scene.start;
+      const enter = easeOutBackSoft(clamp((localT - 0.32) / 0.68, 0, 1));
+      const exit = easeOutCubic(clamp((scene.end - t) / 0.28, 0, 1));
+      const alpha = Math.min(clamp(enter * 1.4, 0, 1), exit);
+
+      const cardW = 876;
+      const cardH = 885;
+      const cardX = WIDTH / 2;
+      const cardY = 1130 + (1 - enter) * 48;
+
+      // Subtle breathing micro-tilt around the scene's editorial angle
+      const baseAngle = (scene.tiltDeg * Math.PI) / 180;
+      const floatAngle = Math.sin(t * 1.4 + scene.index) * 0.0035;
+      const rot = baseAngle + floatAngle;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(cardX, cardY);
+      ctx.rotate(rot);
+      ctx.scale(lerp(0.95, 1.0, enter), lerp(0.95, 1.0, enter));
+
+      // 1. Soft multi-layered editorial shadow
+      ctx.save();
+      ctx.shadowColor = 'rgba(20, 20, 20, 0.11)';
+      ctx.shadowBlur = 44;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 22;
+      ctx.fillStyle = THEME.cardWhite;
+      ctx.beginPath();
+      ctx.roundRect(-cardW / 2, -cardH / 2, cardW, cardH, 6);
+      ctx.fill();
+      ctx.restore();
+
+      // Subtle hairline border around crisp white card
+      ctx.strokeStyle = 'rgba(20, 20, 20, 0.12)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-cardW / 2, -cardH / 2, cardW, cardH, 6);
+      ctx.stroke();
+
+      const pad = 54;
+      const innerW = cardW - pad * 2;
+      const topEdge = -cardH / 2 + pad;
+
+      // 2. Thin dark horizontal top rule inside card
+      ctx.fillStyle = THEME.ink;
+      ctx.fillRect(-innerW / 2, topEdge, innerW, 2.5);
+
+      // Publication / Archive Metadata Row
+      ctx.font = '700 20px "JetBrains Mono", monospace';
+      ctx.fillStyle = THEME.inkMuted;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(scene.clipMeta, -innerW / 2, topEdge + 16);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = THEME.crimson;
+      ctx.fillText(`FILE 0${scene.index}`, innerW / 2, topEdge + 16);
+
+      // Secondary source subheader
+      ctx.textAlign = 'left';
+      ctx.font = '500 18px "JetBrains Mono", monospace';
+      ctx.fillStyle = THEME.inkSoft;
+      ctx.fillText(scene.clipSource, -innerW / 2, topEdge + 48);
+
+      // Thin divider line
+      ctx.fillStyle = THEME.hairline;
+      ctx.fillRect(-innerW / 2, topEdge + 82, innerW, 1.5);
+
+      // 3. Crimson Vertical Quote Bar (#C8102E, 4px wide) + Editorial Serif Excerpt
+      const quoteTop = topEdge + 108;
+      const quoteLineH = 44;
+      const quoteBlockH = scene.quoteLines.length * quoteLineH - 6;
+
+      const barGrow = easeOutCubic(clamp((localT - 0.55) / 0.5, 0, 1));
+      ctx.fillStyle = THEME.crimson;
+      ctx.fillRect(-innerW / 2, quoteTop, 4.5, quoteBlockH * barGrow);
+
+      ctx.font = 'italic 600 31px "Playfair Display", Georgia, serif';
+      ctx.fillStyle = THEME.ink;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      scene.quoteLines.forEach((line, idx) => {
+        ctx.fillText(line, -innerW / 2 + 26, quoteTop + idx * quoteLineH);
+      });
+
+      // 4. Minimalist Editorial Diagram / Data Visual inside Lower Half of Card
+      const visualTop = quoteTop + quoteBlockH + 34;
+      const visualH = cardH / 2 - pad - visualTop;
+      renderSceneCardDiagram(ctx, scene.index, -innerW / 2, visualTop, innerW, visualH, localT);
+
+      ctx.restore();
+    }
+
+    /**
+     * Renders bespoke minimalist editorial illustrations / charts inside each press-clipping card
+     */
+    function renderSceneCardDiagram(ctx, sceneIndex, x, y, w, h, localT) {
+      // Subtle off-white archival inset frame
+      ctx.fillStyle = THEME.bg;
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = THEME.hairline;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, w, h);
+
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const p = easeOutCubic(clamp((localT - 0.6) / 1.1, 0, 1));
+
+      if (sceneIndex === 1) {
+        // SCENE 1: Valuation Comparison — $1,175 Estate Tag vs. Canvas Silhouette
+        const frameW = 190;
+        const frameH = 260;
+        const fx = x + 68;
+        const fy = cy - frameH / 2;
+
+        // Minimalist walnut panel schematic
+        ctx.strokeStyle = THEME.ink;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(fx, fy, frameW, frameH);
+        ctx.strokeStyle = THEME.hairlineDark;
+        ctx.strokeRect(fx + 14, fy + 14, frameW - 28, frameH - 28);
+
+        // Simulated vertical wood-grain crack line
+        ctx.strokeStyle = THEME.crimson;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 5]);
+        ctx.beginPath();
+        ctx.moveTo(fx + frameW * 0.56, fy + 10);
+        ctx.lineTo(fx + frameW * 0.52, fy + frameH - 10);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Portrait silhouette geometry (Renaissance bust + orb)
+        ctx.strokeStyle = THEME.inkSoft;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(fx + frameW * 0.5, fy + 92, 32, 0, Math.PI * 2); // Head
+        ctx.moveTo(fx + 44, fy + 225);
+        ctx.quadraticCurveTo(fx + frameW * 0.5, fy + 135, fx + frameW - 44, fy + 225); // Shoulders
+        ctx.stroke();
+
+        // Crystal orb circle
+        ctx.strokeStyle = THEME.crimson;
+        ctx.beginPath();
+        ctx.arc(fx + 64, fy + 188, 22, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Right-side Auction Tag Data Block
+        const rx = fx + frameW + 46;
+        ctx.fillStyle = THEME.inkMuted;
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('2005 HAMMER PRICE', rx, fy + 28);
+
+        const priceVal = Math.round(lerp(0, 1175, p));
+        ctx.fillStyle = THEME.crimson;
+        ctx.font = '800 68px "Playfair Display", serif';
+        ctx.fillText(`$${priceVal.toLocaleString()}`, rx, fy + 106);
+
+        ctx.fillStyle = THEME.ink;
+        ctx.font = '500 20px "JetBrains Mono", monospace';
+        ctx.fillText('DIMENSIONS: 65.6 × 45.4 CM', rx, fy + 158);
+        ctx.fillText('MEDIUM:     OIL ON WALNUT', rx, fy + 190);
+        ctx.fillStyle = THEME.inkMuted;
+        ctx.fillText('CONDITION:  HEAVY OVERPAINT', rx, fy + 222);
+
+      } else if (sceneIndex === 2) {
+        // SCENE 2: Infrared Pentimento Scan — Dual Thumb Position Blueprint
+        const scanW = 300;
+        const scanH = 260;
+        const sx = x + 56;
+        const sy = cy - scanH / 2;
+
+        // Dark infrared scan plate
+        ctx.fillStyle = '#181818';
+        ctx.fillRect(sx, sy, scanW, scanH);
+
+        // Grid reticles inside X-ray plate
+        ctx.strokeStyle = 'rgba(246, 243, 236, 0.14)';
+        ctx.lineWidth = 1;
+        for (let gx = sx + 50; gx < sx + scanW; gx += 50) {
+          ctx.beginPath();
+          ctx.moveTo(gx, sy);
+          ctx.lineTo(gx, sy + scanH);
+          ctx.stroke();
+        }
+        for (let gy = sy + 50; gy < sy + scanH; gy += 50) {
+          ctx.beginPath();
+          ctx.moveTo(sx, gy);
+          ctx.lineTo(sx + scanW, gy);
+          ctx.stroke();
+        }
+
+        // Blessing Hand Silhouette
+        ctx.strokeStyle = 'rgba(246, 243, 236, 0.85)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        // Palm & raised fingers
+        ctx.moveTo(sx + 115, sy + 230);
+        ctx.lineTo(sx + 115, sy + 145);
+        ctx.lineTo(sx + 128, sy + 56);
+        ctx.lineTo(sx + 146, sy + 56);
+        ctx.lineTo(sx + 152, sy + 135);
+        ctx.lineTo(sx + 166, sy + 64);
+        ctx.lineTo(sx + 184, sy + 68);
+        ctx.lineTo(sx + 180, sy + 150);
+        ctx.lineTo(sx + 195, sy + 230);
+        ctx.stroke();
+
+        // Pentimento Ghost Thumb (Original Underdrawing in Crimson)
+        const pulse = 0.6 + Math.sin(localT * 5) * 0.4;
+        ctx.strokeStyle = THEME.crimson;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(sx + 115, sy + 165);
+        ctx.quadraticCurveTo(sx + 76, sy + 132, sx + 86, sy + 108);
+        ctx.quadraticCurveTo(sx + 102, sy + 116, sx + 118, sy + 145);
+        ctx.stroke();
+
+        // Target reticle around pentimento thumb
+        ctx.strokeStyle = `rgba(200, 16, 46, ${pulse})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx + 96, sy + 130, 34, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Right-side Forensic Readout
+        const rx = sx + scanW + 38;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = THEME.crimson;
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.fillText('PENTIMENTO DETECTED', rx, sy + 32);
+
+        ctx.fillStyle = THEME.ink;
+        ctx.font = '700 34px "Playfair Display", serif';
+        ctx.fillText('Two Thumb Positions', rx, sy + 82);
+
+        ctx.font = '500 19px "JetBrains Mono", monospace';
+        ctx.fillStyle = THEME.inkSoft;
+        ctx.fillText('● UNDERLAYER: UPWARD THUMB', rx, sy + 138);
+        ctx.fillText('● FINAL LAYER: VERTICAL THUMB', rx, sy + 174);
+        ctx.fillStyle = THEME.inkMuted;
+        ctx.fillText('PROOF OF ORIGINAL COMPOSITION', rx, sy + 216);
+
+      } else if (sceneIndex === 3) {
+        // SCENE 3: Stratigraphy / Paint Layer Breakdown & Scholar Consensus Bar
+        const padIn = 46;
+        const barW = w - padIn * 2;
+        const startX = x + padIn;
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = THEME.inkMuted;
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.fillText('CONSERVATION STRATIGRAPHY (2005–2011)', startX, y + 34);
+
+        const layers = [
+          { label: '01 · DISCOLORED RESIN VARNISH', pct: 'REMOVED', color: '#D6D0C4', textDark: true },
+          { label: '02 · 19TH-CENTURY OVERPAINT', pct: 'STRIPPED', color: '#A39C90', textDark: true },
+          { label: '03 · RENAISSANCE WALNUT & SFUMATO', pct: 'PRESERVED', color: THEME.crimson, textDark: false }
+        ];
+
+        layers.forEach((lay, i) => {
+          const ly = y + 66 + i * 74;
+          const animW = barW * easeOutCubic(clamp((localT - (0.5 + i * 0.25)) / 0.6, 0, 1));
+
+          ctx.fillStyle = lay.color;
+          ctx.fillRect(startX, ly, animW, 54);
+
+          if (animW > 180) {
+            ctx.fillStyle = lay.textDark ? THEME.ink : '#FFFFFF';
+            ctx.font = '700 19px "JetBrains Mono", monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText(lay.label, startX + 20, ly + 33);
+
+            ctx.textAlign = 'right';
+            ctx.fillText(lay.pct, startX + animW - 20, ly + 33);
+          }
+        });
+
+      } else if (sceneIndex === 4) {
+        // SCENE 4: Exponential Price Surge Chart ($1,175 -> $450,312,500)
+        const padIn = 48;
+        const chartX = x + padIn;
+        const chartY = y + 36;
+        const chartW = w - padIn * 2;
+        const chartH = h - 72;
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = THEME.inkMuted;
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.fillText('AUCTION VALUATION TRAJECTORY (12 YEARS)', chartX, chartY + 14);
+
+        const milestones = [
+          { year: '2005', price: '$1,175', barH: 14, active: false },
+          { year: '2013', price: '$80.0M', barH: 58, active: false },
+          { year: '2013', price: '$127.5M', barH: 92, active: false },
+          { year: '2017', price: '$450.3M', barH: 185, active: true }
+        ];
+
+        const baseLineY = chartY + chartH - 34;
+        ctx.strokeStyle = THEME.ink;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(chartX, baseLineY);
+        ctx.lineTo(chartX + chartW, baseLineY);
+        ctx.stroke();
+
+        const slotW = chartW / milestones.length;
+        milestones.forEach((m, idx) => {
+          const bProg = easeOutCubic(clamp((localT - (0.4 + idx * 0.28)) / 0.65, 0, 1));
+          const curH = m.barH * bProg;
+          const bx = chartX + idx * slotW + slotW * 0.22;
+          const bw = slotW * 0.56;
+          const by = baseLineY - curH;
+
+          ctx.fillStyle = m.active ? THEME.crimson : '#CFC9BC';
+          ctx.fillRect(bx, by, bw, curH);
+
+          // Price label above bar
+          if (bProg > 0.4) {
+            ctx.fillStyle = m.active ? THEME.crimson : THEME.ink;
+            ctx.font = m.active ? '700 23px "JetBrains Mono", monospace' : '700 19px "JetBrains Mono", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(m.price, bx + bw / 2, by - 12);
+          }
+
+          // Year below baseline
+          ctx.fillStyle = THEME.inkMuted;
+          ctx.font = '700 18px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(m.year, bx + bw / 2, baseLineY + 24);
+        });
+
+      } else if (sceneIndex === 5) {
+        // SCENE 5: Timeline Status Tracker (2017 Sale -> 2018 Postponed -> 2026 Unseen)
+        const padIn = 46;
+        const lineX = x + padIn;
+        const lineW = w - padIn * 2;
+        const trackY = cy + 6;
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = THEME.inkMuted;
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.fillText('PUBLIC EXHIBITION TIMELINE', lineX, y + 36);
+
+        // Horizontal timeline rule
+        ctx.fillStyle = THEME.hairlineDark;
+        ctx.fillRect(lineX, trackY, lineW, 3);
+        ctx.fillStyle = THEME.crimson;
+        ctx.fillRect(lineX, trackY, lineW * p, 3);
+
+        const nodes = [
+          { pos: 0.08, yr: 'NOV 2017', title: 'SOLD AT CHRISTIE’S', status: 'PUBLIC PREVIEW', red: false },
+          { pos: 0.50, yr: 'SEP 2018', title: 'ABU DHABI UNVEILING', status: 'POSTPONED', red: true },
+          { pos: 0.92, yr: '2019–2026', title: 'CURRENT LOCATION', status: 'UNDISCLOSED', red: true }
+        ];
+
+        nodes.forEach((n, idx) => {
+          const nx = lineX + lineW * n.pos;
+          const nodeP = easeOutCubic(clamp((localT - (0.5 + idx * 0.35)) / 0.5, 0, 1));
+
+          ctx.save();
+          ctx.globalAlpha = nodeP;
+
+          // Node circle
+          ctx.fillStyle = n.red ? THEME.crimson : THEME.ink;
+          ctx.beginPath();
+          ctx.arc(nx, trackY + 1.5, 10, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = THEME.bg;
+          ctx.beginPath();
+          ctx.arc(nx, trackY + 1.5, 4, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Year above
+          ctx.fillStyle = THEME.inkMuted;
+          ctx.font = '700 18px "JetBrains Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(n.yr, nx, trackY - 26);
+
+          // Title & status below
+          ctx.fillStyle = THEME.ink;
+          ctx.font = '700 18px "JetBrains Mono", monospace';
+          ctx.fillText(n.title, nx, trackY + 34);
+
+          ctx.fillStyle = n.red ? THEME.crimson : THEME.inkSoft;
+          ctx.font = '700 17px "JetBrains Mono", monospace';
+          ctx.fillText(`[${n.status}]`, nx, trackY + 62);
+
+          ctx.restore();
+        });
+      }
+    }
+
+    /**
+     * Bottom Rounded Black Pill Caption Box (#111111) with Kinetic Active Word Highlight
+     */
+    function renderBottomCaptionPill(ctx, t) {
+      const cap = CAPTIONS.find(c => t >= c.start && t <= c.end);
+      if (!cap) return;
+
+      const enter = easeOutCubic(clamp((t - cap.start) / 0.22, 0, 1));
+      const exit = easeOutCubic(clamp((cap.end - t) / 0.18, 0, 1));
+      const alpha = Math.min(enter, exit);
+      const slideY = (1 - enter) * 14;
+
+      const centerY = 1715 + slideY;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = '600 34px "Inter", sans-serif';
+      ctx.textBaseline = 'middle';
+
+      const spaceW = 11;
+      const wordWidths = cap.words.map(w => ctx.measureText(w.t).width);
+      const totalTextW = wordWidths.reduce((a, b) => a + b, 0) + spaceW * (cap.words.length - 1);
+
+      const pillPadX = 42;
+      const pillW = Math.min(WIDTH - 112, totalTextW + pillPadX * 2);
+      const pillH = 82;
+
+      // Drop shadow + Rounded Black Pill Box (#111111)
+      ctx.save();
+      ctx.shadowColor = 'rgba(20, 20, 20, 0.22)';
+      ctx.shadowBlur = 24;
+      ctx.shadowOffsetY = 10;
+      ctx.fillStyle = THEME.pillBlack;
+      ctx.beginPath();
+      ctx.roundRect(WIDTH / 2 - pillW / 2, centerY - pillH / 2, pillW, pillH, pillH / 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Render words centered inside the black pill
+      let cursorX = WIDTH / 2 - totalTextW / 2;
+      cap.words.forEach((word, idx) => {
+        const wWidth = wordWidths[idx];
+        const isActive = t >= word.s && t <= word.e;
+        const isPast = t > word.e;
+
+        if (isActive) {
+          // Crisp warm-cream/crimson active indicator pill inside the black caption pill
+          ctx.fillStyle = THEME.crimson;
+          ctx.beginPath();
+          ctx.roundRect(cursorX - 8, centerY - 24, wWidth + 16, 48, 12);
+          ctx.fill();
+          ctx.fillStyle = '#FFFFFF';
+        } else if (isPast) {
+          ctx.fillStyle = '#F6F3EC';
+        } else {
+          ctx.fillStyle = 'rgba(246, 243, 236, 0.56)';
+        }
+
+        ctx.fillText(word.t, cursorX, centerY + 1);
+        cursorX += wWidth + spaceW;
+      });
+
+      ctx.restore();
+    }
+
+    // ============================================================================
+    // 5. MAIN FRAME ORCHESTRATOR & ANIMATION LOOP
+    // ============================================================================
+    function getActiveScene(t) {
+      return SCENES.find(s => t >= s.start && t < s.end) || SCENES[SCENES.length - 1];
+    }
+
+    function renderFrame(t) {
+      ctx.clearRect(0, 0, WIDTH, HEIGHT);
+
+      const scene = getActiveScene(t);
+
+      // 1. Clean Warm Off-White Backdrop (#F6F3EC) + Hairline Editorial Grid
+      renderEditorialBackdrop(ctx, t);
+
+      // 2. Top-Left Red Dot + Monospace Chapter Tag + Thin Crimson Progress Underline
+      renderTopChapterHeader(ctx, scene, t);
+
+      // 3. Centered Crimson Pill Badge (#C8102E)
+      renderCrimsonPillBadge(ctx, scene, t);
+
+      // 4. High-Contrast Kinetic Serif Headline with Crimson Key-Word Highlights
+      renderKineticSerifHeadline(ctx, scene, t);
+
+      // 5. Slightly Tilted White Press-Clipping Card (#FFFFFF) with Top Rule & Quote Bar
+      renderPressClippingCard(ctx, scene, t);
+
+      // 6. Bottom Rounded Black Pill Caption Box (#111111)
+      renderBottomCaptionPill(ctx, t);
+    }
+
+    function formatTime(sec) {
+      const s = Math.floor(sec);
+      const mm = String(Math.floor(s / 60)).padStart(2, '0');
+      const ss = String(s % 60).padStart(2, '0');
+      return `${mm}:${ss}`;
+    }
+
+    function animate(now) {
+      const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+      lastFrameTime = now;
+
+      if (isPlaying) {
+        elapsed += dt;
+        if (elapsed >= DURATION) {
+          elapsed = elapsed % DURATION;
+        }
+      }
+
+      renderFrame(elapsed);
+      timeReadout.textContent = `${formatTime(elapsed)} / 01:00`;
+
+      requestAnimationFrame(animate);
+    }
+
+    // ============================================================================
+    // 6. PLAYBACK CONTROLS
+    // ============================================================================
+    function togglePlay() {
+      isPlaying = !isPlaying;
+      btnPlayPause.textContent = isPlaying ? 'PAUSE' : 'PLAY';
+      wrapper.classList.toggle('paused', !isPlaying);
+      lastFrameTime = performance.now();
+    }
+
+    function restartReel() {
+      elapsed = 0;
+      isPlaying = true;
+      btnPlayPause.textContent = 'PAUSE';
+      wrapper.classList.remove('paused');
+      lastFrameTime = performance.now();
+    }
+
+    btnPlayPause.addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePlay();
+    });
+
+    btnRestart.addEventListener('click', (e) => {
+      e.stopPropagation();
+      restartReel();
+    });
+
+    canvas.addEventListener('click', togglePlay);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key === 'r' || e.key === 'R') {
+        restartReel();
+      }
+    });
+
+    window.onload = function () {
+      initPaperTexture();
+      lastFrameTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>

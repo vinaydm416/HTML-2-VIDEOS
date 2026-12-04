@@ -1,0 +1,1383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Subduction Zone Volcanism — Flat Geological Cross-Section Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Reset and lock viewport to prevent scrollbars and ensure crisp centered 9:16 framing */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #161920;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    /* Responsive 9:16 stage container scaled cleanly inside any preview pane */
+    #reel-frame {
+      position: relative;
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+      background-color: #f4f1ea;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow:
+        0 28px 90px rgba(0, 0, 0, 0.62),
+        0 0 0 1px rgba(255, 255, 255, 0.16);
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <!-- Single 9:16 motion graphics canvas container with zero buttons and zero audio -->
+  <div id="reel-frame" aria-label="Subduction Zone Volcanism Flat Geological Cross-Section Reel">
+    <canvas id="reel-canvas"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. MASTER TIMELINE & SPATIAL LAYOUT CONFIGURATION (1080x1920)
+      // =========================================================================
+      const VIRTUAL_W = 1080;
+      const VIRTUAL_H = 1920;
+      const LOOP_DURATION = 24.0; // 4 scenes * 6.0s each
+      const SCENE_DURATION = 6.0;
+
+      const ZONES = {
+        progressTop: 0,
+        progressBottom: 4,
+        headerLeft: 96,
+        headerRight: 984,
+        topicTop: 52,
+        topicBottom: 98,
+        sceneTop: 106,
+        sceneBottom: 146,
+        captionTop: 215,
+        captionBottom: 415,
+        captionLeft: 96,
+        captionRight: 984,
+        captionMaxWidth: 888,
+        stageLeft: 115,
+        stageRight: 965,
+        stageTop: 495,
+        stageBottom: 1430,
+        focalCenterY: 980,
+        summaryLeft: 115,
+        summaryRight: 965,
+        summaryTop: 1455,
+        summaryBottom: 1645
+      };
+
+      // Flat Geological Cross-Section Palette Tokens
+      const COLORS = {
+        paperBg: '#f4f1ea',
+        paperWarm: '#ede8dc',
+        gridLine: 'rgba(30, 41, 59, 0.065)',
+        ink: '#1e293b',
+        inkMuted: '#475569',
+        inkSoft: '#64748b',
+        oceanTop: '#3b82f6',
+        oceanDeep: '#1d63b8',
+        oceanSide: '#174ea0',
+        slabTop: '#64748b',
+        slabMain: '#475569',
+        slabSide: '#334155',
+        crustLight: '#e4c59a',
+        crustTan: '#d9b382',
+        crustMid: '#c89b63',
+        crustSide: '#b0834d',
+        mantleRust: '#b93829',
+        mantleDeep: '#992b1e',
+        mantleSide: '#7f2116',
+        magmaYellow: '#facc15',
+        magmaCore: '#fef08a',
+        magmaOrange: '#f97316',
+        cyanFluid: '#38bdf8',
+        cardBg: '#ffffff',
+        cardShadow: '#cbd5e1'
+      };
+
+      // Four Deterministic Scenes (00:00 - 00:24)
+      const SCENES = [
+        {
+          id: 0,
+          start: 0.0,
+          end: 6.0,
+          headerLabel: 'Scene 01 · Oceanic Trench',
+          lines: [
+            'Dense oceanic crust dives',
+            'beneath a lighter plate'
+          ],
+          focusOffsetX: 16,
+          focusOffsetY: -10,
+          focusZoom: 1.02,
+          telemetry: 'DEPTH: 11 KM · TEMP: 400°C · ARC: CONVERGENT',
+          activeLegend: [0, 1], // OCEAN, SLAB
+          accentColor: '#1d63b8',
+          calloutIds: ['trench', 'slab']
+        },
+        {
+          id: 1,
+          start: 6.0,
+          end: 12.0,
+          headerLabel: 'Scene 02 · Dehydration Melting',
+          lines: [
+            'Trapped water escapes',
+            'and melts hot mantle rock'
+          ],
+          focusOffsetX: 4,
+          focusOffsetY: -22,
+          focusZoom: 1.04,
+          telemetry: 'DEPTH: 100 KM · TEMP: 1,150°C · FLUX: H2O RELEASE',
+          activeLegend: [1, 3], // SLAB, MANTLE
+          accentColor: '#b93829',
+          calloutIds: ['slab', 'melt']
+        },
+        {
+          id: 2,
+          start: 12.0,
+          end: 18.0,
+          headerLabel: 'Scene 03 · Buoyant Magma Ascent',
+          lines: [
+            'Buoyant yellow magma dots',
+            'rise through crust fractures'
+          ],
+          focusOffsetX: -12,
+          focusOffsetY: 8,
+          focusZoom: 1.03,
+          telemetry: 'DEPTH: 35 KM · TEMP: 1,220°C · ASCENT: DIKE DIAPIR',
+          activeLegend: [2, 4], // CRUST, MAGMA
+          accentColor: '#eab308',
+          calloutIds: ['melt', 'chamber']
+        },
+        {
+          id: 3,
+          start: 18.0,
+          end: 24.0,
+          headerLabel: 'Scene 04 · Volcanic Arc Eruption',
+          lines: [
+            'Pressurized chambers feed',
+            'a coastal volcanic arc'
+          ],
+          focusOffsetX: -18,
+          focusOffsetY: 22,
+          focusZoom: 1.02,
+          telemetry: 'DEPTH: 6 KM · TEMP: 1,250°C · ARC: STRATOVOLCANO',
+          activeLegend: [2, 3, 4], // CRUST, MANTLE, MAGMA
+          accentColor: '#b93829',
+          calloutIds: ['chamber', 'arc']
+        }
+      ];
+
+      // =========================================================================
+      // 2. CANVAS SETUP, DPR SCALING & DETERMINISTIC CLOCK
+      // =========================================================================
+      const frameEl = document.getElementById('reel-frame');
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+
+      let dpr = 1;
+      let scaleX = 1;
+      let scaleY = 1;
+
+      function resizeCanvas() {
+        try {
+          const rect = frameEl.getBoundingClientRect();
+          const w = Math.max(1, rect.width);
+          const h = Math.max(1, rect.height);
+          dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+
+          scaleX = canvas.width / VIRTUAL_W;
+          scaleY = canvas.height / VIRTUAL_H;
+        } catch (err) {
+          console.error('Canvas resize error:', err);
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Master timeline state (100% silent, zero audio)
+      let isPlaying = true;
+      let simTime = 0.0;
+      let lastTimestamp = null;
+
+      function togglePlayState() {
+        isPlaying = !isPlaying;
+        lastTimestamp = performance.now();
+      }
+
+      function restartTimeline() {
+        simTime = 0.0;
+        isPlaying = true;
+        lastTimestamp = performance.now();
+      }
+
+      let lastTapTime = 0;
+      frameEl.addEventListener('click', (e) => {
+        e.preventDefault();
+        const now = performance.now();
+        if (now - lastTapTime < 300) {
+          lastTapTime = 0;
+          restartTimeline();
+        } else {
+          lastTapTime = now;
+          togglePlayState();
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlayState();
+        } else if (e.key === 'r' || e.key === 'R') {
+          restartTimeline();
+        }
+      });
+
+      // =========================================================================
+      // 3. MATH, EASING & CLAMPING UTILITIES
+      // =========================================================================
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - c, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      }
+
+      function easeOutBack(t) {
+        const c = clamp(t, 0, 1);
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(c - 1, 3) + c1 * Math.pow(c - 1, 2);
+      }
+
+      function smoothstep(edge0, edge1, x) {
+        const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      function roundRectPath(context, x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        context.beginPath();
+        context.moveTo(x + rad, y);
+        context.arcTo(x + w, y, x + w, y + h, rad);
+        context.arcTo(x + w, y + h, x, y + h, rad);
+        context.arcTo(x, y + h, x, y, rad);
+        context.arcTo(x, y, x + w, y, rad);
+        context.closePath();
+      }
+
+      // =========================================================================
+      // 4. ARCHITECTURAL DRAFTING PAPER BACKDROP, HEADER & KARAOKE SUBTITLES
+      // =========================================================================
+      function drawDraftingPaperBackground(t) {
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, VIRTUAL_H);
+        bgGrad.addColorStop(0, COLORS.paperBg);
+        bgGrad.addColorStop(0.6, COLORS.paperBg);
+        bgGrad.addColorStop(1, COLORS.paperWarm);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+
+        // Subtle architectural survey grid & elevation ticks
+        ctx.save();
+        ctx.strokeStyle = COLORS.gridLine;
+        ctx.lineWidth = 1.5;
+
+        const step = 64;
+        for (let gx = 64; gx < VIRTUAL_W; gx += step) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 175);
+          ctx.lineTo(gx, 1695);
+          ctx.stroke();
+        }
+        for (let gy = 192; gy < 1700; gy += step) {
+          ctx.beginPath();
+          ctx.moveTo(48, gy);
+          ctx.lineTo(VIRTUAL_W - 48, gy);
+          ctx.stroke();
+        }
+
+        // Subtle topographic depth ticks on left margin of stage
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.28)';
+        ctx.font = '700 13px "JetBrains Mono", monospace';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        const depthMarks = [
+          { y: 740, label: '0 KM' },
+          { y: 920, label: '35 KM' },
+          { y: 1120, label: '100 KM' },
+          { y: 1310, label: '160 KM' }
+        ];
+        depthMarks.forEach((dm) => {
+          ctx.fillText(dm.label, 108, dm.y);
+        });
+
+        ctx.restore();
+      }
+
+      function drawTopProgressBar(t) {
+        const ratio = clamp(t / LOOP_DURATION, 0, 1);
+        const w = VIRTUAL_W * ratio;
+
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.1)';
+        ctx.fillRect(0, ZONES.progressTop, VIRTUAL_W, ZONES.progressBottom);
+
+        if (w > 0) {
+          const grad = ctx.createLinearGradient(0, 0, VIRTUAL_W, 0);
+          grad.addColorStop(0.0, '#1d63b8'); // Cobalt blue
+          grad.addColorStop(0.35, '#475569'); // Slate
+          grad.addColorStop(0.68, '#f59e0b'); // Warm amber
+          grad.addColorStop(1.0, '#b93829'); // Rust-red
+
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, ZONES.progressTop, w, ZONES.progressBottom);
+        }
+      }
+
+      function drawTopHeader(scene, sceneLocalT) {
+        const fade = easeOutCubic(clamp(sceneLocalT / 0.35, 0, 1));
+        ctx.save();
+        ctx.globalAlpha = fade;
+
+        // Line 1: Topic Name (y: 52..98px, x: 96..984px)
+        ctx.font = '900 33px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = COLORS.ink;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('SUBDUCTION ZONE VOLCANISM', ZONES.headerLeft, 75, ZONES.headerRight - ZONES.headerLeft);
+
+        // Line 2: Simple Scene Number & Name (y: 106..146px, x: 96..984px)
+        ctx.font = '600 24px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = COLORS.inkMuted;
+        ctx.fillText(scene.headerLabel, ZONES.headerLeft, 126, ZONES.headerRight - ZONES.headerLeft);
+
+        // Clean dark slate drafting rule at y = 158px
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.2)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(ZONES.headerLeft, 158);
+        ctx.lineTo(ZONES.headerRight, 158);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      /**
+       * Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px, x: 96..984px)
+       */
+      function drawKaraokeSubtitles(scene, sceneLocalT) {
+        const fontSize = 50;
+        const lineHeight = 68;
+        const maxWidth = ZONES.captionMaxWidth;
+
+        ctx.save();
+        ctx.font = `900 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+
+        const lines = scene.lines.slice(0, 2);
+        const totalHeight = lines.length * lineHeight;
+        const centerY = (ZONES.captionTop + ZONES.captionBottom) * 0.5;
+        const startY = centerY - totalHeight * 0.5 + lineHeight * 0.5;
+
+        const spaceWidth = ctx.measureText(' ').width;
+        const positionedWords = [];
+
+        lines.forEach((lineStr, lineIdx) => {
+          const words = lineStr.split(/\s+/);
+          const rawLineWidth = ctx.measureText(lineStr).width;
+          const lineScale = rawLineWidth > maxWidth ? maxWidth / rawLineWidth : 1;
+          const y = clamp(startY + lineIdx * lineHeight, ZONES.captionTop + 34, ZONES.captionBottom - 34);
+
+          let cursorX = ZONES.captionLeft;
+          words.forEach((w) => {
+            const wordW = ctx.measureText(w).width * lineScale;
+            positionedWords.push({
+              word: w,
+              x: cursorX,
+              y,
+              w: wordW,
+              h: fontSize,
+              lineScale
+            });
+            cursorX += wordW + spaceWidth * lineScale;
+          });
+        });
+
+        const sweepStart = 0.25;
+        const sweepEnd = 4.95;
+        const sweepProgress = clamp((sceneLocalT - sweepStart) / (sweepEnd - sweepStart), 0, 1);
+        const activeFloatIdx = sweepProgress * positionedWords.length;
+        const enterAlpha = easeOutCubic(clamp(sceneLocalT / 0.3, 0, 1));
+
+        ctx.globalAlpha = enterAlpha;
+
+        positionedWords.forEach((pw, idx) => {
+          const spokenFactor = clamp(activeFloatIdx - idx + 0.35, 0, 1);
+          const isCurrent = idx <= activeFloatIdx && activeFloatIdx < idx + 1.1;
+          const lift = isCurrent ? -4 * Math.sin(clamp(activeFloatIdx - idx, 0, 1) * Math.PI) : 0;
+
+          ctx.save();
+          ctx.translate(pw.x, pw.y + lift);
+          if (pw.lineScale < 1) {
+            ctx.scale(pw.lineScale, 1);
+          }
+
+          // Active rust-red / amber karaoke highlight pill
+          if (spokenFactor > 0.08) {
+            const padX = 11;
+            const padY = 6;
+            const boxW = pw.w / (pw.lineScale || 1) + padX * 2;
+            const boxH = pw.h + padY * 2;
+
+            ctx.save();
+            ctx.globalAlpha = (isCurrent ? 0.96 : 0.22) * spokenFactor * enterAlpha;
+            ctx.fillStyle = isCurrent ? COLORS.mantleRust : '#facc15';
+            roundRectPath(ctx, -padX, -boxH * 0.5, boxW, boxH, 12);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          if (isCurrent) {
+            ctx.fillStyle = '#ffffff';
+          } else if (spokenFactor > 0.5) {
+            ctx.fillStyle = COLORS.ink;
+          } else {
+            ctx.fillStyle = 'rgba(71, 85, 105, 0.52)';
+          }
+
+          ctx.fillText(pw.word, 0, 0);
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 5. 3D-PROJECTED FLAT GEOLOGICAL CROSS-SECTION BLOCK CUTAWAY
+      // =========================================================================
+
+      /**
+       * Helper to draw a crisp vector chevron arrow along a segment or angle
+       */
+      function drawVectorChevron(x, y, angle, size, fillColor, strokeColor) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.moveTo(size, 0);
+        ctx.lineTo(-size * 0.65, -size * 0.62);
+        ctx.lineTo(-size * 0.28, 0);
+        ctx.lineTo(-size * 0.65, size * 0.62);
+        ctx.closePath();
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+        if (strokeColor) {
+          ctx.strokeStyle = strokeColor;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      /**
+       * Renders the 3D oblique-extruded geological cross-section cutaway block
+       * inside [x: 115..965, y: 495..1430] with layered strata, animated arrows,
+       * rising yellow magma droplets, volcanic cone, and leader callouts.
+       */
+      function drawGeologicalStage(scene, sceneLocalT, t) {
+        // Smooth camera micro-zoom/pan between scenes
+        const prevScene = SCENES[(scene.id + SCENES.length - 1) % SCENES.length];
+        const camBlend = easeInOutCubic(clamp(sceneLocalT / 0.85, 0, 1));
+        const camX = lerp(prevScene.focusOffsetX, scene.focusOffsetX, camBlend);
+        const camY = lerp(prevScene.focusOffsetY, scene.focusOffsetY, camBlend);
+        const camZoom = lerp(prevScene.focusZoom, scene.focusZoom, camBlend);
+
+        // Front face block coordinates (carefully proportioned inside x: 145..915, y: 550..1360)
+        // Plus oblique 3D depth extrusion (+dx = 26, -dy = 22)
+        const bx = 148;
+        const bw = 748; // right edge = 896, plus 26 extrusion = 922 (well inside 965)
+        const baseY = 1355;
+        const seaLevelY = 740;
+        const trenchX = 432;
+        const trenchBottomY = 825;
+        const dx = 26;
+        const dy = -22;
+
+        ctx.save();
+        // Apply subtle camera focus transform centered on focal anchor (540, 980)
+        ctx.translate(540 + camX, ZONES.focalCenterY + camY);
+        ctx.scale(camZoom, camZoom);
+        ctx.translate(-540, -ZONES.focalCenterY);
+
+        // 0. Architectural hard offset drop shadow behind the entire geological block
+        ctx.save();
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.14)';
+        ctx.beginPath();
+        ctx.moveTo(bx + dx + 14, seaLevelY + dy + 16);
+        ctx.lineTo(bx + bw + dx + 14, 705 + dy + 16);
+        ctx.lineTo(bx + bw + dx + 14, baseY + dy + 16);
+        ctx.lineTo(bx + bw + 14, baseY + 16);
+        ctx.lineTo(bx + 14, baseY + 16);
+        ctx.lineTo(bx + 14, seaLevelY + 16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // =====================================================================
+        // LAYER A: DEEP RUST-RED & TERRACOTTA ASTHENOSPHERE / MANTLE
+        // =====================================================================
+        // Front face mantle polygon
+        ctx.fillStyle = COLORS.mantleRust;
+        ctx.beginPath();
+        ctx.moveTo(bx, 845);
+        ctx.lineTo(bx + bw, 845);
+        ctx.lineTo(bx + bw, baseY);
+        ctx.lineTo(bx, baseY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Lower deeper terracotta mantle horizon band
+        ctx.fillStyle = COLORS.mantleDeep;
+        ctx.beginPath();
+        ctx.moveTo(bx, 1130);
+        ctx.quadraticCurveTo(bx + bw * 0.5, 1105, bx + bw, 1145);
+        ctx.lineTo(bx + bw, baseY);
+        ctx.lineTo(bx, baseY);
+        ctx.closePath();
+        ctx.fill();
+
+        // 3D Right-Side Mantle Extrusion Wall
+        ctx.fillStyle = COLORS.mantleSide;
+        ctx.beginPath();
+        ctx.moveTo(bx + bw, 845);
+        ctx.lineTo(bx + bw + dx, 845 + dy);
+        ctx.lineTo(bx + bw + dx, baseY + dy);
+        ctx.lineTo(bx + bw, baseY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle thermal mantle convection arcs
+        ctx.save();
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.16)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([12, 12]);
+        ctx.lineDashOffset = -t * 22;
+        ctx.beginPath();
+        ctx.arc(285, 1140, 82, 0.2, Math.PI * 1.45);
+        ctx.stroke();
+
+        ctx.lineDashOffset = t * 22;
+        ctx.beginPath();
+        ctx.arc(770, 1165, 92, Math.PI * 0.8, Math.PI * 2.1);
+        ctx.stroke();
+        ctx.restore();
+
+        // =====================================================================
+        // LAYER B: COOL BLUE-SLATE OCEANIC LITHOSPHERE SLAB (SUBDUCTING AT ~35°)
+        // =====================================================================
+        // Top surface of oceanic crust runs horizontally from bx..trenchX, then bends
+        // downward into the mantle to (685, 1295)
+        const slabStartX = bx;
+        const slabTopY = 785;
+        const slabBendX = trenchX - 18;
+        const slabTipTopX = 695;
+        const slabTipTopY = 1235;
+        const slabTipBotX = 632;
+        const slabTipBotY = 1282;
+        const slabBotBendX = trenchX - 58;
+        const slabBotY = 855;
+
+        // Upper basaltic oceanic crust layer (lighter slate)
+        ctx.fillStyle = COLORS.slabTop;
+        ctx.beginPath();
+        ctx.moveTo(slabStartX, slabTopY);
+        ctx.lineTo(slabBendX, slabTopY);
+        ctx.quadraticCurveTo(trenchX + 18, slabTopY + 8, slabTipTopX, slabTipTopY);
+        ctx.lineTo(slabTipBotX, slabTipBotY);
+        ctx.quadraticCurveTo(slabBotBendX, slabBotY + 12, slabStartX, slabBotY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Lower lithospheric mantle core of slab (darker cool slate)
+        ctx.fillStyle = COLORS.slabMain;
+        ctx.beginPath();
+        ctx.moveTo(slabStartX, slabTopY + 26);
+        ctx.lineTo(slabBendX - 10, slabTopY + 26);
+        ctx.quadraticCurveTo(trenchX + 6, slabTopY + 32, slabTipTopX - 22, slabTipTopY + 16);
+        ctx.lineTo(slabTipBotX, slabTipBotY);
+        ctx.quadraticCurveTo(slabBotBendX, slabBotY + 12, slabStartX, slabBotY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Animated White/Cyan Directional Subduction Arrows along the diving slab
+        const arrowTrack = [
+          { x: 205, y: 820, angle: 0 },
+          { x: 315, y: 820, angle: 0 },
+          { x: 428, y: 848, angle: 0.56 },
+          { x: 512, y: 975, angle: 0.96 },
+          { x: 598, y: 1105, angle: 0.98 }
+        ];
+
+        const slideShift = (t * 0.65) % 1;
+        arrowTrack.forEach((pt, idx) => {
+          const pulse = 0.65 + 0.35 * Math.sin(t * 4 - idx * 0.9);
+          const ox = Math.cos(pt.angle) * (slideShift * 26 - 13);
+          const oy = Math.sin(pt.angle) * (slideShift * 26 - 13);
+          ctx.save();
+          ctx.globalAlpha = pulse;
+          drawVectorChevron(pt.x + ox, pt.y + oy, pt.angle, 14, '#ffffff', COLORS.ink);
+          ctx.restore();
+        });
+
+        // =====================================================================
+        // LAYER C: DEEP COBALT / OCEAN BLUE WATER WEDGE & 3D TOP SURFACE
+        // =====================================================================
+        // 3D Top Ocean Surface Parallelogram
+        ctx.fillStyle = COLORS.oceanTop;
+        ctx.beginPath();
+        ctx.moveTo(bx, seaLevelY);
+        ctx.lineTo(bx + dx, seaLevelY + dy);
+        ctx.lineTo(trenchX + 35 + dx, seaLevelY + dy);
+        ctx.lineTo(trenchX + 35, seaLevelY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Front Ocean Water Wedge dipping into the Ocean Trench
+        const oceanGrad = ctx.createLinearGradient(0, seaLevelY, 0, trenchBottomY);
+        oceanGrad.addColorStop(0, COLORS.oceanTop);
+        oceanGrad.addColorStop(1, COLORS.oceanDeep);
+        ctx.fillStyle = oceanGrad;
+        ctx.beginPath();
+        ctx.moveTo(bx, seaLevelY);
+        ctx.lineTo(trenchX + 35, seaLevelY);
+        ctx.lineTo(trenchX + 8, trenchBottomY);
+        ctx.lineTo(slabBendX, slabTopY);
+        ctx.lineTo(bx, slabTopY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Animated flat wave surface ripples across the top ocean surface
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = 'round';
+        for (let wIdx = 0; wIdx < 4; wIdx++) {
+          const wx = bx + 38 + wIdx * 68 + Math.sin(t * 2.2 + wIdx) * 8;
+          const wy = seaLevelY - 10;
+          ctx.beginPath();
+          ctx.moveTo(wx, wy);
+          ctx.lineTo(wx + 28, wy);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // =====================================================================
+        // LAYER D: WARM SANDSTONE TAN CONTINENTAL CRUST & VOLCANIC ARC CONE
+        // =====================================================================
+        const peakX = 726;
+        const peakY = 582;
+        const coastX = trenchX + 35;
+        const landY = 708;
+
+        // 3D Top Continental Land Surface Extrusion
+        ctx.fillStyle = COLORS.crustLight;
+        ctx.beginPath();
+        ctx.moveTo(coastX, seaLevelY);
+        ctx.lineTo(coastX + dx, seaLevelY + dy);
+        ctx.lineTo(540 + dx, landY + dy);
+        ctx.lineTo(peakX + dx, peakY + dy);
+        ctx.lineTo(bx + bw + dx, landY + dy);
+        ctx.lineTo(bx + bw, landY);
+        ctx.lineTo(peakX, peakY);
+        ctx.lineTo(540, landY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Front Continental Crust Polygon (Upper Sandstone Tan)
+        ctx.fillStyle = COLORS.crustTan;
+        ctx.beginPath();
+        ctx.moveTo(coastX, seaLevelY);
+        ctx.lineTo(540, landY);
+        ctx.lineTo(peakX - 18, peakY);
+        ctx.lineTo(peakX + 18, peakY);
+        ctx.lineTo(bx + bw, landY);
+        ctx.lineTo(bx + bw, 895);
+        ctx.lineTo(475, 895);
+        ctx.lineTo(trenchX + 8, trenchBottomY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Stratified Lower Continental Crust Bed (Warmer Ochre Tan)
+        ctx.fillStyle = COLORS.crustMid;
+        ctx.beginPath();
+        ctx.moveTo(452, 855);
+        ctx.lineTo(bx + bw, 845);
+        ctx.lineTo(bx + bw, 912);
+        ctx.lineTo(486, 912);
+        ctx.closePath();
+        ctx.fill();
+
+        // 3D Right-Side Continental Crust Extrusion Wall
+        ctx.fillStyle = COLORS.crustSide;
+        ctx.beginPath();
+        ctx.moveTo(bx + bw, landY);
+        ctx.lineTo(bx + bw + dx, landY + dy);
+        ctx.lineTo(bx + bw + dx, 912 + dy);
+        ctx.lineTo(bx + bw, 912);
+        ctx.closePath();
+        ctx.fill();
+
+        // Stratified sedimentary horizontal bedding lines inside tan crust
+        ctx.save();
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(455, 785);
+        ctx.lineTo(bx + bw, 785);
+        ctx.moveTo(472, 842);
+        ctx.lineTo(bx + bw, 842);
+        ctx.stroke();
+
+        // Fault fracture lines near accretionary prism
+        ctx.beginPath();
+        ctx.moveTo(468, 732);
+        ctx.lineTo(446, 818);
+        ctx.moveTo(498, 722);
+        ctx.lineTo(472, 835);
+        ctx.stroke();
+        ctx.restore();
+
+        // Secondary smaller coastal volcanic cone in background
+        ctx.save();
+        ctx.fillStyle = COLORS.crustMid;
+        ctx.beginPath();
+        ctx.moveTo(615, landY);
+        ctx.lineTo(652, 654);
+        ctx.lineTo(664, 654);
+        ctx.lineTo(698, landY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+
+        // =====================================================================
+        // LAYER E: DEHYDRATION FLUID ARROWS, RISING YELLOW MAGMA DOTS & CHAMBER
+        // =====================================================================
+        const meltZoneX = 588;
+        const meltZoneY = 1045;
+        const chamberX = peakX;
+        const chamberY = 855;
+
+        // 1. Dehydration H2O Fluid Arrows escaping upward from subducting slab (Scene 2+)
+        const fluidAlpha = scene.id === 0 ? 0.32 : 0.95;
+        const fluidOffsets = [-28, 0, 28];
+        fluidOffsets.forEach((off, idx) => {
+          const rise = ((t * 0.9 + idx * 0.33) % 1) * 34;
+          const fx = meltZoneX - 24 + off * 0.85;
+          const fy = meltZoneY + 34 + off * 1.15 - rise;
+          ctx.save();
+          ctx.globalAlpha = fluidAlpha * (1 - ((t * 0.9 + idx * 0.33) % 1) * 0.45);
+          drawVectorChevron(fx, fy, -Math.PI / 2, 10, COLORS.cyanFluid, COLORS.ink);
+          ctx.restore();
+        });
+
+        // 2. Vertical Magma Feeder Conduit & Dike Channel from Melt Zone to Volcano
+        ctx.save();
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.32)';
+        ctx.lineWidth = 16;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(meltZoneX + 18, meltZoneY - 12);
+        ctx.quadraticCurveTo(685, 975, chamberX, chamberY);
+        ctx.lineTo(peakX, peakY + 8);
+        ctx.stroke();
+        ctx.restore();
+
+        // 3. Pulsing Golden-Yellow Magma Chamber beneath Stratovolcano
+        const chamberPulse =
+          scene.id === 3
+            ? 1.14 + Math.sin(t * 6.0) * 0.08
+            : scene.id === 2
+            ? 1.0 + Math.sin(t * 3.5) * 0.05
+            : 0.85;
+
+        ctx.save();
+        ctx.translate(chamberX, chamberY);
+        ctx.scale(chamberPulse, chamberPulse);
+
+        // Outer warm orange rim
+        ctx.fillStyle = COLORS.magmaOrange;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 44, 26, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Bright golden-yellow magma core
+        ctx.fillStyle = COLORS.magmaYellow;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 32, 17, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Central volcanic conduit pipe from chamber up to crater peak
+        ctx.fillStyle = COLORS.magmaYellow;
+        ctx.fillRect(peakX - 6, peakY + 4, 12, chamberY - peakY - 18);
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(peakX - 6, peakY + 4, 12, chamberY - peakY - 18);
+
+        // 4. Rising Golden-Yellow Magma Dots (nucleating at melt zone & ascending)
+        const magmaDotCount = 11;
+        const magmaSpeed = scene.id === 0 ? 0.18 : scene.id === 1 ? 0.34 : 0.56;
+        for (let m = 0; m < magmaDotCount; m++) {
+          const prog = (t * magmaSpeed + m / magmaDotCount) % 1;
+          let mx, my, radius;
+
+          if (prog < 0.68) {
+            // Rising from 100km melt zone into magma chamber
+            const u = prog / 0.68;
+            const spread = Math.sin(m * 2.3 + t * 2) * 14 * (1 - u);
+            mx = lerp(meltZoneX + 12, chamberX, u) + spread;
+            my = lerp(meltZoneY, chamberY, u);
+            radius = lerp(6, 10.5, Math.sin(u * Math.PI));
+          } else {
+            // Ascending feeder throat from chamber toward volcano crater
+            const u = (prog - 0.68) / 0.32;
+            mx = chamberX + Math.sin(u * Math.PI * 2 + m) * 2.5;
+            my = lerp(chamberY - 12, peakY + 12, u);
+            radius = lerp(8.5, 5.5, u);
+          }
+
+          ctx.save();
+          ctx.shadowColor = COLORS.magmaYellow;
+          ctx.shadowBlur = 12;
+          ctx.fillStyle = COLORS.magmaYellow;
+          ctx.beginPath();
+          ctx.arc(mx, my, radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = COLORS.ink;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          // Bright highlight core dot
+          ctx.fillStyle = COLORS.magmaCore;
+          ctx.beginPath();
+          ctx.arc(mx - radius * 0.25, my - radius * 0.25, radius * 0.36, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Animated Upward Magma Ascent Chevron Arrows alongside dike
+        const dikeArrows = [
+          { x: 632, y: 995, angle: -0.95 },
+          { x: 684, y: 928, angle: -1.18 }
+        ];
+        dikeArrows.forEach((da, i) => {
+          const bob = ((t * 0.8 + i * 0.5) % 1) * 14;
+          ctx.save();
+          ctx.globalAlpha = scene.id >= 2 ? 0.95 : 0.45;
+          drawVectorChevron(
+            da.x + Math.cos(da.angle) * bob,
+            da.y + Math.sin(da.angle) * bob,
+            da.angle,
+            11,
+            COLORS.magmaYellow,
+            COLORS.ink
+          );
+          ctx.restore();
+        });
+
+        // 5. Scene 04 Volcanic Arc Eruption Plume & Lava Spatter above Peak
+        const plumeIntensity =
+          scene.id === 3
+            ? easeOutCubic(clamp(sceneLocalT / 0.6, 0, 1))
+            : scene.id === 2
+            ? 0.35
+            : 0.15;
+
+        if (plumeIntensity > 0.05) {
+          ctx.save();
+          ctx.globalAlpha = plumeIntensity;
+          for (let p = 0; p < 5; p++) {
+            const pCycle = (t * 0.65 + p * 0.2) % 1;
+            const px = peakX + Math.sin(p * 1.9 + t * 1.8) * (12 + pCycle * 26) + pCycle * 18;
+            const py = peakY - 12 - pCycle * 76;
+            const pr = lerp(10, 26, pCycle);
+
+            ctx.fillStyle = p % 2 === 0 ? '#475569' : '#64748b';
+            ctx.beginPath();
+            ctx.arc(px, py, pr, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = COLORS.ink;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          // Glowing lava ejecta sparks in Scene 04
+          if (scene.id === 3) {
+            for (let s = 0; s < 4; s++) {
+              const sc = (t * 1.1 + s * 0.25) % 1;
+              const dir = s % 2 === 0 ? -1 : 1;
+              const sx = peakX + dir * sc * (28 + s * 8);
+              const sy = peakY - 8 - Math.sin(sc * Math.PI) * 44;
+              ctx.fillStyle = COLORS.magmaYellow;
+              ctx.beginPath();
+              ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+          ctx.restore();
+        }
+
+        // =====================================================================
+        // LAYER F: CRISP DARK SLATE INK OUTLINES ACROSS ALL GEOLOGICAL STRATA
+        // =====================================================================
+        ctx.save();
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 3;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        // Outer block perimeter
+        ctx.beginPath();
+        ctx.moveTo(bx, seaLevelY);
+        ctx.lineTo(bx + dx, seaLevelY + dy);
+        ctx.lineTo(trenchX + 35 + dx, seaLevelY + dy);
+        ctx.lineTo(540 + dx, landY + dy);
+        ctx.lineTo(peakX + dx, peakY + dy);
+        ctx.lineTo(bx + bw + dx, landY + dy);
+        ctx.lineTo(bx + bw + dx, baseY + dy);
+        ctx.lineTo(bx + bw, baseY);
+        ctx.lineTo(bx, baseY);
+        ctx.closePath();
+        ctx.stroke();
+
+        // Top front ridge & right vertical edge
+        ctx.beginPath();
+        ctx.moveTo(bx, seaLevelY);
+        ctx.lineTo(trenchX + 35, seaLevelY);
+        ctx.lineTo(540, landY);
+        ctx.lineTo(peakX - 18, peakY);
+        ctx.lineTo(peakX + 18, peakY);
+        ctx.lineTo(bx + bw, landY);
+        ctx.lineTo(bx + bw, baseY);
+        ctx.moveTo(bx + bw, landY);
+        ctx.lineTo(bx + bw + dx, landY + dy);
+        ctx.stroke();
+
+        // Subducting slab top & bottom boundary strokes
+        ctx.beginPath();
+        ctx.moveTo(slabStartX, slabTopY);
+        ctx.lineTo(slabBendX, slabTopY);
+        ctx.quadraticCurveTo(trenchX + 18, slabTopY + 8, slabTipTopX, slabTipTopY);
+        ctx.lineTo(slabTipBotX, slabTipBotY);
+        ctx.quadraticCurveTo(slabBotBendX, slabBotY + 12, slabStartX, slabBotY);
+        ctx.stroke();
+
+        // Continental Moho base stroke
+        ctx.beginPath();
+        ctx.moveTo(486, 912);
+        ctx.lineTo(bx + bw, 912);
+        ctx.lineTo(bx + bw + dx, 912 + dy);
+        ctx.stroke();
+
+        ctx.restore();
+
+        // =====================================================================
+        // LAYER G: CRISP ARCHITECTURAL LEADER CALLOUTS (STRICTLY CLAMPED IN STAGE)
+        // =====================================================================
+        drawLeaderCallouts(scene, sceneLocalT);
+
+        ctx.restore();
+      }
+
+      /**
+       * Renders clean dark-slate elbow leader callouts with circular target dots
+       * and pill tags strictly clamped inside [x: 115..965, y: 500..1420]
+       */
+      function drawLeaderCallouts(scene, sceneLocalT) {
+        const calloutDefs = {
+          trench: {
+            targetX: 432,
+            targetY: 775,
+            elbowX: 335,
+            elbowY: 635,
+            label: 'OCEAN TRENCH',
+            align: 'right',
+            pillColor: '#1d63b8',
+            textColor: '#ffffff'
+          },
+          slab: {
+            targetX: 525,
+            targetY: 1020,
+            elbowX: 345,
+            elbowY: 1165,
+            label: 'SUBDUCTING SLAB',
+            align: 'right',
+            pillColor: '#475569',
+            textColor: '#ffffff'
+          },
+          melt: {
+            targetX: 605,
+            targetY: 1055,
+            elbowX: 735,
+            elbowY: 1215,
+            label: 'MELT ZONE · 100 KM',
+            align: 'left',
+            pillColor: '#b93829',
+            textColor: '#ffffff'
+          },
+          chamber: {
+            targetX: 726,
+            targetY: 855,
+            elbowX: 775,
+            elbowY: 985,
+            label: 'MAGMA CHAMBER',
+            align: 'left',
+            pillColor: '#facc15',
+            textColor: '#1e293b'
+          },
+          arc: {
+            targetX: 726,
+            targetY: 590,
+            elbowX: 605,
+            elbowY: 538,
+            label: 'VOLCANIC ARC',
+            align: 'right',
+            pillColor: '#1e293b',
+            textColor: '#ffffff'
+          }
+        };
+
+        scene.calloutIds.forEach((cid, idx) => {
+          const def = calloutDefs[cid];
+          if (!def) return;
+
+          const delay = 0.22 + idx * 0.22;
+          const anim = easeOutBack(clamp((sceneLocalT - delay) / 0.45, 0, 1));
+          if (anim <= 0.01) return;
+
+          ctx.save();
+          ctx.globalAlpha = clamp(anim, 0, 1);
+
+          // Leader line from target dot -> elbow -> horizontal shelf
+          const shelfLen = 22;
+          const endX = def.align === 'right' ? def.elbowX - shelfLen : def.elbowX + shelfLen;
+
+          ctx.strokeStyle = COLORS.ink;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(def.targetX, def.targetY);
+          ctx.lineTo(def.elbowX, def.elbowY);
+          ctx.lineTo(endX, def.elbowY);
+          ctx.stroke();
+
+          // Target anchor ring + dot
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(def.targetX, def.targetY, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = COLORS.ink;
+          ctx.beginPath();
+          ctx.arc(def.targetX, def.targetY, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Measure pill tag and clamp strictly inside [122..958, 504..1416]
+          ctx.font = '800 15px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+          const textW = ctx.measureText(def.label).width;
+          const pillW = textW + 24;
+          const pillH = 32;
+
+          let pillX = def.align === 'right' ? endX - pillW : endX;
+          let pillY = def.elbowY - pillH / 2;
+
+          pillX = clamp(pillX, ZONES.stageLeft + 8, ZONES.stageRight - pillW - 8);
+          pillY = clamp(pillY, ZONES.stageTop + 8, ZONES.stageBottom - pillH - 8);
+
+          // Pill hard shadow
+          ctx.fillStyle = COLORS.ink;
+          roundRectPath(ctx, pillX + 3, pillY + 3, pillW, pillH, 16);
+          ctx.fill();
+
+          // Pill body
+          ctx.fillStyle = def.pillColor;
+          roundRectPath(ctx, pillX, pillY, pillW, pillH, 16);
+          ctx.fill();
+
+          ctx.strokeStyle = COLORS.ink;
+          ctx.lineWidth = 2;
+          strokeRoundRect(ctx, pillX, pillY, pillW, pillH, 16);
+
+          ctx.fillStyle = def.textColor;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(def.label, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+
+          ctx.restore();
+        });
+      }
+
+      function strokeRoundRect(context, x, y, w, h, r) {
+        roundRectPath(context, x, y, w, h, r);
+        context.stroke();
+      }
+
+      // =========================================================================
+      // 6. BOTTOM SUMMARY CARD (y: 1455..1645px, x: 115..965px)
+      // =========================================================================
+      function drawBottomSummaryCard(scene, sceneLocalT) {
+        const x = ZONES.summaryLeft;
+        const y = ZONES.summaryTop;
+        const w = ZONES.summaryRight - ZONES.summaryLeft; // 850px
+        const h = ZONES.summaryBottom - ZONES.summaryTop; // 190px
+
+        const enter = easeOutCubic(clamp(sceneLocalT / 0.35, 0, 1));
+
+        ctx.save();
+
+        // Crisp flat-vector hard offset shadow (#CBD5E1)
+        ctx.fillStyle = COLORS.cardShadow;
+        roundRectPath(ctx, x + 8, y + 8, w, h, 24);
+        ctx.fill();
+
+        // White card face (#FFFFFF) with 2.5px solid #1E293B border
+        ctx.fillStyle = COLORS.cardBg;
+        roundRectPath(ctx, x, y, w, h, 24);
+        ctx.fill();
+
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.globalAlpha = enter;
+
+        // Top Row: Active Stage Badge + Live Depth/Temperature Scale
+        const badgeW = 165;
+        const badgeH = 34;
+        ctx.fillStyle = scene.accentColor;
+        roundRectPath(ctx, x + 24, y + 20, badgeW, badgeH, 17);
+        ctx.fill();
+
+        ctx.font = '800 15px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = scene.accentColor === '#eab308' ? COLORS.ink : '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`STAGE 0${scene.id + 1} / 04`, x + 24 + badgeW / 2, y + 37);
+
+        // Telemetry readout text
+        ctx.font = '800 17px "JetBrains Mono", monospace';
+        ctx.fillStyle = COLORS.ink;
+        ctx.textAlign = 'right';
+        ctx.fillText(scene.telemetry, x + w - 24, y + 37, w - badgeW - 64);
+
+        // Divider hairline
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.14)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x + 24, y + 68);
+        ctx.lineTo(x + w - 24, y + 68);
+        ctx.stroke();
+
+        // Dynamic 5-Strata Legend Row
+        const legendItems = [
+          { label: 'OCEAN', color: COLORS.oceanTop },
+          { label: 'SLAB', color: COLORS.slabMain },
+          { label: 'CRUST', color: COLORS.crustTan },
+          { label: 'MANTLE', color: COLORS.mantleRust },
+          { label: 'MAGMA', color: COLORS.magmaYellow }
+        ];
+
+        const innerW = w - 48;
+        const itemGap = 12;
+        const itemW = (innerW - itemGap * (legendItems.length - 1)) / legendItems.length;
+        const itemH = 78;
+        const itemY = y + 86;
+
+        legendItems.forEach((item, idx) => {
+          const ix = x + 24 + idx * (itemW + itemGap);
+          const isActive = scene.activeLegend.includes(idx);
+
+          ctx.save();
+          ctx.fillStyle = isActive ? '#f8fafc' : '#f1f5f9';
+          roundRectPath(ctx, ix, itemY, itemW, itemH, 14);
+          ctx.fill();
+
+          ctx.strokeStyle = isActive ? COLORS.ink : 'rgba(30, 41, 59, 0.2)';
+          ctx.lineWidth = isActive ? 2.5 : 1.5;
+          ctx.stroke();
+
+          // Color swatch box
+          const swatchSize = 22;
+          const sx = ix + itemW / 2 - swatchSize / 2;
+          const sy = itemY + 14;
+          ctx.fillStyle = item.color;
+          roundRectPath(ctx, sx, sy, swatchSize, swatchSize, 6);
+          ctx.fill();
+          ctx.strokeStyle = COLORS.ink;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          // Legend label
+          ctx.font = isActive
+            ? '800 15px Inter, -apple-system, BlinkMacSystemFont, sans-serif'
+            : '600 14px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.fillStyle = isActive ? COLORS.ink : COLORS.inkSoft;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(item.label, ix + itemW / 2, itemY + 56);
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. SUBTLE PAUSE INDICATOR (CANVAS-DRAWN, ZERO BUTTONS)
+      // =========================================================================
+      function drawPausedOverlay() {
+        if (isPlaying) return;
+
+        ctx.save();
+        ctx.fillStyle = COLORS.ink;
+        roundRectPath(ctx, VIRTUAL_W / 2 - 155, 1730, 310, 56, 28);
+        ctx.fill();
+
+        ctx.font = '800 20px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED · TAP TO RESUME', VIRTUAL_W / 2, 1758);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. MASTER FRAME RENDERER & DETERMINISTIC ANIMATION LOOP
+      // =========================================================================
+      function getCurrentScene(t) {
+        const wrapped = ((t % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
+        const idx = Math.min(SCENES.length - 1, Math.floor(wrapped / SCENE_DURATION));
+        const scene = SCENES[idx];
+        return {
+          scene,
+          localT: wrapped - scene.start,
+          wrapped
+        };
+      }
+
+      function renderFrame(t) {
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const { scene, localT, wrapped } = getCurrentScene(t);
+
+        // 1. Warm off-white architectural drafting paper backdrop
+        drawDraftingPaperBackground(wrapped);
+
+        // 2. Top progress hairline (y: 0..4px)
+        drawTopProgressBar(wrapped);
+
+        // 3. Top Topic & Scene Header (y: 52..146px)
+        drawTopHeader(scene, localT);
+
+        // 4. Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px)
+        drawKaraokeSubtitles(scene, localT);
+
+        // 5. Clipped Central 3D-Projected Flat Geological Cross-Section Stage (y: 495..1430px)
+        ctx.save();
+        roundRectPath(
+          ctx,
+          ZONES.stageLeft,
+          ZONES.stageTop,
+          ZONES.stageRight - ZONES.stageLeft,
+          ZONES.stageBottom - ZONES.stageTop,
+          28
+        );
+        ctx.clip();
+
+        drawGeologicalStage(scene, localT, wrapped);
+
+        ctx.restore();
+
+        // 6. Bottom Summary Card (y: 1455..1645px, x: 115..965px)
+        drawBottomSummaryCard(scene, localT);
+
+        // 7. Subtle pause indicator if paused
+        drawPausedOverlay();
+
+        ctx.restore();
+      }
+
+      function animate(timestamp) {
+        try {
+          if (lastTimestamp === null) {
+            lastTimestamp = timestamp;
+          }
+          const dt = Math.min(0.1, Math.max(0, (timestamp - lastTimestamp) / 1000));
+          lastTimestamp = timestamp;
+
+          if (isPlaying) {
+            simTime = (simTime + dt) % LOOP_DURATION;
+          }
+
+          renderFrame(simTime);
+        } catch (err) {
+          console.error('Animation loop error:', err);
+        }
+        requestAnimationFrame(animate);
+      }
+
+      window.onload = function () {
+        resizeCanvas();
+        renderFrame(0);
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>

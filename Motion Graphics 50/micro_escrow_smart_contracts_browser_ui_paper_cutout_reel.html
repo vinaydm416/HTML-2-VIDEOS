@@ -1,0 +1,1821 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Micro-Escrow Smart Contracts — Browser UI & Paper-Cutout Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #16161A;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    #stage-wrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 42%, #232329 0%, #16161A 60%, #0E0E11 100%);
+      overflow: hidden;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="reel-canvas" aria-label="Micro-Escrow Smart Contracts Browser UI Card and Paper-Cutout Character Motion Graphics Reel"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL 9:16 RESOLUTION & 24-SECOND SEAMLESS TIMELINE CONFIGURATION
+      // =========================================================================
+      const LOGICAL_WIDTH = 1080;
+      const LOGICAL_HEIGHT = 1920;
+      const DURATION = 24.0; // 4 scenes x 6.0s each
+
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // Playback state (100% silent, zero <button> tags in DOM; click/tap canvas toggles)
+      let isPlaying = true;
+      let currentTime = 0.0;
+      let lastTimestamp = null;
+      let pauseToastAlpha = 0.0;
+
+      // Fine-Dot Warm Off-White Backdrop + Purple Pill + Coral Badge + Monochrome Paper-Cutout Palette
+      const PALETTE = {
+        bgTop: '#FAF7F2',
+        bgMid: '#F6F2EA',
+        bgBottom: '#EFE9DE',
+        dotMatrix: '#D6CFC4',
+        dotAccent: 'rgba(109, 40, 217, 0.28)',
+        inkBlack: '#18181B',
+        inkCharcoal: '#27272A',
+        inkMuted: '#52525B',
+        paperWhite: '#FFFFFF',
+        paperCream: '#FDFBF7',
+        paperShadow: 'rgba(24, 24, 27, 0.16)',
+        browserChrome: '#F4F1EA',
+        browserBorder: '#D4CEC3',
+        purplePrimary: '#6D28D9',
+        purpleBright: '#7C3AED',
+        purpleSoft: 'rgba(109, 40, 217, 0.12)',
+        coralRed: '#EF4444',
+        coralDeep: '#DC2626',
+        emerald: '#10B981',
+        emeraldBright: '#34D399',
+        amberGold: '#F59E0B',
+        goldBright: '#FCD34D',
+        darkTagBg: '#18181B',
+        darkTagBorder: '#3F3F46'
+      };
+
+      // Four 6-Second Synchronized Scenes
+      const SCENES = [
+        {
+          id: 0,
+          start: 0.0,
+          end: 6.0,
+          headerLabel: 'Scene 01 · Vault Lock & Deposit',
+          redBadgeText: 'ESCROW LOCKED',
+          redBadgeSub: 'VAULT 0x94A',
+          darkTagTop: 'FUNDS HELD · $4,250',
+          darkTagSub: 'MULTI-SIG LOCKED',
+          accent: PALETTE.purplePrimary,
+          secondaryAccent: PALETTE.coralRed,
+          bagInflation: 0.22,
+          payoutProgress: 0.18,
+          milestonePct: 0.35,
+          subtitleLines: [
+            'Client funds lock inside',
+            'a trustless browser vault.'
+          ]
+        },
+        {
+          id: 1,
+          start: 6.0,
+          end: 12.0,
+          headerLabel: 'Scene 02 · Milestone Proof Check',
+          redBadgeText: 'VERIFIED · 0.02s',
+          redBadgeSub: 'SHA-256 OK',
+          darkTagTop: 'PROOF VERIFIED · 100%',
+          darkTagSub: 'ZERO CHARGEBACK',
+          accent: PALETTE.emerald,
+          secondaryAccent: PALETTE.purpleBright,
+          bagInflation: 0.38,
+          payoutProgress: 0.50,
+          milestonePct: 1.0,
+          subtitleLines: [
+            'Code and design deliverables',
+            'verify automatically on chain.'
+          ]
+        },
+        {
+          id: 2,
+          start: 12.0,
+          end: 18.0,
+          headerLabel: 'Scene 03 · Split Payout Release',
+          redBadgeText: 'RELEASED!',
+          redBadgeSub: '+85% SPLIT',
+          darkTagTop: 'INSTANT PAYOUT · $4,250.00',
+          darkTagSub: '+85% NET CREATOR',
+          accent: PALETTE.amberGold,
+          secondaryAccent: PALETTE.coralRed,
+          bagInflation: 0.92,
+          payoutProgress: 1.0,
+          milestonePct: 1.0,
+          subtitleLines: [
+            'Approved milestones trigger instant',
+            'split payouts to your bag.'
+          ]
+        },
+        {
+          id: 3,
+          start: 18.0,
+          end: 24.0,
+          headerLabel: 'Scene 04 · Zero Dispute Settlement',
+          redBadgeText: 'FINALIZED',
+          redBadgeSub: '0.00 FEE',
+          darkTagTop: 'SETTLED · 0.00 FEE',
+          darkTagSub: 'ZERO CHARGEBACK',
+          accent: PALETTE.purpleBright,
+          secondaryAccent: PALETTE.emerald,
+          bagInflation: 1.0,
+          payoutProgress: 1.0,
+          milestonePct: 1.0,
+          subtitleLines: [
+            'Every creator gets paid',
+            'without middleman delays.'
+          ]
+        }
+      ];
+
+      // =========================================================================
+      // 2. MATH, SPRING PHYSICS & COLOR UTILITIES
+      // =========================================================================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - c, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      }
+
+      function springValue(t, omega = 12, zeta = 0.68) {
+        if (t <= 0) return 0;
+        if (t >= 1) return 1;
+        const dampedFreq = omega * Math.sqrt(Math.max(0.05, 1 - zeta * zeta));
+        const envelope = Math.exp(-zeta * omega * t);
+        const osc = Math.cos(dampedFreq * t) + ((zeta * omega) / dampedFreq) * Math.sin(dampedFreq * t);
+        const settled = Math.exp(-zeta * omega);
+        return clamp((1 - envelope * osc) / (1 - settled * 0.92), 0, 1.14);
+      }
+
+      function hexToRgba(hex, alpha) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        const r = (num >> 16) & 255;
+        const g = (num >> 8) & 255;
+        const b = num & 255;
+        return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
+      }
+
+      function cubicBezierPoint(p0, p1, p2, p3, t) {
+        const u = 1 - t;
+        const tt = t * t;
+        const uu = u * u;
+        const uuu = uu * u;
+        const ttt = tt * t;
+        return {
+          x: uuu * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
+          y: uuu * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + ttt * p3.y
+        };
+      }
+
+      // =========================================================================
+      // 3. RESPONSIVE 9:16 CANVAS SCALING & RETINA DPR HANDLING
+      // =========================================================================
+      let viewTransform = { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
+
+      function resizeCanvas() {
+        try {
+          const dpr = clamp(window.devicePixelRatio || 1, 1, 3);
+          const rect = canvas.getBoundingClientRect();
+          const cssW = Math.max(1, rect.width || window.innerWidth);
+          const cssH = Math.max(1, rect.height || window.innerHeight);
+
+          canvas.width = Math.round(cssW * dpr);
+          canvas.height = Math.round(cssH * dpr);
+
+          const scaleX = cssW / LOGICAL_WIDTH;
+          const scaleY = cssH / LOGICAL_HEIGHT;
+          const scale = Math.min(scaleX, scaleY);
+
+          const scaledW = LOGICAL_WIDTH * scale;
+          const scaledH = LOGICAL_HEIGHT * scale;
+
+          viewTransform = {
+            scale: scale * dpr,
+            offsetX: ((cssW - scaledW) * 0.5) * dpr,
+            offsetY: ((cssH - scaledH) * 0.5) * dpr,
+            dpr
+          };
+        } catch (err) {
+          viewTransform = { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas, { passive: true });
+      resizeCanvas();
+
+      // Click/tap anywhere on canvas toggles pause/play silently (zero buttons in DOM)
+      canvas.addEventListener('click', function () {
+        isPlaying = !isPlaying;
+        pauseToastAlpha = 1.0;
+        if (isPlaying) {
+          lastTimestamp = null;
+        }
+      });
+
+      // =========================================================================
+      // 4. ROUNDED RECTANGLE, PAPER-CUTOUT & TYPOGRAPHY HELPERS
+      // =========================================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        const radius = Math.max(0, Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5));
+        c.beginPath();
+        c.moveTo(x + radius, y);
+        c.arcTo(x + w, y, x + w, y + h, radius);
+        c.arcTo(x + w, y + h, x, y + h, radius);
+        c.arcTo(x, y + h, x, y, radius);
+        c.arcTo(x, y, x + w, y, radius);
+        c.closePath();
+      }
+
+      function fillRoundRect(c, x, y, w, h, r, fillStyle) {
+        roundRectPath(c, x, y, w, h, r);
+        c.fillStyle = fillStyle;
+        c.fill();
+      }
+
+      function strokeRoundRect(c, x, y, w, h, r, strokeStyle, lineWidth = 1.5) {
+        roundRectPath(c, x, y, w, h, r);
+        c.strokeStyle = strokeStyle;
+        c.lineWidth = lineWidth;
+        c.stroke();
+      }
+
+      function drawFittedSingleLine(c, text, x, y, maxWidth, startSize, minSize, weight, family = 'Inter, sans-serif', color = PALETTE.inkBlack, align = 'left', baseline = 'top') {
+        let size = startSize;
+        c.textAlign = align;
+        c.textBaseline = baseline;
+        while (size > minSize) {
+          c.font = `${weight} ${size}px ${family}`;
+          if (c.measureText(text).width <= maxWidth) break;
+          size -= 1;
+        }
+        c.font = `${weight} ${size}px ${family}`;
+        c.fillStyle = color;
+        c.fillText(text, x, y);
+        return size;
+      }
+
+      // =========================================================================
+      // 5. TIMELINE STATE ENGINE (4 SCENES x 6.0s = 24.0s SEAMLESS LOOP)
+      // =========================================================================
+      function getTimelineState(t) {
+        const clampedT = clamp(t, 0, DURATION);
+        let sceneIndex = SCENES.findIndex((s) => clampedT >= s.start && clampedT < s.end);
+        if (sceneIndex === -1) sceneIndex = SCENES.length - 1;
+
+        const scene = SCENES[sceneIndex];
+        const sceneDuration = scene.end - scene.start;
+        const sceneElapsed = clampedT - scene.start;
+        const sceneProgress = clamp(sceneElapsed / sceneDuration, 0, 1);
+
+        const transitionBlend = sceneIndex === 0
+          ? easeOutCubic(clamp(sceneElapsed / 0.72, 0, 1))
+          : easeInOutCubic(clamp(sceneElapsed / 0.62, 0, 1));
+
+        // 2-line karaoke word sweep
+        const line0Words = scene.subtitleLines[0].split(/\s+/).filter(Boolean);
+        const line1Words = scene.subtitleLines[1].split(/\s+/).filter(Boolean);
+        const totalWords = line0Words.length + line1Words.length;
+
+        const sweepT = clamp((sceneElapsed - 0.14) / (sceneDuration - 0.44), 0, 0.9999);
+        const globalWordFloat = sweepT * totalWords;
+        const activeWordGlobalIndex = Math.min(totalWords - 1, Math.floor(globalWordFloat));
+        const activeWordLocalT = clamp(globalWordFloat - activeWordGlobalIndex, 0, 1);
+
+        // Subtle 12fps hand-drawn paper-cutout line-boil tick
+        const boilStep = Math.floor(clampedT * 12);
+
+        return {
+          time: clampedT,
+          progress: clampedT / DURATION,
+          sceneIndex,
+          scene,
+          sceneElapsed,
+          sceneProgress,
+          transitionBlend,
+          line0Words,
+          line1Words,
+          totalWords,
+          activeWordGlobalIndex,
+          activeWordLocalT,
+          boilStep
+        };
+      }
+
+      // =========================================================================
+      // 6. FINE-DOT WARM OFF-WHITE ARCHIVAL PAPER BACKDROP
+      // =========================================================================
+      function drawWarmPaperDotBackdrop(c, state) {
+        const bgGrad = c.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+        bgGrad.addColorStop(0.0, PALETTE.bgTop);
+        bgGrad.addColorStop(0.55, PALETTE.bgMid);
+        bgGrad.addColorStop(1.0, PALETTE.bgBottom);
+        c.fillStyle = bgGrad;
+        c.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // Soft warm purple/amber ambient wash behind the central stage (y = 1070)
+        const glowX = 540 + Math.sin(state.time * 0.45) * 32;
+        const glowY = 1070;
+        const aura = c.createRadialGradient(glowX, glowY, 40, glowX, glowY, 560);
+        aura.addColorStop(0.0, hexToRgba(PALETTE.purplePrimary, 0.08));
+        aura.addColorStop(0.55, hexToRgba(PALETTE.amberGold, 0.04));
+        aura.addColorStop(1.0, 'rgba(239, 233, 222, 0)');
+        c.fillStyle = aura;
+        c.fillRect(0, 440, LOGICAL_WIDTH, 1340);
+
+        // Fine-dot matrix grid (#D6CFC4) across the stage region (y: 470–1680)
+        c.save();
+        const step = 28;
+        const waveRadius = (state.time * 240) % 920;
+
+        for (let gx = 96; gx <= 984; gx += step) {
+          for (let gy = 476; gy <= 1670; gy += step) {
+            const dist = Math.hypot(gx - 540, gy - 1070);
+            const ringPulse = Math.exp(-Math.pow((dist - waveRadius) / 85, 2));
+
+            if (ringPulse > 0.35) {
+              c.fillStyle = hexToRgba(PALETTE.purplePrimary, 0.16 + ringPulse * 0.24);
+              c.beginPath();
+              c.arc(gx, gy, 2.0 + ringPulse * 0.8, 0, Math.PI * 2);
+              c.fill();
+            } else {
+              c.fillStyle = PALETTE.dotMatrix;
+              c.beginPath();
+              c.arc(gx, gy, 1.7, 0, Math.PI * 2);
+              c.fill();
+            }
+          }
+        }
+        c.restore();
+
+        // Subtle soft paper edge vignette
+        const vig = c.createRadialGradient(540, 960, 480, 540, 960, 1180);
+        vig.addColorStop(0, 'rgba(250, 247, 242, 0)');
+        vig.addColorStop(1, 'rgba(214, 207, 196, 0.38)');
+        c.fillStyle = vig;
+        c.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      }
+
+      // =========================================================================
+      // 7. TOP PROGRESS HAIRLINE (y: 0–4px) & HEADER ZONE (y: 52–146px)
+      // =========================================================================
+      function drawTopProgressBar(c, state) {
+        c.fillStyle = 'rgba(24, 24, 27, 0.08)';
+        c.fillRect(0, 0, LOGICAL_WIDTH, 4);
+
+        const activeW = Math.max(0, LOGICAL_WIDTH * state.progress);
+        if (activeW > 0) {
+          const grad = c.createLinearGradient(0, 0, LOGICAL_WIDTH, 0);
+          grad.addColorStop(0.00, PALETTE.purplePrimary);
+          grad.addColorStop(0.45, PALETTE.coralRed);
+          grad.addColorStop(0.80, PALETTE.amberGold);
+          grad.addColorStop(1.00, PALETTE.emerald);
+
+          c.fillStyle = grad;
+          c.fillRect(0, 0, activeW, 4);
+
+          c.save();
+          c.shadowColor = PALETTE.purpleBright;
+          c.shadowBlur = 10;
+          c.fillStyle = PALETTE.paperWhite;
+          c.beginPath();
+          c.arc(activeW, 2, 3.2, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+        }
+      }
+
+      function drawHeaderZone(c, state) {
+        const leftX = 96;
+        const maxTextW = 984 - 96; // 888px safe width
+        const enterSpring = springValue(state.transitionBlend, 12, 0.78);
+
+        c.save();
+
+        // Line 1 (y: 52–98px): Bold charcoal-black sans-serif "MICRO-ESCROW SMART CONTRACTS"
+        drawFittedSingleLine(
+          c,
+          'MICRO-ESCROW SMART CONTRACTS',
+          leftX,
+          52,
+          maxTextW,
+          40,
+          26,
+          900,
+          'Inter, sans-serif',
+          PALETTE.inkBlack,
+          'left',
+          'top'
+        );
+
+        // Line 2 (y: 106–146px): Clean simple scene number & name
+        const slideY = (1 - enterSpring) * 7;
+        c.globalAlpha = clamp(enterSpring * 1.15, 0, 1);
+
+        fillRoundRect(c, leftX, 113 + slideY, 8, 22, 4, PALETTE.purplePrimary);
+
+        drawFittedSingleLine(
+          c,
+          state.scene.headerLabel,
+          leftX + 18,
+          106 + slideY,
+          maxTextW - 18,
+          28,
+          20,
+          600,
+          'Inter, sans-serif',
+          PALETTE.inkCharcoal,
+          'left',
+          'top'
+        );
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 8. TOP BIG-FONT 2-LINE KINETIC KARAOKE SUBTITLE ZONE (y: 215–415px)
+      // =========================================================================
+      function drawKineticKaraokeSubtitles(c, state) {
+        const zoneX = 96;
+        const zoneMaxW = 984 - 96; // 888px
+        const zoneTop = 215;
+        const zoneBottom = 415; // 200px tall zone; strictly <= 2 lines
+
+        const linesData = [state.line0Words, state.line1Words].filter((arr) => arr.length > 0);
+        if (linesData.length === 0) return;
+
+        // Auto-fit font size inside [44px..54px] (stepping down only if needed so every line <= 888px)
+        let fontSize = 48;
+        while (fontSize > 36) {
+          c.font = `800 ${fontSize}px Inter, sans-serif`;
+          const spaceW = c.measureText(' ').width;
+          let fitsAll = true;
+          for (let l = 0; l < linesData.length; l++) {
+            const words = linesData[l];
+            let lineW = 0;
+            for (let w = 0; w < words.length; w++) {
+              lineW += c.measureText(words[w]).width + (w > 0 ? spaceW : 0);
+            }
+            if (lineW > zoneMaxW - 32) {
+              fitsAll = false;
+              break;
+            }
+          }
+          if (fitsAll) break;
+          fontSize -= 2;
+        }
+
+        const lineHeight = Math.round(fontSize * 1.40);
+        const totalBlockH = linesData.length * lineHeight;
+        const startY = zoneTop + Math.round((zoneBottom - zoneTop - totalBlockH) * 0.5);
+
+        c.save();
+        c.font = `800 ${fontSize}px Inter, sans-serif`;
+        c.textBaseline = 'middle';
+        c.textAlign = 'left';
+        const spaceW = c.measureText(' ').width;
+
+        let globalWordIdx = 0;
+
+        for (let l = 0; l < linesData.length; l++) {
+          const words = linesData[l];
+          const wordWidths = words.map((w) => c.measureText(w).width);
+          let cursorX = zoneX;
+          const lineCenterY = startY + l * lineHeight + lineHeight * 0.5;
+
+          for (let w = 0; w < words.length; w++) {
+            const word = words[w];
+            const wordW = wordWidths[w];
+            const isActive = globalWordIdx === state.activeWordGlobalIndex;
+            const isPast = globalWordIdx < state.activeWordGlobalIndex;
+
+            const pop = isActive ? springValue(clamp(state.activeWordLocalT * 2.5, 0, 1), 15, 0.65) : 0;
+            const scale = isActive ? 1 + 0.05 * pop : 1;
+
+            if (isActive) {
+              const padX = Math.round(fontSize * 0.25);
+              const padY = Math.round(fontSize * 0.14);
+              const pillW = wordW + padX * 2;
+              const pillH = fontSize + padY * 2;
+              const pillX = cursorX - padX;
+              const pillY = lineCenterY - pillH * 0.5;
+              const pillR = Math.round(pillH * 0.34);
+
+              c.save();
+              c.shadowColor = 'rgba(109, 40, 217, 0.34)';
+              c.shadowBlur = 18;
+              c.shadowOffsetY = 5;
+
+              const pillGrad = c.createLinearGradient(pillX, pillY, pillX + pillW, pillY + pillH);
+              pillGrad.addColorStop(0.0, PALETTE.purplePrimary);
+              pillGrad.addColorStop(1.0, PALETTE.purpleBright);
+              fillRoundRect(c, pillX, pillY, pillW, pillH, pillR, pillGrad);
+              c.restore();
+            }
+
+            c.save();
+            const wordCenterX = cursorX + wordW * 0.5;
+            c.translate(wordCenterX, lineCenterY);
+            c.scale(scale, scale);
+
+            if (isActive) {
+              c.fillStyle = PALETTE.paperWhite; // High-contrast crisp white on royal purple pill
+            } else if (isPast) {
+              c.fillStyle = PALETTE.inkBlack;
+            } else {
+              c.fillStyle = 'rgba(82, 82, 91, 0.48)';
+            }
+
+            c.fillText(word, -wordW * 0.5, 1);
+            c.restore();
+
+            cursorX += wordW + spaceW;
+            globalWordIdx += 1;
+          }
+        }
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 9. UPPER-STAGE 3D-TILTED BROWSER WINDOW, RED BADGE & OVERLAPPING UI CARDS
+      // =========================================================================
+      // Strictly inside y: 515–1085px, x: 130–950px
+      const BROWSER = {
+        x: 145,
+        y: 530,
+        w: 770,
+        h: 495,
+        chromeH: 68,
+        radius: 26
+      };
+
+      function drawBrowserMockupAndCards(c, state) {
+        const sIdx = state.sceneIndex;
+        const t = state.time;
+
+        const entrySpring = sIdx === 0
+          ? springValue(clamp(t / 0.85, 0, 1), 11, 0.72)
+          : 1.0;
+
+        // Subtle 3D perspective tilt & float
+        const baseTilt = sIdx === 0
+          ? -0.024
+          : (sIdx === 1 ? -0.014 : (sIdx === 2 ? -0.020 : -0.010));
+        const tilt = baseTilt + Math.sin(t * 0.85) * 0.005;
+        const floatY = Math.sin(t * 1.35) * 5 + (1 - entrySpring) * 32;
+
+        const cx = BROWSER.x + BROWSER.w * 0.5;
+        const cy = BROWSER.y + BROWSER.h * 0.5;
+
+        c.save();
+        c.globalAlpha = clamp(entrySpring * 1.15, 0, 1);
+        c.translate(cx, cy + floatY);
+        c.rotate(tilt);
+        c.translate(-cx, -cy);
+
+        // 1. 3D Extruded Back Slab & Ambient Drop Shadow
+        c.save();
+        c.shadowColor = 'rgba(24, 24, 27, 0.16)';
+        c.shadowBlur = 36;
+        c.shadowOffsetY = 18;
+        fillRoundRect(c, BROWSER.x - 6, BROWSER.y + 12, BROWSER.w + 12, BROWSER.h, BROWSER.radius, '#DCD5C9');
+        c.restore();
+
+        // 2. Main Browser Window Container
+        fillRoundRect(c, BROWSER.x, BROWSER.y, BROWSER.w, BROWSER.h, BROWSER.radius, PALETTE.paperWhite);
+
+        // Clip browser interior
+        c.save();
+        roundRectPath(c, BROWSER.x, BROWSER.y, BROWSER.w, BROWSER.h, BROWSER.radius);
+        c.clip();
+
+        // Top Browser Chrome Bar
+        c.fillStyle = PALETTE.browserChrome;
+        c.fillRect(BROWSER.x, BROWSER.y, BROWSER.w, BROWSER.chromeH);
+
+        // Traffic-Light Window Dots
+        const dotY = BROWSER.y + BROWSER.chromeH * 0.5;
+        [
+          { cx: BROWSER.x + 32, col: '#EF4444' },
+          { cx: BROWSER.x + 54, col: '#F59E0B' },
+          { cx: BROWSER.x + 76, col: '#10B981' }
+        ].forEach((d) => {
+          c.fillStyle = d.col;
+          c.beginPath();
+          c.arc(d.cx, dotY, 7, 0, Math.PI * 2);
+          c.fill();
+        });
+
+        // SSL Address Bar Pill ("escrow.node/vault-0x94a")
+        const urlX = BROWSER.x + 106;
+        const urlY = BROWSER.y + 16;
+        const urlW = BROWSER.w - 280; // Leaves clean room for tilted red badge at top-right
+        const urlH = 36;
+        fillRoundRect(c, urlX, urlY, urlW, urlH, 12, PALETTE.paperWhite);
+        strokeRoundRect(c, urlX, urlY, urlW, urlH, 12, PALETTE.browserBorder, 1.4);
+
+        c.fillStyle = PALETTE.emerald;
+        c.beginPath();
+        c.arc(urlX + 18, urlY + urlH * 0.5, 4.5, 0, Math.PI * 2);
+        c.fill();
+
+        drawFittedSingleLine(
+          c,
+          'escrow.node/vault-0x94a',
+          urlX + 30,
+          urlY + urlH * 0.5 + 0.5,
+          urlW - 44,
+          14,
+          11,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.inkCharcoal,
+          'left',
+          'middle'
+        );
+
+        // Chrome Bottom Divider Hairline
+        c.strokeStyle = PALETTE.browserBorder;
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.moveTo(BROWSER.x, BROWSER.y + BROWSER.chromeH);
+        c.lineTo(BROWSER.x + BROWSER.w, BROWSER.y + BROWSER.chromeH);
+        c.stroke();
+
+        // Browser Viewport Interior Content: Smart Contract Vault Header & Ledger Grid
+        drawBrowserViewportBody(c, state);
+
+        c.restore(); // End browser interior clip
+
+        // Crisp Browser Outer Border
+        strokeRoundRect(c, BROWSER.x, BROWSER.y, BROWSER.w, BROWSER.h, BROWSER.radius, PALETTE.inkBlack, 2.5);
+
+        // 3. Two Overlapping Floating UI Cards extending cleanly inside x: 130–950px
+        drawOverlappingUICards(c, state);
+
+        // 4. Tilted Coral-Red Status Badge pinned at Top-Right Corner of Browser Window
+        drawTiltedRedStatusBadge(c, state);
+
+        c.restore();
+      }
+
+      function drawBrowserViewportBody(c, state) {
+        const vx = BROWSER.x + 28;
+        const vy = BROWSER.y + BROWSER.chromeH + 22;
+        const vw = BROWSER.w - 56;
+
+        // Subtle ledger header row inside browser
+        drawFittedSingleLine(
+          c,
+          'SMART CONTRACT VAULT // MULTI-SIG ESCROW',
+          vx,
+          vy,
+          vw - 140,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.inkMuted,
+          'left',
+          'top'
+        );
+
+        // Right-aligned live gas / finality pill
+        drawFittedSingleLine(
+          c,
+          'BLOCK #19,482,104',
+          vx + vw,
+          vy,
+          160,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.purplePrimary,
+          'right',
+          'top'
+        );
+
+        // Main Escrowed Amount Display inside Browser
+        drawFittedSingleLine(
+          c,
+          '$4,250.00 USDC',
+          vx,
+          vy + 24,
+          vw * 0.62,
+          36,
+          24,
+          900,
+          'Inter, sans-serif',
+          PALETTE.inkBlack,
+          'left',
+          'top'
+        );
+
+        // Subtle contract address hash strip
+        drawFittedSingleLine(
+          c,
+          'SHA-256: 0x94a8f1c7...e30b2d  ·  AUTO-RELEASE CONDITION ARMED',
+          vx,
+          vy + 68,
+          vw,
+          13,
+          10,
+          600,
+          '"JetBrains Mono", monospace',
+          PALETTE.inkMuted,
+          'left',
+          'top'
+        );
+      }
+
+      // Two overlapping UI cards fanning out inside x: 130–950, y: 715–1075
+      function drawOverlappingUICards(c, state) {
+        const sIdx = state.sceneIndex;
+        const prevIdx = Math.max(0, sIdx - 1);
+        const blend = state.transitionBlend;
+        const t = state.time;
+
+        // Card 1: Milestone & Hash Verification Card (Left-overlapping)
+        const c1Spread = sIdx === 1 ? 14 : (sIdx === 3 ? 6 : 0);
+        const c1X = BROWSER.x - 14 - c1Spread;
+        const c1Y = BROWSER.y + 186;
+        const c1W = 395;
+        const c1H = 264;
+        const c1Tilt = -0.028 + Math.sin(t * 1.4) * 0.005;
+
+        const milePct = lerp(SCENES[prevIdx].milestonePct, state.scene.milestonePct, blend);
+
+        c.save();
+        c.translate(c1X + c1W * 0.5, c1Y + c1H * 0.5);
+        c.rotate(c1Tilt);
+        c.translate(-(c1X + c1W * 0.5), -(c1Y + c1H * 0.5));
+
+        c.save();
+        c.shadowColor = 'rgba(24, 24, 27, 0.16)';
+        c.shadowBlur = 24;
+        c.shadowOffsetY = 12;
+        fillRoundRect(c, c1X, c1Y, c1W, c1H, 22, PALETTE.paperCream);
+        c.restore();
+
+        strokeRoundRect(c, c1X, c1Y, c1W, c1H, 22, PALETTE.inkBlack, 2.2);
+
+        // Card 1 Header
+        drawFittedSingleLine(
+          c,
+          'MILESTONE PROOF',
+          c1X + 24,
+          c1Y + 22,
+          c1W - 110,
+          14,
+          11,
+          800,
+          '"JetBrains Mono", monospace',
+          PALETTE.purplePrimary,
+          'left',
+          'top'
+        );
+
+        // Emerald Checkmark Badge on top-right of Card 1
+        const chkR = 16;
+        const chkX = c1X + c1W - 36;
+        const chkY = c1Y + 32;
+        c.fillStyle = milePct >= 0.95 ? PALETTE.emerald : PALETTE.purpleSoft;
+        c.beginPath();
+        c.arc(chkX, chkY, chkR, 0, Math.PI * 2);
+        c.fill();
+
+        c.strokeStyle = milePct >= 0.95 ? PALETTE.paperWhite : PALETTE.purplePrimary;
+        c.lineWidth = 2.8;
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+        c.beginPath();
+        c.moveTo(chkX - 7, chkY);
+        c.lineTo(chkX - 2, chkY + 5);
+        c.lineTo(chkX + 8, chkY - 6);
+        c.stroke();
+
+        // Circular Progress Ring + Percentage inside Card 1
+        const ringCx = c1X + 68;
+        const ringCy = c1Y + 124;
+        const ringR = 38;
+
+        c.strokeStyle = 'rgba(24, 24, 27, 0.10)';
+        c.lineWidth = 8;
+        c.beginPath();
+        c.arc(ringCx, ringCy, ringR, 0, Math.PI * 2);
+        c.stroke();
+
+        c.strokeStyle = milePct >= 0.95 ? PALETTE.emerald : PALETTE.purplePrimary;
+        c.lineWidth = 8;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.arc(ringCx, ringCy, ringR, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * milePct);
+        c.stroke();
+
+        drawFittedSingleLine(
+          c,
+          `${Math.round(milePct * 100)}%`,
+          ringCx,
+          ringCy + 1,
+          ringR * 1.5,
+          17,
+          13,
+          900,
+          'Inter, sans-serif',
+          PALETTE.inkBlack,
+          'center',
+          'middle'
+        );
+
+        // Checklist Rows beside Progress Ring
+        const checks = [
+          { label: '01 · Repo Commit Hash', done: true },
+          { label: '02 · Design Spec Sign-Off', done: milePct >= 0.7 },
+          { label: '03 · Oracle Finality', done: milePct >= 0.95 }
+        ];
+        checks.forEach((item, idx) => {
+          const ry = c1Y + 92 + idx * 28;
+          c.fillStyle = item.done ? PALETTE.emerald : PALETTE.dotMatrix;
+          c.beginPath();
+          c.arc(c1X + 126, ry + 7, 4.5, 0, Math.PI * 2);
+          c.fill();
+
+          drawFittedSingleLine(
+            c,
+            item.label,
+            c1X + 138,
+            ry,
+            c1W - 156,
+            14,
+            11,
+            700,
+            'Inter, sans-serif',
+            item.done ? PALETTE.inkBlack : PALETTE.inkMuted,
+            'left',
+            'top'
+          );
+        });
+
+        // Bottom Hash Ticker Pill inside Card 1
+        fillRoundRect(c, c1X + 20, c1Y + c1H - 52, c1W - 40, 34, 10, PALETTE.purpleSoft);
+        drawFittedSingleLine(
+          c,
+          'SIG: 0x71f9...94a · ORACLE VERIFIED',
+          c1X + 32,
+          c1Y + c1H - 35,
+          c1W - 64,
+          12,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.purplePrimary,
+          'left',
+          'middle'
+        );
+
+        c.restore();
+
+        // Card 2: Automated Split-Payout Ledger Card (Right-overlapping & slightly higher)
+        const c2Spread = sIdx === 2 ? 16 : (sIdx === 3 ? 8 : 0);
+        const c2X = BROWSER.x + BROWSER.w - 385 + c2Spread;
+        const c2Y = BROWSER.y + 168;
+        const c2W = 405;
+        const c2H = 282;
+        const c2Tilt = 0.026 + Math.cos(t * 1.3) * 0.005;
+
+        const payProg = lerp(SCENES[prevIdx].payoutProgress, state.scene.payoutProgress, blend);
+        const creatorAmount = (3612.5 * payProg).toFixed(2);
+        const treasuryAmount = (637.5 * payProg).toFixed(2);
+
+        c.save();
+        c.translate(c2X + c2W * 0.5, c2Y + c2H * 0.5);
+        c.rotate(c2Tilt);
+        c.translate(-(c2X + c2W * 0.5), -(c2Y + c2H * 0.5));
+
+        c.save();
+        c.shadowColor = 'rgba(24, 24, 27, 0.18)';
+        c.shadowBlur = 28;
+        c.shadowOffsetY = 14;
+        fillRoundRect(c, c2X, c2Y, c2W, c2H, 22, PALETTE.paperWhite);
+        c.restore();
+
+        strokeRoundRect(c, c2X, c2Y, c2W, c2H, 22, PALETTE.inkBlack, 2.4);
+
+        // Card 2 Header
+        drawFittedSingleLine(
+          c,
+          'SPLIT-PAYOUT LEDGER',
+          c2X + 24,
+          c2Y + 22,
+          c2W - 120,
+          14,
+          11,
+          800,
+          '"JetBrains Mono", monospace',
+          PALETTE.inkBlack,
+          'left',
+          'top'
+        );
+
+        // Live status pill at top-right of Card 2
+        const stPillW = 86;
+        const stPillH = 26;
+        fillRoundRect(
+          c,
+          c2X + c2W - stPillW - 22,
+          c2Y + 18,
+          stPillW,
+          stPillH,
+          13,
+          sIdx >= 2 ? PALETTE.emerald : PALETTE.amberGold
+        );
+        drawFittedSingleLine(
+          c,
+          sIdx >= 2 ? 'PAID' : 'ARMED',
+          c2X + c2W - stPillW * 0.5 - 22,
+          c2Y + 31,
+          stPillW - 12,
+          12,
+          10,
+          800,
+          '"JetBrains Mono", monospace',
+          PALETTE.paperWhite,
+          'center',
+          'middle'
+        );
+
+        // Split Row 1: 85% Creator Payout
+        drawFittedSingleLine(
+          c,
+          '85% CREATOR WALLET',
+          c2X + 24,
+          c2Y + 66,
+          210,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.inkMuted,
+          'left',
+          'top'
+        );
+        drawFittedSingleLine(
+          c,
+          `$${creatorAmount}`,
+          c2X + c2W - 24,
+          c2Y + 62,
+          150,
+          20,
+          15,
+          900,
+          'Inter, sans-serif',
+          PALETTE.purplePrimary,
+          'right',
+          'top'
+        );
+
+        // Animated Split Bar 1
+        const barW = c2W - 48;
+        fillRoundRect(c, c2X + 24, c2Y + 92, barW, 14, 7, 'rgba(109, 40, 217, 0.12)');
+        fillRoundRect(c, c2X + 24, c2Y + 92, Math.max(14, barW * 0.85 * payProg), 14, 7, PALETTE.purplePrimary);
+
+        // Split Row 2: 15% Protocol Treasury
+        drawFittedSingleLine(
+          c,
+          '15% ESCROW TREASURY',
+          c2X + 24,
+          c2Y + 128,
+          210,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.inkMuted,
+          'left',
+          'top'
+        );
+        drawFittedSingleLine(
+          c,
+          `$${treasuryAmount}`,
+          c2X + c2W - 24,
+          c2Y + 124,
+          150,
+          20,
+          15,
+          900,
+          'Inter, sans-serif',
+          PALETTE.inkBlack,
+          'right',
+          'top'
+        );
+
+        // Animated Split Bar 2
+        fillRoundRect(c, c2X + 24, c2Y + 154, barW, 14, 7, 'rgba(245, 158, 11, 0.16)');
+        fillRoundRect(c, c2X + 24, c2Y + 154, Math.max(14, barW * 0.45 * payProg), 14, 7, PALETTE.amberGold);
+
+        // Bottom Dispatch Route Footer inside Card 2
+        fillRoundRect(c, c2X + 20, c2Y + c2H - 64, c2W - 40, 44, 12, PALETTE.darkTagBg);
+        drawFittedSingleLine(
+          c,
+          sIdx >= 2 ? 'DISPATCHED -> CREATOR BAG' : 'READY -> AUTO-SPLIT TRIGGER',
+          c2X + c2W * 0.5,
+          c2Y + c2H - 42,
+          c2W - 56,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.goldBright,
+          'center',
+          'middle'
+        );
+
+        c.restore();
+      }
+
+      // Tilted Coral-Red Status Badge pinned at Top-Right Corner of Browser Window
+      function drawTiltedRedStatusBadge(c, state) {
+        const badgeSpring = springValue(clamp(state.sceneElapsed / 0.58, 0, 1), 14, 0.62);
+        const wobble = Math.sin(state.time * 3.6) * 0.025;
+        const rot = 0.085 + wobble + (1 - badgeSpring) * 0.18;
+
+        const bw = 248;
+        const bh = 68;
+        // Strictly clamped inside x <= 950px
+        const bx = BROWSER.x + BROWSER.w - bw + 18;
+        const by = BROWSER.y - 22;
+
+        c.save();
+        c.translate(bx + bw * 0.5, by + bh * 0.5);
+        c.rotate(rot);
+        c.scale(0.85 + 0.15 * badgeSpring, 0.85 + 0.15 * badgeSpring);
+        c.translate(-(bx + bw * 0.5), -(by + bh * 0.5));
+
+        // Tactile paper-cutout drop shadow
+        c.save();
+        c.shadowColor = 'rgba(220, 38, 38, 0.34)';
+        c.shadowBlur = 20;
+        c.shadowOffsetY = 10;
+
+        const redGrad = c.createLinearGradient(bx, by, bx + bw, by + bh);
+        redGrad.addColorStop(0.0, PALETTE.coralRed);
+        redGrad.addColorStop(1.0, PALETTE.coralDeep);
+        fillRoundRect(c, bx, by, bw, bh, 18, redGrad);
+        c.restore();
+
+        // Crisp white paper-cutout rim + inner ink stroke
+        strokeRoundRect(c, bx, by, bw, bh, 18, PALETTE.paperWhite, 3.0);
+
+        // Pin rivet dot on top-left corner of red badge
+        c.fillStyle = PALETTE.paperWhite;
+        c.beginPath();
+        c.arc(bx + 18, by + 18, 4.2, 0, Math.PI * 2);
+        c.fill();
+
+        drawFittedSingleLine(
+          c,
+          state.scene.redBadgeText,
+          bx + bw * 0.5 + 4,
+          by + 25,
+          bw - 34,
+          18,
+          14,
+          900,
+          'Inter, sans-serif',
+          PALETTE.paperWhite,
+          'center',
+          'middle'
+        );
+
+        drawFittedSingleLine(
+          c,
+          state.scene.redBadgeSub,
+          bx + bw * 0.5 + 4,
+          by + 48,
+          bw - 34,
+          12,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          '#FEE2E2',
+          'center',
+          'middle'
+        );
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 10. LOWER-STAGE MONOCHROME PAPER-CUTOUT CHARACTER, MONEY BAG & DARK TAG
+      // =========================================================================
+      // Strictly inside y: 1105–1640px, x: 130–950px
+      function drawPaperCutoutCharacterAndBag(c, state) {
+        const sIdx = state.sceneIndex;
+        const prevIdx = Math.max(0, sIdx - 1);
+        const sp = state.sceneProgress;
+        const t = state.time;
+
+        // Smooth bag inflation & bounce when tokens land in Scene 03 & Scene 04
+        const baseInflate = lerp(SCENES[prevIdx].bagInflation, state.scene.bagInflation, state.transitionBlend);
+        let impactSquashX = 1.0;
+        let impactSquashY = 1.0;
+        let charLiftY = 0;
+
+        if (sIdx === 2) {
+          // Periodic coin-catch squash & stretch in Scene 03
+          const catchPulse = Math.abs(Math.sin(t * 5.2));
+          impactSquashX = 1.0 + 0.08 * catchPulse;
+          impactSquashY = 1.0 - 0.07 * catchPulse;
+          charLiftY = -Math.sin(t * 2.6) * 6;
+        } else if (sIdx === 3) {
+          // Triumphant hoist bounce in Scene 04
+          const hoist = springValue(clamp(sp / 0.55, 0, 1), 12, 0.65);
+          charLiftY = -14 * hoist + Math.sin(t * 2.4) * 5;
+        } else {
+          charLiftY = Math.sin(t * 2.1) * 4;
+        }
+
+        const groundY = 1585;
+        const charCx = 365;
+        const charCy = 1365 + charLiftY;
+        const bagCx = 605;
+        const bagCy = 1435 + charLiftY * 0.7;
+
+        // 1. Soft Ground Cast Shadow under Character & Money Bag
+        c.save();
+        const shGrad = c.createRadialGradient(485, groundY + 12, 20, 485, groundY + 12, 320);
+        shGrad.addColorStop(0.0, 'rgba(24, 24, 27, 0.20)');
+        shGrad.addColorStop(0.65, 'rgba(24, 24, 27, 0.08)');
+        shGrad.addColorStop(1.0, 'rgba(24, 24, 27, 0)');
+        c.fillStyle = shGrad;
+        c.beginPath();
+        c.ellipse(485, groundY + 12, 320, 36, 0, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        // 2. Monochrome Paper-Cutout / Hand-Drawn Character (left-center at x ~ 365)
+        drawMonochromeCutoutCharacter(c, charCx, charCy, groundY, bagCx, bagCy, state);
+
+        // 3. Oversized Monochrome Paper-Cutout Money Bag with "$" & Cryptographic Seal (x ~ 605)
+        drawPaperCutoutMoneyBag(c, bagCx, bagCy, groundY, baseInflate, impactSquashX, impactSquashY, state);
+
+        // 4. Streaming Gold-Outlined Paper-Cutout Tokens Arcing from Browser Card into Money Bag (Scene 03 & 04)
+        if (sIdx === 2 || sIdx === 3) {
+          drawStreamingEscrowTokens(c, bagCx, bagCy - 85, state);
+        }
+
+        // 5. Tilted Dark Charcoal Status Tag anchored to Money Bag (strictly x <= 950, y <= 1640)
+        drawTiltedDarkStatusTag(c, bagCx + 115, bagCy - 45, state);
+
+        // 6. Crisp Hand-Drawn Paper-Cutout Motion Lines around Character & Bag in Scene 03 & 04
+        if (sIdx >= 2) {
+          drawPaperCutoutMotionMarks(c, charCx, charCy, bagCx, bagCy, state);
+        }
+      }
+
+      // Expressive Monochrome Paper-Cutout & Cross-Hatched Ink Character
+      function drawMonochromeCutoutCharacter(c, cx, cy, groundY, bagCx, bagCy, state) {
+        const sIdx = state.sceneIndex;
+        const t = state.time;
+        // Subtle 12fps hand-drawn line boil offset (±0.8px)
+        const boilX = Math.sin(state.boilStep * 1.9) * 0.8;
+        const boilY = Math.cos(state.boilStep * 2.3) * 0.8;
+
+        c.save();
+        c.translate(boilX, boilY);
+
+        // Helper for paper-cutout thick white outer border + charcoal ink stroke
+        function strokeCutoutLimb(x1, y1, x2, y2, width) {
+          c.save();
+          c.lineCap = 'round';
+          // Outer white paper-cutout margin
+          c.strokeStyle = PALETTE.paperWhite;
+          c.lineWidth = width + 10;
+          c.beginPath();
+          c.moveTo(x1, y1);
+          c.lineTo(x2, y2);
+          c.stroke();
+
+          // Thick charcoal ink outline
+          c.strokeStyle = PALETTE.inkBlack;
+          c.lineWidth = width;
+          c.beginPath();
+          c.moveTo(x1, y1);
+          c.lineTo(x2, y2);
+          c.stroke();
+
+          // Inner crisp white paper highlight line
+          c.strokeStyle = PALETTE.paperWhite;
+          c.lineWidth = Math.max(3, width - 9);
+          c.beginPath();
+          c.moveTo(x1, y1);
+          c.lineTo(x2, y2);
+          c.stroke();
+          c.restore();
+        }
+
+        const hipX = cx;
+        const hipY = cy + 68;
+        const lean = sIdx === 2 ? 0.14 : (sIdx === 3 ? -0.06 : 0.05);
+        const shoulderX = hipX + Math.sin(lean) * 112;
+        const shoulderY = hipY - Math.cos(lean) * 112;
+
+        // Legs (planted cleanly at groundY = 1585)
+        const leftFootX = cx - 46;
+        const rightFootX = cx + 48;
+        strokeCutoutLimb(hipX - 18, hipY, leftFootX, groundY - 12, 18);
+        strokeCutoutLimb(hipX + 18, hipY, rightFootX, groundY - 12, 18);
+
+        // Paper-Cutout Shoes
+        [leftFootX, rightFootX].forEach((fx) => {
+          c.save();
+          fillRoundRect(c, fx - 14, groundY - 22, 46, 22, 11, PALETTE.inkBlack);
+          strokeRoundRect(c, fx - 16, groundY - 24, 50, 26, 13, PALETTE.paperWhite, 3.0);
+          c.restore();
+        });
+
+        // Torso Coat (Layered White Paper Cutout Silhouette with Charcoal Ink & Cross-Hatching)
+        c.save();
+        c.translate(hipX, hipY);
+        c.rotate(lean);
+
+        // Drop shadow behind paper cutout torso
+        c.save();
+        c.shadowColor = 'rgba(24, 24, 27, 0.18)';
+        c.shadowBlur = 16;
+        c.shadowOffsetY = 8;
+        fillRoundRect(c, -46, -124, 92, 128, 30, PALETTE.paperWhite);
+        c.restore();
+
+        // Main paper-white coat body + bold charcoal ink stroke
+        fillRoundRect(c, -40, -118, 80, 116, 26, PALETTE.paperWhite);
+        strokeRoundRect(c, -40, -118, 80, 116, 26, PALETTE.inkBlack, 4.5);
+
+        // Charcoal lapel & tie detail
+        c.fillStyle = PALETTE.inkBlack;
+        c.beginPath();
+        c.moveTo(-14, -116);
+        c.lineTo(0, -82);
+        c.lineTo(14, -116);
+        c.closePath();
+        c.fill();
+
+        // Hand-drawn cross-hatch shading strokes along left coat edge
+        c.strokeStyle = PALETTE.inkCharcoal;
+        c.lineWidth = 2.0;
+        for (let h = 0; h < 7; h++) {
+          const hy = -98 + h * 13;
+          c.beginPath();
+          c.moveTo(-34, hy);
+          c.lineTo(-20, hy + 7);
+          c.stroke();
+        }
+        c.restore();
+
+        // Articulated Arms: Right arm holds the Money Bag neck; Left arm gestures expressively
+        const bagNeckX = bagCx - 22;
+        const bagNeckY = bagCy - 72;
+        strokeCutoutLimb(shoulderX + 26, shoulderY + 14, bagNeckX, bagNeckY, 16);
+
+        // Left arm gesture changes per scene (inspecting card in Scene 02, celebratory wave in Scene 04)
+        let leftHandX = shoulderX - 66;
+        let leftHandY = shoulderY + 42 + Math.sin(t * 3.0) * 6;
+        if (sIdx === 1) {
+          // Pointing/inspecting up toward the Milestone Proof UI Card
+          leftHandX = shoulderX - 58;
+          leftHandY = shoulderY - 68 + Math.sin(t * 4.0) * 5;
+        } else if (sIdx === 3) {
+          // Raised triumphant fist gesture
+          leftHandX = shoulderX - 64;
+          leftHandY = shoulderY - 82 + Math.cos(t * 4.0) * 6;
+        }
+        strokeCutoutLimb(shoulderX - 26, shoulderY + 14, leftHandX, leftHandY, 16);
+
+        // Paper-cutout gloved hands
+        [
+          { x: bagNeckX, y: bagNeckY },
+          { x: leftHandX, y: leftHandY }
+        ].forEach((hand) => {
+          c.save();
+          c.fillStyle = PALETTE.paperWhite;
+          c.strokeStyle = PALETTE.inkBlack;
+          c.lineWidth = 3.8;
+          c.beginPath();
+          c.arc(hand.x, hand.y, 13, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+          c.restore();
+        });
+
+        // Expressive Paper-Cutout Head with Beret/Cap & Hand-Drawn Ink Features
+        const headX = shoulderX + Math.sin(lean) * 44;
+        const headY = shoulderY - 46;
+        const headTilt = sIdx === 1 ? -0.12 : (sIdx === 3 ? 0.08 : 0.03 * Math.sin(t * 2.2));
+
+        c.save();
+        c.translate(headX, headY);
+        c.rotate(headTilt);
+
+        // Outer white paper cutout halo around head
+        c.save();
+        c.shadowColor = 'rgba(24, 24, 27, 0.16)';
+        c.shadowBlur = 14;
+        c.shadowOffsetY = 6;
+        c.fillStyle = PALETTE.paperWhite;
+        c.beginPath();
+        c.arc(0, 0, 42, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        // Main circular ink-outlined face
+        c.fillStyle = PALETTE.paperWhite;
+        c.strokeStyle = PALETTE.inkBlack;
+        c.lineWidth = 4.5;
+        c.beginPath();
+        c.arc(0, 0, 35, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+
+        // Stylized monochrome ink beret / cap
+        c.fillStyle = PALETTE.inkBlack;
+        c.beginPath();
+        c.ellipse(-2, -28, 38, 13, -0.14, 0, Math.PI * 2);
+        c.fill();
+
+        // Expressive ink dot eyes & smile looking toward the Money Bag / UI Cards
+        c.fillStyle = PALETTE.inkBlack;
+        c.beginPath();
+        c.arc(6, -3, 3.8, 0, Math.PI * 2);
+        c.arc(20, -3, 3.8, 0, Math.PI * 2);
+        c.fill();
+
+        c.strokeStyle = PALETTE.inkBlack;
+        c.lineWidth = 3.0;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.arc(13, 6, 9, 0.15 * Math.PI, 0.85 * Math.PI);
+        c.stroke();
+
+        c.restore();
+        c.restore();
+      }
+
+      // Oversized Monochrome Paper-Cutout Money Bag with "$" & Cryptographic Seal
+      function drawPaperCutoutMoneyBag(c, cx, cy, groundY, inflate, squashX, squashY, state) {
+        const bagW = (132 + inflate * 52) * squashX;
+        const bagH = (146 + inflate * 34) * squashY;
+        const bottomY = Math.min(groundY - 4, cy + 145);
+        const bodyCenterY = bottomY - bagH * 0.5;
+
+        c.save();
+        c.translate(cx, bodyCenterY);
+
+        // 1. Outer White Paper-Cutout Silhouette & Drop Shadow
+        c.save();
+        c.shadowColor = 'rgba(24, 24, 27, 0.22)';
+        c.shadowBlur = 22;
+        c.shadowOffsetY = 12;
+        c.fillStyle = PALETTE.paperWhite;
+        c.beginPath();
+        c.ellipse(0, 0, bagW * 0.5 + 10, bagH * 0.5 + 10, 0, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        // 2. Tied Ruffled Top Neck of Canvas Money Bag
+        const neckY = -bagH * 0.5 - 12;
+        c.fillStyle = PALETTE.paperWhite;
+        c.strokeStyle = PALETTE.inkBlack;
+        c.lineWidth = 4.2;
+        c.lineJoin = 'round';
+
+        c.beginPath();
+        c.moveTo(-26, neckY + 14);
+        c.lineTo(-38, neckY - 22);
+        c.lineTo(-12, neckY - 12);
+        c.lineTo(0, neckY - 26);
+        c.lineTo(14, neckY - 12);
+        c.lineTo(36, neckY - 20);
+        c.lineTo(26, neckY + 14);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        // 3. Main Bulging Paper-Cutout Sack Body
+        c.fillStyle = PALETTE.paperCream;
+        c.strokeStyle = PALETTE.inkBlack;
+        c.lineWidth = 4.8;
+        c.beginPath();
+        c.ellipse(0, 0, bagW * 0.5, bagH * 0.5, 0, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+
+        // Hand-drawn cross-hatch shading along bottom-left curve of sack
+        c.strokeStyle = PALETTE.inkCharcoal;
+        c.lineWidth = 2.0;
+        for (let i = 0; i < 6; i++) {
+          const ang = 2.1 + i * 0.16;
+          const x1 = Math.cos(ang) * (bagW * 0.45);
+          const y1 = Math.sin(ang) * (bagH * 0.45);
+          const x2 = Math.cos(ang) * (bagW * 0.34);
+          const y2 = Math.sin(ang) * (bagH * 0.34);
+          c.beginPath();
+          c.moveTo(x1, y1);
+          c.lineTo(x2, y2);
+          c.stroke();
+        }
+
+        // Bold Monochrome "$" Emblem + Cryptographic Hexagon Ring in Center of Bag
+        const sealR = 36 + inflate * 6;
+        c.strokeStyle = PALETTE.inkBlack;
+        c.lineWidth = 2.4;
+        c.setLineDash([5, 4]);
+        c.beginPath();
+        c.arc(0, 6, sealR, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+
+        drawFittedSingleLine(
+          c,
+          '$',
+          0,
+          8,
+          sealR * 1.5,
+          48,
+          34,
+          900,
+          'Inter, sans-serif',
+          PALETTE.inkBlack,
+          'center',
+          'middle'
+        );
+
+        // Purple Cryptographic Wax/Ribbon Tie around Bag Neck
+        fillRoundRect(c, -30, neckY + 6, 60, 14, 7, PALETTE.purplePrimary);
+        strokeRoundRect(c, -30, neckY + 6, 60, 14, 7, PALETTE.inkBlack, 2.8);
+
+        c.restore();
+      }
+
+      // Streaming Paper-Cutout Gold-Outlined Tokens Arcing from Browser Card into Money Bag
+      function drawStreamingEscrowTokens(c, targetX, targetY, state) {
+        const startPt = { x: 685, y: 980 };
+        const endPt = { x: targetX, y: targetY };
+        const ctrl1 = { x: 745, y: 1120 };
+        const ctrl2 = { x: 645, y: 1215 };
+
+        c.save();
+        // Dashed trajectory arc guide
+        c.strokeStyle = hexToRgba(PALETTE.purplePrimary, 0.32);
+        c.lineWidth = 2.4;
+        c.setLineDash([7, 7]);
+        c.lineDashOffset = -state.time * 42;
+        c.beginPath();
+        c.moveTo(startPt.x, startPt.y);
+        c.bezierCurveTo(ctrl1.x, ctrl1.y, ctrl2.x, ctrl2.y, endPt.x, endPt.y);
+        c.stroke();
+        c.setLineDash([]);
+
+        const coinCount = 5;
+        for (let i = 0; i < coinCount; i++) {
+          const prog = (state.time * 0.95 + i / coinCount) % 1;
+          const pt = cubicBezierPoint(startPt, ctrl1, ctrl2, endPt, prog);
+          const spinScaleX = 0.65 + 0.35 * Math.abs(Math.cos(prog * Math.PI * 3 + i));
+
+          c.save();
+          c.translate(pt.x, pt.y);
+          c.scale(spinScaleX, 1);
+
+          // White paper cutout halo
+          c.fillStyle = PALETTE.paperWhite;
+          c.beginPath();
+          c.arc(0, 0, 21, 0, Math.PI * 2);
+          c.fill();
+
+          // Gold token face with bold charcoal ink outline
+          c.fillStyle = PALETTE.goldBright;
+          c.strokeStyle = PALETTE.inkBlack;
+          c.lineWidth = 3.2;
+          c.beginPath();
+          c.arc(0, 0, 16, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+
+          drawFittedSingleLine(
+            c,
+            '$',
+            0,
+            1,
+            20,
+            16,
+            12,
+            900,
+            'Inter, sans-serif',
+            PALETTE.inkBlack,
+            'center',
+            'middle'
+          );
+          c.restore();
+        }
+        c.restore();
+      }
+
+      // Tilted Dark Charcoal Status Tag anchored near Money Bag (strictly x <= 950, y <= 1640)
+      function drawTiltedDarkStatusTag(c, anchorX, anchorY, state) {
+        const swing = Math.sin(state.time * 2.6) * 0.045;
+        const rot = -0.09 + swing;
+
+        const tagW = 290;
+        const tagH = 82;
+        // Clamp tag strictly inside x: 130..945, y <= 1630
+        const tx = clamp(anchorX - 30, 140, 945 - tagW);
+        const ty = clamp(anchorY - 10, 1280, 1625 - tagH);
+
+        c.save();
+
+        // Paper-cutout twine string connecting Money Bag neck to Dark Tag grommet
+        c.strokeStyle = PALETTE.inkBlack;
+        c.lineWidth = 2.6;
+        c.beginPath();
+        c.moveTo(615, 1345);
+        c.quadraticCurveTo(tx - 12, ty + 18, tx + 16, ty + 20);
+        c.stroke();
+
+        // Rotate tag gently around its grommet pin
+        c.translate(tx + 18, ty + 20);
+        c.rotate(rot);
+        c.translate(-(tx + 18), -(ty + 20));
+
+        // Outer white paper-cutout border + shadow
+        c.save();
+        c.shadowColor = 'rgba(24, 24, 27, 0.24)';
+        c.shadowBlur = 20;
+        c.shadowOffsetY = 10;
+        fillRoundRect(c, tx - 4, ty - 4, tagW + 8, tagH + 8, 20, PALETTE.paperWhite);
+        c.restore();
+
+        // Dark Charcoal Tag Body (#18181B)
+        fillRoundRect(c, tx, ty, tagW, tagH, 16, PALETTE.darkTagBg);
+        strokeRoundRect(c, tx, ty, tagW, tagH, 16, PALETTE.darkTagBorder, 1.5);
+
+        // Metal Grommet Hole on Left
+        c.fillStyle = PALETTE.bgMid;
+        c.beginPath();
+        c.arc(tx + 18, ty + 20, 5.5, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = PALETTE.amberGold;
+        c.lineWidth = 2.0;
+        c.stroke();
+
+        // Top Bold Gold/White Headline inside Dark Tag
+        drawFittedSingleLine(
+          c,
+          state.scene.darkTagTop,
+          tx + 34,
+          ty + 18,
+          tagW - 48,
+          16,
+          12,
+          900,
+          'Inter, sans-serif',
+          PALETTE.paperWhite,
+          'left',
+          'top'
+        );
+
+        // Bottom Monospace Sub-Badge inside Dark Tag
+        drawFittedSingleLine(
+          c,
+          state.scene.darkTagSub,
+          tx + 34,
+          ty + 46,
+          tagW - 48,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.emeraldBright,
+          'left',
+          'top'
+        );
+
+        c.restore();
+      }
+
+      // Crisp Hand-Drawn Paper-Cutout Motion Marks & Sparkle Bursts
+      function drawPaperCutoutMotionMarks(c, charCx, charCy, bagCx, bagCy, state) {
+        const pulse = 0.5 + 0.5 * Math.sin(state.time * 5.5);
+        c.save();
+        c.strokeStyle = PALETTE.inkBlack;
+        c.lineWidth = 3.2;
+        c.lineCap = 'round';
+
+        // Three snappy comic/paper-cutout motion lines above character's raised gesture
+        const mx = charCx - 95;
+        const my = charCy - 145;
+        [
+          [-18, 8, -32, -4],
+          [-6, -4, -14, -22],
+          [10, -8, 12, -26]
+        ].forEach(([x1, y1, x2, y2]) => {
+          c.beginPath();
+          c.moveTo(mx + x1, my + y1);
+          c.lineTo(mx + x2, my + y2);
+          c.stroke();
+        });
+
+        // Two crisp 4-point paper-cutout star sparkles beside the bulging money bag
+        const stars = [
+          { x: bagCx + 115, y: bagCy - 115, r: 10 + pulse * 4, col: PALETTE.purplePrimary },
+          { x: bagCx - 105, y: bagCy - 125, r: 8 + (1 - pulse) * 4, col: PALETTE.amberGold }
+        ];
+        stars.forEach((st) => {
+          c.fillStyle = st.col;
+          c.beginPath();
+          c.moveTo(st.x, st.y - st.r);
+          c.lineTo(st.x + st.r * 0.28, st.y - st.r * 0.28);
+          c.lineTo(st.x + st.r, st.y);
+          c.lineTo(st.x + st.r * 0.28, st.y + st.r * 0.28);
+          c.lineTo(st.x, st.y + st.r);
+          c.lineTo(st.x - st.r * 0.28, st.y + st.r * 0.28);
+          c.lineTo(st.x - st.r, st.y);
+          c.lineTo(st.x - st.r * 0.28, st.y - st.r * 0.28);
+          c.closePath();
+          c.fill();
+        });
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 11. SUBTLE TAP-TO-PAUSE TOAST (ZERO BUTTONS IN DOM)
+      // =========================================================================
+      function drawPauseToast(c) {
+        if (!isPlaying || pauseToastAlpha > 0.02) {
+          const alpha = !isPlaying ? Math.max(0.86, pauseToastAlpha) : pauseToastAlpha;
+          c.save();
+          c.globalAlpha = clamp(alpha, 0, 1);
+
+          const w = 176;
+          const h = 42;
+          const x = (LOGICAL_WIDTH - w) * 0.5;
+          const y = 160; // Cleanly inside the y: 146–215 spacing gap
+
+          fillRoundRect(c, x, y, w, h, 21, 'rgba(24, 24, 27, 0.94)');
+          strokeRoundRect(c, x, y, w, h, 21, hexToRgba(PALETTE.purpleBright, 0.72), 1.4);
+
+          drawFittedSingleLine(
+            c,
+            isPlaying ? 'PLAYING' : 'PAUSED · TAP',
+            LOGICAL_WIDTH * 0.5,
+            y + h * 0.5,
+            w - 24,
+            14,
+            11,
+            700,
+            '"JetBrains Mono", monospace',
+            PALETTE.paperWhite,
+            'center',
+            'middle'
+          );
+          c.restore();
+        }
+      }
+
+      // =========================================================================
+      // 12. MASTER RENDER & REQUESTANIMATIONFRAME LOOP
+      // =========================================================================
+      function renderFrame(state) {
+        try {
+          ctx.save();
+
+          // Outer viewport letterbox fill
+          ctx.fillStyle = '#16161A';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          // Scale and center 1080x1920 logical canvas
+          ctx.translate(viewTransform.offsetX, viewTransform.offsetY);
+          ctx.scale(viewTransform.scale, viewTransform.scale);
+
+          // Clip strictly to 9:16 logical stage
+          ctx.beginPath();
+          ctx.rect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+          ctx.clip();
+
+          // 1. Fine-dot warm off-white archival paper backdrop
+          drawWarmPaperDotBackdrop(ctx, state);
+
+          // 2. Top progress hairline (y: 0–4px)
+          drawTopProgressBar(ctx, state);
+
+          // 3. Top topic header & next-line scene indicator (y: 52–146px)
+          drawHeaderZone(ctx, state);
+
+          // 4. Top big-font 2-line kinetic karaoke subtitle zone with purple highlight pill (y: 215–415px)
+          drawKineticKaraokeSubtitles(ctx, state);
+
+          // 5. Upper-stage 3D-tilted browser mockup, tilted coral-red badge & overlapping UI cards (y: 515–1085px)
+          drawBrowserMockupAndCards(ctx, state);
+
+          // 6. Lower-stage monochrome paper-cutout character, money bag & tilted dark status tag (y: 1105–1640px)
+          drawPaperCutoutCharacterAndBag(ctx, state);
+
+          // 7. Subtle tap-to-pause toast
+          drawPauseToast(ctx);
+
+          ctx.restore();
+        } catch (err) {
+          ctx.restore();
+        }
+      }
+
+      function tick(timestamp) {
+        if (lastTimestamp === null) {
+          lastTimestamp = timestamp;
+        }
+        const rawDt = (timestamp - lastTimestamp) / 1000;
+        lastTimestamp = timestamp;
+
+        const dt = clamp(rawDt, 0, 0.05);
+
+        if (isPlaying) {
+          currentTime += dt;
+          if (currentTime >= DURATION) {
+            currentTime = currentTime % DURATION;
+          }
+          if (pauseToastAlpha > 0) {
+            pauseToastAlpha = Math.max(0, pauseToastAlpha - dt * 2.2);
+          }
+        }
+
+        const state = getTimelineState(currentTime);
+        renderFrame(state);
+
+        window.requestAnimationFrame(tick);
+      }
+
+      window.requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

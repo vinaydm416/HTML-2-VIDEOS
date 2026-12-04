@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Direct Ocean Capture · 2026 — Flat Editorial Science Diagram Reel (9:16)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #14181D;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    #stage-wrap {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    canvas#scienceReel {
+      display: block;
+      background: #F6F1E7;
+      box-shadow: 0 32px 96px rgba(0, 0, 0, 0.68), 0 0 0 1px rgba(250, 247, 240, 0.12);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="scienceReel"></canvas>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL DIMENSIONS & DETERMINISTIC TIMELINE CONSTANTS
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+      const SCENE_DURATION = 6.0; // 6.0s per scene
+      const TOTAL_SCENES = 4;
+      const TOTAL_DURATION = SCENE_DURATION * TOTAL_SCENES; // 24.0s seamless loop
+
+      // Flat Editorial Science Diagram Palette
+      const COLORS = {
+        skyTop: '#F6F1E7',
+        skyBot: '#EFE8DA',
+        ivory: '#FAF7F0',
+        ivoryWarm: '#F2ECE0',
+        ink: '#141D26',
+        inkHead: '#1A232E',
+        inkMuted: '#4A5764',
+        inkLight: '#7A8692',
+        terracotta: '#D95D39',
+        terracottaLight: 'rgba(217, 93, 57, 0.14)',
+        sunHalo: 'rgba(217, 93, 57, 0.16)',
+        cobaltDeep: '#16425B',
+        cobaltMid: '#1D5878',
+        cerulean: '#2B7A9E',
+        ceruleanSoft: 'rgba(43, 122, 158, 0.16)',
+        emerald: '#2A9D8F',
+        emeraldSoft: 'rgba(42, 157, 143, 0.16)',
+        gold: '#E9A83A',
+        goldSoft: 'rgba(233, 168, 58, 0.20)',
+        white: '#FFFFFF'
+      };
+
+      const FONTS = {
+        sans: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        mono: '"JetBrains Mono", Menlo, Monaco, Consolas, monospace'
+      };
+
+      const canvas = document.getElementById('scienceReel');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // =========================================================================
+      // 2. PROCEDURAL EDITORIAL PRINT GRAIN TILE (ZERO EXTERNAL FILES)
+      // =========================================================================
+      let printGrainPattern = null;
+      function buildPrintGrain() {
+        const tile = document.createElement('canvas');
+        tile.width = 160;
+        tile.height = 160;
+        const tctx = tile.getContext('2d');
+        const img = tctx.createImageData(tile.width, tile.height);
+        const data = img.data;
+
+        let seed = 918273;
+        const rand = () => {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+
+        for (let i = 0; i < data.length; i += 4) {
+          const v = rand();
+          if (v > 0.65) {
+            data[i] = 20;
+            data[i + 1] = 29;
+            data[i + 2] = 38;
+            data[i + 3] = Math.floor((v - 0.65) * 20);
+          } else if (v < 0.15) {
+            data[i] = 255;
+            data[i + 1] = 254;
+            data[i + 2] = 250;
+            data[i + 3] = 22;
+          } else {
+            data[i + 3] = 0;
+          }
+        }
+        tctx.putImageData(img, 0, 0);
+        printGrainPattern = ctx.createPattern(tile, 'repeat');
+      }
+      buildPrintGrain();
+
+      // =========================================================================
+      // 3. EASING & HARMONIC BUOYANCY HELPERS
+      // =========================================================================
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const invLerp = (a, b, v) => clamp((v - a) / (b - a));
+
+      function easeOutCubic(t) {
+        t = clamp(t);
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeInOutCubic(t) {
+        t = clamp(t);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function easeOutBack(t, overshoot = 1.38) {
+        t = clamp(t);
+        const c3 = overshoot + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2);
+      }
+
+      // =========================================================================
+      // 4. FOUR-SCENE SCIENTIFIC SCRIPT (24.0s SEAMLESS LOOP)
+      // =========================================================================
+      const SCENES = [
+        {
+          id: 0,
+          topicHeader: 'DIRECT OCEAN CAPTURE · 2026',
+          sceneSubtitle: 'Scene 01 · Seawater Intake',
+          subtitleLines: [
+            [
+              { text: 'Oceans hold ', highlight: false, start: 0.04, end: 0.22 },
+              { text: '150x more CO₂', highlight: true, color: '#D95D39', start: 0.22, end: 0.50 },
+              { text: ' than', highlight: false, start: 0.50, end: 0.60 }
+            ],
+            [
+              { text: 'air, locked in ', highlight: false, start: 0.60, end: 0.76 },
+              { text: 'dissolved bicarbonate.', highlight: true, color: '#16425B', start: 0.76, end: 1.0 }
+            ]
+          ],
+          cardTag: 'FIG 1.1 · DISSOLVED CARBON RESERVOIR',
+          cardLine1: 'Floating intake pumps draw surface seawater rich in HCO₃⁻ ions',
+          cardLine2: 'into a low-pressure bipolar electrodialysis membrane chamber.',
+          metricLabel: 'OCEAN CARBON DENSITY VS. ATMOSPHERE',
+          metricValue: '150× HIGHER',
+          metricRatio: 0.92,
+          metricColor: '#2B7A9E'
+        },
+        {
+          id: 1,
+          topicHeader: 'DIRECT OCEAN CAPTURE · 2026',
+          sceneSubtitle: 'Scene 02 · Bipolar Membrane Split',
+          subtitleLines: [
+            [
+              { text: 'Electrodialysis ', highlight: true, color: '#16425B', start: 0.04, end: 0.34 },
+              { text: 'splits seawater', highlight: false, start: 0.34, end: 0.54 }
+            ],
+            [
+              { text: 'into ', highlight: false, start: 0.54, end: 0.64 },
+              { text: 'pure CO₂ gas', highlight: true, color: '#D95D39', start: 0.64, end: 0.84 },
+              { text: ' and alkali.', highlight: false, start: 0.84, end: 1.0 }
+            ]
+          ],
+          cardTag: 'FIG 1.2 · ELECTROCHEMICAL ACIDIFICATION',
+          cardLine1: 'Bipolar membranes dissociate H₂O into H⁺ acid and OH⁻ base streams,',
+          cardLine2: 'liberating 99% pure CO₂ gas bubbles while returning alkaline water.',
+          metricLabel: 'CO₂ EXTRACTION PURITY · MEMBRANE STACK',
+          metricValue: '99.2% PURE',
+          metricRatio: 0.96,
+          metricColor: '#D95D39'
+        },
+        {
+          id: 2,
+          topicHeader: 'DIRECT OCEAN CAPTURE · 2026',
+          sceneSubtitle: 'Scene 03 · Mineral Lock & Rebalance',
+          subtitleLines: [
+            [
+              { text: 'Captured carbon ', highlight: false, start: 0.04, end: 0.26 },
+              { text: 'locks into stone', highlight: true, color: '#D95D39', start: 0.26, end: 0.54 }
+            ],
+            [
+              { text: 'as ', highlight: false, start: 0.54, end: 0.62 },
+              { text: 'de-acidified seas', highlight: true, color: '#16425B', start: 0.62, end: 0.88 },
+              { text: ' reabsorb.', highlight: false, start: 0.88, end: 1.0 }
+            ]
+          ],
+          cardTag: 'FIG 1.3 · MINERALIZATION & AIR DRAWDOWN',
+          cardLine1: 'Captured CO₂ reacts with calcium to form solid CaCO₃ limestone pellets,',
+          cardLine2: 'while alkaline surface water naturally draws down fresh atmospheric CO₂.',
+          metricLabel: 'PERMANENT MINERAL SEQUESTRATION',
+          metricValue: '10,000+ YRS',
+          metricRatio: 0.88,
+          metricColor: '#2A9D8F'
+        },
+        {
+          id: 3,
+          topicHeader: 'DIRECT OCEAN CAPTURE · 2026',
+          sceneSubtitle: 'Scene 04 · Solar Closed Loop',
+          subtitleLines: [
+            [
+              { text: 'Offshore ', highlight: false, start: 0.04, end: 0.22 },
+              { text: 'terracotta solar wings', highlight: true, color: '#D95D39', start: 0.22, end: 0.54 }
+            ],
+            [
+              { text: 'power ', highlight: false, start: 0.54, end: 0.66 },
+              { text: 'continuous ocean', highlight: true, color: '#16425B', start: 0.66, end: 0.90 },
+              { text: ' capture.', highlight: false, start: 0.90, end: 1.0 }
+            ]
+          ],
+          cardTag: 'FIG 1.4 · AUTONOMOUS SOLAR MARINE RIG',
+          cardLine1: 'Dedicated marine solar arrays supply 100% clean electricity on-site,',
+          cardLine2: 'operating autonomously with zero fossil fuel or onshore grid draw.',
+          metricLabel: 'RENEWABLE ENERGY AUTONOMY',
+          metricValue: '100% SOLAR',
+          metricRatio: 1.0,
+          metricColor: '#E9A83A'
+        }
+      ];
+
+      // =========================================================================
+      // 5. RESPONSIVE HIGH-DPI SCALING (EXACT 1080x1920 ASPECT PRESERVED)
+      // =========================================================================
+      let dpr = 1;
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const aspect = LOGICAL_W / LOGICAL_H; // 9 / 16 = 0.5625
+        let displayW, displayH;
+
+        if (vw / vh < aspect) {
+          displayW = vw;
+          displayH = vw / aspect;
+        } else {
+          displayH = vh;
+          displayW = vh * aspect;
+        }
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.style.width = `${Math.floor(displayW)}px`;
+        canvas.style.height = `${Math.floor(displayH)}px`;
+        canvas.width = Math.round(LOGICAL_W * dpr);
+        canvas.height = Math.round(LOGICAL_H * dpr);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 6. SILENT AUTO-PLAY & TAP-TO-PAUSE STATE (ZERO BUTTONS, ZERO AUDIO)
+      // =========================================================================
+      let isPlaying = true;
+      let elapsedTime = 0;
+      let lastFrameTs = null;
+      let pauseOverlayAlpha = 0;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastFrameTs = performance.now();
+        }
+      }, { passive: false });
+
+      // =========================================================================
+      // 7. VECTOR DRAWING PRIMITIVES (OUTLINED SHAPES, PILLS, LEADER CALLOUTS)
+      // =========================================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        c.beginPath();
+        c.moveTo(x + rad, y);
+        c.lineTo(x + w - rad, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + rad);
+        c.lineTo(x + w, y + h - rad);
+        c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        c.lineTo(x + rad, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - rad);
+        c.lineTo(x, y + rad);
+        c.quadraticCurveTo(x, y, x + rad, y);
+        c.closePath();
+      }
+
+      /**
+       * Draws a crisp outlined editorial science callout pill with a leader line pointing to (targetX, targetY),
+       * clamped strictly inside the stage safe rectangle (x: 118..962, y: 500..1465).
+       */
+      function drawScienceLeaderCallout(c, pillCenterX, pillCenterY, targetX, targetY, label, dotColor, alpha = 1) {
+        if (alpha <= 0.01) return;
+        c.save();
+        c.globalAlpha = alpha;
+
+        c.font = `700 15px ${FONTS.mono}`;
+        const textW = c.measureText(label).width;
+        const pillW = textW + 38;
+        const pillH = 34;
+
+        // Clamp pill position strictly inside stage bounds x: 122..958, y: 504..1460
+        const px = clamp(pillCenterX - pillW * 0.5, 122, 958 - pillW);
+        const py = clamp(pillCenterY - pillH * 0.5, 504, 1460 - pillH);
+        const cx = px + pillW * 0.5;
+        const cy = py + pillH * 0.5;
+
+        // Clean ink leader line from pill center to scientific target node
+        c.strokeStyle = COLORS.ink;
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.moveTo(cx, cy);
+        c.lineTo(targetX, targetY);
+        c.stroke();
+
+        // Target anchor circle
+        c.beginPath();
+        c.arc(targetX, targetY, 4.5, 0, Math.PI * 2);
+        c.fillStyle = dotColor;
+        c.fill();
+        c.strokeStyle = COLORS.ink;
+        c.lineWidth = 1.6;
+        c.stroke();
+
+        // Flat offset shadow behind pill
+        c.fillStyle = 'rgba(20, 29, 38, 0.16)';
+        roundRectPath(c, px + 3, py + 3, pillW, pillH, 999);
+        c.fill();
+
+        // Warm ivory pill body + 2px ink outline
+        c.fillStyle = COLORS.ivory;
+        roundRectPath(c, px, py, pillW, pillH, 999);
+        c.fill();
+        c.strokeStyle = COLORS.ink;
+        c.lineWidth = 2;
+        c.stroke();
+
+        // Color-coded molecular dot inside left of pill
+        c.beginPath();
+        c.arc(px + 15, cy, 4.5, 0, Math.PI * 2);
+        c.fillStyle = dotColor;
+        c.fill();
+
+        // Monospace scientific label
+        c.fillStyle = COLORS.ink;
+        c.textAlign = 'left';
+        c.textBaseline = 'middle';
+        c.fillText(label, px + 26, cy + 1);
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 8. WARM CREAM EDITORIAL SKY BACKDROP, SCALE TICKS & TOP PROGRESS BAR
+      // =========================================================================
+      function drawWarmCreamBackdrop(globalProgress) {
+        // Warm cream editorial sky (#F6F1E7 -> #EFE8DA)
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+        skyGrad.addColorStop(0.0, COLORS.skyTop);
+        skyGrad.addColorStop(0.62, '#F3ECE0');
+        skyGrad.addColorStop(1.0, COLORS.skyBot);
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Subtle procedural editorial print grain
+        if (printGrainPattern) {
+          ctx.fillStyle = printGrainPattern;
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        }
+
+        // Faint hairline scientific latitude / depth scale ticks along outer margins
+        ctx.save();
+        ctx.strokeStyle = 'rgba(20, 29, 38, 0.14)';
+        ctx.fillStyle = 'rgba(74, 87, 100, 0.48)';
+        ctx.font = `600 13px ${FONTS.mono}`;
+        ctx.lineWidth = 1.2;
+
+        // Left & right scientific scale ticks from y: 500 to y: 1440
+        for (let y = 520; y <= 1440; y += 40) {
+          const isMajor = (y - 520) % 160 === 0;
+          const tickW = isMajor ? 16 : 8;
+
+          // Left margin ticks (at x: 64)
+          ctx.beginPath();
+          ctx.moveTo(64, y);
+          ctx.lineTo(64 + tickW, y);
+          ctx.stroke();
+
+          // Right margin ticks (at x: 1016)
+          ctx.beginPath();
+          ctx.moveTo(1016 - tickW, y);
+          ctx.lineTo(1016, y);
+          ctx.stroke();
+
+          if (isMajor) {
+            const depthVal = Math.round((y - 940) * 0.25);
+            const label = depthVal === 0 ? '00M' : depthVal < 0 ? `+${Math.abs(depthVal)}M` : `-${depthVal}M`;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(label, 52, y - 12);
+          }
+        }
+
+        // Subtle corner editorial crop marks inside outer safe margins
+        ctx.strokeStyle = 'rgba(20, 29, 38, 0.22)';
+        ctx.lineWidth = 1.5;
+        const m = 42;
+        const cLen = 16;
+        ctx.beginPath();
+        ctx.moveTo(m, m + cLen); ctx.lineTo(m, m); ctx.lineTo(m + cLen, m);
+        ctx.moveTo(LOGICAL_W - m - cLen, m); ctx.lineTo(LOGICAL_W - m, m); ctx.lineTo(LOGICAL_W - m, m + cLen);
+        ctx.moveTo(m, LOGICAL_H - m - cLen); ctx.lineTo(m, LOGICAL_H - m); ctx.lineTo(m + cLen, LOGICAL_H - m);
+        ctx.moveTo(LOGICAL_W - m - cLen, LOGICAL_H - m); ctx.lineTo(LOGICAL_W - m, LOGICAL_H - m); ctx.lineTo(LOGICAL_W - m, LOGICAL_H - m - cLen);
+        ctx.stroke();
+        ctx.restore();
+
+        // Top Hairline Progress Bar (y: 0..4px): Terracotta (#D95D39) -> Cerulean (#2B7A9E) -> Emerald (#2A9D8F)
+        ctx.fillStyle = 'rgba(20, 29, 38, 0.08)';
+        ctx.fillRect(0, 0, LOGICAL_W, 4);
+
+        const progGrad = ctx.createLinearGradient(0, 0, LOGICAL_W, 0);
+        progGrad.addColorStop(0.0, COLORS.terracotta);
+        progGrad.addColorStop(0.55, COLORS.cerulean);
+        progGrad.addColorStop(1.0, COLORS.emerald);
+        ctx.fillStyle = progGrad;
+        ctx.fillRect(0, 0, LOGICAL_W * clamp(globalProgress, 0, 1), 4);
+      }
+
+      // =========================================================================
+      // 9. TOP TOPIC HEADER & NEXT-LINE SCENE INDICATOR (y: 52..146px, x: 96..984px)
+      // =========================================================================
+      function drawTopHeader(scene, sceneT) {
+        const leftX = 96;
+        const rightX = 984;
+        const maxW = rightX - leftX; // 888px
+
+        const enterT = easeOutCubic(invLerp(0.0, 0.35, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Line 1 (y: 52..98px): DIRECT OCEAN CAPTURE · 2026 in bold editorial sans-serif (#1A232E)
+        let titleSize = 26;
+        ctx.font = `800 ${titleSize}px ${FONTS.sans}`;
+        const measured = ctx.measureText(scene.topicHeader).width;
+        if (measured > maxW) {
+          titleSize = Math.floor(titleSize * (maxW / measured));
+          ctx.font = `800 ${titleSize}px ${FONTS.sans}`;
+        }
+        ctx.fillStyle = COLORS.inkHead;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(scene.topicHeader, leftX, 86);
+
+        // Line 2 (y: 106..146px): Next-Line Scene Number & Name in crisp monospace (#2B7A9E)
+        const slideY = (1 - enterT) * 10;
+        ctx.font = `700 22px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.cerulean;
+        ctx.fillText(scene.sceneSubtitle, leftX, 132 + slideY);
+
+        // Clean right-aligned chapter counter (`01 / 04`)
+        ctx.font = `700 20px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.inkMuted;
+        ctx.textAlign = 'right';
+        ctx.fillText(`0${scene.id + 1} / 0${TOTAL_SCENES}`, rightX, 132);
+
+        // Thin structural ink rule at y: 146px with terracotta progress indicator
+        ctx.fillStyle = 'rgba(20, 29, 38, 0.16)';
+        ctx.fillRect(leftX, 146, maxW, 1.5);
+
+        const sceneProg = clamp(sceneT / SCENE_DURATION, 0, 1);
+        ctx.fillStyle = COLORS.terracotta;
+        ctx.fillRect(leftX, 145.5, maxW * sceneProg, 2.5);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. TOP BIG-FONT 2-LINE KINETIC KARAOKE SUBTITLES (y: 215..415px, maxWidth 888px)
+      // =========================================================================
+      function drawKineticSubtitles(scene, sceneT) {
+        const leftX = 96;
+        const maxW = 888; // Strictly inside x: 96..984px
+        const firstLineY = 282;
+        const lineStep = 76;
+
+        // Deterministic left-to-right karaoke sweep across first 3.1s of scene
+        const karaokeProg = clamp((sceneT - 0.12) / 3.05, 0, 1);
+        const exitAlpha = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+
+        ctx.save();
+        ctx.globalAlpha = exitAlpha;
+
+        scene.subtitleLines.forEach((segments, lineIdx) => {
+          // Auto-fitted font size strictly within [42px..56px]
+          let fontSize = 54;
+          const plainLine = segments.map(s => s.text).join('');
+          ctx.font = `800 ${fontSize}px ${FONTS.sans}`;
+          let totalW = ctx.measureText(plainLine).width;
+          if (totalW > maxW) {
+            fontSize = Math.max(42, Math.floor(fontSize * (maxW / totalW)));
+            ctx.font = `800 ${fontSize}px ${FONTS.sans}`;
+          }
+
+          const lineEnter = easeOutCubic(invLerp(lineIdx * 0.14, lineIdx * 0.14 + 0.44, sceneT));
+          const yOff = (1 - lineEnter) * 18;
+          const baseY = firstLineY + lineIdx * lineStep + yOff;
+
+          let cursorX = leftX;
+
+          segments.forEach((seg) => {
+            const segW = ctx.measureText(seg.text).width;
+            const segT = invLerp(seg.start, seg.end, karaokeProg);
+
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'alphabetic';
+
+            if (seg.highlight) {
+              const activeCol = seg.color || COLORS.terracotta;
+
+              // Subtle editorial highlight wash & crisp underline beneath active keyword
+              if (segT > 0.01) {
+                const easeP = easeOutCubic(segT);
+                ctx.fillStyle = activeCol === COLORS.terracotta ? COLORS.terracottaLight : COLORS.ceruleanSoft;
+                roundRectPath(ctx, cursorX - 5, baseY - fontSize * 0.84, segW * easeP + 10, fontSize * 1.06, 9);
+                ctx.fill();
+
+                ctx.fillStyle = activeCol;
+                roundRectPath(ctx, cursorX, baseY + 12, segW * easeP, 4.5, 2.2);
+                ctx.fill();
+              }
+
+              // Base ink text
+              ctx.fillStyle = `rgba(26, 35, 46, ${0.34 + 0.66 * lineEnter})`;
+              ctx.fillText(seg.text, cursorX, baseY);
+
+              // Clipped terracotta/cobalt karaoke sweep fill
+              if (segT > 0) {
+                const sweepW = (segW + 6) * easeOutCubic(segT);
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(cursorX - 2, baseY - fontSize - 8, sweepW, fontSize + 24);
+                ctx.clip();
+                ctx.fillStyle = activeCol;
+                ctx.fillText(seg.text, cursorX, baseY);
+                ctx.restore();
+              }
+            } else {
+              const inkAlpha = (0.38 + 0.62 * easeOutCubic(segT)) * lineEnter;
+              ctx.fillStyle = `rgba(26, 35, 46, ${inkAlpha})`;
+              ctx.fillText(seg.text, cursorX, baseY);
+            }
+
+            cursorX += segW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 11. FLAT EDITORIAL SCIENCE DIAGRAM STAGE (x: 115..965, y: 495..1465)
+      // =========================================================================
+      function evalWaveY(x, baseY, amp, freq, phase) {
+        return (
+          baseY +
+          Math.sin(x * freq + phase) * amp +
+          Math.cos(x * freq * 1.85 - phase * 0.65) * (amp * 0.25)
+        );
+      }
+
+      function drawScienceDiagramStage(scene, sceneT, elapsed) {
+        const stageX = 115;
+        const stageY = 495;
+        const stageW = 850; // 115..965px
+        const stageH = 970; // 495..1465px (cleanly above bottom explainer card at y: 1480)
+        const radius = 24;
+
+        const enterT = easeOutCubic(invLerp(0.0, 0.38, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.62, 6.0, sceneT));
+        const stageAlpha = clamp(enterT * exitT);
+        if (stageAlpha <= 0.005) return;
+
+        ctx.save();
+        ctx.globalAlpha = stageAlpha;
+
+        // Flat offset editorial shadow under diagram frame
+        ctx.fillStyle = 'rgba(20, 29, 38, 0.12)';
+        roundRectPath(ctx, stageX + 6, stageY + 6, stageW, stageH, radius);
+        ctx.fill();
+
+        // Warm cream diagram canvas fill
+        ctx.fillStyle = COLORS.skyTop;
+        roundRectPath(ctx, stageX, stageY, stageW, stageH, radius);
+        ctx.fill();
+
+        // Clip all internal science diagram graphics inside frame
+        ctx.save();
+        roundRectPath(ctx, stageX, stageY, stageW, stageH, radius);
+        ctx.clip();
+
+        // Subtle editorial drafting grid inside sky portion of diagram
+        ctx.strokeStyle = 'rgba(20, 29, 38, 0.055)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let gx = stageX + 50; gx < stageX + stageW; gx += 50) {
+          ctx.moveTo(gx, stageY);
+          ctx.lineTo(gx, stageY + 520);
+        }
+        for (let gy = stageY + 50; gy < stageY + 520; gy += 50) {
+          ctx.moveTo(stageX, gy);
+          ctx.lineTo(stageX + stageW, gy);
+        }
+        ctx.stroke();
+
+        // 1. BOLD FLAT TERRACOTTA SUN (#D95D39) + CONCENTRIC HALO RINGS IN UPPER-RIGHT SKY (y: ~640px)
+        drawTerracottaSun(ctx, stageX + 695, stageY + 145, scene, elapsed);
+
+        // 2. ATMOSPHERIC CO2 / SOLAR ENERGY RAYS ABOVE WATERLINE (Scene-reactive)
+        drawAtmosphereEffects(ctx, stageX, stageY, stageW, scene, sceneT, elapsed);
+
+        // 3. BACK WAVE LAYER (Cerulean #2B7A9E with 2.5px Ink Outline)
+        const loopPhase = (elapsed % TOTAL_DURATION) / TOTAL_DURATION;
+        const wavePhase1 = loopPhase * Math.PI * 8; // Exact integer cycles across 24s for seamless loop!
+        const wavePhase2 = -loopPhase * Math.PI * 6;
+        const wavePhase3 = loopPhase * Math.PI * 10;
+
+        drawOutlinedWaveTier(ctx, stageX, stageW, stageY + stageH, {
+          baseY: 932,
+          amp: 11,
+          freq: 0.014,
+          phase: wavePhase1,
+          fill: COLORS.cerulean,
+          crestColor: COLORS.ivory
+        });
+
+        // 4. CLEAN OUTLINED FLOATING BIPOLAR ELECTRODIALYSIS PLATFORM & SUBMERGED CHAMBER (x: 540, y: 945)
+        const rigX = 540;
+        const rigWaveY = evalWaveY(rigX, 946, 12, 0.016, wavePhase2);
+        const slope =
+          (evalWaveY(rigX + 18, 946, 12, 0.016, wavePhase2) -
+            evalWaveY(rigX - 18, 946, 12, 0.016, wavePhase2)) /
+          36;
+        const rigTilt = Math.atan(slope) * 0.65 + Math.sin(loopPhase * Math.PI * 8) * 0.018;
+
+        drawFloatingCapturePlatform(ctx, rigX, rigWaveY, rigTilt, scene, sceneT, elapsed);
+
+        // 5. FOREGROUND DEEP BLUE WAVES (#1D5878 & #16425B) WITH 2.5px DARK INK OUTLINES & CRESTS
+        // Middle wave tier overlapping hull base
+        drawOutlinedWaveTier(ctx, stageX, stageW, stageY + stageH, {
+          baseY: 966,
+          amp: 13,
+          freq: 0.016,
+          phase: wavePhase2,
+          fill: COLORS.cobaltMid,
+          crestColor: COLORS.ivory
+        });
+
+        // Deepest foreground wave tier (semi-translucent upper window so submerged cutaway chamber & molecular dots remain crystal-clear!)
+        drawDeepOceanWithCutawayWindow(ctx, stageX, stageW, stageY + stageH, {
+          baseY: 1025,
+          amp: 10,
+          freq: 0.013,
+          phase: wavePhase3,
+          fill: COLORS.cobaltDeep
+        });
+
+        // 6. MOLECULAR DOTS & FLOW STREAMS (Submerged + Surface + Atmospheric)
+        drawMolecularStreams(ctx, rigX, rigWaveY, rigTilt, scene, sceneT, elapsed);
+
+        // 7. CRISP EDITORIAL LEADER CALLOUTS CLAMPED INSIDE STAGE (x: 115..965, y: 495..1465)
+        drawSceneCallouts(ctx, rigX, rigWaveY, scene, sceneT);
+
+        ctx.restore(); // End inner stage clip
+
+        // Crisp 2.5px dark ink frame border around diagram stage (#141D26)
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2.5;
+        roundRectPath(ctx, stageX, stageY, stageW, stageH, radius);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // TERRACOTTA SUN & CONCENTRIC EDITORIAL HALO RINGS (Upper-Right Sky)
+      // -------------------------------------------------------------------------
+      function drawTerracottaSun(c, sunX, sunY, scene, elapsed) {
+        c.save();
+        c.translate(sunX, sunY);
+
+        const isSolarBoost = scene.id === 3;
+        const pulse = Math.sin(elapsed * 2.4) * 4;
+
+        // Soft warm terracotta ambient wash
+        const haloGrad = c.createRadialGradient(0, 0, 48, 0, 0, 155);
+        haloGrad.addColorStop(0, isSolarBoost ? 'rgba(217, 93, 57, 0.24)' : 'rgba(217, 93, 57, 0.14)');
+        haloGrad.addColorStop(1, 'rgba(217, 93, 57, 0)');
+        c.fillStyle = haloGrad;
+        c.beginPath();
+        c.arc(0, 0, 155, 0, Math.PI * 2);
+        c.fill();
+
+        // Concentric editorial dashed & solid halo rings
+        c.strokeStyle = 'rgba(217, 93, 57, 0.36)';
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.arc(0, 0, 86 + pulse * 0.5, 0, Math.PI * 2);
+        c.stroke();
+
+        c.save();
+        c.rotate(elapsed * 0.18);
+        c.strokeStyle = 'rgba(217, 93, 57, 0.28)';
+        c.lineWidth = 1.5;
+        c.setLineDash([8, 8]);
+        c.beginPath();
+        c.arc(0, 0, 112 - pulse * 0.4, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+
+        // 12 Geometric Editorial Sun Rays
+        const rayCount = 12;
+        for (let i = 0; i < rayCount; i++) {
+          const ang = (i * Math.PI * 2) / rayCount;
+          const rIn = 68;
+          const rOut = i % 2 === 0 ? (isSolarBoost ? 104 : 94) : 82;
+          c.strokeStyle = i % 2 === 0 ? COLORS.terracotta : COLORS.ink;
+          c.lineWidth = i % 2 === 0 ? 2.4 : 1.6;
+          c.beginPath();
+          c.moveTo(Math.cos(ang) * rIn, Math.sin(ang) * rIn);
+          c.lineTo(Math.cos(ang) * rOut, Math.sin(ang) * rOut);
+          c.stroke();
+        }
+        c.restore();
+
+        // Bold Flat Terracotta Sun Disc (#D95D39) with 2.5px Ink Outline
+        c.beginPath();
+        c.arc(0, 0, 56, 0, Math.PI * 2);
+        c.fillStyle = COLORS.terracotta;
+        c.fill();
+        c.strokeStyle = COLORS.ink;
+        c.lineWidth = 2.5;
+        c.stroke();
+
+        // Crisp inner editorial highlight arc
+        c.beginPath();
+        c.arc(0, 0, 44, -Math.PI * 0.78, -Math.PI * 0.22);
+        c.strokeStyle = 'rgba(250, 247, 240, 0.55)';
+        c.lineWidth = 2.2;
+        c.stroke();
+
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // ATMOSPHERIC EFFECTS (SOLAR BEAMS IN SCENE 04, AIR CO2 DRAWDOWN IN SCENE 03)
+      // -------------------------------------------------------------------------
+      function drawAtmosphereEffects(c, sx, sy, sw, scene, sceneT, elapsed) {
+        if (scene.id === 3) {
+          // Scene 04: Golden solar energy vectors beaming from terracotta sun (sx+695, sy+145) to platform solar wings
+          const sunX = sx + 695;
+          const sunY = sy + 145;
+          const targets = [
+            { x: 355, y: 885 },
+            { x: 725, y: 885 }
+          ];
+          targets.forEach((tgt, idx) => {
+            c.save();
+            c.strokeStyle = 'rgba(233, 168, 58, 0.55)';
+            c.lineWidth = 2.2;
+            c.setLineDash([10, 8]);
+            c.lineDashOffset = -elapsed * 55;
+            c.beginPath();
+            c.moveTo(sunX - 42, sunY + 38);
+            c.lineTo(tgt.x, tgt.y);
+            c.stroke();
+            c.setLineDash([]);
+
+            // Travelling golden photon energy dot
+            const p = (elapsed * 0.75 + idx * 0.45) % 1;
+            const px = lerp(sunX - 42, tgt.x, p);
+            const py = lerp(sunY + 38, tgt.y, p);
+            c.beginPath();
+            c.arc(px, py, 6.5, 0, Math.PI * 2);
+            c.fillStyle = COLORS.gold;
+            c.fill();
+            c.strokeStyle = COLORS.ink;
+            c.lineWidth = 1.8;
+            c.stroke();
+            c.restore();
+          });
+        } else if (scene.id === 2) {
+          // Scene 03: Atmospheric CO2 molecular dots gently descending into the alkaline ocean surface
+          const airCols = [215, 295, 785, 865];
+          airCols.forEach((ax, idx) => {
+            const p = (elapsed * 0.36 + idx * 0.24) % 1;
+            const ay = lerp(560, 928, p);
+            const wobble = Math.sin(p * 10 + idx) * 8;
+            c.save();
+            c.globalAlpha = Math.sin(p * Math.PI) * 0.9;
+            c.beginPath();
+            c.arc(ax + wobble, ay, 7.5, 0, Math.PI * 2);
+            c.fillStyle = COLORS.terracotta;
+            c.fill();
+            c.strokeStyle = COLORS.ink;
+            c.lineWidth = 1.8;
+            c.stroke();
+            c.restore();
+          });
+        }
+      }
+
+      // -------------------------------------------------------------------------
+      // OUTLINED DEEP BLUE WAVES WITH CRISP CREAM CRESTS
+      // -------------------------------------------------------------------------
+      function drawOutlinedWaveTier(c, sx, sw, bottomY, tier) {
+        c.save();
+        c.fillStyle = tier.fill;
+        c.beginPath();
+        c.moveTo(sx, bottomY);
+        for (let x = sx; x <= sx + sw; x += 14) {
+          const y = evalWaveY(x, tier.baseY, tier.amp, tier.freq, tier.phase);
+          c.lineTo(x, y);
+        }
+        c.lineTo(sx + sw, bottomY);
+        c.closePath();
+        c.fill();
+
+        // Crisp 2.5px dark ink wave outline along top surface
+        c.strokeStyle = COLORS.ink;
+        c.lineWidth = 2.5;
+        c.beginPath();
+        for (let x = sx; x <= sx + sw; x += 14) {
+          const y = evalWaveY(x, tier.baseY, tier.amp, tier.freq, tier.phase);
+          if (x === sx) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+        c.stroke();
+
+        // Crisp white/cream editorial wave crest dashes just below outline
+        c.strokeStyle = tier.crestColor;
+        c.lineWidth = 2.2;
+        c.lineCap = 'round';
+        c.setLineDash([18, 22]);
+        c.lineDashOffset = -tier.phase * 28;
+        c.beginPath();
+        for (let x = sx + 12; x <= sx + sw - 12; x += 14) {
+          const y = evalWaveY(x, tier.baseY + 12, tier.amp * 0.9, tier.freq, tier.phase);
+          if (x === sx + 12) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+        c.stroke();
+        c.restore();
+      }
+
+      function drawDeepOceanWithCutawayWindow(c, sx, sw, bottomY, tier) {
+        c.save();
+        c.fillStyle = tier.fill;
+        c.beginPath();
+        c.moveTo(sx, bottomY);
+        for (let x = sx; x <= sx + sw; x += 14) {
+          const y = evalWaveY(x, tier.baseY, tier.amp, tier.freq, tier.phase);
+          c.lineTo(x, y);
+        }
+        c.lineTo(sx + sw, bottomY);
+        c.closePath();
+        c.fill();
+
+        // Crisp 2.5px dark ink wave crest outline
+        c.strokeStyle = COLORS.ink;
+        c.lineWidth = 2.5;
+        c.beginPath();
+        for (let x = sx; x <= sx + sw; x += 14) {
+          const y = evalWaveY(x, tier.baseY, tier.amp, tier.freq, tier.phase);
+          if (x === sx) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+        c.stroke();
+
+        // Subtle horizontal depth strata lines across deep ocean column
+        c.strokeStyle = 'rgba(250, 247, 240, 0.10)';
+        c.lineWidth = 1.4;
+        for (let dy = 1110; dy <= 1410; dy += 75) {
+          c.beginPath();
+          c.moveTo(sx + 24, dy);
+          c.lineTo(sx + sw - 24, dy);
+          c.stroke();
+        }
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // CLEAN OUTLINED FLOATING BIPOLAR ELECTRODIALYSIS PLATFORM & CUTAWAY CHAMBER
+      // -------------------------------------------------------------------------
+      function drawFloatingCapturePlatform(c, cx, cy, tiltRad, scene, sceneT, elapsed) {
+        c.save();
+        c.translate(cx, cy);
+        c.rotate(tiltRad);
+
+        const inkStroke = COLORS.ink;
+        const lw = 2.5;
+
+        // 1. SUBMERGED TRANSPARENT CUTAWAY MEMBRANE CHAMBER (Extending down to +365px below waterline)
+        const chamW = 310;
+        const chamH = 335;
+        const chamX = -chamW * 0.5;
+        const chamY = 38;
+
+        // Semi-transparent ivory/cerulean scientific cutaway chamber box
+        c.fillStyle = 'rgba(250, 247, 240, 0.90)';
+        roundRectPath(c, chamX, chamY, chamW, chamH, 18);
+        c.fill();
+        c.strokeStyle = inkStroke;
+        c.lineWidth = lw;
+        c.stroke();
+
+        // Left & Right Seawater Intake / Alkaline Outflow Manifolds on Chamber Sides
+        // Left Intake Nozzle
+        c.fillStyle = COLORS.cerulean;
+        roundRectPath(c, chamX - 38, chamY + 46, 38, 44, 8);
+        c.fill();
+        c.stroke();
+
+        // Right Alkaline Return Nozzle
+        c.fillStyle = COLORS.emerald;
+        roundRectPath(c, chamX + chamW, chamY + 215, 38, 44, 8);
+        c.fill();
+        c.stroke();
+
+        // Internal Bipolar Electrodialysis Membrane Plates (5 vertical alternating plates)
+        const plateCount = 5;
+        const plateStartX = -104;
+        const plateGap = 52;
+        for (let p = 0; p < plateCount; p++) {
+          const px = plateStartX + p * plateGap;
+          const isAcidSide = p % 2 === 0;
+          c.fillStyle = isAcidSide ? COLORS.terracotta : COLORS.cerulean;
+          roundRectPath(c, px - 6, chamY + 34, 12, chamH - 68, 4);
+          c.fill();
+          c.strokeStyle = inkStroke;
+          c.lineWidth = 1.8;
+          c.stroke();
+        }
+
+        // Chamber schematic label at bottom of cutaway frame
+        c.font = `700 13px ${FONTS.mono}`;
+        c.fillStyle = COLORS.inkMuted;
+        c.textAlign = 'center';
+        c.fillText('BIPOLAR MEMBRANE STACK', 0, chamY + chamH - 12);
+
+        // 2. FLOATING PONTOON HULLS & MAIN DECK PLATFORM (Warm Ivory #FAF7F0 + 2.5px Ink Stroke)
+        // Left & Right Buoyancy Pontoons sitting right on the waterline
+        [-175, 175].forEach((px) => {
+          c.fillStyle = COLORS.ivoryWarm;
+          roundRectPath(c, px - 58, -14, 116, 44, 22);
+          c.fill();
+          c.strokeStyle = inkStroke;
+          c.lineWidth = lw;
+          c.stroke();
+
+          // Terracotta waterline stripe on pontoon
+          c.fillStyle = COLORS.terracotta;
+          c.fillRect(px - 44, 4, 88, 7);
+        });
+
+        // Structural support struts connecting pontoons to main deck
+        c.strokeStyle = inkStroke;
+        c.lineWidth = 3;
+        c.beginPath();
+        c.moveTo(-175, -14); c.lineTo(-145, -48);
+        c.moveTo(175, -14); c.lineTo(145, -48);
+        c.moveTo(-125, -14); c.lineTo(-105, -48);
+        c.moveTo(125, -14); c.lineTo(105, -48);
+        c.stroke();
+
+        // Main Elevated Platform Deck Hull
+        c.fillStyle = COLORS.ivory;
+        roundRectPath(c, -210, -82, 420, 38, 12);
+        c.fill();
+        c.strokeStyle = inkStroke;
+        c.lineWidth = lw;
+        c.stroke();
+
+        // 3. LEFT & RIGHT TERRACOTTA SOLAR ARRAY WINGS (#D95D39 + 2.5px Ink Outlines)
+        [-1, 1].forEach((dir) => {
+          c.save();
+          c.translate(dir * 210, -68);
+          c.rotate(dir * -0.14);
+
+          const wingW = 138;
+          const wingH = 34;
+          const wx = dir === -1 ? -wingW : 0;
+
+          c.fillStyle = COLORS.terracotta;
+          roundRectPath(c, wx, -wingH * 0.5, wingW, wingH, 6);
+          c.fill();
+          c.strokeStyle = inkStroke;
+          c.lineWidth = lw;
+          c.stroke();
+
+          // Crisp cream photovoltaic grid cells on solar wing
+          c.strokeStyle = 'rgba(250, 247, 240, 0.72)';
+          c.lineWidth = 1.4;
+          for (let g = 1; g < 4; g++) {
+            const gx = wx + (wingW * g) / 4;
+            c.beginPath();
+            c.moveTo(gx, -wingH * 0.5 + 3);
+            c.lineTo(gx, wingH * 0.5 - 3);
+            c.stroke();
+          }
+          c.beginPath();
+          c.moveTo(wx + 4, 0);
+          c.lineTo(wx + wingW - 4, 0);
+          c.stroke();
+
+          c.restore();
+        });
+
+        // 4. CENTRAL CO2 CAPTURE DOME & GAS SEPARATION TOWER
+        c.fillStyle = COLORS.ivoryWarm;
+        roundRectPath(c, -86, -156, 172, 74, 14);
+        c.fill();
+        c.strokeStyle = inkStroke;
+        c.lineWidth = lw;
+        c.stroke();
+
+        // Terracotta hemispherical capture dome on top
+        c.fillStyle = COLORS.terracotta;
+        c.beginPath();
+        c.arc(0, -156, 56, Math.PI, 0, false);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = inkStroke;
+        c.lineWidth = lw;
+        c.stroke();
+
+        // Central telemetry mast & blinking beacon
+        c.strokeStyle = inkStroke;
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.moveTo(0, -212);
+        c.lineTo(0, -248);
+        c.stroke();
+
+        const blink = 0.5 + 0.5 * Math.sin(elapsed * 5.0);
+        c.beginPath();
+        c.arc(0, -254, 6, 0, Math.PI * 2);
+        c.fillStyle = blink > 0.5 ? COLORS.terracotta : COLORS.gold;
+        c.fill();
+        c.strokeStyle = inkStroke;
+        c.lineWidth = 1.8;
+        c.stroke();
+
+        // Clean circular sight-glass porthole on capture module showing internal CO2 bubbles
+        c.fillStyle = COLORS.cobaltDeep;
+        c.beginPath();
+        c.arc(0, -118, 22, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = inkStroke;
+        c.lineWidth = 2;
+        c.stroke();
+
+        // Animated CO2 bubble inside porthole
+        const bubY = -108 - ((elapsed * 24) % 20);
+        c.beginPath();
+        c.arc(-4, bubY, 4.5, 0, Math.PI * 2);
+        c.arc(6, bubY + 5, 3.5, 0, Math.PI * 2);
+        c.fillStyle = COLORS.terracotta;
+        c.fill();
+
+        // Scene 03 Mineralization Pellet Hopper on right deck when in Scene 03
+        if (scene.id === 2) {
+          c.fillStyle = COLORS.ivory;
+          roundRectPath(c, 102, -138, 76, 56, 10);
+          c.fill();
+          c.strokeStyle = inkStroke;
+          c.lineWidth = 2.2;
+          c.stroke();
+
+          c.font = `700 13px ${FONTS.mono}`;
+          c.fillStyle = COLORS.ink;
+          c.textAlign = 'center';
+          c.fillText('CaCO₃', 140, -106);
+        }
+
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // COLOR-CODED MOLECULAR DOTS (COBALT HCO3-, EMERALD OH-, TERRACOTTA CO2, CaCO3)
+      // -------------------------------------------------------------------------
+      function drawMolecularDot(c, x, y, radius, fillColor, ringColor = null) {
+        c.save();
+        c.beginPath();
+        c.arc(x, y, radius, 0, Math.PI * 2);
+        c.fillStyle = fillColor;
+        c.fill();
+        c.strokeStyle = COLORS.ink;
+        c.lineWidth = 1.8;
+        c.stroke();
+
+        if (ringColor) {
+          c.beginPath();
+          c.arc(x, y, radius + 4, 0, Math.PI * 2);
+          c.strokeStyle = ringColor;
+          c.lineWidth = 1.4;
+          c.stroke();
+        }
+        c.restore();
+      }
+
+      function drawMolecularStreams(c, rigX, rigY, rigTilt, scene, sceneT, elapsed) {
+        c.save();
+        c.translate(rigX, rigY);
+        c.rotate(rigTilt);
+
+        // 1. LEFT INTAKE STREAM: Cobalt Bicarbonate (HCO3-) Molecular Dots entering chamber
+        for (let i = 0; i < 6; i++) {
+          const p = (elapsed * 0.48 + i / 6) % 1;
+          const mx = lerp(-315, -155, p);
+          const my = 106 + Math.sin(p * 8 + i) * 7;
+          drawMolecularDot(c, mx, my, 7.5, COLORS.cerulean);
+        }
+
+        // 2. INTERNAL MEMBRANE REACTION DOTS: Splitting into Terracotta CO2 (rising) & Emerald OH- (descending)
+        for (let i = 0; i < 8; i++) {
+          const p = (elapsed * 0.55 + i / 8) % 1;
+          const laneX = -78 + (i % 4) * 52;
+          if (i % 2 === 0) {
+            // Rising Terracotta CO2 Gas Bubbles ascending through membrane chamber into capture dome
+            const my = lerp(310, -90, p);
+            const wobble = Math.sin(p * 12 + i) * 5;
+            drawMolecularDot(c, laneX + wobble, my, 7.5, COLORS.terracotta);
+          } else {
+            // Descending Emerald OH- Alkaline Ions moving toward right outflow manifold
+            const my = lerp(90, 275, p);
+            const wobble = Math.cos(p * 10 + i) * 5;
+            drawMolecularDot(c, laneX + wobble, my, 7.0, COLORS.emerald);
+          }
+        }
+
+        // 3. RIGHT OUTFLOW STREAM: Emerald Alkaline (OH-) Water returning to sea
+        for (let i = 0; i < 6; i++) {
+          const p = (elapsed * 0.48 + i / 6) % 1;
+          const mx = lerp(155, 325, p);
+          const my = 275 + Math.sin(p * 8 + i) * 7;
+          drawMolecularDot(c, mx, my, 7.5, COLORS.emerald);
+        }
+
+        // 4. SCENE-SPECIFIC TOP CAPTURE OUTPUT (CO2 Gas Dome vs CaCO3 Limestone Pellets)
+        if (scene.id === 2) {
+          // Scene 03: White-and-Terracotta CaCO3 Limestone Mineral Pellets stacking inside/beside hopper
+          const pellets = [
+            { x: 124, y: -92 },
+            { x: 142, y: -92 },
+            { x: 158, y: -92 },
+            { x: 133, y: -104 },
+            { x: 150, y: -104 }
+          ];
+          pellets.forEach((pt, idx) => {
+            const pop = easeOutBack(invLerp(0.3 + idx * 0.18, 0.8 + idx * 0.18, sceneT), 1.4);
+            if (pop > 0.01) {
+              drawMolecularDot(c, pt.x, pt.y, 6.5 * pop, COLORS.ivory, COLORS.terracotta);
+            }
+          });
+        }
+
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // CRISP EDITORIAL LEADER CALLOUTS CLAMPED INSIDE STAGE (x: 115..965, y: 495..1465)
+      // -------------------------------------------------------------------------
+      function drawSceneCallouts(c, rigX, rigY, scene, sceneT) {
+        const fade = clamp(invLerp(0.25, 0.55, sceneT) * (1 - invLerp(5.55, 5.95, sceneT)));
+        if (fade <= 0.01) return;
+
+        if (scene.id === 0) {
+          drawScienceLeaderCallout(c, 265, 1020, rigX - 210, rigY + 106, 'HCO₃⁻ INTAKE', COLORS.cerulean, fade);
+          drawScienceLeaderCallout(c, 805, 815, rigX + 45, rigY - 175, 'CO₂ CAPTURE DOME', COLORS.terracotta, fade);
+        } else if (scene.id === 1) {
+          drawScienceLeaderCallout(c, 255, 1185, rigX - 78, rigY + 185, 'H⁺ ACID SPLIT', COLORS.terracotta, fade);
+          drawScienceLeaderCallout(c, 815, 1255, rigX + 215, rigY + 275, 'OH⁻ ALKALINE RETURN', COLORS.emerald, fade);
+        } else if (scene.id === 2) {
+          drawScienceLeaderCallout(c, 265, 760, 265, 880, 'AIR CO₂ DRAWDOWN', COLORS.terracotta, fade);
+          drawScienceLeaderCallout(c, 815, 815, rigX + 140, rigY - 110, 'CaCO₃ MINERAL LOCK', COLORS.gold, fade);
+        } else {
+          drawScienceLeaderCallout(c, 265, 795, rigX - 255, rigY - 68, 'SOLAR ARRAY · 100%', COLORS.gold, fade);
+          drawScienceLeaderCallout(c, 815, 1245, rigX + 140, rigY + 235, 'CLOSED-LOOP MEMBRANE', COLORS.emerald, fade);
+        }
+      }
+
+      // =========================================================================
+      // 12. BOTTOM BORDERED EXPLAINER CARD (y: 1480..1750px, x: 115..965px)
+      // =========================================================================
+      function drawBottomExplainerCard(scene, sceneT) {
+        const cardX = 115;
+        const cardY = 1482; // Strictly inside y: 1480..1750px
+        const cardW = 850;  // Strictly inside x: 115..965px
+        const cardH = 266;
+        const radius = 22;
+
+        const enterT = easeOutCubic(invLerp(0.14, 0.48, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+        if (alpha <= 0.01) return;
+
+        const yShift = (1 - enterT) * 16 + (1 - exitT) * 12;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(0, yShift);
+
+        // Flat editorial offset shadow (#141D26 at 14% opacity)
+        ctx.fillStyle = 'rgba(20, 29, 38, 0.14)';
+        roundRectPath(ctx, cardX + 6, cardY + 6, cardW, cardH, radius);
+        ctx.fill();
+
+        // Warm Ivory Card Fill (#FAF7F0)
+        ctx.fillStyle = COLORS.ivory;
+        roundRectPath(ctx, cardX, cardY, cardW, cardH, radius);
+        ctx.fill();
+
+        // Crisp 2.5px #141D26 Ink Border
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2.5;
+        roundRectPath(ctx, cardX, cardY, cardW, cardH, radius);
+        ctx.stroke();
+
+        // Top Header Strip inside Explainer Card
+        const stripH = 52;
+        ctx.save();
+        roundRectPath(ctx, cardX, cardY, cardW, cardH, radius);
+        ctx.clip();
+
+        ctx.fillStyle = COLORS.ivoryWarm;
+        ctx.fillRect(cardX, cardY, cardW, stripH);
+
+        // Horizontal divider line under top strip
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cardX, cardY + stripH);
+        ctx.lineTo(cardX + cardW, cardY + stripH);
+        ctx.stroke();
+
+        // Left: Scene Figure Tag (`FIG 1.1 · DISSOLVED CARBON RESERVOIR`)
+        ctx.font = `700 17px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.inkHead;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(scene.cardTag, cardX + 26, cardY + stripH * 0.5 + 1);
+
+        // Right: Mini Molecular Legend Badges (`CO₂`, `HCO₃⁻`, `CaCO₃`)
+        const legends = [
+          { label: 'CO₂', color: COLORS.terracotta },
+          { label: 'HCO₃⁻', color: COLORS.cerulean },
+          { label: 'CaCO₃', color: COLORS.emerald }
+        ];
+        let lx = cardX + cardW - 26;
+        ctx.font = `700 14px ${FONTS.mono}`;
+        for (let i = legends.length - 1; i >= 0; i--) {
+          const item = legends[i];
+          const tw = ctx.measureText(item.label).width;
+          const badgeW = tw + 26;
+          const bx = lx - badgeW;
+          const by = cardY + 13;
+
+          ctx.fillStyle = COLORS.ivory;
+          roundRectPath(ctx, bx, by, badgeW, 26, 999);
+          ctx.fill();
+          ctx.strokeStyle = COLORS.ink;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(bx + 11, by + 13, 4, 0, Math.PI * 2);
+          ctx.fillStyle = item.color;
+          ctx.fill();
+
+          ctx.fillStyle = COLORS.ink;
+          ctx.textAlign = 'left';
+          ctx.fillText(item.label, bx + 19, by + 14);
+
+          lx = bx - 10;
+        }
+
+        // Concise 2-Line Scientific Takeaway Text (auto-scaled within cardW - 52)
+        const textMaxW = cardW - 52;
+        let bodyFont = 22;
+        ctx.font = `600 ${bodyFont}px ${FONTS.sans}`;
+        const w1 = ctx.measureText(scene.cardLine1).width;
+        const w2 = ctx.measureText(scene.cardLine2).width;
+        const maxLineW = Math.max(w1, w2);
+        if (maxLineW > textMaxW) {
+          bodyFont = Math.floor(bodyFont * (textMaxW / maxLineW));
+          ctx.font = `600 ${bodyFont}px ${FONTS.sans}`;
+        }
+
+        ctx.fillStyle = COLORS.inkHead;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(scene.cardLine1, cardX + 26, cardY + 94);
+        ctx.fillText(scene.cardLine2, cardX + 26, cardY + 128);
+
+        // Bottom Editorial Metric Schematic Bar
+        const barAreaY = cardY + 154;
+        ctx.strokeStyle = 'rgba(20, 29, 38, 0.16)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(cardX + 26, barAreaY);
+        ctx.lineTo(cardX + cardW - 26, barAreaY);
+        ctx.stroke();
+
+        ctx.font = `700 16px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.inkMuted;
+        ctx.textAlign = 'left';
+        ctx.fillText(scene.metricLabel, cardX + 26, barAreaY + 28);
+
+        ctx.fillStyle = scene.metricColor;
+        ctx.textAlign = 'right';
+        ctx.fillText(scene.metricValue, cardX + cardW - 26, barAreaY + 28);
+
+        // Outlined Editorial Progress Bar Track & Animated Fill
+        const trackX = cardX + 26;
+        const trackY = barAreaY + 42;
+        const trackW = cardW - 52;
+        const trackH = 22;
+
+        ctx.fillStyle = COLORS.ivoryWarm;
+        roundRectPath(ctx, trackX, trackY, trackW, trackH, 999);
+        ctx.fill();
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        const barAnim = easeOutCubic(invLerp(0.25, 1.35, sceneT));
+        const fillW = Math.max(24, trackW * scene.metricRatio * barAnim);
+        ctx.fillStyle = scene.metricColor;
+        roundRectPath(ctx, trackX, trackY, fillW, trackH, 999);
+        ctx.fill();
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        ctx.restore();
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 13. SUBTLE PAUSE TOAST (ONLY SHOWN WHEN USER TAPS CANVAS TO PAUSE)
+      // =========================================================================
+      function drawPauseBadge(alpha) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const cx = LOGICAL_W * 0.5;
+        const cy = LOGICAL_H * 0.5;
+
+        ctx.fillStyle = COLORS.ink;
+        roundRectPath(ctx, cx - 125, cy - 34, 250, 68, 999);
+        ctx.fill();
+
+        ctx.strokeStyle = COLORS.ivory;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, cx - 125, cy - 34, 250, 68, 999);
+        ctx.stroke();
+
+        ctx.fillStyle = COLORS.terracotta;
+        ctx.fillRect(cx - 84, cy - 11, 6, 22);
+        ctx.fillRect(cx - 72, cy - 11, 6, 22);
+
+        ctx.font = `700 20px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.ivory;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED · TAP', cx - 50, cy + 1);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 14. MAIN 60FPS+ DETERMINISTIC REQUESTANIMATIONFRAME LOOP
+      // =========================================================================
+      function renderLoop(now) {
+        if (lastFrameTs === null) {
+          lastFrameTs = now;
+        }
+        const dt = Math.min((now - lastFrameTs) / 1000, 0.1);
+        lastFrameTs = now;
+
+        if (isPlaying) {
+          elapsedTime = (elapsedTime + dt) % TOTAL_DURATION;
+          pauseOverlayAlpha = Math.max(0, pauseOverlayAlpha - dt * 5);
+        } else {
+          pauseOverlayAlpha = Math.min(1, pauseOverlayAlpha + dt * 6);
+        }
+
+        const sceneIndex = Math.floor(elapsedTime / SCENE_DURATION) % TOTAL_SCENES;
+        const sceneT = elapsedTime - sceneIndex * SCENE_DURATION;
+        const globalProgress = elapsedTime / TOTAL_DURATION;
+        const activeScene = SCENES[sceneIndex];
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1. Warm Cream Editorial Sky Backdrop, Scientific Margin Scale Ticks & Top Progress Hairline
+        drawWarmCreamBackdrop(globalProgress);
+
+        // 2. Top Topic Header & Next-Line Scene Indicator (y: 52..146px)
+        drawTopHeader(activeScene, sceneT);
+
+        // 3. Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px)
+        drawKineticSubtitles(activeScene, sceneT);
+
+        // 4. Flat Editorial Science Diagram Stage (Terracotta Sun, Deep Blue Waves, Outlined Rig & Molecular Dots)
+        drawScienceDiagramStage(activeScene, sceneT, elapsedTime);
+
+        // 5. Bottom Bordered Explainer Card with Molecular Legend & Animated Metric Bar (y: 1480..1750px)
+        drawBottomExplainerCard(activeScene, sceneT);
+
+        // 6. Subtle Pause Toast when user taps canvas
+        drawPauseBadge(pauseOverlayAlpha);
+
+        ctx.restore();
+        requestAnimationFrame(renderLoop);
+      }
+
+      requestAnimationFrame(renderLoop);
+    })();
+  </script>
+</body>
+</html>

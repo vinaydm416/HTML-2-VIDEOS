@@ -1,0 +1,1873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Why Airplane Windows Have Tiny Holes — Vox-Style Editorial Collage</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Oswald:wght@600;700&family=Playfair+Display:ital,wght@0,700;0,900;1,700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #0e1013;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      font-family: 'Oswald', sans-serif;
+    }
+
+    /* 9:16 Responsive Stage Wrapper */
+    #stage-wrapper {
+      position: relative;
+      height: 100vh;
+      max-height: 100vh;
+      aspect-ratio: 9 / 16;
+      max-width: 100vw;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      background: #181B20;
+      overflow: hidden;
+    }
+
+    @media (max-aspect-ratio: 9/16) {
+      #stage-wrapper {
+        width: 100vw;
+        height: auto;
+      }
+    }
+
+    canvas#reelCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Subtle Hover-Only Studio Playback Bar (unobtrusive so canvas stays pure) */
+    #hud-controls {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(10px);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(20, 22, 27, 0.86);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(244, 239, 230, 0.16);
+      padding: 7px 14px;
+      border-radius: 999px;
+      opacity: 0;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 20;
+    }
+
+    #stage-wrapper:hover #hud-controls,
+    #stage-wrapper.paused #hud-controls {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .hud-btn {
+      background: transparent;
+      border: none;
+      color: #F4EFE6;
+      font-family: 'Courier Prime', monospace;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 6px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .hud-btn:hover {
+      background: #F4C430;
+      color: #141414;
+    }
+
+    #time-readout {
+      color: rgba(244, 239, 230, 0.72);
+      font-family: 'Courier Prime', monospace;
+      font-size: 11px;
+      min-width: 74px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-wrapper">
+    <canvas id="reelCanvas" width="1080" height="1920"></canvas>
+    <div id="hud-controls">
+      <button class="hud-btn" id="btnPlayPause" title="Play / Pause (Space)">PAUSE</button>
+      <span id="time-readout">00:00 / 01:00</span>
+      <button class="hud-btn" id="btnRestart" title="Restart Reel (R)">REPLAY</button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * VOX-STYLE EDITORIAL COLLAGE MOTION GRAPHICS ENGINE (9:16 — 1080x1920)
+     * Topic: Why Airplane Windows Have Tiny Holes (The Bleed Hole Mystery)
+     * Duration: 60.0 Seconds (Silent Documentary Reel)
+     * ============================================================================
+     */
+
+    const WIDTH = 1080;
+    const HEIGHT = 1920;
+    const DURATION = 60.0; // Exact 60-second narrative arc
+
+    const PALETTE = {
+      slateBg: '#181B20',
+      slateGrid: 'rgba(244, 239, 230, 0.055)',
+      newsprint: '#F4EFE6',
+      newsprintDark: '#DFD7C8',
+      manila: '#E6D8B8',
+      manilaDark: '#CBB992',
+      ink: '#141414',
+      inkMuted: '#4A4843',
+      voxYellow: '#F4C430',
+      editorialRed: '#E63946',
+      coral: '#FF5E5B',
+      cyan: '#38BDF8',
+      slateBlue: '#2B4C7E',
+      tape: 'rgba(235, 224, 192, 0.74)'
+    };
+
+    const canvas = document.getElementById('reelCanvas');
+    const ctx = canvas.getContext('2d');
+    const wrapper = document.getElementById('stage-wrapper');
+    const btnPlayPause = document.getElementById('btnPlayPause');
+    const btnRestart = document.getElementById('btnRestart');
+    const timeReadout = document.getElementById('time-readout');
+
+    // Playback State
+    let elapsed = 0;
+    let isPlaying = true;
+    let lastFrameTime = performance.now();
+
+    // ============================================================================
+    // 1. PROCEDURAL TEXTURES & OFFSCREEN PATTERN CACHE
+    // ============================================================================
+    const textures = {
+      paperGrain: null,
+      newsprintLines: null,
+      halftoneLight: null,
+      halftoneDark: null,
+      halftoneRed: null,
+      halftoneBlue: null,
+      deckleShapes: {}
+    };
+
+    // Deterministic pseudo-random generator for consistent paper edges & grain
+    function mulberry32(seed) {
+      return function () {
+        let t = (seed += 0x6D2B79F5);
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function buildProceduralTextures() {
+      // A. Subtle Tactile Paper Grain Tile (256x256)
+      const grainCanvas = document.createElement('canvas');
+      grainCanvas.width = 256;
+      grainCanvas.height = 256;
+      const gCtx = grainCanvas.getContext('2d');
+      const imgData = gCtx.createImageData(256, 256);
+      const rng = mulberry32(4049);
+      for (let i = 0; i < imgData.data.length; i += 4) {
+        const v = rng() > 0.5 ? 255 : 0;
+        const alpha = Math.floor(rng() * 14);
+        imgData.data[i] = v;
+        imgData.data[i + 1] = v;
+        imgData.data[i + 2] = v;
+        imgData.data[i + 3] = alpha;
+      }
+      gCtx.putImageData(imgData, 0, 0);
+      // Add tiny paper fibers
+      gCtx.strokeStyle = 'rgba(40, 35, 28, 0.08)';
+      gCtx.lineWidth = 1;
+      for (let f = 0; f < 45; f++) {
+        const fx = rng() * 256;
+        const fy = rng() * 256;
+        gCtx.beginPath();
+        gCtx.moveTo(fx, fy);
+        gCtx.quadraticCurveTo(
+          fx + (rng() - 0.5) * 18,
+          fy + (rng() - 0.5) * 18,
+          fx + (rng() - 0.5) * 24,
+          fy + (rng() - 0.5) * 24
+        );
+        gCtx.stroke();
+      }
+      textures.paperGrain = ctx.createPattern(grainCanvas, 'repeat');
+
+      // B. Faux Newsprint Column & Micro-Text Texture (360x360)
+      const newsCanvas = document.createElement('canvas');
+      newsCanvas.width = 360;
+      newsCanvas.height = 360;
+      const nCtx = newsCanvas.getContext('2d');
+      nCtx.fillStyle = PALETTE.newsprint;
+      nCtx.fillRect(0, 0, 360, 360);
+      nCtx.fillStyle = 'rgba(20, 20, 20, 0.09)';
+      const colW = 104;
+      for (let c = 0; c < 3; c++) {
+        const x0 = 14 + c * 114;
+        // Column divider
+        nCtx.fillRect(x0 - 6, 10, 1, 340);
+        for (let y = 16; y < 344; y += 9) {
+          const lineW = (y % 45 === 0) ? colW * 0.62 : colW * (0.85 + rng() * 0.15);
+          nCtx.fillRect(x0, y, lineW, 3.5);
+        }
+      }
+      textures.newsprintLines = ctx.createPattern(newsCanvas, 'repeat');
+
+      // C. Ben-Day Halftone Dot Patterns
+      function makeHalftone(color, spacing, radius) {
+        const hc = document.createElement('canvas');
+        hc.width = spacing * 2;
+        hc.height = spacing * 2;
+        const hctx = hc.getContext('2d');
+        hctx.fillStyle = color;
+        hctx.beginPath();
+        hctx.arc(spacing * 0.5, spacing * 0.5, radius, 0, Math.PI * 2);
+        hctx.arc(spacing * 1.5, spacing * 1.5, radius, 0, Math.PI * 2);
+        hctx.fill();
+        return ctx.createPattern(hc, 'repeat');
+      }
+
+      textures.halftoneLight = makeHalftone('rgba(244, 239, 230, 0.08)', 14, 1.8);
+      textures.halftoneDark = makeHalftone('rgba(20, 20, 20, 0.14)', 12, 2.2);
+      textures.halftoneRed = makeHalftone('rgba(230, 57, 70, 0.28)', 12, 2.6);
+      textures.halftoneBlue = makeHalftone('rgba(56, 189, 248, 0.28)', 12, 2.6);
+    }
+
+    // ============================================================================
+    // 2. EASING & TACTILE STOP-MOTION HELPERS
+    // ============================================================================
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const invLerp = (a, b, v) => clamp((v - a) / (b - a), 0, 1);
+
+    function easeOutBack(x) {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    }
+
+    function easeOutCubic(x) {
+      return 1 - Math.pow(1 - x, 3);
+    }
+
+    function easeInOutCubic(x) {
+      return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    }
+
+    // Quantized 12fps tactile paper jitter (gives authentic Vox stop-motion feel)
+    function paperJitter(time, seed = 1, ampPos = 2.2, ampRot = 0.008) {
+      const step = Math.floor(time * 12); // 12 fps tactile cadence
+      const r1 = Math.sin(step * 12.9898 + seed * 78.233) * 43758.5453;
+      const r2 = Math.sin(step * 93.9898 + seed * 19.133) * 24634.6345;
+      const r3 = Math.sin(step * 45.1234 + seed * 51.771) * 19283.1234;
+      const f1 = (r1 - Math.floor(r1)) * 2 - 1;
+      const f2 = (r2 - Math.floor(r2)) * 2 - 1;
+      const f3 = (r3 - Math.floor(r3)) * 2 - 1;
+      return {
+        dx: f1 * ampPos,
+        dy: f2 * ampPos,
+        dRot: f3 * ampRot
+      };
+    }
+
+    // ============================================================================
+    // 3. TACTILE PAPER CUTOUT, DECKLE EDGE, TAPE & INK STAMP PRIMITIVES
+    // ============================================================================
+
+    /**
+     * Generates and caches a jagged/torn deckle-edge polygon path around a rectangle
+     */
+    function getDecklePoints(key, w, h, roughness = 6, stepSize = 14) {
+      if (textures.deckleShapes[key]) return textures.deckleShapes[key];
+      const rng = mulberry32(key.split('').reduce((a, c) => a + c.charCodeAt(0), 137));
+      const pts = [];
+      const hw = w / 2;
+      const hh = h / 2;
+
+      // Top edge (-hw -> +hw)
+      for (let x = -hw; x <= hw; x += stepSize) {
+        pts.push({ x, y: -hh + (rng() - 0.5) * roughness });
+      }
+      // Right edge (-hh -> +hh)
+      for (let y = -hh + stepSize; y <= hh; y += stepSize) {
+        pts.push({ x: hw + (rng() - 0.5) * roughness, y });
+      }
+      // Bottom edge (+hw -> -hw)
+      for (let x = hw - stepSize; x >= -hw; x -= stepSize) {
+        pts.push({ x, y: hh + (rng() - 0.5) * roughness });
+      }
+      // Left edge (+hh -> -hh)
+      for (let y = hh - stepSize; y > -hh; y -= stepSize) {
+        pts.push({ x: -hw + (rng() - 0.5) * roughness, y });
+      }
+
+      textures.deckleShapes[key] = pts;
+      return pts;
+    }
+
+    /**
+     * Draws a tactile torn-paper card with realistic drop shadow, deckle border, and grain
+     */
+    function drawDeckleCard(ctx, opts) {
+      const {
+        id = 'card',
+        x = 0,
+        y = 0,
+        w = 400,
+        h = 300,
+        rot = 0,
+        scale = 1,
+        fill = PALETTE.newsprint,
+        useNewsprint = false,
+        useHalftone = false,
+        roughness = 7,
+        shadowBlur = 28,
+        shadowOffsetY = 16,
+        borderColor = 'rgba(20,20,20,0.18)'
+      } = opts;
+
+      const pts = getDecklePoints(`${id}_${w}_${h}_${roughness}`, w, h, roughness, 13);
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.scale(scale, scale);
+
+      // Soft physical drop shadow onto desk
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.52)';
+      ctx.shadowBlur = shadowBlur;
+      ctx.shadowOffsetX = 6;
+      ctx.shadowOffsetY = shadowOffsetY;
+
+      ctx.beginPath();
+      pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.closePath();
+
+      ctx.fillStyle = useNewsprint ? textures.newsprintLines : fill;
+      ctx.fill();
+      ctx.restore();
+
+      // Clip inside deckle edge for textures
+      ctx.save();
+      ctx.beginPath();
+      pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.clip();
+
+      if (useHalftone) {
+        ctx.fillStyle = textures.halftoneDark;
+        ctx.fillRect(-w / 2 - 20, -h / 2 - 20, w + 40, h + 40);
+      }
+
+      // Tactile paper grain overlay
+      ctx.fillStyle = textures.paperGrain;
+      ctx.fillRect(-w / 2 - 20, -h / 2 - 20, w + 40, h + 40);
+
+      // Subtle inner deckle highlight edge
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+
+      // Subtle outer paper fiber border
+      ctx.beginPath();
+      pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    /**
+     * Draws a translucent strip of masking tape holding down paper cutouts
+     */
+    function drawMaskingTape(ctx, x, y, w = 130, h = 36, rot = -0.18) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+
+      ctx.shadowColor = 'rgba(0,0,0,0.22)';
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetY = 3;
+
+      ctx.fillStyle = PALETTE.tape;
+      ctx.beginPath();
+      const teeth = 6;
+      const stepY = h / teeth;
+      ctx.moveTo(-w / 2, -h / 2);
+      ctx.lineTo(w / 2, -h / 2);
+      for (let i = 0; i <= teeth; i++) {
+        ctx.lineTo(w / 2 + (i % 2 === 0 ? 3 : -3), -h / 2 + i * stepY);
+      }
+      ctx.lineTo(-w / 2, h / 2);
+      for (let i = teeth; i >= 0; i--) {
+        ctx.lineTo(-w / 2 + (i % 2 === 0 ? -3 : 3), -h / 2 + i * stepY);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle tape crease lines
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(-w * 0.35, -h * 0.2);
+      ctx.lineTo(w * 0.35, h * 0.15);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    /**
+     * Draws an archival rubber ink stamp with slam-in spring animation & distressed ink
+     */
+    function drawArchivalStamp(ctx, text, x, y, rot, color, progress) {
+      if (progress <= 0) return;
+      const p = clamp(progress, 0, 1);
+      // Heavy stamp slam from scale 2.3 down to 1.0
+      const slam = p < 0.7 ? lerp(2.3, 0.94, easeOutCubic(p / 0.7)) : lerp(0.94, 1.0, (p - 0.7) / 0.3);
+      const alpha = clamp(p * 2.5, 0, 0.9);
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.scale(slam, slam);
+      ctx.globalAlpha = alpha;
+
+      ctx.font = '700 42px "Courier Prime", monospace';
+      const metrics = ctx.measureText(text);
+      const padX = 24;
+      const padY = 14;
+      const boxW = metrics.width + padX * 2;
+      const boxH = 56 + padY;
+
+      // Double distressed border
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 5;
+      ctx.strokeRect(-boxW / 2, -boxH / 2, boxW, boxH);
+
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-boxW / 2 + 6, -boxH / 2 + 6, boxW - 12, boxH - 12);
+
+      // Stamp lettering
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 0, 3);
+
+      // Ink distress speckles (knockout dots)
+      ctx.fillStyle = PALETTE.newsprint;
+      const rng = mulberry32(text.length * 91);
+      for (let i = 0; i < 42; i++) {
+        const sx = (rng() - 0.5) * boxW;
+        const sy = (rng() - 0.5) * boxH;
+        ctx.fillRect(sx, sy, 2.5, 2.5);
+      }
+
+      ctx.restore();
+    }
+
+    /**
+     * Draws a hand-sketched highlighter/marker circle that animates around a target
+     */
+    function drawHandMarkerCircle(ctx, cx, cy, rx, ry, rot, color, progress, lineWidth = 7) {
+      if (progress <= 0) return;
+      const p = clamp(progress, 0, 1);
+      const totalAngle = Math.PI * 2.22; // Slight natural overshoot like a human marker stroke
+      const currentAngle = totalAngle * easeOutCubic(p);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(rot);
+
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lineWidth;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      ctx.beginPath();
+      const steps = 64;
+      const maxStep = Math.floor(steps * (currentAngle / totalAngle));
+      for (let i = 0; i <= maxStep; i++) {
+        const t = (i / steps) * totalAngle;
+        // Organic hand-drawn wobble + spiral closure
+        const spiral = 1 - (t / totalAngle) * 0.06;
+        const wobble = Math.sin(t * 3.0) * 3.5 + Math.cos(t * 5.0) * 2.0;
+        const px = Math.cos(t - Math.PI * 0.65) * (rx * spiral + wobble);
+        const py = Math.sin(t - Math.PI * 0.65) * (ry * spiral + wobble);
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /**
+     * Draws an animated highlighter swipe block behind diagrams or labels
+     */
+    function drawHighlighterStroke(ctx, x, y, w, h, rot, color, progress) {
+      if (progress <= 0) return;
+      const p = easeOutCubic(clamp(progress, 0, 1));
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.85;
+      // Chisel-tip parallelogram shape
+      const curW = w * p;
+      ctx.beginPath();
+      ctx.moveTo(-w / 2, -h / 2);
+      ctx.lineTo(-w / 2 + curW + 8, -h / 2 + 2);
+      ctx.lineTo(-w / 2 + curW - 4, h / 2);
+      ctx.lineTo(-w / 2 - 8, h / 2 - 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // ============================================================================
+    // 4. 60-SECOND SCRIPT & 2-LINE TOP KARAOKE CAPTION TIMELINE
+    // ============================================================================
+    // Every phrase is carefully timed across 0.0s -> 60.0s with 2-line layout
+    // and dynamic colored highlight blocks on the active word.
+    const CAPTIONS = [
+      // SCENE 1: THE HOOK (0s - 10s)
+      {
+        start: 0.3, end: 4.8,
+        highlightColor: PALETTE.voxYellow,
+        line1: [
+          { w: 'NEXT', s: 0.3, e: 0.8 },
+          { w: 'TIME', s: 0.8, e: 1.3 },
+          { w: 'YOU', s: 1.3, e: 1.7 },
+          { w: 'FLY,', s: 1.7, e: 2.3 }
+        ],
+        line2: [
+          { w: 'LOOK', s: 2.4, e: 3.0 },
+          { w: 'CLOSELY', s: 3.0, e: 3.8 },
+          { w: 'AT', s: 3.8, e: 4.2 },
+          { w: 'THE', s: 4.2, e: 4.4 },
+          { w: 'WINDOW.', s: 4.4, e: 4.8 }
+        ]
+      },
+      {
+        start: 4.9, end: 10.0,
+        highlightColor: PALETTE.coral,
+        line1: [
+          { w: 'THAT', s: 4.9, e: 5.4 },
+          { w: 'TINY', s: 5.4, e: 6.2 },
+          { w: 'PINHOLE', s: 6.2, e: 7.2 }
+        ],
+        line2: [
+          { w: 'IS', s: 7.3, e: 7.7 },
+          { w: 'ACTUALLY', s: 7.7, e: 8.6 },
+          { w: 'SAVING', s: 8.6, e: 9.3 },
+          { w: 'LIVES.', s: 9.3, e: 10.0 }
+        ]
+      },
+
+      // SCENE 2: EXTREME ALTITUDE & PRESSURE (10s - 22s)
+      {
+        start: 10.1, end: 15.8,
+        highlightColor: PALETTE.cyan,
+        line1: [
+          { w: 'AT', s: 10.1, e: 10.5 },
+          { w: '35,000', s: 10.5, e: 11.6 },
+          { w: 'FEET,', s: 11.6, e: 12.3 }
+        ],
+        line2: [
+          { w: 'OUTSIDE', s: 12.4, e: 13.3 },
+          { w: 'AIR', s: 13.3, e: 13.9 },
+          { w: 'IS', s: 13.9, e: 14.3 },
+          { w: 'FREEZING', s: 14.3, e: 15.1 },
+          { w: 'THIN.', s: 15.1, e: 15.8 }
+        ]
+      },
+      {
+        start: 15.9, end: 22.0,
+        highlightColor: PALETTE.voxYellow,
+        line1: [
+          { w: 'CABIN', s: 15.9, e: 16.7 },
+          { w: 'PRESSURE', s: 16.7, e: 17.7 },
+          { w: 'PUSHES', s: 17.7, e: 18.6 }
+        ],
+        line2: [
+          { w: 'OUTWARD', s: 18.7, e: 19.7 },
+          { w: 'LIKE', s: 19.7, e: 20.3 },
+          { w: 'A', s: 20.3, e: 20.6 },
+          { w: 'GIANT', s: 20.6, e: 21.3 },
+          { w: 'BALLOON.', s: 21.3, e: 22.0 }
+        ]
+      },
+
+      // SCENE 3: THE 3-PANE SANDWICH (22s - 36s)
+      {
+        start: 22.1, end: 28.8,
+        highlightColor: PALETTE.voxYellow,
+        line1: [
+          { w: 'SO', s: 22.1, e: 22.6 },
+          { w: 'AIRPLANE', s: 22.6, e: 23.6 },
+          { w: 'WINDOWS', s: 23.6, e: 24.6 }
+        ],
+        line2: [
+          { w: 'USE', s: 24.7, e: 25.3 },
+          { w: 'THREE', s: 25.3, e: 26.3 },
+          { w: 'ACRYLIC', s: 26.3, e: 27.6 },
+          { w: 'PANES.', s: 27.6, e: 28.8 }
+        ]
+      },
+      {
+        start: 28.9, end: 36.0,
+        highlightColor: PALETTE.coral,
+        line1: [
+          { w: 'THE', s: 28.9, e: 29.3 },
+          { w: 'BLEED', s: 29.3, e: 30.3 },
+          { w: 'HOLE', s: 30.3, e: 31.2 },
+          { w: 'SITS', s: 31.2, e: 32.0 }
+        ],
+        line2: [
+          { w: 'RIGHT', s: 32.1, e: 32.9 },
+          { w: 'IN', s: 32.9, e: 33.4 },
+          { w: 'THE', s: 33.4, e: 33.9 },
+          { w: 'MIDDLE', s: 33.9, e: 35.0 },
+          { w: 'PANE.', s: 35.0, e: 36.0 }
+        ]
+      },
+
+      // SCENE 4: EQUALIZING THE STRESS (36s - 48s)
+      {
+        start: 36.1, end: 42.0,
+        highlightColor: PALETTE.cyan,
+        line1: [
+          { w: 'IT', s: 36.1, e: 36.5 },
+          { w: 'BALANCES', s: 36.5, e: 37.7 },
+          { w: 'AIR', s: 37.7, e: 38.4 },
+          { w: 'PRESSURE', s: 38.4, e: 39.5 }
+        ],
+        line2: [
+          { w: 'SO', s: 39.6, e: 40.1 },
+          { w: 'THE', s: 40.1, e: 40.5 },
+          { w: 'OUTER', s: 40.5, e: 41.3 },
+          { w: 'PANE', s: 41.3, e: 42.0 }
+        ]
+      },
+      {
+        start: 42.1, end: 48.0,
+        highlightColor: PALETTE.voxYellow,
+        line1: [
+          { w: 'TAKES', s: 42.1, e: 42.9 },
+          { w: 'THE', s: 42.9, e: 43.3 },
+          { w: 'FULL', s: 43.3, e: 44.1 },
+          { w: 'FORCE,', s: 44.1, e: 45.0 }
+        ],
+        line2: [
+          { w: 'KEEPING', s: 45.1, e: 46.0 },
+          { w: 'A', s: 46.0, e: 46.3 },
+          { w: 'BACKUP', s: 46.3, e: 47.2 },
+          { w: 'READY.', s: 47.2, e: 48.0 }
+        ]
+      },
+
+      // SCENE 5: BONUS FUNCTION & WRAP (48s - 60s)
+      {
+        start: 48.1, end: 54.0,
+        highlightColor: PALETTE.cyan,
+        line1: [
+          { w: 'IT', s: 48.1, e: 48.5 },
+          { w: 'ALSO', s: 48.5, e: 49.3 },
+          { w: 'VENTS', s: 49.3, e: 50.2 },
+          { w: 'TRAPPED', s: 50.2, e: 51.2 }
+        ],
+        line2: [
+          { w: 'MOISTURE', s: 51.3, e: 52.4 },
+          { w: 'BEFORE', s: 52.4, e: 53.2 },
+          { w: 'IT', s: 53.2, e: 53.5 },
+          { w: 'FOGS.', s: 53.5, e: 54.0 }
+        ]
+      },
+      {
+        start: 54.1, end: 60.0,
+        highlightColor: PALETTE.voxYellow,
+        line1: [
+          { w: 'ONE', s: 54.1, e: 54.9 },
+          { w: 'TINY', s: 54.9, e: 55.8 },
+          { w: 'HOLE—', s: 55.8, e: 56.8 }
+        ],
+        line2: [
+          { w: 'ENGINEERED', s: 56.9, e: 58.2 },
+          { w: 'FOR', s: 58.2, e: 58.9 },
+          { w: 'SAFETY.', s: 58.9, e: 60.0 }
+        ]
+      }
+    ];
+
+    /**
+     * Renders the 2-line top karaoke captions with a snappy colored highlight block
+     */
+    function renderTopKaraokeCaptions(ctx, t) {
+      const cap = CAPTIONS.find(c => t >= c.start && t <= c.end);
+      if (!cap) return;
+
+      const entryP = easeOutCubic(clamp((t - cap.start) / 0.22, 0, 1));
+      const exitP = easeOutCubic(clamp((cap.end - t) / 0.18, 0, 1));
+      const alpha = Math.min(entryP, exitP);
+      const slideY = (1 - entryP) * 16;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(0, slideY);
+
+      ctx.font = '700 66px "Oswald", sans-serif';
+      ctx.textBaseline = 'middle';
+
+      const renderLine = (words, centerY) => {
+        const spaceW = 20;
+        const wordWidths = words.map(item => ctx.measureText(item.w).width);
+        const totalW = wordWidths.reduce((a, b) => a + b, 0) + spaceW * (words.length - 1);
+        let cursorX = (WIDTH - totalW) / 2;
+
+        words.forEach((item, idx) => {
+          const wWidth = wordWidths[idx];
+          const isActive = t >= item.s && t <= item.e;
+          const isPast = t > item.e;
+
+          // Draw tactile highlight block behind active word
+          if (isActive) {
+            const wordP = easeOutBack(clamp((t - item.s) / 0.14, 0, 1));
+            const padX = 16;
+            const padY = 10;
+            const boxW = (wWidth + padX * 2) * clamp(wordP, 0.2, 1.04);
+            const boxH = 78;
+
+            ctx.save();
+            ctx.translate(cursorX + wWidth / 2, centerY);
+            ctx.rotate(idx % 2 === 0 ? -0.022 : 0.022);
+            ctx.shadowColor = 'rgba(0,0,0,0.45)';
+            ctx.shadowBlur = 12;
+            ctx.shadowOffsetY = 6;
+            ctx.fillStyle = cap.highlightColor;
+            ctx.fillRect(-boxW / 2, -boxH / 2, boxW, boxH);
+            ctx.restore();
+          }
+
+          // Word text
+          ctx.save();
+          if (isActive) {
+            ctx.fillStyle = PALETTE.ink;
+          } else if (isPast) {
+            ctx.fillStyle = PALETTE.newsprint;
+          } else {
+            ctx.fillStyle = 'rgba(244, 239, 230, 0.72)';
+          }
+          ctx.fillText(item.w, cursorX, centerY);
+          ctx.restore();
+
+          cursorX += wWidth + spaceW;
+        });
+      };
+
+      renderLine(cap.line1, 168);
+      renderLine(cap.line2, 256);
+
+      ctx.restore();
+    }
+
+    // ============================================================================
+    // 5. EDITORIAL DESK BACKDROP & TOP 4PX PROGRESS BAR
+    // ============================================================================
+    function renderBackdrop(ctx, t) {
+      // Deep slate editorial desk
+      ctx.fillStyle = PALETTE.slateBg;
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      // Subtle architectural blueprint grid
+      ctx.strokeStyle = PALETTE.slateGrid;
+      ctx.lineWidth = 1;
+      const gridSize = 60;
+      ctx.beginPath();
+      for (let x = 0; x <= WIDTH; x += gridSize) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, HEIGHT);
+      }
+      for (let y = 0; y <= HEIGHT; y += gridSize) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(WIDTH, y);
+      }
+      ctx.stroke();
+
+      // Subtle halftone dot vignette corners
+      ctx.fillStyle = textures.halftoneLight;
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      // Radial desk spotlight vignette
+      const grad = ctx.createRadialGradient(
+        WIDTH * 0.5, HEIGHT * 0.55, 220,
+        WIDTH * 0.5, HEIGHT * 0.55, 1150
+      );
+      grad.addColorStop(0, 'rgba(255, 255, 255, 0.03)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0.52)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+      // Subtle editorial section tag in bottom-left margin
+      ctx.save();
+      ctx.font = '700 22px "Courier Prime", monospace';
+      ctx.fillStyle = 'rgba(244, 239, 230, 0.35)';
+      ctx.fillText('VOX-STYLE EXPLAINER // AVIATION PHYSICS', 48, HEIGHT - 48);
+      ctx.textAlign = 'right';
+      const secStr = `${String(Math.floor(t)).padStart(2, '0')}S / 60S`;
+      ctx.fillText(secStr, WIDTH - 48, HEIGHT - 48);
+      ctx.restore();
+    }
+
+    function renderTopProgressBar(ctx, t) {
+      const pct = clamp(t / DURATION, 0, 1);
+      // Track
+      ctx.fillStyle = 'rgba(244, 239, 230, 0.14)';
+      ctx.fillRect(0, 0, WIDTH, 4);
+      // Active 4px editorial yellow bar
+      ctx.fillStyle = PALETTE.voxYellow;
+      ctx.fillRect(0, 0, WIDTH * pct, 4);
+    }
+
+    // ============================================================================
+    // 6. SCENE RENDERERS (5-ACT DOCUMENTARY COLLAGE)
+    // ============================================================================
+
+    /**
+     * SCENE 1 (0s - 10s): THE HOOK — Airplane Fuselage Window & The Tiny Pinhole
+     */
+    function renderScene1(ctx, t) {
+      const localT = t;
+      const enter = easeOutBack(clamp(localT / 0.7, 0, 1));
+      const exit = clamp((10.0 - t) / 0.45, 0, 1);
+      const jit = paperJitter(t, 11);
+
+      // Smooth documentary zoom toward the pinhole between 4.0s and 9.5s
+      const zoomP = easeInOutCubic(invLerp(4.2, 9.2, t));
+      const zoomScale = lerp(1.0, 1.55, zoomP);
+      const zoomOffsetY = lerp(0, -340, zoomP);
+
+      ctx.save();
+      ctx.globalAlpha = exit;
+      ctx.translate(WIDTH / 2, 1080 + zoomOffsetY);
+      ctx.scale(zoomScale, zoomScale);
+      ctx.translate(-WIDTH / 2, -1080);
+
+      // 1. Background Newsprint Clipping Card
+      drawDeckleCard(ctx, {
+        id: 's1_news',
+        x: 540 + jit.dx,
+        y: 1090 + jit.dy,
+        w: 880,
+        h: 1120,
+        rot: -0.025 + jit.dRot,
+        scale: enter,
+        useNewsprint: true,
+        roughness: 9
+      });
+
+      // Newspaper Headline on card
+      ctx.save();
+      ctx.translate(540 + jit.dx, 1090 + jit.dy);
+      ctx.rotate(-0.025 + jit.dRot);
+      ctx.scale(enter, enter);
+      ctx.fillStyle = PALETTE.ink;
+      ctx.font = '900 44px "Playfair Display", serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('THE CABIN WINDOW MYSTERY', 0, -475);
+      ctx.fillRect(-380, -445, 760, 4);
+      ctx.font = '700 22px "Courier Prime", monospace';
+      ctx.fillStyle = PALETTE.inkMuted;
+      ctx.fillText('FIG 1.1 — COMMERCIAL JET FUSELAGE CROSS-INSPECTION', 0, -415);
+      ctx.restore();
+
+      // Masking tape corners
+      if (enter > 0.8) {
+        drawMaskingTape(ctx, 210, 560, 150, 38, -0.58);
+        drawMaskingTape(ctx, 870, 545, 150, 38, 0.52);
+      }
+
+      // 2. Airplane Fuselage Cutout Card (Brushed aluminum / off-white paper)
+      const planeEnter = easeOutBack(clamp((localT - 0.25) / 0.7, 0, 1));
+      ctx.save();
+      ctx.translate(540 - jit.dx * 0.8, 1130 - jit.dy * 0.8);
+      ctx.rotate(0.015 - jit.dRot);
+      ctx.scale(planeEnter, planeEnter);
+
+      // Fuselage paper cutout body
+      drawDeckleCard(ctx, {
+        id: 's1_fuselage',
+        x: 0,
+        y: 0,
+        w: 760,
+        h: 820,
+        rot: 0,
+        fill: '#EAE5DA',
+        useHalftone: true,
+        roughness: 6
+      });
+
+      // Rivet line along fuselage
+      ctx.fillStyle = 'rgba(20, 20, 20, 0.25)';
+      for (let rx = -340; rx <= 340; rx += 38) {
+        ctx.beginPath();
+        ctx.arc(rx, -355, 3.5, 0, Math.PI * 2);
+        ctx.arc(rx, 355, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Airplane Window Outer Bezel (Rounded Stadium Shape)
+      const winW = 360;
+      const winH = 510;
+      const winR = 165;
+
+      // Outer molded shade frame
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.35)';
+      ctx.shadowBlur = 18;
+      ctx.shadowOffsetY = 8;
+      ctx.fillStyle = '#D5CFC2';
+      ctx.beginPath();
+      ctx.roundRect(-winW / 2 - 34, -winH / 2 - 34, winW + 68, winH + 68, winR + 28);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(-winW / 2 - 34, -winH / 2 - 34, winW + 68, winH + 68, winR + 28);
+      ctx.stroke();
+
+      // Sky gradient inside window
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(-winW / 2, -winH / 2, winW, winH, winR);
+      ctx.clip();
+
+      const skyGrad = ctx.createLinearGradient(0, -winH / 2, 0, winH / 2);
+      skyGrad.addColorStop(0, '#1D3557');
+      skyGrad.addColorStop(0.55, '#457B9D');
+      skyGrad.addColorStop(0.85, '#A8DADC');
+      skyGrad.addColorStop(1, '#F1FAEE');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(-winW / 2, -winH / 2, winW, winH);
+
+      // Halftone sky texture
+      ctx.fillStyle = textures.halftoneLight;
+      ctx.fillRect(-winW / 2, -winH / 2, winW, winH);
+
+      // Cutout Paper Clouds drifting outside window
+      const cloudShift = (t * 28) % 420;
+      ctx.fillStyle = PALETTE.newsprint;
+      ctx.beginPath();
+      ctx.arc(-140 + cloudShift, 70, 55, 0, Math.PI * 2);
+      ctx.arc(-85 + cloudShift, 55, 70, 0, Math.PI * 2);
+      ctx.arc(-20 + cloudShift, 75, 50, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Diagonal glass specular reflection
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.beginPath();
+      ctx.moveTo(-220, -260);
+      ctx.lineTo(-110, -260);
+      ctx.lineTo(190, 260);
+      ctx.lineTo(80, 260);
+      ctx.closePath();
+      ctx.fill();
+
+      // THE TINY BLEED HOLE at bottom center of window!
+      const holeY = 185;
+      // Subtle frosted ring around bleed hole
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, holeY, 15, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // The actual pinhole
+      ctx.fillStyle = '#0D131A';
+      ctx.beginPath();
+      ctx.arc(0, holeY, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.restore(); // end window clip
+
+      // Window inner rubber gasket rim
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(-winW / 2, -winH / 2, winW, winH, winR);
+      ctx.stroke();
+
+      // Hand-drawn RED MARKER CIRCLE sketching around the tiny bleed hole (starts at 3.2s)
+      const circleP = invLerp(3.2, 4.6, t);
+      drawHandMarkerCircle(ctx, 0, 185, 54, 46, -0.15, PALETTE.editorialRed, circleP, 7);
+
+      // Callout Pointer & Tag ("BLEED HOLE / ~1.5 MM")
+      const labelP = easeOutCubic(invLerp(4.5, 5.4, t));
+      if (labelP > 0) {
+        ctx.save();
+        ctx.globalAlpha = labelP;
+        ctx.strokeStyle = PALETTE.editorialRed;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(48, 195);
+        ctx.lineTo(165, 245);
+        ctx.lineTo(295, 245);
+        ctx.stroke();
+
+        // Yellow highlighter tag
+        drawHighlighterStroke(ctx, 230, 222, 165, 34, -0.02, PALETTE.voxYellow, labelP);
+        ctx.fillStyle = PALETTE.ink;
+        ctx.font = '700 24px "Courier Prime", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('BLEED HOLE', 230, 229);
+        ctx.restore();
+      }
+
+      ctx.restore(); // end fuselage group
+
+      // Archival Stamp slamming in at 6.4s
+      const stampP = invLerp(6.4, 7.0, t);
+      drawArchivalStamp(ctx, 'CRITICAL VALVE', 745, 760, 0.16, PALETTE.editorialRed, stampP);
+
+      ctx.restore();
+    }
+
+    /**
+     * SCENE 2 (10s - 22s): EXTREME PRESSURE — 35,000 FT Altimeter & Cabin Balloon Physics
+     */
+    function renderScene2(ctx, t) {
+      const localT = t - 10.0;
+      const enter = easeOutBack(clamp(localT / 0.65, 0, 1));
+      const exit = clamp((22.0 - t) / 0.45, 0, 1);
+      const jit = paperJitter(t, 22);
+
+      ctx.save();
+      ctx.globalAlpha = exit;
+
+      // Top Manila Folder Card: Altimeter & Outside Conditions
+      drawDeckleCard(ctx, {
+        id: 's2_top',
+        x: 540 + jit.dx,
+        y: 660 + jit.dy,
+        w: 900,
+        h: 470,
+        rot: -0.018 + jit.dRot,
+        scale: enter,
+        fill: PALETTE.manila,
+        roughness: 8
+      });
+
+      drawMaskingTape(ctx, 180, 445, 140, 36, -0.42);
+      drawMaskingTape(ctx, 900, 440, 140, 36, 0.38);
+
+      // Inside Top Manila Card: Altimeter Gauge + Outside Temp Readout
+      ctx.save();
+      ctx.translate(540 + jit.dx, 660 + jit.dy);
+      ctx.rotate(-0.018 + jit.dRot);
+      ctx.scale(enter, enter);
+
+      // Left side: Vintage Cutout Altimeter Dial
+      const dialX = -215;
+      const dialY = 10;
+      const dialR = 155;
+
+      ctx.fillStyle = PALETTE.ink;
+      ctx.beginPath();
+      ctx.arc(dialX, dialY, dialR + 12, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#1F242D';
+      ctx.beginPath();
+      ctx.arc(dialX, dialY, dialR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Altimeter tick marks
+      ctx.strokeStyle = PALETTE.newsprint;
+      for (let i = 0; i < 40; i++) {
+        const a = (i / 40) * Math.PI * 2 - Math.PI / 2;
+        const isMajor = i % 4 === 0;
+        ctx.lineWidth = isMajor ? 4 : 2;
+        ctx.beginPath();
+        ctx.moveTo(dialX + Math.cos(a) * (dialR - (isMajor ? 24 : 14)), dialY + Math.sin(a) * (dialR - (isMajor ? 24 : 14)));
+        ctx.lineTo(dialX + Math.cos(a) * (dialR - 6), dialY + Math.sin(a) * (dialR - 6));
+        ctx.stroke();
+      }
+
+      // Animated Altitude Climb (0 -> 35,000 FT)
+      const altP = easeOutCubic(clamp(localT / 3.5, 0, 1));
+      const currentAlt = Math.round(altP * 35000);
+      const needleAngle = -Math.PI / 2 + altP * Math.PI * 1.75;
+
+      // Digital Drum Box inside Altimeter
+      ctx.fillStyle = PALETTE.ink;
+      ctx.fillRect(dialX - 74, dialY + 34, 148, 38);
+      ctx.strokeStyle = PALETTE.voxYellow;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(dialX - 74, dialY + 34, 148, 38);
+
+      ctx.fillStyle = PALETTE.voxYellow;
+      ctx.font = '700 24px "Courier Prime", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${currentAlt.toLocaleString()} FT`, dialX, dialY + 60);
+
+      // Altimeter Needle
+      ctx.save();
+      ctx.translate(dialX, dialY);
+      ctx.rotate(needleAngle);
+      ctx.fillStyle = PALETTE.editorialRed;
+      ctx.beginPath();
+      ctx.moveTo(-16, -6);
+      ctx.lineTo(dialR - 22, 0);
+      ctx.lineTo(-16, 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = PALETTE.newsprint;
+      ctx.beginPath();
+      ctx.arc(0, 0, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Right side: Editorial Data Breakdown
+      ctx.textAlign = 'left';
+      ctx.fillStyle = PALETTE.ink;
+      ctx.font = '700 26px "Courier Prime", monospace';
+      ctx.fillText('CRUISING ALTITUDE:', 10, -110);
+
+      drawHighlighterStroke(ctx, 185, -62, 350, 52, -0.01, PALETTE.cyan, invLerp(0.5, 1.8, localT));
+      ctx.font = '700 54px "Oswald", sans-serif';
+      ctx.fillText('35,000 FEET', 15, -45);
+
+      ctx.font = '700 25px "Courier Prime", monospace';
+      ctx.fillStyle = PALETTE.inkMuted;
+      ctx.fillText('OUTSIDE TEMP:  -60°F (-51°C)', 15, 22);
+      ctx.fillText('OUTSIDE AIR:   3.5 PSI (THIN)', 15, 62);
+      ctx.fillStyle = PALETTE.editorialRed;
+      ctx.fillText('CABIN AIR:     11.5 PSI (PRESSURIZED)', 15, 104);
+
+      ctx.restore();
+
+      // Bottom Newsprint Card: Pressurized Fuselage Balloon Diagram (enters at 4.5s into scene)
+      const botEnter = easeOutBack(invLerp(4.2, 5.1, localT));
+      if (botEnter > 0) {
+        drawDeckleCard(ctx, {
+          id: 's2_bottom',
+          x: 540 - jit.dx,
+          y: 1320 - jit.dy,
+          w: 900,
+          h: 680,
+          rot: 0.016 - jit.dRot,
+          scale: botEnter,
+          useNewsprint: true,
+          roughness: 9
+        });
+
+        ctx.save();
+        ctx.translate(540 - jit.dx, 1320 - jit.dy);
+        ctx.rotate(0.016 - jit.dRot);
+        ctx.scale(botEnter, botEnter);
+
+        ctx.fillStyle = PALETTE.ink;
+        ctx.font = '900 36px "Playfair Display", serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('8.0 PSI DIFFERENTIAL PRESSURE', 0, -265);
+
+        // Cross-section circular fuselage ring pulsing outward like a balloon
+        const pulse = Math.sin(t * 7.5) * 8 * invLerp(5.0, 6.5, localT);
+        const tubeR = 175 + pulse;
+
+        // Halftone pressure halo outside fuselage
+        ctx.fillStyle = textures.halftoneRed;
+        ctx.beginPath();
+        ctx.arc(0, 20, tubeR + 48, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Warm pressurized cabin interior
+        ctx.fillStyle = 'rgba(244, 196, 48, 0.28)';
+        ctx.beginPath();
+        ctx.arc(0, 20, tubeR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Fuselage structural wall
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.arc(0, 20, tubeR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Cabin label
+        ctx.fillStyle = PALETTE.ink;
+        ctx.font = '700 30px "Oswald", sans-serif';
+        ctx.fillText('PRESSURIZED CABIN', 0, 12);
+        ctx.font = '700 22px "Courier Prime", monospace';
+        ctx.fillText('+8 PSI PUSHING OUT', 0, 48);
+
+        // 8 Outward Red Pressure Arrows pushing against fuselage skin
+        const arrowCount = 8;
+        for (let i = 0; i < arrowCount; i++) {
+          const ang = (i / arrowCount) * Math.PI * 2;
+          const rStart = 88;
+          const rEnd = tubeR - 18;
+          ctx.save();
+          ctx.rotate(ang);
+          ctx.strokeStyle = PALETTE.editorialRed;
+          ctx.fillStyle = PALETTE.editorialRed;
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(rStart, 20 * Math.sin(0));
+          ctx.lineTo(rEnd, 0);
+          ctx.stroke();
+
+          // Arrowhead
+          ctx.beginPath();
+          ctx.moveTo(rEnd + 10, 0);
+          ctx.lineTo(rEnd - 12, -11);
+          ctx.lineTo(rEnd - 12, 11);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // Archival Stamp "35,000 FT"
+      drawArchivalStamp(ctx, '35,000 FT', 760, 465, -0.14, PALETTE.slateBlue, invLerp(1.6, 2.2, localT));
+
+      ctx.restore();
+    }
+
+    /**
+     * SCENE 3 (22s - 36s): THE 3-PANE SANDWICH — Exploded Cross-Section Diagram
+     */
+    function renderScene3(ctx, t) {
+      const localT = t - 22.0;
+      const enter = easeOutBack(clamp(localT / 0.65, 0, 1));
+      const exit = clamp((36.0 - t) / 0.45, 0, 1);
+      const jit = paperJitter(t, 33);
+
+      ctx.save();
+      ctx.globalAlpha = exit;
+
+      // Large Archival Blueprint / Newsprint Board
+      drawDeckleCard(ctx, {
+        id: 's3_board',
+        x: 540 + jit.dx,
+        y: 1050 + jit.dy,
+        w: 940,
+        h: 1260,
+        rot: -0.012 + jit.dRot,
+        scale: enter,
+        fill: PALETTE.newsprint,
+        useHalftone: true,
+        roughness: 9
+      });
+
+      drawMaskingTape(ctx, 160, 440, 150, 38, -0.5);
+      drawMaskingTape(ctx, 920, 435, 150, 38, 0.48);
+
+      ctx.save();
+      ctx.translate(540 + jit.dx, 1050 + jit.dy);
+      ctx.rotate(-0.012 + jit.dRot);
+      ctx.scale(enter, enter);
+
+      // Header inside card
+      ctx.fillStyle = PALETTE.ink;
+      ctx.font = '900 42px "Playfair Display", serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('ANATOMY OF AN AIRPLANE WINDOW', 0, -545);
+      ctx.fillRect(-400, -515, 800, 4);
+
+      ctx.font = '700 22px "Courier Prime", monospace';
+      ctx.fillStyle = PALETTE.inkMuted;
+      ctx.fillText('FIG 3.0 — EXPLODED 3-PANE CROSS-SECTION (SIDE VIEW)', 0, -482);
+
+      // Environment side markers
+      ctx.fillStyle = PALETTE.slateBlue;
+      ctx.font = '700 24px "Oswald", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('← OUTSIDE SKY (-60°F)', -410, -410);
+
+      ctx.fillStyle = PALETTE.editorialRed;
+      ctx.textAlign = 'right';
+      ctx.fillText('CABIN INTERIOR (+72°F) →', 410, -410);
+
+      // Exploded spread animation (panes separate smoothly between 1.5s and 3.5s)
+      const spreadP = easeOutBack(invLerp(1.2, 3.2, localT));
+      const paneSpacing = lerp(70, 230, spreadP);
+
+      const panes = [
+        {
+          x: -paneSpacing,
+          w: 44,
+          h: 580,
+          color: '#7FB3D5',
+          stroke: '#1B4F72',
+          label: '1. OUTER PANE',
+          sub: 'THICK STRUCTURAL',
+          hasHole: false,
+          delay: 0.4
+        },
+        {
+          x: 0,
+          w: 36,
+          h: 580,
+          color: '#A9CCE3',
+          stroke: '#21618C',
+          label: '2. MIDDLE PANE',
+          sub: 'FAIL-SAFE + HOLE',
+          hasHole: true,
+          delay: 1.0
+        },
+        {
+          x: paneSpacing,
+          w: 22,
+          h: 580,
+          color: '#D6EAF8',
+          stroke: '#2E86C1',
+          label: '3. INNER PANE',
+          sub: 'SCRATCH SHIELD',
+          hasHole: false,
+          delay: 1.6
+        }
+      ];
+
+      // Top & Bottom Fuselage Window Frame Clamps
+      ctx.fillStyle = '#333842';
+      ctx.fillRect(-paneSpacing - 55, -345, paneSpacing * 2 + 110, 48);
+      ctx.fillRect(-paneSpacing - 55, 297, paneSpacing * 2 + 110, 48);
+
+      // Draw each of the 3 acrylic panes
+      panes.forEach((p, idx) => {
+        const pEnter = easeOutBack(invLerp(p.delay, p.delay + 0.7, localT));
+        if (pEnter <= 0) return;
+
+        ctx.save();
+        ctx.translate(p.x, 0);
+        ctx.scale(1, pEnter);
+
+        // Drop shadow
+        ctx.shadowColor = 'rgba(0,0,0,0.28)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetX = 6;
+
+        if (!p.hasHole) {
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.strokeStyle = p.stroke;
+          ctx.lineWidth = 4;
+          ctx.strokeRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        } else {
+          // Middle pane split around the bleed hole at y = +175!
+          const holeY = 175;
+          const holeR = 11;
+          ctx.fillStyle = p.color;
+          // Upper segment
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h / 2 + holeY - holeR);
+          // Lower segment
+          ctx.fillRect(-p.w / 2, holeY + holeR, p.w, p.h / 2 - holeY - holeR);
+
+          ctx.strokeStyle = p.stroke;
+          ctx.lineWidth = 4;
+          ctx.strokeRect(-p.w / 2, -p.h / 2, p.w, p.h / 2 + holeY - holeR);
+          ctx.strokeRect(-p.w / 2, holeY + holeR, p.w, p.h / 2 - holeY - holeR);
+
+          // Highlight gap channel
+          ctx.fillStyle = PALETTE.voxYellow;
+          ctx.fillRect(-p.w / 2 - 2, holeY - holeR, p.w + 4, holeR * 2);
+        }
+
+        // Glass sheen stripe
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.fillRect(-p.w / 2 + 4, -p.h / 2 + 12, 5, p.h - 24);
+
+        ctx.restore();
+
+        // Bottom Label Tag for each pane
+        const lblP = easeOutCubic(invLerp(p.delay + 0.8, p.delay + 1.5, localT));
+        if (lblP > 0) {
+          ctx.save();
+          ctx.globalAlpha = lblP;
+          ctx.translate(p.x, 415 + (idx % 2 === 1 ? 65 : 0));
+          ctx.fillStyle = idx === 1 ? PALETTE.voxYellow : PALETTE.manila;
+          ctx.fillRect(-115, -34, 230, 68);
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(-115, -34, 230, 68);
+
+          ctx.fillStyle = PALETTE.ink;
+          ctx.font = '700 22px "Oswald", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(p.label, 0, -4);
+          ctx.font = '700 16px "Courier Prime", monospace';
+          ctx.fillText(p.sub, 0, 20);
+          ctx.restore();
+        }
+      });
+
+      // Hand-drawn Red Circle highlighting the Middle Pane Bleed Hole (starts at 7.2s into Scene 3 = 29.2s)
+      const circleP = invLerp(7.2, 8.6, localT);
+      drawHandMarkerCircle(ctx, 0, 175, 52, 46, 0.1, PALETTE.editorialRed, circleP, 7);
+
+      // Callout Banner pointing to Middle Pane Hole
+      const calloutP = easeOutCubic(invLerp(8.5, 9.5, localT));
+      if (calloutP > 0) {
+        ctx.save();
+        ctx.globalAlpha = calloutP;
+        drawHighlighterStroke(ctx, 225, 175, 310, 48, -0.02, PALETTE.coral, calloutP);
+        ctx.fillStyle = PALETTE.newsprint;
+        ctx.font = '700 24px "Courier Prime", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('TINY BLEED HOLE →', 225, 183);
+        ctx.restore();
+      }
+
+      ctx.restore();
+
+      // Archival Stamp "3-LAYER SHIELD"
+      drawArchivalStamp(ctx, '3-LAYER SHIELD', 285, 515, -0.14, PALETTE.ink, invLerp(3.5, 4.1, localT));
+
+      ctx.restore();
+    }
+
+    /**
+     * SCENE 4 (36s - 48s): EQUALIZING THE STRESS — Pressure Wave Flow & Fail-Safe Load
+     */
+    function renderScene4(ctx, t) {
+      const localT = t - 36.0;
+      const enter = easeOutBack(clamp(localT / 0.65, 0, 1));
+      const exit = clamp((48.0 - t) / 0.45, 0, 1);
+      const jit = paperJitter(t, 44);
+
+      ctx.save();
+      ctx.globalAlpha = exit;
+
+      // Manila Engineering Diagram Card
+      drawDeckleCard(ctx, {
+        id: 's4_card',
+        x: 540 + jit.dx,
+        y: 1050 + jit.dy,
+        w: 940,
+        h: 1240,
+        rot: 0.014 + jit.dRot,
+        scale: enter,
+        fill: PALETTE.manila,
+        useHalftone: true,
+        roughness: 8
+      });
+
+      drawMaskingTape(ctx, 190, 445, 150, 38, -0.45);
+      drawMaskingTape(ctx, 890, 450, 150, 38, 0.44);
+
+      ctx.save();
+      ctx.translate(540 + jit.dx, 1050 + jit.dy);
+      ctx.rotate(0.014 + jit.dRot);
+      ctx.scale(enter, enter);
+
+      ctx.fillStyle = PALETTE.ink;
+      ctx.font = '900 40px "Playfair Display", serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('HOW PRESSURE EQUALIZES', 0, -535);
+      ctx.fillRect(-390, -505, 780, 4);
+
+      // Zoomed-in Cross-Section of Outer Pane (left, x=-180) & Middle Pane (right, x=+120)
+      const outerX = -180;
+      const midX = 110;
+      const gapChamberW = midX - outerX - 38;
+
+      // Air Chamber Halftone Glow (pulses as cabin air enters through bleed hole)
+      const chamberFillP = clamp(localT / 4.0, 0, 1);
+      ctx.fillStyle = `rgba(56, 189, 248, ${0.15 + chamberFillP * 0.25})`;
+      ctx.fillRect(outerX + 22, -360, gapChamberW, 720);
+
+      // Outer Pane (Heavy Load-Bearing Wall — glows red/orange under stress)
+      const stressPulse = 0.65 + Math.sin(t * 8) * 0.25;
+      ctx.fillStyle = '#5DADE2';
+      ctx.fillRect(outerX - 24, -360, 48, 720);
+      ctx.strokeStyle = PALETTE.editorialRed;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(outerX - 24, -360, 48, 720);
+
+      // Outer Pane Load Badge
+      drawHighlighterStroke(ctx, outerX, -415, 230, 44, -0.02, PALETTE.editorialRed, invLerp(1.5, 2.5, localT));
+      ctx.fillStyle = PALETTE.newsprint;
+      ctx.font = '700 22px "Oswald", sans-serif';
+      ctx.fillText('TAKES 100% LOAD', outerX, -408);
+
+      // Middle Pane with Bleed Hole at y = +140
+      const holeY = 140;
+      const holeR = 16;
+      ctx.fillStyle = '#85C1E9';
+      ctx.fillRect(midX - 18, -360, 36, 360 + holeY - holeR);
+      ctx.fillRect(midX - 18, holeY + holeR, 36, 360 - holeY - holeR);
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(midX - 18, -360, 36, 360 + holeY - holeR);
+      ctx.strokeRect(midX - 18, holeY + holeR, 36, 360 - holeY - holeR);
+
+      // Middle Pane Backup Badge
+      drawHighlighterStroke(ctx, midX + 35, -415, 230, 44, 0.02, PALETTE.voxYellow, invLerp(2.5, 3.5, localT));
+      ctx.fillStyle = PALETTE.ink;
+      ctx.fillText('STRESS-FREE BACKUP', midX + 35, -408);
+
+      // Animated Airflow Particles & Arrows streaming from Cabin (right) -> through Bleed Hole -> filling Gap -> pushing Outer Pane
+      const numParticles = 14;
+      for (let i = 0; i < numParticles; i++) {
+        const cycle = ((t * 0.85) + i / numParticles) % 1;
+        let px, py;
+
+        if (cycle < 0.45) {
+          // Approaching bleed hole from cabin right
+          const sub = cycle / 0.45;
+          px = lerp(390, midX, sub);
+          py = lerp(holeY + ((i % 5) - 2) * 55, holeY, easeInOutCubic(sub));
+        } else if (cycle < 0.65) {
+          // Passing through tiny bleed hole
+          const sub = (cycle - 0.45) / 0.20;
+          px = lerp(midX, outerX + 55, sub);
+          py = holeY;
+        } else {
+          // Spreading vertically inside gap against Outer Pane
+          const sub = (cycle - 0.65) / 0.35;
+          const dir = i % 2 === 0 ? -1 : 1;
+          px = outerX + 55 - Math.sin(sub * Math.PI) * 18;
+          py = holeY + dir * sub * (dir === -1 ? 440 : 180);
+        }
+
+        ctx.fillStyle = PALETTE.editorialRed;
+        ctx.beginPath();
+        ctx.arc(px, py, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Big Force Arrows pushing left against Outer Pane
+      [-230, -70, 90, 250].forEach((ay, idx) => {
+        const bounce = Math.sin(t * 9 + idx) * 6 * stressPulse;
+        ctx.strokeStyle = PALETTE.editorialRed;
+        ctx.fillStyle = PALETTE.editorialRed;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(outerX + 95 + bounce, ay);
+        ctx.lineTo(outerX + 34 + bounce, ay);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(outerX + 24 + bounce, ay);
+        ctx.lineTo(outerX + 46 + bounce, ay - 12);
+        ctx.lineTo(outerX + 46 + bounce, ay + 12);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // Bottom Explanation Box inside card
+      ctx.fillStyle = PALETTE.newsprint;
+      ctx.fillRect(-390, 410, 780, 145);
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(-390, 410, 780, 145);
+
+      ctx.fillStyle = PALETTE.ink;
+      ctx.font = '700 28px "Oswald", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('FAIL-SAFE ENGINEERING:', 0, 458);
+      ctx.font = '700 22px "Courier Prime", monospace';
+      ctx.fillStyle = PALETTE.inkMuted;
+      ctx.fillText('IF THE OUTER PANE EVER FAILS, THE UNSTRESSED', 0, 496);
+      ctx.fillText('MIDDLE PANE IMMEDIATELY HOLDS CABIN PRESSURE.', 0, 526);
+
+      ctx.restore();
+
+      // Archival Stamp "FAIL-SAFE"
+      drawArchivalStamp(ctx, 'FAIL-SAFE', 745, 735, 0.15, PALETTE.editorialRed, invLerp(5.8, 6.4, localT));
+
+      ctx.restore();
+    }
+
+    /**
+     * SCENE 5 (48s - 60s): BONUS FUNCTION (MOISTURE / FOG VENTING) & CASE CLOSED WRAP
+     */
+    function renderScene5(ctx, t) {
+      const localT = t - 48.0;
+      const enter = easeOutBack(clamp(localT / 0.65, 0, 1));
+      const jit = paperJitter(t, 55);
+
+      ctx.save();
+
+      // Newsprint Card with Window Fog Clearing Visual
+      drawDeckleCard(ctx, {
+        id: 's5_card',
+        x: 540 + jit.dx,
+        y: 1050 + jit.dy,
+        w: 920,
+        h: 1220,
+        rot: -0.015 + jit.dRot,
+        scale: enter,
+        useNewsprint: true,
+        roughness: 9
+      });
+
+      drawMaskingTape(ctx, 180, 455, 150, 38, -0.48);
+      drawMaskingTape(ctx, 900, 460, 150, 38, 0.46);
+
+      ctx.save();
+      ctx.translate(540 + jit.dx, 1050 + jit.dy);
+      ctx.rotate(-0.015 + jit.dRot);
+      ctx.scale(enter, enter);
+
+      ctx.fillStyle = PALETTE.ink;
+      ctx.font = '900 42px "Playfair Display", serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('BONUS BENEFIT: ZERO FOGGING', 0, -525);
+      ctx.fillRect(-380, -495, 760, 4);
+
+      // Window Cutout showing Frost/Condensation clearing out through the bleed hole
+      const winW = 380;
+      const winH = 540;
+      const winR = 175;
+
+      ctx.fillStyle = '#D5CFC2';
+      ctx.beginPath();
+      ctx.roundRect(-winW / 2 - 30, -winH / 2 - 60, winW + 60, winH + 60, winR + 24);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(-winW / 2, -winH / 2 - 30, winW, winH, winR);
+      ctx.clip();
+
+      // Crisp crystal-clear sky behind
+      const skyGrad = ctx.createLinearGradient(0, -winH / 2 - 30, 0, winH / 2 - 30);
+      skyGrad.addColorStop(0, '#0F294A');
+      skyGrad.addColorStop(0.6, '#2E6F95');
+      skyGrad.addColorStop(1, '#89C2D9');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(-winW / 2, -winH / 2 - 30, winW, winH);
+
+      // Sunburst paper cutout in top-left of window
+      ctx.fillStyle = PALETTE.voxYellow;
+      ctx.beginPath();
+      ctx.arc(-95, -145, 48, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Fog / Frost layer that shrinks and drains into the bleed hole!
+      const clearP = easeInOutCubic(invLerp(0.8, 5.2, localT));
+      const fogAlpha = lerp(0.82, 0.0, clearP);
+      if (fogAlpha > 0.01) {
+        ctx.fillStyle = `rgba(240, 248, 255, ${fogAlpha})`;
+        ctx.fillRect(-winW / 2, -winH / 2 - 30, winW, winH);
+
+        // Ice crystal motifs fading away
+        ctx.strokeStyle = `rgba(180, 215, 235, ${fogAlpha})`;
+        ctx.lineWidth = 3;
+        [[-80, -60], [75, -110], [-65, 80], [85, 50]].forEach(([fx, fy]) => {
+          ctx.beginPath();
+          ctx.moveTo(fx - 24, fy);
+          ctx.lineTo(fx + 24, fy);
+          ctx.moveTo(fx, fy - 24);
+          ctx.lineTo(fx, fy + 24);
+          ctx.moveTo(fx - 16, fy - 16);
+          ctx.lineTo(fx + 16, fy + 16);
+          ctx.moveTo(fx + 16, fy - 16);
+          ctx.lineTo(fx - 16, fy + 16);
+          ctx.stroke();
+        });
+      }
+
+      // Bleed hole venting moisture droplets
+      const holeY = 175;
+      ctx.fillStyle = '#0D131A';
+      ctx.beginPath();
+      ctx.arc(0, holeY, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = PALETTE.voxYellow;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      // Animated moisture vapor curls escaping through bleed hole
+      if (localT < 6.5) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+        ctx.lineWidth = 3;
+        for (let v = 0; v < 3; v++) {
+          const vPhase = ((t * 1.4) + v * 0.33) % 1;
+          const vy = lerp(holeY - 95, holeY - 6, vPhase);
+          const vx = Math.sin(vPhase * Math.PI * 3 + v) * (1 - vPhase) * 32;
+          ctx.beginPath();
+          ctx.arc(vx, vy, 5 * (1 - vPhase * 0.5), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      ctx.restore(); // end window clip
+
+      // Window frame outline
+      ctx.strokeStyle = PALETTE.ink;
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(-winW / 2, -winH / 2 - 30, winW, winH, winR);
+      ctx.stroke();
+
+      // Summary Recap Checklist Card at bottom
+      const recapP = easeOutBack(invLerp(5.5, 6.4, localT));
+      if (recapP > 0) {
+        ctx.save();
+        ctx.translate(0, 415);
+        ctx.scale(recapP, recapP);
+
+        ctx.fillStyle = PALETTE.manila;
+        ctx.fillRect(-370, -105, 740, 210);
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(-370, -105, 740, 210);
+
+        ctx.fillStyle = PALETTE.ink;
+        ctx.font = '700 28px "Oswald", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('✓  BALANCES CABIN & OUTSIDE AIR PRESSURE', -325, -45);
+        ctx.fillText('✓  PROTECTS THE BACKUP MIDDLE PANE', -325, 10);
+        ctx.fillText('✓  VENTS MOISTURE FOR A CRYSTAL-CLEAR VIEW', -325, 65);
+        ctx.restore();
+      }
+
+      ctx.restore();
+
+      // Final Archival Stamp "CASE CLOSED" slamming at 55.2s
+      drawArchivalStamp(ctx, 'CASE CLOSED', 735, 690, 0.14, PALETTE.editorialRed, invLerp(7.2, 7.8, localT));
+
+      ctx.restore();
+    }
+
+    // ============================================================================
+    // 7. MAIN RENDER LOOP & TIMELINE ORCHESTRATOR
+    // ============================================================================
+    function renderFrame(t) {
+      ctx.clearRect(0, 0, WIDTH, HEIGHT);
+
+      // 1. Dark Slate Desk Backdrop + Grid + Vignette
+      renderBackdrop(ctx, t);
+
+      // 2. Active Scene Layer (with smooth cross-scene transitions)
+      if (t < 10.0) {
+        renderScene1(ctx, t);
+      } else if (t < 22.0) {
+        renderScene2(ctx, t);
+      } else if (t < 36.0) {
+        renderScene3(ctx, t);
+      } else if (t < 48.0) {
+        renderScene4(ctx, t);
+      } else {
+        renderScene5(ctx, t);
+      }
+
+      // 3. 2-Line Top Karaoke Captions (Safe zone y=140..280)
+      renderTopKaraokeCaptions(ctx, t);
+
+      // 4. 4px Top Progress Bar (#F4C430)
+      renderTopProgressBar(ctx, t);
+    }
+
+    function formatTime(sec) {
+      const s = Math.floor(sec);
+      const mm = String(Math.floor(s / 60)).padStart(2, '0');
+      const ss = String(s % 60).padStart(2, '0');
+      return `${mm}:${ss}`;
+    }
+
+    function loop(now) {
+      const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+      lastFrameTime = now;
+
+      if (isPlaying) {
+        elapsed += dt;
+        if (elapsed >= DURATION) {
+          elapsed = elapsed % DURATION; // Seamless automatic loop
+        }
+      }
+
+      renderFrame(elapsed);
+      timeReadout.textContent = `${formatTime(elapsed)} / 01:00`;
+
+      requestAnimationFrame(loop);
+    }
+
+    // ============================================================================
+    // 8. PLAYBACK INTERACTIVITY (CLICK / KEYBOARD)
+    // ============================================================================
+    function togglePlay() {
+      isPlaying = !isPlaying;
+      btnPlayPause.textContent = isPlaying ? 'PAUSE' : 'PLAY';
+      wrapper.classList.toggle('paused', !isPlaying);
+      lastFrameTime = performance.now();
+    }
+
+    function restartReel() {
+      elapsed = 0;
+      isPlaying = true;
+      btnPlayPause.textContent = 'PAUSE';
+      wrapper.classList.remove('paused');
+      lastFrameTime = performance.now();
+    }
+
+    btnPlayPause.addEventListener('click', (e) => {
+      e.stopPropagation();
+      togglePlay();
+    });
+
+    btnRestart.addEventListener('click', (e) => {
+      e.stopPropagation();
+      restartReel();
+    });
+
+    canvas.addEventListener('click', togglePlay);
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePlay();
+      } else if (e.key === 'r' || e.key === 'R') {
+        restartReel();
+      }
+    });
+
+    // Boot
+    window.onload = function () {
+      buildProceduralTextures();
+      lastFrameTime = performance.now();
+      requestAnimationFrame(loop);
+    };
+  </script>
+</body>
+</html>

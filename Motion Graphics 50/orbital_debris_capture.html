@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ORBITAL DEBRIS CAPTURE</title>
+  <style>
+    /* Full-bleed responsive dark framing with zero UI chrome */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #04070f;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    #reel-viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      display: block;
+      box-shadow: 0 32px 100px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(56, 189, 248, 0.14);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <div id="reel-viewport">
+    <canvas id="orbitalCanvas"></canvas>
+  </div>
+
+  <script>
+    /**
+     * ORBITAL DEBRIS CAPTURE
+     * 100% Silent, Audio-Free, Zero-UI-Button 9:16 (1080x1920) 3D HTML5 Canvas Reel
+     * Click or tap anywhere on the canvas to pause/resume cleanly.
+     */
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL DIMENSIONS & STRICT SPATIAL ARCHITECTURE (1080 x 1920)
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+
+      const ZONES = {
+        progressH: 4,
+
+        // Top Topic & Scene Header (x: 96..984px, maxW = 888px)
+        headerXMin: 96,
+        headerXMax: 984,
+        headerMaxW: 888,
+        headerLine1Y: 75,     // y: 52–98px
+        headerLine2Y: 126,    // y: 106–146px
+
+        // Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px, x: 96..984px)
+        subtitleXMin: 96,
+        subtitleXMax: 984,
+        subtitleMaxW: 888,
+        subtitleYMin: 215,
+        subtitleYMax: 415,
+
+        // Downward-Shifted Central 3D Focal Stage (x: 115..965px, y: 495..1650px)
+        stageXMin: 115,
+        stageXMax: 965,
+        stageYMin: 495,
+        stageYMax: 1650,
+        stageW: 850,          // 965 - 115
+        stageH: 1155,         // 1650 - 495
+        stageCenterX: 540,
+        stageCenterY: 1070
+      };
+
+      const FONT_STACK = '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+      const MONO_STACK = '"JetBrains Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace';
+
+      // =========================================================================
+      // 2. MASTER 16-SECOND SEAMLESS LOOP & SCENE DEFINITIONS
+      // =========================================================================
+      const LOOP_DURATION = 16.0;
+
+      const SCENES = [
+        {
+          id: 1,
+          start: 0.0,
+          end: 4.0,
+          label: 'Scene 01 · LiDAR Target Lock',
+          subtitle: 'Autonomous chaser satellites track tumbling orbital debris using precision 3D LiDAR.'
+        },
+        {
+          id: 2,
+          start: 4.0,
+          end: 8.0,
+          label: 'Scene 02 · Spin Synchronization',
+          subtitle: 'Cold-gas thrusters match the target spin rate before deploying the capture net.'
+        },
+        {
+          id: 3,
+          start: 8.0,
+          end: 12.0,
+          label: 'Scene 03 · Geodesic Net Capture',
+          subtitle: 'A weighted Kevlar tether mesh wraps the derelict stage and secures every axis.'
+        },
+        {
+          id: 4,
+          start: 12.0,
+          end: 16.0,
+          label: 'Scene 04 · Controlled Deorbit',
+          subtitle: 'Sustained retrograde thrust guides the captured debris safely into atmospheric burnup.'
+        }
+      ];
+
+      // =========================================================================
+      // 3. CANVAS SETUP & HIGH-DPI RESPONSIVE VIEWPORT SCALING
+      // =========================================================================
+      const canvas = document.getElementById('orbitalCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      let dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const targetRatio = LOGICAL_W / LOGICAL_H;
+        const windowRatio = vw / vh;
+
+        let displayW, displayH;
+        if (windowRatio < targetRatio) {
+          displayW = vw;
+          displayH = vw / targetRatio;
+        } else {
+          displayH = vh;
+          displayW = vh * targetRatio;
+        }
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.style.width = `${Math.floor(displayW)}px`;
+        canvas.style.height = `${Math.floor(displayH)}px`;
+        canvas.width = Math.round(LOGICAL_W * dpr);
+        canvas.height = Math.round(LOGICAL_H * dpr);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 4. DETERMINISTIC MATH, EASING & 3D VECTOR ALGEBRA
+      // =========================================================================
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function smoothstep(e0, e1, x) {
+        const t = clamp((x - e0) / (e1 - e0), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      function easeOutCubic(t) {
+        const p = clamp(t, 0, 1) - 1;
+        return p * p * p + 1;
+      }
+
+      function easeInOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function hash1(n) {
+        const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+        return s - Math.floor(s);
+      }
+
+      // 3D Vector Helpers
+      function v3(x, y, z) {
+        return { x, y, z };
+      }
+
+      function vAdd(a, b) {
+        return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z };
+      }
+
+      function vSub(a, b) {
+        return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
+      }
+
+      function vScale(a, s) {
+        return { x: a.x * s, y: a.y * s, z: a.z * s };
+      }
+
+      function vDot(a, b) {
+        return a.x * b.x + a.y * b.y + a.z * b.z;
+      }
+
+      function vCross(a, b) {
+        return {
+          x: a.y * b.z - a.z * b.y,
+          y: a.z * b.x - a.x * b.z,
+          z: a.x * b.y - a.y * b.x
+        };
+      }
+
+      function vNorm(a) {
+        const l = Math.hypot(a.x, a.y, a.z) || 1;
+        return { x: a.x / l, y: a.y / l, z: a.z / l };
+      }
+
+      // Euler XYZ Rotation
+      function rotate3D(p, rx, ry, rz) {
+        let x = p.x, y = p.y, z = p.z;
+        if (rx !== 0) {
+          const c = Math.cos(rx), s = Math.sin(rx);
+          const ny = y * c - z * s;
+          const nz = y * s + z * c;
+          y = ny; z = nz;
+        }
+        if (ry !== 0) {
+          const c = Math.cos(ry), s = Math.sin(ry);
+          const nx = x * c + z * s;
+          const nz = -x * s + z * c;
+          x = nx; z = nz;
+        }
+        if (rz !== 0) {
+          const c = Math.cos(rz), s = Math.sin(rz);
+          const nx = x * c - y * s;
+          const ny = x * s + y * c;
+          x = nx; y = ny;
+        }
+        return { x, y, z };
+      }
+
+      // =========================================================================
+      // 5. PERSPECTIVE 3D CAMERA & PAINTER'S-ALGORITHM RENDER PIPELINE
+      // =========================================================================
+      class Camera3D {
+        constructor() {
+          this.yaw = 0.42;
+          this.pitch = 0.28;
+          this.distance = 860;
+          this.focal = 980;
+          this.panX = 0;
+          this.panY = 0;
+        }
+
+        /**
+         * Transforms a world-space point into view-space and projects to 2D canvas coordinates
+         * strictly clamped inside ZONES.stageXMin..stageXMax, ZONES.stageYMin..stageYMax.
+         */
+        project(worldPt, clampToStage = true) {
+          // Translate relative to pan target
+          let p = {
+            x: worldPt.x - this.panX,
+            y: worldPt.y - this.panY,
+            z: worldPt.z
+          };
+
+          // Orbit camera: inverse yaw around Y, then inverse pitch around X
+          const cy = Math.cos(-this.yaw), sy = Math.sin(-this.yaw);
+          const x1 = p.x * cy + p.z * sy;
+          const z1 = -p.x * sy + p.z * cy;
+          const y1 = p.y;
+
+          const cp = Math.cos(-this.pitch), sp = Math.sin(-this.pitch);
+          const y2 = y1 * cp - z1 * sp;
+          const z2 = y1 * sp + z1 * cp;
+          const x2 = x1;
+
+          // Camera sits at -distance looking toward +Z
+          const viewZ = Math.max(120, z2 + this.distance);
+          const scale = this.focal / viewZ;
+
+          let sx = ZONES.stageCenterX + x2 * scale;
+          let sy2 = ZONES.stageCenterY + y2 * scale;
+
+          if (clampToStage) {
+            sx = clamp(sx, ZONES.stageXMin + 6, ZONES.stageXMax - 6);
+            sy2 = clamp(sy2, ZONES.stageYMin + 6, ZONES.stageYMax - 6);
+          }
+
+          return {
+            x: sx,
+            y: sy2,
+            z: viewZ,
+            scale,
+            viewPt: { x: x2, y: y2, z: viewZ }
+          };
+        }
+      }
+
+      // Directional Solar Key Light & Rim Light in World Space
+      const SUN_DIR = vNorm(v3(-0.62, -0.58, -0.53));
+      const RIM_DIR = vNorm(v3(0.72, 0.35, 0.60));
+
+      function shadeRGB(baseRGB, normal, alpha = 1.0, specPower = 18, specBoost = 0.35) {
+        const n = vNorm(normal);
+        const ndotl = Math.max(0, vDot(n, SUN_DIR));
+        const rim = Math.max(0, vDot(n, RIM_DIR));
+
+        // Ambient + Diffuse + Specular + Rim
+        const ambient = 0.24;
+        const diffuse = ndotl * 0.68;
+        const spec = Math.pow(ndotl, specPower) * specBoost;
+        const rimGlow = Math.pow(rim, 3.0) * 0.22;
+
+        const r = clamp(Math.round(baseRGB[0] * (ambient + diffuse) + 255 * spec + 70 * rimGlow), 0, 255);
+        const g = clamp(Math.round(baseRGB[1] * (ambient + diffuse) + 250 * spec + 185 * rimGlow), 0, 255);
+        const b = clamp(Math.round(baseRGB[2] * (ambient + diffuse) + 245 * spec + 255 * rimGlow), 0, 255);
+
+        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      }
+
+      // =========================================================================
+      // 6. PROCEDURAL 3D POLYGONAL SPACECRAFT & DEBRIS MESH GENERATORS
+      // =========================================================================
+      /**
+       * Pushes a transformed 3D polygon face into the scene's depth-sorted render list
+       */
+      function submitMeshFaces(facesOut, camera, localVerts, polyDefs, transformFn) {
+        const worldVerts = localVerts.map(transformFn);
+        const projVerts = worldVerts.map(w => camera.project(w, true));
+
+        for (let i = 0; i < polyDefs.length; i++) {
+          const def = polyDefs[i];
+          const idx = def.indices;
+          const w0 = worldVerts[idx[0]];
+          const w1 = worldVerts[idx[1]];
+          const w2 = worldVerts[idx[2]];
+
+          // Face normal via cross product
+          const e1 = vSub(w1, w0);
+          const e2 = vSub(w2, w0);
+          const normal = vNorm(vCross(e1, e2));
+
+          // Average depth for painter's sort
+          let zSum = 0;
+          const pts2D = [];
+          for (let k = 0; k < idx.length; k++) {
+            const pv = projVerts[idx[k]];
+            zSum += pv.z;
+            pts2D.push(pv);
+          }
+          const avgZ = zSum / idx.length;
+
+          // Backface check in screen space (optional for double-sided solar panels)
+          if (!def.doubleSided && pts2D.length >= 3) {
+            const ax = pts2D[1].x - pts2D[0].x;
+            const ay = pts2D[1].y - pts2D[0].y;
+            const bx = pts2D[2].x - pts2D[0].x;
+            const by = pts2D[2].y - pts2D[0].y;
+            // Depending on winding, cull backfacing polygons
+            if (ax * by - ay * bx < 0) continue;
+          }
+
+          facesOut.push({
+            type: 'poly',
+            z: avgZ,
+            pts: pts2D,
+            normal,
+            rgb: def.rgb,
+            alpha: def.alpha ?? 1.0,
+            stroke: def.stroke ?? 'rgba(148, 210, 255, 0.25)',
+            lineWidth: def.lineWidth ?? 1.1,
+            specPower: def.specPower ?? 18,
+            specBoost: def.specBoost ?? 0.35
+          });
+        }
+      }
+
+      /**
+       * Builds & submits the 3D Octagonal Gold-Foil Chaser Satellite with Solar Wings & LiDAR Dome
+       */
+      function buildChaserSatellite3D(facesOut, camera, pos, rot, wingDeploy = 1.0, thrusterGlow = 0.0) {
+        const xform = (v) => vAdd(rotate3D(v, rot.x, rot.y, rot.z), pos);
+
+        // 1. Octagonal Multi-Layer Insulation (MLI) Gold-Foil Spacecraft Bus
+        const sides = 8;
+        const rBus = 44;
+        const hBus = 54;
+        const busVerts = [];
+        for (let i = 0; i < sides; i++) {
+          const a = (i / sides) * Math.PI * 2 + Math.PI / 8;
+          busVerts.push(v3(Math.cos(a) * rBus, -hBus, Math.sin(a) * rBus)); // top ring 0..7
+        }
+        for (let i = 0; i < sides; i++) {
+          const a = (i / sides) * Math.PI * 2 + Math.PI / 8;
+          busVerts.push(v3(Math.cos(a) * rBus, hBus, Math.sin(a) * rBus));  // bottom ring 8..15
+        }
+
+        const busPolys = [];
+        // Top & bottom octagonal caps (titanium dark slate)
+        busPolys.push({
+          indices: [0, 7, 6, 5, 4, 3, 2, 1],
+          rgb: [58, 72, 96],
+          stroke: 'rgba(56, 189, 248, 0.45)',
+          specBoost: 0.45
+        });
+        busPolys.push({
+          indices: [8, 9, 10, 11, 12, 13, 14, 15],
+          rgb: [45, 56, 78],
+          stroke: 'rgba(56, 189, 248, 0.35)'
+        });
+        // 8 Gold-foil side facets
+        for (let i = 0; i < sides; i++) {
+          const n = (i + 1) % sides;
+          busPolys.push({
+            indices: [i, n, n + 8, i + 8],
+            rgb: i % 2 === 0 ? [232, 178, 56] : [206, 150, 38],
+            stroke: 'rgba(254, 243, 199, 0.42)',
+            specPower: 14,
+            specBoost: 0.55
+          });
+        }
+        submitMeshFaces(facesOut, camera, busVerts, busPolys, xform);
+
+        // 2. Forward Parabolic LiDAR Sensor Dome (+X nose face)
+        const domeVerts = [
+          v3(rBus + 24, 0, 0),          // 0: apex
+          v3(rBus, -18, -18),           // 1
+          v3(rBus, -18, 18),            // 2
+          v3(rBus, 18, 18),             // 3
+          v3(rBus, 18, -18)             // 4
+        ];
+        const domePolys = [
+          { indices: [0, 2, 1], rgb: [56, 189, 248], stroke: '#e0f2fe', specBoost: 0.8 },
+          { indices: [0, 3, 2], rgb: [14, 165, 233], stroke: '#e0f2fe', specBoost: 0.8 },
+          { indices: [0, 4, 3], rgb: [56, 189, 248], stroke: '#e0f2fe', specBoost: 0.8 },
+          { indices: [0, 1, 4], rgb: [2, 132, 199], stroke: '#e0f2fe', specBoost: 0.8 }
+        ];
+        submitMeshFaces(facesOut, camera, domeVerts, domePolys, xform);
+
+        // 3. Articulated Solar Array Wings (-Z and +Z yokes)
+        const span = 148 * clamp(wingDeploy, 0.25, 1.0);
+        const chord = 30;
+        const wingTilt = 0.26;
+        for (const side of [-1, 1]) {
+          const zStart = side * (rBus + 10);
+          const zEnd = side * (rBus + 10 + span);
+          const zMid = (zStart + zEnd) * 0.5;
+          const dy = Math.sin(wingTilt) * chord;
+          const dx = Math.cos(wingTilt) * chord;
+
+          // Inner & outer photovoltaic sub-panels
+          const panelVerts = [
+            v3(-dx, -dy, zStart),
+            v3(dx, dy, zStart),
+            v3(dx, dy, zMid - 4),
+            v3(-dx, -dy, zMid - 4),
+
+            v3(-dx, -dy, zMid + 4),
+            v3(dx, dy, zMid + 4),
+            v3(dx, dy, zEnd),
+            v3(-dx, -dy, zEnd)
+          ];
+          const panelPolys = [
+            {
+              indices: [0, 1, 2, 3],
+              rgb: [24, 98, 184],
+              stroke: 'rgba(125, 211, 252, 0.75)',
+              lineWidth: 1.4,
+              doubleSided: true,
+              specPower: 24,
+              specBoost: 0.65
+            },
+            {
+              indices: [4, 5, 6, 7],
+              rgb: [30, 115, 212],
+              stroke: 'rgba(125, 211, 252, 0.75)',
+              lineWidth: 1.4,
+              doubleSided: true,
+              specPower: 24,
+              specBoost: 0.65
+            }
+          ];
+          submitMeshFaces(facesOut, camera, panelVerts, panelPolys, xform);
+        }
+
+        // 4. Aft Main Thruster Bell (-X rear face) & Volumetric Plume
+        const bellVerts = [
+          v3(-rBus, -14, -14),
+          v3(-rBus, -14, 14),
+          v3(-rBus, 14, 14),
+          v3(-rBus, 14, -14),
+          v3(-rBus - 22, -22, -22),
+          v3(-rBus - 22, -22, 22),
+          v3(-rBus - 22, 22, 22),
+          v3(-rBus - 22, 22, -22)
+        ];
+        const bellPolys = [
+          { indices: [0, 1, 5, 4], rgb: [71, 85, 105], stroke: '#94a3b8' },
+          { indices: [1, 2, 6, 5], rgb: [51, 65, 85], stroke: '#94a3b8' },
+          { indices: [2, 3, 7, 6], rgb: [71, 85, 105], stroke: '#94a3b8' },
+          { indices: [3, 0, 4, 7], rgb: [51, 65, 85], stroke: '#94a3b8' }
+        ];
+        submitMeshFaces(facesOut, camera, bellVerts, bellPolys, xform);
+
+        if (thrusterGlow > 0.02) {
+          const nozzleWorld = xform(v3(-rBus - 22, 0, 0));
+          const plumeTipWorld = xform(v3(-rBus - 22 - 145 * thrusterGlow, 0, 0));
+          const pNozzle = camera.project(nozzleWorld, true);
+          const pTip = camera.project(plumeTipWorld, true);
+          facesOut.push({
+            type: 'plume',
+            z: pNozzle.z - 5,
+            p0: pNozzle,
+            p1: pTip,
+            intensity: thrusterGlow
+          });
+        }
+      }
+
+      /**
+       * Builds & submits the Tumbling 3D Derelict Rocket Upper-Stage Cylinder
+       */
+      function buildDerelictRocketStage3D(facesOut, camera, pos, rot, captureTint = 0.0) {
+        const xform = (v) => vAdd(rotate3D(v, rot.x, rot.y, rot.z), pos);
+
+        const segs = 12;
+        const radius = 48;
+        const halfLen = 96;
+
+        // 3 rings along X axis: aft (-halfLen), mid-band (+15), forward (+halfLen)
+        const ringXs = [-halfLen, 18, halfLen];
+        const verts = [];
+        for (let r = 0; r < ringXs.length; r++) {
+          const rx = ringXs[r];
+          const rad = r === 2 ? radius * 0.84 : radius; // tapered forward interstage
+          for (let i = 0; i < segs; i++) {
+            const a = (i / segs) * Math.PI * 2;
+            verts.push(v3(rx, Math.cos(a) * rad, Math.sin(a) * rad));
+          }
+        }
+
+        const polys = [];
+        // Aft bulkhead & forward docking ring
+        const aftCap = [];
+        const fwdCap = [];
+        for (let i = 0; i < segs; i++) {
+          aftCap.push(segs - 1 - i);
+          fwdCap.push(segs * 2 + i);
+        }
+        polys.push({ indices: aftCap, rgb: [52, 62, 80], stroke: 'rgba(148, 163, 184, 0.4)' });
+        polys.push({ indices: fwdCap, rgb: [74, 88, 112], stroke: 'rgba(226, 232, 240, 0.5)' });
+
+        // Cylinder barrel panels (brushed aluminum + coral-orange thermal tank stripe)
+        for (let i = 0; i < segs; i++) {
+          const n = (i + 1) % segs;
+          // Aft tank section (brushed silver-slate aluminum)
+          polys.push({
+            indices: [i, n, segs + n, segs + i],
+            rgb: i % 2 === 0 ? [176, 188, 206] : [148, 162, 184],
+            stroke: 'rgba(226, 232, 240, 0.32)',
+            specPower: 22,
+            specBoost: 0.55
+          });
+          // Forward cryogenic band (vivid coral-orange thermal insulation)
+          polys.push({
+            indices: [segs + i, segs + n, segs * 2 + n, segs * 2 + i],
+            rgb: [244, 104, 66],
+            stroke: 'rgba(254, 215, 170, 0.45)',
+            specPower: 16,
+            specBoost: 0.45
+          });
+        }
+
+        // Aft derelict engine nozzle cone (-X)
+        const nozStart = verts.length;
+        for (let i = 0; i < segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          verts.push(v3(-halfLen, Math.cos(a) * 20, Math.sin(a) * 20));
+        }
+        for (let i = 0; i < segs; i++) {
+          const a = (i / segs) * Math.PI * 2;
+          verts.push(v3(-halfLen - 34, Math.cos(a) * 32, Math.sin(a) * 32));
+        }
+        for (let i = 0; i < segs; i++) {
+          const n = (i + 1) % segs;
+          polys.push({
+            indices: [nozStart + i, nozStart + n, nozStart + segs + n, nozStart + segs + i],
+            rgb: [64, 74, 92],
+            stroke: 'rgba(148, 163, 184, 0.45)',
+            doubleSided: true
+          });
+        }
+
+        submitMeshFaces(facesOut, camera, verts, polys, xform);
+
+        // Return 8 surface anchor points for the geodesic capture net to cinch onto
+        const anchors = [];
+        for (const ax of [-68, -12, 42, 82]) {
+          for (const ang of [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]) {
+            anchors.push(xform(v3(ax, Math.cos(ang) * (radius + 6), Math.sin(ang) * (radius + 6))));
+          }
+        }
+        return anchors;
+      }
+
+      /**
+       * Renders the 3D Expanding & Cinching Geodesic Capture Net + Electrodynamic Tether
+       */
+      function renderGeodesicCaptureNet(ctx, camera, chaserNoseWorld, debrisPosWorld, debrisRot, deployProgress, cinchProgress) {
+        if (deployProgress <= 0.01) return;
+
+        const rings = 5;
+        const spokes = 12;
+        const netNodes = [];
+
+        // Main electrodynamic tether line from chaser nose to apex of capture net
+        const netApexWorld = lerpVec3(
+          chaserNoseWorld,
+          vAdd(debrisPosWorld, rotate3D(v3(-118, 0, 0), debrisRot.x, debrisRot.y, debrisRot.z)),
+          easeOutCubic(clamp(deployProgress * 1.25, 0, 1))
+        );
+
+        const pNose = camera.project(chaserNoseWorld, true);
+        const pApex = camera.project(netApexWorld, true);
+
+        ctx.save();
+        // Glowing cyan-emerald main tether cable
+        ctx.strokeStyle = cinchProgress > 0.4 ? '#34d399' : '#38bdf8';
+        ctx.lineWidth = 3.2;
+        ctx.shadowColor = cinchProgress > 0.4 ? '#10b981' : '#0ea5e9';
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(pNose.x, pNose.y);
+        ctx.lineTo(pApex.x, pApex.y);
+        ctx.stroke();
+        ctx.restore();
+
+        // Build 3D geodesic lattice nodes wrapping over the cylindrical rocket body
+        const radiusOpen = 115;
+        const radiusLocked = 53;
+        const currentRad = lerp(radiusOpen, radiusLocked, easeInOutCubic(cinchProgress));
+
+        for (let r = 0; r < rings; r++) {
+          const ringFrac = r / (rings - 1);
+          const ringReach = clamp((deployProgress - ringFrac * 0.28) / 0.72, 0, 1);
+          if (ringReach <= 0.01) continue;
+
+          const row = [];
+          // Local X along rocket axis from aft (-105) to forward (+95)
+          const localX = lerp(-108, 92, ringFrac * easeOutCubic(ringReach));
+          // Taper front & back rings around rocket endcaps
+          const capTaper = (r === 0 || r === rings - 1) ? 0.78 : 1.0;
+          const rRing = currentRad * capTaper * (0.4 + 0.6 * easeOutCubic(ringReach));
+
+          for (let s = 0; s < spokes; s++) {
+            const twist = (r % 2) * (Math.PI / spokes);
+            const ang = (s / spokes) * Math.PI * 2 + twist;
+            const localPt = v3(localX, Math.cos(ang) * rRing, Math.sin(ang) * rRing);
+            const targetWorld = vAdd(debrisPosWorld, rotate3D(localPt, debrisRot.x, debrisRot.y, debrisRot.z));
+            const curWorld = lerpVec3(netApexWorld, targetWorld, easeOutCubic(ringReach));
+            row.push(camera.project(curWorld, true));
+          }
+          netNodes.push(row);
+        }
+
+        ctx.save();
+        const lockedColor = cinchProgress > 0.55 ? 'rgba(52, 211, 153, 0.88)' : 'rgba(56, 189, 248, 0.82)';
+        ctx.strokeStyle = lockedColor;
+        ctx.lineWidth = 1.9;
+
+        // Connect circumferential rings & diagonal geodesic triangles
+        for (let r = 0; r < netNodes.length; r++) {
+          const row = netNodes[r];
+          for (let s = 0; s < row.length; s++) {
+            const pA = row[s];
+            const pB = row[(s + 1) % row.length];
+            ctx.beginPath();
+            ctx.moveTo(pA.x, pA.y);
+            ctx.lineTo(pB.x, pB.y);
+            ctx.stroke();
+
+            if (r === 0) {
+              // Bridle lines to apex
+              ctx.beginPath();
+              ctx.moveTo(pApex.x, pApex.y);
+              ctx.lineTo(pA.x, pA.y);
+              ctx.stroke();
+            } else {
+              const prevRow = netNodes[r - 1];
+              const pPrev1 = prevRow[s];
+              const pPrev2 = prevRow[(s + 1) % prevRow.length];
+              ctx.beginPath();
+              ctx.moveTo(pPrev1.x, pPrev1.y);
+              ctx.lineTo(pA.x, pA.y);
+              ctx.lineTo(pPrev2.x, pPrev2.y);
+              ctx.stroke();
+            }
+          }
+        }
+
+        // Render weighted capture mass-nodes at outer rim & lock intersections
+        for (let r = 0; r < netNodes.length; r++) {
+          const row = netNodes[r];
+          const isRim = r === netNodes.length - 1;
+          for (let s = 0; s < row.length; s++) {
+            if (!isRim && s % 2 !== 0) continue;
+            const pt = row[s];
+            ctx.fillStyle = cinchProgress > 0.55 ? '#10b981' : '#f59e0b';
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, isRim ? 4.8 : 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      function lerpVec3(a, b, t) {
+        return {
+          x: lerp(a.x, b.x, t),
+          y: lerp(a.y, b.y, t),
+          z: lerp(a.z, b.z, t)
+        };
+      }
+
+      // =========================================================================
+      // 7. DEEP SPACE ATMOSPHERE, 3D ORBITAL GRID FLOOR & TOP KARAOKE CHROME
+      // =========================================================================
+      function renderDeepSpaceBackdrop(ctx, elapsed) {
+        // Rich obsidian-indigo radial space gradient (#060A14 to #0E162B)
+        const bgGrad = ctx.createRadialGradient(
+          ZONES.stageCenterX, ZONES.stageCenterY, 90,
+          ZONES.stageCenterX, ZONES.stageCenterY, 1280
+        );
+        bgGrad.addColorStop(0.0, '#111d3a');
+        bgGrad.addColorStop(0.45, '#090f20');
+        bgGrad.addColorStop(1.0, '#04070f');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Subtle atmospheric nebula glow behind central 3D stage
+        const nebGrad = ctx.createRadialGradient(
+          ZONES.stageCenterX, ZONES.stageCenterY + 40, 40,
+          ZONES.stageCenterX, ZONES.stageCenterY + 40, 480
+        );
+        nebGrad.addColorStop(0.0, 'rgba(56, 189, 248, 0.13)');
+        nebGrad.addColorStop(0.55, 'rgba(139, 92, 246, 0.06)');
+        nebGrad.addColorStop(1.0, 'rgba(6, 10, 20, 0.0)');
+        ctx.fillStyle = nebGrad;
+        ctx.fillRect(0, 440, LOGICAL_W, 1260);
+
+        // Deterministic multi-layer parallax starfield
+        ctx.save();
+        for (let i = 0; i < 95; i++) {
+          const sx = hash1(i * 17.3) * LOGICAL_W;
+          const sy = hash1(i * 31.7) * LOGICAL_H;
+          const layer = (i % 3) + 1;
+          const driftX = (elapsed * 6 * layer) % LOGICAL_W;
+          const px = (sx + driftX) % LOGICAL_W;
+          const twinkle = 0.35 + 0.65 * Math.abs(Math.sin(elapsed * 2.2 + i));
+          const rad = layer === 3 ? 2.1 : layer === 2 ? 1.4 : 0.9;
+
+          ctx.fillStyle = i % 7 === 0 ? `rgba(125, 211, 252, ${twinkle})` : `rgba(241, 245, 249, ${twinkle * 0.75})`;
+          ctx.beginPath();
+          ctx.arc(px, sy, rad, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Subtle HUD stage corner brackets framing y: 495..1650, x: 115..965
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+        ctx.lineWidth = 2.0;
+        const bLen = 28;
+        const x0 = ZONES.stageXMin, x1 = ZONES.stageXMax;
+        const y0 = ZONES.stageYMin, y1 = ZONES.stageYMax;
+
+        // Top-left & Top-right
+        ctx.beginPath();
+        ctx.moveTo(x0, y0 + bLen); ctx.lineTo(x0, y0); ctx.lineTo(x0 + bLen, y0);
+        ctx.moveTo(x1 - bLen, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + bLen);
+        // Bottom-left & Bottom-right
+        ctx.moveTo(x0, y1 - bLen); ctx.lineTo(x0, y1); ctx.lineTo(x0 + bLen, y1);
+        ctx.moveTo(x1 - bLen, y1); ctx.lineTo(x1, y1); ctx.lineTo(x1, y1 - bLen);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      /**
+       * Renders Top Progress Hairline (y: 0..4px), Topic & Scene Header (y: 52..146px),
+       * and Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px).
+       */
+      function renderTopChromeAndSubtitles(ctx, elapsed, currentScene) {
+        // 1. Top Progress Hairline (y: 0..4px)
+        const globalProg = clamp(elapsed / LOOP_DURATION, 0, 1);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+        ctx.fillRect(0, 0, LOGICAL_W, ZONES.progressH);
+
+        const progGrad = ctx.createLinearGradient(0, 0, LOGICAL_W, 0);
+        progGrad.addColorStop(0.0, '#38bdf8');
+        progGrad.addColorStop(0.5, '#a855f7');
+        progGrad.addColorStop(1.0, '#fb7185');
+        ctx.fillStyle = progGrad;
+        ctx.fillRect(0, 0, LOGICAL_W * globalProg, ZONES.progressH);
+
+        // 2. Top Topic & Scene Header (strictly inside x: 96..984px)
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // Line 1: Topic Name (y: 52–98px -> center y: 75)
+        const topicText = 'ORBITAL DEBRIS CAPTURE';
+        let topicSize = 37;
+        ctx.font = `900 ${topicSize}px ${FONT_STACK}`;
+        while (ctx.measureText(topicText).width > ZONES.headerMaxW && topicSize > 24) {
+          topicSize -= 1;
+          ctx.font = `900 ${topicSize}px ${FONT_STACK}`;
+        }
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(topicText, LOGICAL_W * 0.5, ZONES.headerLine1Y);
+
+        // Line 2: Simple Scene Number & Name (y: 106–146px -> center y: 126)
+        const sceneText = currentScene.label;
+        let sceneSize = 25;
+        ctx.font = `600 ${sceneSize}px ${FONT_STACK}`;
+        while (ctx.measureText(sceneText).width > ZONES.headerMaxW && sceneSize > 18) {
+          sceneSize -= 1;
+          ctx.font = `600 ${sceneSize}px ${FONT_STACK}`;
+        }
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText(sceneText, LOGICAL_W * 0.5, ZONES.headerLine2Y);
+
+        // Subtle telemetry separator rule in spacing gap (y: 174px)
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(ZONES.headerXMin + 80, 174);
+        ctx.lineTo(ZONES.headerXMax - 80, 174);
+        ctx.stroke();
+        ctx.restore();
+
+        // 3. Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px, x: 96..984px)
+        renderKineticKaraokeSubtitles(ctx, elapsed, currentScene);
+      }
+
+      /**
+       * Renders strictly 1–2 lines of bold geometric typography ([42px..56px])
+       * inside x: 96..984px (maxWidth 888px) with word-by-word karaoke sweep.
+       */
+      function renderKineticKaraokeSubtitles(ctx, elapsed, scene) {
+        const words = scene.subtitle.split(' ');
+        const sceneDur = scene.end - scene.start;
+        const sceneLocal = clamp(elapsed - scene.start, 0, sceneDur);
+        const sceneNorm = clamp(sceneLocal / sceneDur, 0, 1);
+
+        const activeCursor = sceneNorm * (words.length + 0.35);
+
+        let fontSize = 50;
+        let lines = [];
+
+        while (fontSize >= 42) {
+          ctx.font = `800 ${fontSize}px ${FONT_STACK}`;
+          let bestSplit = Math.ceil(words.length / 2);
+          let bestDiff = Infinity;
+
+          for (let s = 1; s < words.length; s++) {
+            const l1 = words.slice(0, s).join(' ');
+            const l2 = words.slice(s).join(' ');
+            const w1 = ctx.measureText(l1).width;
+            const w2 = ctx.measureText(l2).width;
+            if (w1 <= ZONES.subtitleMaxW && w2 <= ZONES.subtitleMaxW) {
+              const diff = Math.abs(w1 - w2);
+              if (diff < bestDiff) {
+                bestDiff = diff;
+                bestSplit = s;
+              }
+            }
+          }
+
+          const line1 = words.slice(0, bestSplit);
+          const line2 = words.slice(bestSplit);
+          if (
+            ctx.measureText(line1.join(' ')).width <= ZONES.subtitleMaxW &&
+            ctx.measureText(line2.join(' ')).width <= ZONES.subtitleMaxW
+          ) {
+            lines = [line1, line2];
+            break;
+          }
+          fontSize -= 2;
+        }
+
+        if (lines.length === 0) {
+          fontSize = 42;
+          const mid = Math.ceil(words.length / 2);
+          lines = [words.slice(0, mid), words.slice(mid)];
+        }
+
+        ctx.save();
+        ctx.font = `800 ${fontSize}px ${FONT_STACK}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+
+        const spaceW = ctx.measureText(' ').width;
+        const lineHeight = fontSize * 1.36;
+        const zoneMidY = (ZONES.subtitleYMin + ZONES.subtitleYMax) * 0.5;
+        const startY = zoneMidY - lineHeight * 0.5;
+
+        let globalWordIdx = 0;
+        for (let lIdx = 0; lIdx < lines.length; lIdx++) {
+          const lineWords = lines[lIdx];
+          const lineText = lineWords.join(' ');
+          const lineW = ctx.measureText(lineText).width;
+          let cursorX = LOGICAL_W * 0.5 - lineW * 0.5;
+          const lineY = startY + lIdx * lineHeight;
+
+          for (let wIdx = 0; wIdx < lineWords.length; wIdx++) {
+            const word = lineWords[wIdx];
+            const wordW = ctx.measureText(word).width;
+            const wordProg = clamp(activeCursor - globalWordIdx, 0, 1);
+            const isCurrent = activeCursor >= globalWordIdx && activeCursor < globalWordIdx + 1.0;
+
+            const popScale = isCurrent ? 1.0 + Math.sin(wordProg * Math.PI) * 0.04 : 1.0;
+
+            ctx.save();
+            ctx.translate(cursorX + wordW * 0.5, lineY);
+            ctx.scale(popScale, popScale);
+            ctx.translate(-wordW * 0.5, 0);
+
+            // Glowing cyan/amber highlight pill behind currently active word
+            if (isCurrent) {
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+              ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.roundRect(-8, -fontSize * 0.56, wordW + 16, fontSize * 1.12, 10);
+              ctx.fill();
+              ctx.stroke();
+            }
+
+            // Base word fill
+            ctx.fillStyle = wordProg >= 1.0 ? '#e0f2fe' : 'rgba(226, 232, 240, 0.42)';
+            ctx.fillText(word, 0, 0);
+
+            // Progressive karaoke highlight sweep
+            if (wordProg > 0 && wordProg < 1) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(-4, -fontSize * 0.7, (wordW + 8) * wordProg, fontSize * 1.4);
+              ctx.clip();
+              ctx.fillStyle = '#38bdf8';
+              ctx.fillText(word, 0, 0);
+              ctx.restore();
+            } else if (isCurrent) {
+              ctx.fillStyle = '#fbbf24';
+              ctx.fillText(word, 0, 0);
+            }
+
+            // Glowing underline bar under active/spoken word
+            if (wordProg > 0.05) {
+              const uY = fontSize * 0.54;
+              ctx.fillStyle = isCurrent ? '#fbbf24' : '#38bdf8';
+              ctx.fillRect(0, uY, wordW * wordProg, isCurrent ? 3.8 : 2.4);
+            }
+
+            ctx.restore();
+            cursorX += wordW + spaceW;
+            globalWordIdx++;
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. 3D ORBITAL GRID PLANE, LIDAR CONE, THRUSTER PULSES & CALLOUT BADGES
+      // =========================================================================
+      function renderOrbitalCoordinateGrid3D(ctx, camera, elapsed) {
+        ctx.save();
+        const gridY = 230;
+        const halfExtent = 340;
+        const step = 68;
+        const scroll = (elapsed * 38) % step;
+
+        ctx.lineWidth = 1.2;
+
+        // Lines parallel to Z
+        for (let gx = -halfExtent; gx <= halfExtent; gx += step) {
+          const p0 = camera.project(v3(gx, gridY, -halfExtent), true);
+          const p1 = camera.project(v3(gx, gridY, halfExtent), true);
+          const distFade = 1 - Math.abs(gx) / (halfExtent * 1.15);
+          ctx.strokeStyle = `rgba(56, 189, 248, ${0.22 * distFade})`;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+        }
+
+        // Lines parallel to X (scrolling to convey orbital velocity)
+        for (let gz = -halfExtent; gz <= halfExtent; gz += step) {
+          const wx = gz - scroll + step * 0.5;
+          if (wx < -halfExtent || wx > halfExtent) continue;
+          const p0 = camera.project(v3(wx, gridY, -halfExtent), true);
+          const p1 = camera.project(v3(wx, gridY, halfExtent), true);
+          const distFade = 1 - Math.abs(wx) / (halfExtent * 1.15);
+          ctx.strokeStyle = `rgba(129, 140, 248, ${0.22 * distFade})`;
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      /**
+       * Renders a volumetric cyan 3D LiDAR scan cone sweeping from chaser nose to debris
+       */
+      function renderLidarScanCone(ctx, camera, noseWorld, debrisWorld, sweepPhase, alpha = 1.0) {
+        if (alpha <= 0.01) return;
+        const pApex = camera.project(noseWorld, true);
+
+        const scanRings = 8;
+        const ringPoints = [];
+        for (let i = 0; i < scanRings; i++) {
+          const a = (i / scanRings) * Math.PI * 2 + sweepPhase;
+          const scanOffset = v3(
+            Math.sin(sweepPhase * 2 + i) * 35,
+            Math.cos(a) * 68,
+            Math.sin(a) * 68
+          );
+          const targetPt = vAdd(debrisWorld, scanOffset);
+          ringPoints.push(camera.project(targetPt, true));
+        }
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Volumetric translucent cone triangles
+        for (let i = 0; i < scanRings; i++) {
+          const p1 = ringPoints[i];
+          const p2 = ringPoints[(i + 1) % scanRings];
+          const grad = ctx.createLinearGradient(pApex.x, pApex.y, (p1.x + p2.x) * 0.5, (p1.y + p2.y) * 0.5);
+          grad.addColorStop(0.0, 'rgba(56, 189, 248, 0.36)');
+          grad.addColorStop(1.0, 'rgba(56, 189, 248, 0.04)');
+
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(pApex.x, pApex.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.closePath();
+          ctx.fill();
+
+          // Crisp laser scan ray
+          ctx.strokeStyle = 'rgba(125, 211, 252, 0.42)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(pApex.x, pApex.y);
+          ctx.lineTo(p1.x, p1.y);
+          ctx.stroke();
+
+          // Glowing LiDAR point-cloud sample dot on target surface
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.arc(p1.x, p1.y, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      /**
+       * Renders a 3D-tracked callout badge with elbow leader line and target reticle,
+       * strictly clamped so callouts never collide with each other or exit x:[115,965], y:[495,1650].
+       */
+      function renderTrackedCallout3D(ctx, target2D, boxX, boxY, title, value, accentColor = '#38bdf8', alpha = 1.0) {
+        if (alpha <= 0.02) return;
+
+        const boxW = 248;
+        const boxH = 64;
+        const cx = clamp(boxX, ZONES.stageXMin + 16, ZONES.stageXMax - boxW - 16);
+        const cy = clamp(boxY, ZONES.stageYMin + 16, ZONES.stageYMax - boxH - 16);
+
+        const attachX = target2D.x > cx + boxW * 0.5 ? cx + boxW : cx;
+        const attachY = cy + boxH * 0.5;
+        const elbowX = lerp(target2D.x, attachX, 0.52);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Target lock reticle around projected 3D anchor
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(target2D.x, target2D.y, 11, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = accentColor;
+        ctx.beginPath();
+        ctx.arc(target2D.x, target2D.y, 4.0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Elbow leader line
+        ctx.beginPath();
+        ctx.moveTo(target2D.x, target2D.y);
+        ctx.lineTo(elbowX, attachY);
+        ctx.lineTo(attachX, attachY);
+        ctx.stroke();
+
+        // Frosted obsidian telemetry badge
+        ctx.fillStyle = 'rgba(10, 16, 32, 0.88)';
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(cx, cy, boxW, boxH, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        // Left accent bar
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(cx + 2, cy + 10, 4, boxH - 20);
+
+        // Telemetry labels
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = `700 14px ${MONO_STACK}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(title, cx + 16, cy + 11);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = `800 19px ${MONO_STACK}`;
+        ctx.fillText(value, cx + 16, cy + 33);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. CENTRAL 3D FOCAL STAGE CHOREOGRAPHY (x: 115..965px, y: 495..1650px)
+      // =========================================================================
+      const camera = new Camera3D();
+
+      function renderCentral3DStage(ctx, elapsed, currentScene) {
+        ctx.save();
+        // Hard clip strictly inside x: 115..965, y: 495..1650 so zero vertices escape
+        ctx.beginPath();
+        ctx.rect(
+          ZONES.stageXMin,
+          ZONES.stageYMin,
+          ZONES.stageW,
+          ZONES.stageH
+        );
+        ctx.clip();
+
+        // Scene-interpolated Camera Orbit & Dolly + 3D Actor Kinematics
+        let chaserPos = v3(-145, -15, 0);
+        let chaserRot = v3(0.08, 0.0, 0.0);
+        let debrisPos = v3(125, 10, 0);
+        let debrisRot = v3(0.3, 0.4, 0.2);
+
+        let wingDeploy = 1.0;
+        let lidarAlpha = 0.0;
+        let coldGasPulse = 0.0;
+        let spinRingAlpha = 0.0;
+        let netDeploy = 0.0;
+        let netCinch = 0.0;
+        let mainThruster = 0.0;
+        let deorbitArcAlpha = 0.0;
+
+        // ---------------------------------------------------------------------
+        // SCENE 01 (00:00–04:00): LiDAR Target Lock
+        // ---------------------------------------------------------------------
+        if (currentScene.id === 1) {
+          const t = clamp(elapsed / 4.0, 0, 1);
+          const e = easeInOutCubic(t);
+
+          camera.yaw = lerp(0.55, 0.22, e);
+          camera.pitch = lerp(0.36, 0.24, e);
+          camera.distance = lerp(960, 810, e);
+          camera.panX = 0;
+          camera.panY = 0;
+
+          wingDeploy = easeOutCubic(clamp(t * 2.2, 0.35, 1.0));
+          chaserPos = v3(lerp(-185, -145, e), -12 + Math.sin(t * Math.PI * 2) * 8, 0);
+          chaserRot = v3(0.06, 0.0, Math.sin(t * Math.PI) * 0.04);
+
+          debrisPos = v3(lerp(155, 125, e), 12 - Math.sin(t * Math.PI * 2) * 8, 0);
+          debrisRot = v3(t * 3.8, t * 2.6, t * 1.9);
+
+          lidarAlpha = smoothstep(0.15, 0.4, t);
+        }
+
+        // ---------------------------------------------------------------------
+        // SCENE 02 (04:00–08:00): Spin Synchronization
+        // ---------------------------------------------------------------------
+        else if (currentScene.id === 2) {
+          const t = clamp((elapsed - 4.0) / 4.0, 0, 1);
+          const e = easeInOutCubic(t);
+
+          camera.yaw = lerp(0.22, -0.34, e);
+          camera.pitch = lerp(0.24, 0.32, e);
+          camera.distance = lerp(810, 790, e);
+          camera.panX = 0;
+          camera.panY = 0;
+
+          // Chaser rolls synchronously to match the derelict stage's spin axis
+          const syncRoll = t * Math.PI * 2.4;
+          chaserPos = v3(lerp(-145, -125, e), -8 + Math.cos(t * Math.PI * 2) * 10, 0);
+          chaserRot = v3(syncRoll, 0.0, 0.0);
+
+          debrisPos = v3(lerp(125, 110, e), 8 + Math.cos(t * Math.PI * 2) * 10, 0);
+          debrisRot = v3(3.8 + syncRoll, lerp(2.6, 0.0, e), lerp(1.9, 0.0, e));
+
+          lidarAlpha = 1.0 - smoothstep(0.0, 0.35, t);
+          coldGasPulse = Math.sin(t * Math.PI * 10) > 0 ? 1.0 : 0.35;
+          spinRingAlpha = smoothstep(0.1, 0.3, t);
+        }
+
+        // ---------------------------------------------------------------------
+        // SCENE 03 (08:00–12:00): Geodesic Net Capture
+        // ---------------------------------------------------------------------
+        else if (currentScene.id === 3) {
+          const t = clamp((elapsed - 8.0) / 4.0, 0, 1);
+          const e = easeInOutCubic(t);
+
+          camera.yaw = lerp(-0.34, 0.32, e);
+          camera.pitch = lerp(0.32, 0.22, e);
+          camera.distance = lerp(790, 770, e);
+          camera.panX = 0;
+          camera.panY = 0;
+
+          const coupledRoll = Math.PI * 2.4 + t * Math.PI * 1.1;
+          chaserPos = v3(-125, -4, 0);
+          chaserRot = v3(coupledRoll, 0.0, 0.0);
+
+          debrisPos = v3(lerp(110, 96, smoothstep(0.45, 0.95, t)), 4, 0);
+          debrisRot = v3(3.8 + coupledRoll, 0.0, 0.0);
+
+          netDeploy = smoothstep(0.04, 0.55, t);
+          netCinch = smoothstep(0.48, 0.92, t);
+        }
+
+        // ---------------------------------------------------------------------
+        // SCENE 04 (12:00–16:00): Controlled Deorbit & Seamless Loop Reset
+        // ---------------------------------------------------------------------
+        else {
+          const t = clamp((elapsed - 12.0) / 4.0, 0, 1);
+          // Smooth loop-back morph in final 0.7s (t: 0.82..1.0) so 16:00 matches 00:00 cleanly
+          const loopReset = smoothstep(0.82, 1.0, t);
+
+          camera.yaw = lerp(0.32, 0.55, easeInOutCubic(t));
+          camera.pitch = lerp(0.22, 0.36, easeInOutCubic(t));
+          camera.distance = lerp(lerp(770, 910, smoothstep(0.0, 0.65, t)), 960, loopReset);
+          camera.panX = 0;
+          camera.panY = 0;
+
+          const coupledRoll = Math.PI * 3.5 + t * Math.PI * 0.6;
+          const burnShiftX = Math.sin(smoothstep(0.0, 0.82, t) * Math.PI) * 32;
+          const burnDropY = Math.sin(smoothstep(0.0, 0.82, t) * Math.PI) * 28;
+
+          chaserPos = v3(lerp(-125 + burnShiftX, -185, loopReset), lerp(-4 + burnDropY, -12, loopReset), 0);
+          chaserRot = v3(lerp(coupledRoll, 0.08, loopReset), 0.0, lerp(-0.08, 0.0, loopReset));
+
+          debrisPos = v3(lerp(96 + burnShiftX, 155, loopReset), lerp(4 + burnDropY, 12, loopReset), 0);
+          debrisRot = v3(lerp(3.8 + coupledRoll, 0.0, loopReset), 0.0, lerp(-0.08, 0.0, loopReset));
+
+          netDeploy = 1.0 - loopReset;
+          netCinch = 1.0 - loopReset;
+          mainThruster = smoothstep(0.05, 0.25, t) * (1.0 - smoothstep(0.75, 0.92, t));
+          deorbitArcAlpha = smoothstep(0.1, 0.35, t) * (1.0 - loopReset);
+        }
+
+        // 1. Perspective 3D Orbital Coordinate Grid Plane below spacecraft
+        renderOrbitalCoordinateGrid3D(ctx, camera, elapsed);
+
+        // 2. Scene 04 Orbital Descent Trajectory Arc
+        if (deorbitArcAlpha > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = deorbitArcAlpha;
+          ctx.strokeStyle = '#fb7185';
+          ctx.lineWidth = 3.2;
+          ctx.setLineDash([10, 8]);
+          ctx.beginPath();
+          for (let s = 0; s <= 32; s++) {
+            const f = s / 32;
+            const arcPt = camera.project(v3(lerp(-240, 290, f), lerp(-40, 175, f * f), 0), true);
+            if (s === 0) ctx.moveTo(arcPt.x, arcPt.y);
+            else ctx.lineTo(arcPt.x, arcPt.y);
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+
+        // 3. Scene 01 Volumetric LiDAR Scan Cone
+        const chaserNoseWorld = vAdd(chaserPos, rotate3D(v3(68, 0, 0), chaserRot.x, chaserRot.y, chaserRot.z));
+        if (lidarAlpha > 0.01) {
+          renderLidarScanCone(ctx, camera, chaserNoseWorld, debrisPos, elapsed * 3.5, lidarAlpha);
+        }
+
+        // 4. Scene 02 Spin Synchronization Angular Rings & Cold-Gas Plumes
+        if (spinRingAlpha > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = spinRingAlpha;
+          for (const actorPos of [chaserPos, debrisPos]) {
+            ctx.strokeStyle = actorPos === chaserPos ? '#38bdf8' : '#fbbf24';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            for (let s = 0; s <= 36; s++) {
+              const a = (s / 36) * Math.PI * 2;
+              const rp = camera.project(vAdd(actorPos, v3(0, Math.cos(a) * 112, Math.sin(a) * 112)), true);
+              if (s === 0) ctx.moveTo(rp.x, rp.y);
+              else ctx.lineTo(rp.x, rp.y);
+            }
+            ctx.stroke();
+          }
+
+          // Cold-gas RCS thruster puffs on chaser satellite
+          if (coldGasPulse > 0.4) {
+            for (const dirY of [-1, 1]) {
+              const rcsOrigin = vAdd(chaserPos, rotate3D(v3(20, dirY * 46, 0), chaserRot.x, chaserRot.y, chaserRot.z));
+              const rcsTip = vAdd(chaserPos, rotate3D(v3(20, dirY * 115, 0), chaserRot.x, chaserRot.y, chaserRot.z));
+              const p0 = camera.project(rcsOrigin, true);
+              const p1 = camera.project(rcsTip, true);
+
+              const rcsGrad = ctx.createLinearGradient(p0.x, p0.y, p1.x, p1.y);
+              rcsGrad.addColorStop(0.0, 'rgba(251, 191, 36, 0.92)');
+              rcsGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0.0)');
+              ctx.strokeStyle = rcsGrad;
+              ctx.lineWidth = 9;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(p0.x, p0.y);
+              ctx.lineTo(p1.x, p1.y);
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+        }
+
+        // 5. Collect & Depth-Sort All 3D Polygonal Faces (Painter's Algorithm)
+        const faces = [];
+        buildChaserSatellite3D(faces, camera, chaserPos, chaserRot, wingDeploy, mainThruster);
+        buildDerelictRocketStage3D(faces, camera, debrisPos, debrisRot, netCinch);
+
+        faces.sort((a, b) => b.z - a.z);
+
+        for (let i = 0; i < faces.length; i++) {
+          const f = faces[i];
+          if (f.type === 'plume') {
+            // Vivid violet-cyan plasma thruster plume
+            ctx.save();
+            const grad = ctx.createLinearGradient(f.p0.x, f.p0.y, f.p1.x, f.p1.y);
+            grad.addColorStop(0.0, 'rgba(224, 242, 254, 0.98)');
+            grad.addColorStop(0.3, 'rgba(56, 189, 248, 0.85)');
+            grad.addColorStop(0.7, 'rgba(168, 85, 247, 0.45)');
+            grad.addColorStop(1.0, 'rgba(168, 85, 247, 0.0)');
+
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = 28 * f.p0.scale;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(f.p0.x, f.p0.y);
+            ctx.lineTo(f.p1.x, f.p1.y);
+            ctx.stroke();
+            ctx.restore();
+            continue;
+          }
+
+          ctx.save();
+          ctx.fillStyle = shadeRGB(f.rgb, f.normal, f.alpha, f.specPower, f.specBoost);
+          ctx.strokeStyle = f.stroke;
+          ctx.lineWidth = f.lineWidth;
+          ctx.lineJoin = 'round';
+
+          ctx.beginPath();
+          for (let k = 0; k < f.pts.length; k++) {
+            const pt = f.pts[k];
+            if (k === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 6. 3D Geodesic Capture Net Overlay (Scenes 03 & 04)
+        if (netDeploy > 0.01) {
+          renderGeodesicCaptureNet(ctx, camera, chaserNoseWorld, debrisPos, debrisRot, netDeploy, netCinch);
+        }
+
+        // 7. Non-Overlapping 3D-Tracked Callout Badges (strictly inside stage safe margins)
+        const pChaser = camera.project(chaserPos, true);
+        const pDebris = camera.project(debrisPos, true);
+
+        if (currentScene.id === 1) {
+          const a = smoothstep(0.18, 0.42, elapsed / 4.0);
+          renderTrackedCallout3D(ctx, pChaser, 145, 565, 'CHASER BUS // MLI', 'LIDAR SCAN · 14.2m', '#38bdf8', a);
+          renderTrackedCallout3D(ctx, pDebris, 675, 1455, 'DERELICT STAGE', 'ALTITUDE · 548 km', '#fb7185', a);
+        } else if (currentScene.id === 2) {
+          const t = (elapsed - 4.0) / 4.0;
+          const a = smoothstep(0.12, 0.35, t);
+          renderTrackedCallout3D(ctx, pChaser, 145, 565, 'RCS THRUSTERS', 'ROLL SYNC · MATCHED', '#fbbf24', a);
+          renderTrackedCallout3D(ctx, pDebris, 675, 1455, 'TARGET ANGULAR VEL', 'SPIN RATE · 4.8 RPM', '#38bdf8', a);
+        } else if (currentScene.id === 3) {
+          const t = (elapsed - 8.0) / 4.0;
+          const a = smoothstep(0.12, 0.35, t);
+          const lockPct = Math.round(lerp(42, 98, netCinch));
+          renderTrackedCallout3D(ctx, pChaser, 145, 565, 'KEVLAR TETHER', 'TENSION · 1.4 kN', '#38bdf8', a);
+          renderTrackedCallout3D(ctx, pDebris, 675, 1455, 'GEODESIC NET', `TETHER MESH · ${lockPct}% LOCK`, '#34d399', a);
+        } else {
+          const t = (elapsed - 12.0) / 4.0;
+          const a = smoothstep(0.12, 0.32, t) * (1.0 - smoothstep(0.78, 0.95, t));
+          renderTrackedCallout3D(ctx, pChaser, 145, 565, 'RETROGRADE THRUST', 'DEORBIT BURN · ΔV -42m/s', '#a855f7', a);
+          renderTrackedCallout3D(ctx, pDebris, 675, 1455, 'PERIGEE DESCENT', 'REENTRY CORRIDOR OK', '#fb7185', a);
+        }
+
+        ctx.restore(); // End central stage clip
+      }
+
+      // =========================================================================
+      // 10. MASTER RENDER LOOP & CLICK/TAP PLAY-PAUSE INTERACTION
+      // =========================================================================
+      let isPlaying = true;
+      let elapsed = 0;
+      let lastTimestamp = null;
+
+      // Full-canvas click/tap toggles play/pause cleanly with zero UI buttons
+      canvas.addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastTimestamp = performance.now();
+        }
+      });
+
+      function renderLoop(timestamp) {
+        if (lastTimestamp === null) {
+          lastTimestamp = timestamp;
+        }
+        const dt = Math.min((timestamp - lastTimestamp) / 1000, 0.1);
+        lastTimestamp = timestamp;
+
+        if (isPlaying) {
+          elapsed = (elapsed + dt) % LOOP_DURATION;
+        }
+
+        // Determine active scene from master 16.0s timeline
+        let currentScene = SCENES[0];
+        for (let i = 0; i < SCENES.length; i++) {
+          if (elapsed >= SCENES[i].start && elapsed < SCENES[i].end) {
+            currentScene = SCENES[i];
+            break;
+          }
+        }
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1. Deep space obsidian-indigo backdrop & starfield
+        renderDeepSpaceBackdrop(ctx, elapsed);
+
+        // 2. Top progress hairline, header, and 2-line kinetic karaoke subtitles
+        renderTopChromeAndSubtitles(ctx, elapsed, currentScene);
+
+        // 3. Downward-shifted central 3D focal stage (y: 495..1650, x: 115..965)
+        renderCentral3DStage(ctx, elapsed, currentScene);
+
+        ctx.restore();
+
+        requestAnimationFrame(renderLoop);
+      }
+
+      requestAnimationFrame(renderLoop);
+    })();
+  </script>
+</body>
+</html>

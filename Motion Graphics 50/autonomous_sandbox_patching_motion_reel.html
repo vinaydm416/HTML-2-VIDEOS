@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Autonomous Sandbox Patching — Motion Graphics Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Reset and lock viewport to prevent scrollbars and ensure crisp centered 9:16 framing */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #06080c;
+      color: #f8fafc;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Responsive 9:16 stage container scaled cleanly within any viewport */
+    #reel-frame {
+      position: relative;
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+      background: #080a0f;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow:
+        0 25px 80px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(148, 163, 184, 0.14);
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <!-- Single 9:16 motion graphics canvas container with zero buttons and zero audio elements -->
+  <div id="reel-frame" aria-label="Autonomous Sandbox Patching Motion Graphics Reel">
+    <canvas id="reel-canvas"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. VIRTUAL COORDINATE SYSTEM & TIMELINE CONFIGURATION
+      // =========================================================================
+      const VIRTUAL_W = 1080;
+      const VIRTUAL_H = 1920;
+      const LOOP_DURATION = 24.0; // 4 scenes * 6.0s each
+      const SCENE_DURATION = 6.0;
+
+      // Strict Zone Constants in 1080x1920 coordinate space
+      const ZONES = {
+        progressTop: 0,
+        progressBottom: 4,
+        headerLeft: 96,
+        headerRight: 984,
+        topicTop: 52,
+        topicBottom: 98,
+        sceneTop: 106,
+        sceneBottom: 146,
+        captionTop: 215,
+        captionBottom: 415,
+        captionLeft: 96,
+        captionRight: 984,
+        captionMaxWidth: 888,
+        stageLeft: 115,
+        stageRight: 965,
+        stageTop: 495,
+        stageBottom: 1650,
+        anchorY: 1090
+      };
+
+      // Color Palette Tokens
+      const COLORS = {
+        bgTop: '#07090e',
+        bgMid: '#0b0e16',
+        bgBottom: '#0e131e',
+        gridLine: 'rgba(148, 163, 184, 0.055)',
+        gridAccent: 'rgba(0, 240, 255, 0.08)',
+        coral: '#ff5a5f',
+        coralAlt: '#ff7a59',
+        lime: '#a3ff12',
+        limeBright: '#65ff4d',
+        cyan: '#00f0ff',
+        violet: '#9b5cf6',
+        amber: '#ffb020',
+        emerald: '#10b981',
+        rose: '#fb7185',
+        terminalBg: 'rgba(13, 17, 26, 0.94)',
+        terminalHeader: '#151b29',
+        cardBg: 'rgba(17, 22, 34, 0.93)',
+        textPrimary: '#f8fafc',
+        textMuted: '#94a3b8',
+        textDim: '#64748b'
+      };
+
+      // Four Deterministic Scenes (00:00 to 00:24)
+      const SCENES = [
+        {
+          id: 0,
+          start: 0.0,
+          end: 6.0,
+          headerLabel: 'Scene 01 · AST Diff & Task Queue',
+          pillText: 'AST SCANNER · V4.2',
+          caption: 'AGENT MAPS THE REPO AND QUEUES THE PATCH',
+          taskTitle: 'PATCH: AUTH TOKEN ROTATION',
+          taskMeta: 'ast/token_guard.ts · 3 nodes',
+          taskProgress: 0.78,
+          taskBadge: 'QUEUED',
+          taskColor: '#00f0ff',
+          terminalTitle: '~/repo/sandbox — ast-diff',
+          terminalLines: [
+            { prefix: '$', text: ' ast map --target src/auth/session.ts', color: '#e2e8f0' },
+            { prefix: '+', text: ' fn rotateSessionKey(ctx: AuthCtx)', color: '#a3ff12' },
+            { prefix: '~', text: ' edge: verifyExpiry -> refreshClaim', color: '#00f0ff' },
+            { prefix: '>', text: ' queued patch #104 [priority: high]', color: '#ffb020' }
+          ],
+          statusPill: 'DIFF READY'
+        },
+        {
+          id: 1,
+          start: 6.0,
+          end: 12.0,
+          headerLabel: 'Scene 02 · Isolated Sandbox Run',
+          pillText: 'SANDBOX ISOLATED',
+          caption: 'EDITS RUN INSIDE A LOCKED TEST CONTAINER',
+          taskTitle: 'CONTAINER: EPHEMERAL-88A',
+          taskMeta: 'net=none · ro-fs · 2 vCPU',
+          taskProgress: 0.64,
+          taskBadge: 'RUNNING',
+          taskColor: '#9b5cf6',
+          terminalTitle: 'sandbox-88a — runner.sh',
+          terminalLines: [
+            { prefix: '$', text: ' sandbox exec --locked --timeout 15s', color: '#e2e8f0' },
+            { prefix: '#', text: ' mount overlayfs /work -> /tmp/sbx', color: '#9b5cf6' },
+            { prefix: '>', text: ' apply patch #104 in isolated jail', color: '#00f0ff' },
+            { prefix: '.', text: ' running 48 unit & invariant suites...', color: '#a3ff12' }
+          ],
+          statusPill: 'JAILED RUN'
+        },
+        {
+          id: 2,
+          start: 12.0,
+          end: 18.0,
+          headerLabel: 'Scene 03 · Live Telemetry & Fix',
+          pillText: 'AUTO-HEAL LOOP',
+          caption: 'FAILING ASSERTIONS TRIGGERS TARGETED RETRY',
+          taskTitle: 'RETRY #2: RACE GUARD PATCH',
+          taskMeta: '1 fail caught · delta -14 lines',
+          taskProgress: 0.86,
+          taskBadge: 'HEALING',
+          taskColor: '#ffb020',
+          terminalTitle: 'telemetry — assertion-trace',
+          terminalLines: [
+            { prefix: '!', text: ' FAIL test_concurrent_refresh (18ms)', color: '#ff5a5f' },
+            { prefix: '>', text: ' trace: mutex unlock before claim write', color: '#ffb020' },
+            { prefix: '+', text: ' await lock.acquire(sid); try { ... }', color: '#a3ff12' },
+            { prefix: '$', text: ' re-running targeted suite [pass 47/48]', color: '#00f0ff' }
+          ],
+          statusPill: 'FIX APPLIED'
+        },
+        {
+          id: 3,
+          start: 18.0,
+          end: 24.0,
+          headerLabel: 'Scene 04 · Verified Green Build',
+          pillText: 'CHECKS PASSED · 100%',
+          caption: 'EVERY CHECK PASSES BEFORE PR MERGE',
+          taskTitle: 'PR #419: READY FOR MERGE',
+          taskMeta: 'unit · lint · security · e2e green',
+          taskProgress: 1.0,
+          taskBadge: 'VERIFIED',
+          taskColor: '#10b981',
+          terminalTitle: 'ci-gate — verification-summary',
+          terminalLines: [
+            { prefix: '✓', text: ' 48/48 tests passed in 1.42s', color: '#10b981' },
+            { prefix: '✓', text: ' typecheck & static taint scan: 0 warn', color: '#a3ff12' },
+            { prefix: '✓', text: ' sbom & sandbox attestation signed', color: '#00f0ff' },
+            { prefix: '★', text: ' merge gate unlocked -> main', color: '#10b981' }
+          ],
+          statusPill: 'GREEN BUILD'
+        }
+      ];
+
+      // =========================================================================
+      // 2. CANVAS SETUP, RESIZING & DETERMINISTIC CLOCK
+      // =========================================================================
+      const frameEl = document.getElementById('reel-frame');
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+
+      let dpr = 1;
+      let viewWidth = 1080;
+      let viewHeight = 1920;
+      let scaleX = 1;
+      let scaleY = 1;
+
+      function resizeCanvas() {
+        try {
+          const rect = frameEl.getBoundingClientRect();
+          viewWidth = Math.max(1, rect.width);
+          viewHeight = Math.max(1, rect.height);
+          dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+          canvas.width = Math.round(viewWidth * dpr);
+          canvas.height = Math.round(viewHeight * dpr);
+
+          scaleX = canvas.width / VIRTUAL_W;
+          scaleY = canvas.height / VIRTUAL_H;
+        } catch (err) {
+          console.error('Canvas resize error:', err);
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Master timeline state (purely driven by requestAnimationFrame delta time)
+      let isPlaying = true;
+      let simTime = 0.0; // seconds in [0, 24.0)
+      let lastFrameStamp = null;
+
+      function togglePlayPause() {
+        isPlaying = !isPlaying;
+        lastFrameStamp = performance.now();
+      }
+
+      function restartFromZero() {
+        simTime = 0.0;
+        isPlaying = true;
+        lastFrameStamp = performance.now();
+      }
+
+      // Single tap/click toggles play/pause; double tap/click restarts from 00:00
+      let lastClickTime = 0;
+      frameEl.addEventListener('click', (e) => {
+        e.preventDefault();
+        const now = performance.now();
+        if (now - lastClickTime < 320) {
+          lastClickTime = 0;
+          restartFromZero();
+        } else {
+          lastClickTime = now;
+          togglePlayPause();
+        }
+      });
+
+      // Keyboard spacebar convenience without adding any DOM buttons
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlayPause();
+        } else if (e.key === 'r' || e.key === 'R') {
+          restartFromZero();
+        }
+      });
+
+      // =========================================================================
+      // 3. EASING, CLAMPING & 3D PROJECTION UTILITIES
+      // =========================================================================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - c, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      }
+
+      function easeOutBack(t) {
+        const c = clamp(t, 0, 1);
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(c - 1, 3) + c1 * Math.pow(c - 1, 2);
+      }
+
+      function smoothstep(edge0, edge1, x) {
+        const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      /**
+       * Clamp any 2D point inside the safe main stage bounds [115..965, 495..1650]
+       */
+      function clampToStage(x, y, padX = 0, padY = 0) {
+        return {
+          x: clamp(x, ZONES.stageLeft + padX, ZONES.stageRight - padX),
+          y: clamp(y, ZONES.stageTop + padY, ZONES.stageBottom - padY)
+        };
+      }
+
+      /**
+       * Project a 3D point relative to a stage origin (ox, oy) using yaw/pitch rotation
+       * and perspective focal length, then clamp safely inside the stage zone.
+       */
+      function project3D(x, y, z, ox, oy, yaw, pitch, fov = 760) {
+        const cosY = Math.cos(yaw);
+        const sinY = Math.sin(yaw);
+        const cosP = Math.cos(pitch);
+        const sinP = Math.sin(pitch);
+
+        // Rotate around Y axis
+        const x1 = x * cosY - z * sinY;
+        const z1 = x * sinY + z * cosY;
+
+        // Rotate around X axis
+        const y2 = y * cosP - z1 * sinP;
+        const z2 = y * sinP + z1 * cosP;
+
+        const depth = Math.max(180, fov + z2);
+        const scale = fov / depth;
+
+        const px = ox + x1 * scale;
+        const py = oy + y2 * scale;
+
+        return {
+          x: clamp(px, ZONES.stageLeft + 12, ZONES.stageRight - 12),
+          y: clamp(py, ZONES.stageTop + 12, ZONES.stageBottom - 12),
+          z: z2,
+          scale
+        };
+      }
+
+      /**
+       * Helper to draw a rounded rectangle path
+       */
+      function roundRectPath(context, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        context.beginPath();
+        context.moveTo(x + radius, y);
+        context.arcTo(x + w, y, x + w, y + h, radius);
+        context.arcTo(x + w, y + h, x, y + h, radius);
+        context.arcTo(x, y + h, x, y, radius);
+        context.arcTo(x, y, x + w, y, radius);
+        context.closePath();
+      }
+
+      // =========================================================================
+      // 4. BACKGROUND & TOP HEADER / KARAOKE CAPTION RENDERERS
+      // =========================================================================
+      function drawBackground(t) {
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, VIRTUAL_H);
+        bgGrad.addColorStop(0, COLORS.bgTop);
+        bgGrad.addColorStop(0.5, COLORS.bgMid);
+        bgGrad.addColorStop(1, COLORS.bgBottom);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+
+        // Subtle atmospheric ambient glows in stage region
+        const auraLeft = ctx.createRadialGradient(260, 920, 20, 260, 920, 480);
+        auraLeft.addColorStop(0, 'rgba(0, 240, 255, 0.08)');
+        auraLeft.addColorStop(1, 'rgba(0, 240, 255, 0)');
+        ctx.fillStyle = auraLeft;
+        ctx.fillRect(0, 450, VIRTUAL_W, 1250);
+
+        const auraRight = ctx.createRadialGradient(820, 1180, 20, 820, 1180, 520);
+        auraRight.addColorStop(0, 'rgba(155, 92, 246, 0.09)');
+        auraRight.addColorStop(1, 'rgba(155, 92, 246, 0)');
+        ctx.fillStyle = auraRight;
+        ctx.fillRect(0, 450, VIRTUAL_W, 1250);
+
+        // Perspective terminal grid lines
+        ctx.save();
+        ctx.strokeStyle = COLORS.gridLine;
+        ctx.lineWidth = 1.5;
+        const gridSpacing = 72;
+        const driftX = (t * 18) % gridSpacing;
+        const driftY = (t * 12) % gridSpacing;
+
+        for (let gx = -gridSpacing + driftX; gx <= VIRTUAL_W + gridSpacing; gx += gridSpacing) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 160);
+          ctx.lineTo(gx, 1740);
+          ctx.stroke();
+        }
+
+        for (let gy = 180 + driftY; gy <= 1740; gy += gridSpacing) {
+          ctx.beginPath();
+          ctx.moveTo(40, gy);
+          ctx.lineTo(VIRTUAL_W - 40, gy);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawTopProgressBar(t) {
+        const progress = clamp(t / LOOP_DURATION, 0, 1);
+        const barW = VIRTUAL_W * progress;
+
+        // Track background
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+        ctx.fillRect(0, ZONES.progressTop, VIRTUAL_W, ZONES.progressBottom);
+
+        if (barW > 0) {
+          const grad = ctx.createLinearGradient(0, 0, VIRTUAL_W, 0);
+          grad.addColorStop(0.0, COLORS.lime);
+          grad.addColorStop(0.35, COLORS.cyan);
+          grad.addColorStop(0.7, COLORS.violet);
+          grad.addColorStop(1.0, COLORS.coral);
+
+          ctx.save();
+          ctx.shadowColor = COLORS.cyan;
+          ctx.shadowBlur = 10;
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, ZONES.progressTop, barW, ZONES.progressBottom);
+          ctx.restore();
+        }
+      }
+
+      function drawHeader(scene, sceneLocalT) {
+        const fadeIn = easeOutCubic(clamp(sceneLocalT / 0.35, 0, 1));
+
+        ctx.save();
+        ctx.globalAlpha = fadeIn;
+
+        // Line 1: Topic Name (y = 52..98px, x = 96..984px)
+        ctx.font = '800 32px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = COLORS.cyan;
+        ctx.fillText('AUTONOMOUS SANDBOX PATCHING', ZONES.headerLeft, 75, ZONES.headerRight - ZONES.headerLeft);
+
+        // Line 2: Simple Scene Number & Name (y = 106..146px, x = 96..984px)
+        ctx.font = '600 25px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = COLORS.textMuted;
+        ctx.fillText(scene.headerLabel, ZONES.headerLeft, 126, ZONES.headerRight - ZONES.headerLeft);
+
+        // Subtle divider line at y = 156px
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(ZONES.headerLeft, 158);
+        ctx.lineTo(ZONES.headerRight, 158);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      /**
+       * Wraps caption text into at most 2 lines inside captionMaxWidth (888px)
+       * and renders word-by-word karaoke sweep inside y = 215..415px.
+       */
+      function drawKaraokeCaption(scene, sceneLocalT) {
+        const words = scene.caption.split(/\s+/);
+        const fontSize = 50;
+        const lineHeight = 64;
+        const maxWidth = ZONES.captionMaxWidth;
+
+        ctx.save();
+        ctx.font = `900 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+
+        // Build strictly 1 or 2 lines without overflowing maxWidth
+        const lines = [];
+        let currentLine = [];
+
+        for (let i = 0; i < words.length; i++) {
+          const w = words[i];
+          const candidate = currentLine.length === 0 ? w : `${currentLine.join(' ')} ${w}`;
+          const width = ctx.measureText(candidate).width;
+
+          if (width <= maxWidth) {
+            currentLine.push(w);
+          } else {
+            if (lines.length === 0) {
+              lines.push(currentLine);
+              currentLine = [w];
+            } else {
+              // Keep strictly 2 lines max; append to second line with width cap
+              currentLine.push(w);
+            }
+          }
+        }
+        if (currentLine.length > 0 && lines.length < 2) {
+          lines.push(currentLine);
+        } else if (currentLine.length > 0 && lines.length === 2) {
+          lines[1] = lines[1].concat(currentLine);
+        }
+
+        // Flatten word list with line index and bounding metrics
+        const positionedWords = [];
+        const totalBlockH = lines.length * lineHeight;
+        const blockCenterY = (ZONES.captionTop + ZONES.captionBottom) * 0.5;
+        const startY = blockCenterY - totalBlockH * 0.5 + lineHeight * 0.5;
+
+        const spaceWidth = ctx.measureText(' ').width;
+
+        lines.forEach((lineWords, lineIdx) => {
+          const lineText = lineWords.join(' ');
+          const lineWidth = Math.min(maxWidth, ctx.measureText(lineText).width);
+          const lineScale = ctx.measureText(lineText).width > maxWidth ? maxWidth / ctx.measureText(lineText).width : 1;
+          let cursorX = ZONES.captionLeft;
+          const y = clamp(startY + lineIdx * lineHeight, ZONES.captionTop + 34, ZONES.captionBottom - 34);
+
+          lineWords.forEach((word) => {
+            const rawW = ctx.measureText(word).width * lineScale;
+            positionedWords.push({
+              word,
+              x: cursorX,
+              y,
+              w: rawW,
+              h: fontSize,
+              lineIdx,
+              lineScale
+            });
+            cursorX += rawW + spaceWidth * lineScale;
+          });
+        });
+
+        // Deterministic karaoke sweep across the 6.0s scene window
+        const sweepStart = 0.25;
+        const sweepEnd = Math.min(SCENE_DURATION - 0.35, 4.9);
+        const sweepProgress = clamp((sceneLocalT - sweepStart) / (sweepEnd - sweepStart), 0, 1);
+        const activeFloatIndex = sweepProgress * positionedWords.length;
+
+        const entranceAlpha = easeOutCubic(clamp(sceneLocalT / 0.28, 0, 1));
+        ctx.globalAlpha = entranceAlpha;
+
+        positionedWords.forEach((pw, idx) => {
+          const wordActiveFactor = clamp(activeFloatIndex - idx + 0.35, 0, 1);
+          const isCurrent = idx <= activeFloatIndex && activeFloatIndex < idx + 1.15;
+
+          const liftY = isCurrent ? -4 * Math.sin(clamp(activeFloatIndex - idx, 0, 1) * Math.PI) : 0;
+
+          ctx.save();
+          ctx.translate(pw.x, pw.y + liftY);
+          if (pw.lineScale < 1) {
+            ctx.scale(pw.lineScale, 1);
+          }
+
+          // Subtle highlight pill behind active/spoken words
+          if (wordActiveFactor > 0.08) {
+            const pillPadX = 8;
+            const pillPadY = 5;
+            const pillW = pw.w / (pw.lineScale || 1) + pillPadX * 2;
+            const pillH = pw.h + pillPadY * 2;
+
+            ctx.save();
+            ctx.globalAlpha = 0.16 * wordActiveFactor * entranceAlpha;
+            ctx.fillStyle = isCurrent ? COLORS.cyan : COLORS.lime;
+            roundRectPath(ctx, -pillPadX, -pillH * 0.5, pillW, pillH, 10);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Word text color: bright white/lime/cyan when reached, muted slate before
+          if (isCurrent) {
+            ctx.shadowColor = COLORS.cyan;
+            ctx.shadowBlur = 14;
+            ctx.fillStyle = COLORS.lime;
+          } else if (wordActiveFactor > 0.5) {
+            ctx.fillStyle = COLORS.textPrimary;
+          } else {
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.52)';
+          }
+
+          ctx.fillText(pw.word, 0, 0);
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 5. STAGE ELEMENTS: CORAL PILL, LIME MASCOT, 3D AST & SANDBOX RIG
+      // =========================================================================
+
+      /**
+       * Coral Pill Badge anchored inside upper-left of main stage
+       */
+      function drawCoralPill(scene, sceneLocalT, t) {
+        const enter = easeOutBack(clamp(sceneLocalT / 0.45, 0, 1));
+        const bob = Math.sin(t * 2.4 + scene.id) * 4;
+        const pos = clampToStage(265, 558 + bob, 10, 10);
+
+        ctx.save();
+        ctx.globalAlpha = clamp(enter, 0, 1);
+        ctx.translate(pos.x, pos.y);
+        ctx.scale(enter, enter);
+
+        const pillW = 286;
+        const pillH = 54;
+
+        ctx.shadowColor = 'rgba(255, 90, 95, 0.45)';
+        ctx.shadowBlur = 22;
+
+        const grad = ctx.createLinearGradient(-pillW / 2, 0, pillW / 2, 0);
+        grad.addColorStop(0, COLORS.coral);
+        grad.addColorStop(1, COLORS.coralAlt);
+
+        ctx.fillStyle = grad;
+        roundRectPath(ctx, -pillW / 2, -pillH / 2, pillW, pillH, pillH / 2);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        // Live dot
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(-pillW / 2 + 24, 0, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = '800 20px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = '#090b10';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(scene.pillText, -pillW / 2 + 40, 1, pillW - 54);
+
+        ctx.restore();
+      }
+
+      /**
+       * Glowing Lime-Green Geometric Bird/Agent Mascot with Radial Aura & 3D Depth Planes
+       */
+      function drawLimeBirdMascot(scene, sceneLocalT, t) {
+        const enter = easeOutBack(clamp((sceneLocalT - 0.08) / 0.5, 0, 1));
+        const hoverY = Math.sin(t * 2.8) * 11;
+        const basePos = clampToStage(785, 650 + hoverY, 130, 130);
+
+        ctx.save();
+        ctx.globalAlpha = clamp(enter, 0, 1);
+        ctx.translate(basePos.x, basePos.y);
+        ctx.scale(enter, enter);
+
+        // Radial neon aura
+        const auraRadius = 148 + Math.sin(t * 3.6) * 10;
+        const aura = ctx.createRadialGradient(0, 0, 12, 0, 0, auraRadius);
+        aura.addColorStop(0, 'rgba(163, 255, 18, 0.36)');
+        aura.addColorStop(0.55, 'rgba(101, 255, 77, 0.12)');
+        aura.addColorStop(1, 'rgba(101, 255, 77, 0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, auraRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Orbiting telemetry ring around mascot
+        ctx.save();
+        ctx.rotate(t * 0.85);
+        ctx.strokeStyle = 'rgba(163, 255, 18, 0.32)';
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([16, 12]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 102, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Back 3D depth plane shadow silhouette
+        ctx.save();
+        ctx.translate(-10, 10);
+        ctx.fillStyle = 'rgba(22, 101, 52, 0.55)';
+        ctx.beginPath();
+        ctx.moveTo(-58, 18);
+        ctx.lineTo(-18, -54);
+        ctx.lineTo(36, -34);
+        ctx.lineTo(66, -12);
+        ctx.lineTo(32, 10);
+        ctx.lineTo(24, 52);
+        ctx.lineTo(-26, 44);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Main geometric lime-green bird body & crest
+        ctx.save();
+        ctx.shadowColor = COLORS.lime;
+        ctx.shadowBlur = 24;
+
+        const bodyGrad = ctx.createLinearGradient(-56, -54, 62, 52);
+        bodyGrad.addColorStop(0, COLORS.lime);
+        bodyGrad.addColorStop(0.65, COLORS.limeBright);
+        bodyGrad.addColorStop(1, '#22c55e');
+
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        // Tail feathers + torso + head
+        ctx.moveTo(-64, 14);
+        ctx.lineTo(-22, -56);
+        ctx.lineTo(26, -38);
+        ctx.lineTo(44, -14);
+        ctx.lineTo(28, 22);
+        ctx.lineTo(18, 54);
+        ctx.lineTo(-30, 44);
+        ctx.closePath();
+        ctx.fill();
+
+        // Geometric beak pointing right/upward
+        ctx.fillStyle = COLORS.amber;
+        ctx.beginPath();
+        ctx.moveTo(38, -22);
+        ctx.lineTo(74, -8);
+        ctx.lineTo(42, 6);
+        ctx.closePath();
+        ctx.fill();
+
+        // Articulated geometric wing flap
+        const wingAngle = Math.sin(t * 6.5) * 0.34 - 0.15;
+        ctx.save();
+        ctx.translate(-6, 4);
+        ctx.rotate(wingAngle);
+        ctx.fillStyle = COLORS.cyan;
+        ctx.beginPath();
+        ctx.moveTo(-28, -8);
+        ctx.lineTo(16, -24);
+        ctx.lineTo(6, 26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Crisp dark vector eye
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#080a0f';
+        ctx.beginPath();
+        ctx.arc(24, -16, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Eye glint
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(26.5, -18.5, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+        ctx.restore();
+      }
+
+      /**
+       * 3D Projected AST Node Graph & Sandbox Verification Ring around the anchor center
+       */
+      function draw3DReferenceStage(scene, sceneLocalT, t) {
+        const centerX = 540;
+        const centerY = ZONES.anchorY; // 1090px
+        const yaw = Math.sin(t * 0.75) * 0.42 + scene.id * 0.35;
+        const pitch = 0.24 + Math.cos(t * 0.55) * 0.08;
+
+        ctx.save();
+
+        // 1. Projected 3D Sandbox Ring (32 segments)
+        const ringRadius = 250;
+        const ringSegments = 32;
+        const ringPts = [];
+        for (let i = 0; i < ringSegments; i++) {
+          const theta = (i / ringSegments) * Math.PI * 2 + t * 0.35;
+          const rx = Math.cos(theta) * ringRadius;
+          const rz = Math.sin(theta) * ringRadius;
+          ringPts.push(project3D(rx, 70, rz, centerX, centerY, yaw, pitch, 820));
+        }
+
+        ctx.strokeStyle = scene.id === 3 ? 'rgba(16, 185, 129, 0.36)' : 'rgba(0, 240, 255, 0.26)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ringPts.forEach((pt, idx) => {
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.closePath();
+        ctx.stroke();
+
+        // 2. 3D AST Nodes & Edges
+        const rawNodes = [
+          { id: 'root', label: 'AST', x: 0, y: -150, z: 0, color: COLORS.lime, r: 16 },
+          { id: 'auth', label: 'auth.ts', x: -155, y: -55, z: 75, color: COLORS.cyan, r: 13 },
+          { id: 'sbx', label: 'jail', x: 155, y: -50, z: -65, color: COLORS.violet, r: 13 },
+          { id: 'test', label: 'spec', x: -115, y: 55, z: -85, color: COLORS.amber, r: 12 },
+          { id: 'gate', label: 'merge', x: 125, y: 60, z: 85, color: COLORS.emerald, r: 13 }
+        ];
+
+        const edges = [
+          [0, 1],
+          [0, 2],
+          [1, 3],
+          [2, 4],
+          [3, 4]
+        ];
+
+        const projectedNodes = rawNodes.map((n, i) => {
+          const bob = Math.sin(t * 2.2 + i * 1.1) * 8;
+          return {
+            ...n,
+            proj: project3D(n.x, n.y + bob, n.z, centerX, centerY, yaw, pitch, 820)
+          };
+        });
+
+        // Sort edges by average depth so back edges draw first
+        const sortedEdges = edges
+          .map(([aIdx, bIdx]) => ({
+            a: projectedNodes[aIdx],
+            b: projectedNodes[bIdx],
+            avgZ: (projectedNodes[aIdx].proj.z + projectedNodes[bIdx].proj.z) * 0.5
+          }))
+          .sort((e1, e2) => e2.avgZ - e1.avgZ);
+
+        sortedEdges.forEach((edge, idx) => {
+          const pulse = (t * 0.8 + idx * 0.23) % 1;
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(edge.a.proj.x, edge.a.proj.y);
+          ctx.lineTo(edge.b.proj.x, edge.b.proj.y);
+          ctx.stroke();
+
+          // Traveling data packet along AST edge
+          const px = lerp(edge.a.proj.x, edge.b.proj.x, pulse);
+          const py = lerp(edge.a.proj.y, edge.b.proj.y, pulse);
+          ctx.fillStyle = edge.a.color;
+          ctx.beginPath();
+          ctx.arc(px, py, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Depth-sorted AST nodes
+        const sortedNodes = [...projectedNodes].sort((a, b) => b.proj.z - a.proj.z);
+        sortedNodes.forEach((node) => {
+          const radius = clamp(node.r * node.proj.scale, 8, 22);
+          ctx.save();
+          ctx.shadowColor = node.color;
+          ctx.shadowBlur = 12;
+          ctx.fillStyle = node.color;
+          ctx.beginPath();
+          ctx.arc(node.proj.x, node.proj.y, radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.shadowBlur = 0;
+          ctx.font = '700 16px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+          ctx.fillStyle = '#e2e8f0';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(node.label, node.proj.x, node.proj.y - radius - 6);
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. TILTED FLOATING TASK CARD & MACOS TERMINAL WINDOW
+      // =========================================================================
+
+      /**
+       * Tilted Floating Task Card with status ticks and animated priority progress bar
+       */
+      function drawFloatingTaskCard(scene, sceneLocalT, t) {
+        const enter = easeOutBack(clamp((sceneLocalT - 0.12) / 0.48, 0, 1));
+        const floatY = Math.cos(t * 2.1 + scene.id) * 7;
+        const pos = clampToStage(320, 825 + floatY, 195, 115);
+
+        const progAnim = lerp(
+          Math.max(0.15, scene.taskProgress - 0.25),
+          scene.taskProgress,
+          easeOutCubic(clamp((sceneLocalT - 0.2) / 1.4, 0, 1))
+        );
+
+        ctx.save();
+        ctx.globalAlpha = clamp(enter, 0, 1);
+        ctx.translate(pos.x, pos.y);
+        ctx.rotate(-0.045); // Signature floating tilt
+        ctx.scale(enter, enter);
+
+        const w = 370;
+        const h = 196;
+
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+        ctx.shadowBlur = 28;
+        ctx.shadowOffsetY = 14;
+
+        ctx.fillStyle = COLORS.cardBg;
+        roundRectPath(ctx, -w / 2, -h / 2, w, h, 22);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Top row: check/tick badge + status pill
+        ctx.fillStyle = scene.taskColor;
+        ctx.beginPath();
+        ctx.arc(-w / 2 + 32, -h / 2 + 38, 12, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = '#080a0f';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-w / 2 + 27, -h / 2 + 38);
+        ctx.lineTo(-w / 2 + 31, -h / 2 + 43);
+        ctx.lineTo(-w / 2 + 38, -h / 2 + 33);
+        ctx.stroke();
+
+        ctx.font = '800 17px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = scene.taskColor;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(scene.taskBadge, w / 2 - 24, -h / 2 + 38);
+
+        // Task title
+        ctx.font = '800 22px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = COLORS.textPrimary;
+        ctx.textAlign = 'left';
+        ctx.fillText(scene.taskTitle, -w / 2 + 20, -h / 2 + 82, w - 40);
+
+        // Task metadata
+        ctx.font = '600 18px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = COLORS.textMuted;
+        ctx.fillText(scene.taskMeta, -w / 2 + 20, -h / 2 + 116, w - 40);
+
+        // Priority / verification progress bar
+        const barX = -w / 2 + 20;
+        const barY = h / 2 - 44;
+        const barW = w - 40;
+        const barH = 14;
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        roundRectPath(ctx, barX, barY, barW, barH, 7);
+        ctx.fill();
+
+        ctx.fillStyle = scene.taskColor;
+        roundRectPath(ctx, barX, barY, barW * clamp(progAnim, 0, 1), barH, 7);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      /**
+       * Dark macOS-Style Code Terminal Window with red/amber/green traffic lights,
+       * syntax-highlighted lines, and blinking cursor.
+       */
+      function drawMacTerminal(scene, sceneLocalT, t) {
+        const enter = easeOutCubic(clamp((sceneLocalT - 0.16) / 0.48, 0, 1));
+        const bobY = Math.sin(t * 1.9 + scene.id * 0.7) * 5;
+        const pos = clampToStage(610, 1140 + bobY, 345, 215);
+
+        ctx.save();
+        ctx.globalAlpha = clamp(enter, 0, 1);
+        ctx.translate(pos.x, pos.y);
+        ctx.scale(enter, enter);
+
+        const w = 670;
+        const h = 390;
+
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+        ctx.shadowBlur = 34;
+        ctx.shadowOffsetY = 18;
+
+        ctx.fillStyle = COLORS.terminalBg;
+        roundRectPath(ctx, -w / 2, -h / 2, w, h, 22);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Title bar header
+        const headerH = 48;
+        ctx.save();
+        roundRectPath(ctx, -w / 2, -h / 2, w, h, 22);
+        ctx.clip();
+        ctx.fillStyle = COLORS.terminalHeader;
+        ctx.fillRect(-w / 2, -h / 2, w, headerH);
+        ctx.restore();
+
+        // Traffic light dots (red, amber, green)
+        const dotY = -h / 2 + headerH / 2;
+        const dotStartX = -w / 2 + 28;
+        const dotColors = ['#ff5f56', '#ffbd2e', '#27c93f'];
+        dotColors.forEach((dc, idx) => {
+          ctx.fillStyle = dc;
+          ctx.beginPath();
+          ctx.arc(dotStartX + idx * 24, dotY, 7.5, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Terminal window title
+        ctx.font = '700 18px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = COLORS.textMuted;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(scene.terminalTitle, 20, dotY, w - 260);
+
+        // Right status badge inside title bar
+        ctx.font = '800 15px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = scene.taskColor;
+        ctx.textAlign = 'right';
+        ctx.fillText(scene.statusPill, w / 2 - 22, dotY);
+
+        // Syntax-highlighted status/diff lines
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const lineStartX = -w / 2 + 26;
+        const firstLineY = -h / 2 + headerH + 46;
+        const lineGap = 68;
+
+        scene.terminalLines.forEach((line, idx) => {
+          const lineReveal = smoothstep(0.2 + idx * 0.22, 0.45 + idx * 0.22, sceneLocalT);
+          const ly = firstLineY + idx * lineGap;
+
+          ctx.save();
+          ctx.globalAlpha = clamp(lineReveal, 0, 1);
+
+          // Prefix glyph
+          ctx.font = '900 22px "JetBrains Mono", "Fira Code", monospace';
+          ctx.fillStyle = line.color;
+          ctx.fillText(line.prefix, lineStartX, ly);
+
+          // Code text
+          ctx.font = '600 21px "JetBrains Mono", "Fira Code", Inter, sans-serif';
+          ctx.fillStyle = idx === 0 ? COLORS.textPrimary : line.color;
+          ctx.fillText(line.text, lineStartX + 26, ly, w - 76);
+
+          // Blinking cursor on active line
+          const isCursorLine = idx === Math.min(scene.terminalLines.length - 1, Math.floor(sceneLocalT * 1.1));
+          if (isCursorLine && Math.sin(t * 8) > 0) {
+            const textW = Math.min(w - 90, ctx.measureText(line.text).width);
+            ctx.fillStyle = COLORS.lime;
+            ctx.fillRect(lineStartX + 32 + textW, ly - 12, 11, 24);
+          }
+
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. FLAT 2D VECTOR PRESENTER CHARACTER & DYNAMIC UI CALLOUT POINTER
+      // =========================================================================
+
+      /**
+       * Flat 2D vector presenter character gesturing smoothly from lower stage
+       * (strictly inside [x: 115..965, y: 495..1650])
+       */
+      function drawVectorPresenter(scene, sceneLocalT, t) {
+        const enter = easeOutCubic(clamp((sceneLocalT - 0.1) / 0.45, 0, 1));
+        const breathe = Math.sin(t * 3.0) * 4;
+        const gestureAngle = Math.sin(t * 2.6 + scene.id) * 0.24 - 0.35;
+
+        // Anchor lower-left inside stage bounds (y <= 1650, x >= 115)
+        const pos = clampToStage(265, 1445 + breathe, 130, 175);
+
+        ctx.save();
+        ctx.globalAlpha = clamp(enter, 0, 1);
+        ctx.translate(pos.x, pos.y);
+        ctx.scale(enter, enter);
+
+        // Soft floor shadow ring inside stage
+        ctx.fillStyle = 'rgba(0, 240, 255, 0.12)';
+        ctx.beginPath();
+        ctx.ellipse(0, 142, 92, 20, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Torso / Tech Hoodie jacket
+        const jacketGrad = ctx.createLinearGradient(-56, -20, 56, 120);
+        jacketGrad.addColorStop(0, '#1e293b');
+        jacketGrad.addColorStop(1, '#0f172a');
+
+        ctx.fillStyle = jacketGrad;
+        roundRectPath(ctx, -54, -18, 108, 148, 34);
+        ctx.fill();
+
+        ctx.strokeStyle = COLORS.cyan;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Neon accent stripe on hoodie
+        ctx.strokeStyle = COLORS.lime;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, -10);
+        ctx.lineTo(0, 118);
+        ctx.stroke();
+
+        // Left resting arm
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 22;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-48, 10);
+        ctx.lineTo(-76, 76);
+        ctx.stroke();
+
+        // Right gesturing arm pointing toward terminal / sandbox
+        ctx.save();
+        ctx.translate(48, 6);
+        ctx.rotate(gestureAngle);
+        ctx.strokeStyle = COLORS.cyan;
+        ctx.lineWidth = 22;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(78, -26);
+        ctx.stroke();
+
+        // Hand / pointer node
+        ctx.fillStyle = COLORS.lime;
+        ctx.beginPath();
+        ctx.arc(84, -28, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Head
+        ctx.fillStyle = '#f1f5f9';
+        ctx.beginPath();
+        ctx.arc(0, -68, 42, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Stylized dark hair cap
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(0, -74, 43, Math.PI * 0.95, Math.PI * 2.05);
+        ctx.closePath();
+        ctx.fill();
+
+        // Smart tech visor / glasses
+        ctx.fillStyle = '#090d16';
+        roundRectPath(ctx, -28, -76, 62, 22, 9);
+        ctx.fill();
+        ctx.strokeStyle = COLORS.cyan;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Glowing visor eyes
+        ctx.fillStyle = COLORS.lime;
+        ctx.beginPath();
+        ctx.arc(-8, -65, 4.5, 0, Math.PI * 2);
+        ctx.arc(16, -65, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Confident smile
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3.2;
+        ctx.beginPath();
+        ctx.arc(6, -45, 11, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      /**
+       * Dynamic UI/UX Callout Ring & Pointer Line connecting presenter gesture to focal target
+       */
+      function drawDynamicCallout(scene, sceneLocalT, t) {
+        const pulse = 0.5 + 0.5 * Math.sin(t * 5.0);
+        const target = clampToStage(585, 1020 + Math.sin(t * 2.2) * 14, 40, 40);
+        const start = clampToStage(365, 1385, 40, 40);
+
+        ctx.save();
+        ctx.globalAlpha = easeOutCubic(clamp((sceneLocalT - 0.25) / 0.4, 0, 1));
+
+        // Dashed vector callout line
+        ctx.strokeStyle = scene.taskColor;
+        ctx.lineWidth = 2.5;
+        ctx.setLineDash([8, 8]);
+        ctx.lineDashOffset = -t * 28;
+        ctx.beginPath();
+        ctx.moveTo(start.x, start.y);
+        ctx.quadraticCurveTo(465, 1160, target.x, target.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Pulsing callout reticle ring
+        const ringR = 24 + pulse * 12;
+        ctx.strokeStyle = scene.taskColor;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(target.x, target.y, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = scene.taskColor;
+        ctx.beginPath();
+        ctx.arc(target.x, target.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. PAUSE OVERLAY INDICATOR (CANVAS-DRAWN, ZERO HTML BUTTONS)
+      // =========================================================================
+      function drawPausedBadge() {
+        if (isPlaying) return;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(8, 10, 15, 0.65)';
+        roundRectPath(ctx, VIRTUAL_W / 2 - 140, 1730, 280, 62, 31);
+        ctx.fill();
+
+        ctx.strokeStyle = COLORS.cyan;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.font = '800 22px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = COLORS.textPrimary;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED · TAP TO RESUME', VIRTUAL_W / 2, 1761);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. MASTER RENDER & ANIMATION LOOP
+      // =========================================================================
+      function getActiveScene(t) {
+        const wrapped = ((t % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
+        const idx = Math.min(SCENES.length - 1, Math.floor(wrapped / SCENE_DURATION));
+        const scene = SCENES[idx];
+        const localT = wrapped - scene.start;
+        return { scene, localT, wrapped };
+      }
+
+      function renderFrame(t) {
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const { scene, localT, wrapped } = getActiveScene(t);
+
+        // Layer 1: Matte obsidian backdrop & subtle grid
+        drawBackground(wrapped);
+
+        // Layer 2: Top progress hairline (y = 0..4px)
+        drawTopProgressBar(wrapped);
+
+        // Layer 3: Topic & Scene Header (y = 52..146px)
+        drawHeader(scene, localT);
+
+        // Layer 4: Top Big-Font 2-Line Max Karaoke Subtitles (y = 215..415px)
+        drawKaraokeCaption(scene, localT);
+
+        // Layer 5: Clipped Main 3D & Vector Stage (y = 495..1650px, x = 115..965px)
+        ctx.save();
+        roundRectPath(
+          ctx,
+          ZONES.stageLeft,
+          ZONES.stageTop,
+          ZONES.stageRight - ZONES.stageLeft,
+          ZONES.stageBottom - ZONES.stageTop,
+          28
+        );
+        ctx.clip();
+
+        draw3DReferenceStage(scene, localT, wrapped);
+        drawCoralPill(scene, localT, wrapped);
+        drawLimeBirdMascot(scene, localT, wrapped);
+        drawFloatingTaskCard(scene, localT, wrapped);
+        drawMacTerminal(scene, localT, wrapped);
+        drawDynamicCallout(scene, localT, wrapped);
+        drawVectorPresenter(scene, localT, wrapped);
+
+        ctx.restore();
+
+        // Layer 6: Subtle pause indicator in lower buffer when paused
+        drawPausedBadge();
+
+        ctx.restore();
+      }
+
+      function animate(timestamp) {
+        try {
+          if (lastFrameStamp === null) {
+            lastFrameStamp = timestamp;
+          }
+          const dt = Math.min(0.1, Math.max(0, (timestamp - lastFrameStamp) / 1000));
+          lastFrameStamp = timestamp;
+
+          if (isPlaying) {
+            simTime = (simTime + dt) % LOOP_DURATION;
+          }
+
+          renderFrame(simTime);
+        } catch (err) {
+          console.error('Animation loop error:', err);
+        }
+        requestAnimationFrame(animate);
+      }
+
+      window.onload = function () {
+        resizeCanvas();
+        renderFrame(0);
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>

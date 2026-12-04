@@ -1,0 +1,1455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Crossing the Unknown Chasm · 2026 — Torn-Frame Surreal Collage Reel (9:16)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #05070B;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    #stage-container {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    canvas#chasmReel {
+      display: block;
+      background: #0A0C12;
+      box-shadow: 0 36px 104px rgba(0, 0, 0, 0.86), 0 0 0 1px rgba(245, 239, 226, 0.12);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-container">
+    <canvas id="chasmReel"></canvas>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL DIMENSIONS & DETERMINISTIC MASTER TIMELINE
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+      const SCENE_DURATION = 6.0; // 6.0 seconds per scene
+      const TOTAL_SCENES = 4;
+      const TOTAL_DURATION = SCENE_DURATION * TOTAL_SCENES; // 24.0s seamless loop
+
+      // Surreal Torn-Paper Collage Palette
+      const COLORS = {
+        cosmicTop: '#0A0C12',
+        cosmicMid: '#10141F',
+        cosmicBot: '#141926',
+        voidBlack: '#05070B',
+        voidAbyss: '#080B12',
+        frameCharcoal: '#121620',
+        frameBorder: '#242B3A',
+        paperIvory: '#EFE8D8',
+        paperFibrous: '#D8CEBA',
+        paperShadow: '#B8AD98',
+        warmIvory: '#F5EFE2',
+        ivoryMuted: 'rgba(245, 239, 226, 0.68)',
+        amber: '#F59E0B',
+        amberBright: '#FBBF24',
+        amberGlow: 'rgba(245, 158, 11, 0.24)',
+        terracotta: '#E05A47',
+        terracottaSoft: 'rgba(224, 90, 71, 0.22)',
+        teal: '#2DD4BF',
+        tealDeep: '#0D9488',
+        tealSoft: 'rgba(45, 212, 191, 0.20)',
+        cliffBasalt: '#191E2A',
+        cliffMid: '#232A3A',
+        cliffOchre: '#6B4435',
+        cliffRim: '#C96A4B',
+        plankWood: '#5C3D2E',
+        plankLight: '#8B5E47',
+        plankDark: '#362219',
+        cableSteel: '#94A3B8',
+        tapeCream: 'rgba(239, 232, 216, 0.78)'
+      };
+
+      const FONTS = {
+        display: '"Fraunces", Georgia, "Times New Roman", serif',
+        sans: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        mono: '"JetBrains Mono", Menlo, Monaco, Consolas, monospace'
+      };
+
+      const canvas = document.getElementById('chasmReel');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // =========================================================================
+      // 2. PROCEDURAL HALFTONE & FIBROUS PAPER TEXTURE (ZERO EXTERNAL IMAGES)
+      // =========================================================================
+      let paperFiberPattern = null;
+      let halftonePattern = null;
+
+      function buildProceduralTextures() {
+        // 1. Fibrous Paper & Grain Tile
+        const pTile = document.createElement('canvas');
+        pTile.width = 180;
+        pTile.height = 180;
+        const pctx = pTile.getContext('2d');
+        const img = pctx.createImageData(180, 180);
+        const d = img.data;
+
+        let seed = 519283;
+        const rand = () => {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+
+        for (let i = 0; i < d.length; i += 4) {
+          const v = rand();
+          if (v > 0.64) {
+            d[i] = 245;
+            d[i + 1] = 239;
+            d[i + 2] = 226;
+            d[i + 3] = Math.floor((v - 0.64) * 26);
+          } else if (v < 0.20) {
+            d[i] = 5;
+            d[i + 1] = 7;
+            d[i + 2] = 11;
+            d[i + 3] = Math.floor((0.20 - v) * 44);
+          } else {
+            d[i + 3] = 0;
+          }
+        }
+        pctx.putImageData(img, 0, 0);
+
+        // Organic pulp fibers
+        pctx.strokeStyle = 'rgba(245, 239, 226, 0.055)';
+        pctx.lineWidth = 0.9;
+        for (let f = 0; f < 30; f++) {
+          const fx = rand() * 180;
+          const fy = rand() * 180;
+          const ang = rand() * Math.PI * 2;
+          const len = 7 + rand() * 13;
+          pctx.beginPath();
+          pctx.moveTo(fx, fy);
+          pctx.quadraticCurveTo(
+            fx + Math.cos(ang + 0.35) * len * 0.5,
+            fy + Math.sin(ang + 0.35) * len * 0.5,
+            fx + Math.cos(ang) * len,
+            fy + Math.sin(ang) * len
+          );
+          pctx.stroke();
+        }
+        paperFiberPattern = ctx.createPattern(pTile, 'repeat');
+
+        // 2. Subtle Editorial Halftone Print Dot Pattern
+        const hTile = document.createElement('canvas');
+        hTile.width = 16;
+        hTile.height = 16;
+        const hctx = hTile.getContext('2d');
+        hctx.fillStyle = 'rgba(245, 239, 226, 0.032)';
+        hctx.beginPath();
+        hctx.arc(4, 4, 1.15, 0, Math.PI * 2);
+        hctx.arc(12, 12, 1.15, 0, Math.PI * 2);
+        hctx.fill();
+        halftonePattern = ctx.createPattern(hTile, 'repeat');
+      }
+      buildProceduralTextures();
+
+      // =========================================================================
+      // 3. EASING, DETERMINISTIC HASH & PHYSICS HELPERS
+      // =========================================================================
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const invLerp = (a, b, v) => clamp((v - a) / (b - a));
+
+      function easeOutCubic(t) {
+        t = clamp(t);
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeInOutCubic(t) {
+        t = clamp(t);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function easeOutBack(t, overshoot = 1.38) {
+        t = clamp(t);
+        const c3 = overshoot + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2);
+      }
+
+      function hash1(n) {
+        const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+        return (s - Math.floor(s)) * 2 - 1; // [-1, 1]
+      }
+
+      // =========================================================================
+      // 4. FOUR-SCENE EDITORIAL SCRIPT (24.0s SEAMLESS LOOP)
+      // =========================================================================
+      const SCENES = [
+        {
+          id: 0,
+          topicHeader: 'CROSSING THE UNKNOWN CHASM · 2026',
+          sceneIndicator: '01 · THE TORN THRESHOLD',
+          subtitleLines: [
+            [
+              { text: 'Every ', highlight: false, start: 0.04, end: 0.18 },
+              { text: 'breakthrough begins', highlight: true, color: '#F59E0B', start: 0.18, end: 0.50 }
+            ],
+            [
+              { text: 'at the ', highlight: false, start: 0.50, end: 0.62 },
+              { text: 'torn edge of certainty.', highlight: true, color: '#2DD4BF', start: 0.62, end: 1.0 }
+            ]
+          ]
+        },
+        {
+          id: 1,
+          topicHeader: 'CROSSING THE UNKNOWN CHASM · 2026',
+          sceneIndicator: '02 · SUSPENDED OVER VOID',
+          subtitleLines: [
+            [
+              { text: 'Each ', highlight: false, start: 0.04, end: 0.16 },
+              { text: 'weathered plank', highlight: true, color: '#E05A47', start: 0.16, end: 0.48 },
+              { text: ' bends', highlight: false, start: 0.48, end: 0.58 }
+            ],
+            [
+              { text: 'above ', highlight: false, start: 0.58, end: 0.68 },
+              { text: 'an unmapped abyss.', highlight: true, color: '#F59E0B', start: 0.68, end: 1.0 }
+            ]
+          ]
+        },
+        {
+          id: 2,
+          topicHeader: 'CROSSING THE UNKNOWN CHASM · 2026',
+          sceneIndicator: '03 · GRAVITY & MOMENTUM',
+          subtitleLines: [
+            [
+              { text: 'Loose stones ', highlight: false, start: 0.04, end: 0.24 },
+              { text: 'fall into darkness', highlight: true, color: '#2DD4BF', start: 0.24, end: 0.54 }
+            ],
+            [
+              { text: 'while ', highlight: false, start: 0.54, end: 0.64 },
+              { text: 'steady stride', highlight: true, color: '#F59E0B', start: 0.64, end: 0.88 },
+              { text: ' endures.', highlight: false, start: 0.88, end: 1.0 }
+            ]
+          ]
+        },
+        {
+          id: 3,
+          topicHeader: 'CROSSING THE UNKNOWN CHASM · 2026',
+          sceneIndicator: '04 · THE FAR LEDGE',
+          subtitleLines: [
+            [
+              { text: 'Solid ', highlight: false, start: 0.04, end: 0.18 },
+              { text: 'terracotta stone', highlight: true, color: '#E05A47', start: 0.18, end: 0.48 }
+            ],
+            [
+              { text: 'welcomes ', highlight: false, start: 0.48, end: 0.64 },
+              { text: 'the fearless crossing.', highlight: true, color: '#2DD4BF', start: 0.64, end: 1.0 }
+            ]
+          ]
+        }
+      ];
+
+      // =========================================================================
+      // 5. RESPONSIVE HIGH-DPI SCALING (EXACT 1080x1920 ASPECT PRESERVED)
+      // =========================================================================
+      let dpr = 1;
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const aspect = LOGICAL_W / LOGICAL_H; // 9 / 16 = 0.5625
+        let displayW, displayH;
+
+        if (vw / vh < aspect) {
+          displayW = vw;
+          displayH = vw / aspect;
+        } else {
+          displayH = vh;
+          displayW = vh * aspect;
+        }
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.style.width = `${Math.floor(displayW)}px`;
+        canvas.style.height = `${Math.floor(displayH)}px`;
+        canvas.width = Math.round(LOGICAL_W * dpr);
+        canvas.height = Math.round(LOGICAL_H * dpr);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 6. SILENT AUTO-PLAY & TAP-TO-PAUSE STATE (ZERO BUTTONS, ZERO AUDIO)
+      // =========================================================================
+      let isPlaying = true;
+      let elapsedTime = 0;
+      let lastFrameTs = null;
+      let pauseOverlayAlpha = 0;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastFrameTs = performance.now();
+        }
+      }, { passive: false });
+
+      // =========================================================================
+      // 7. VECTOR & TORN-PAPER DECKLE POLYGON GENERATORS
+      // =========================================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        c.beginPath();
+        c.moveTo(x + rad, y);
+        c.lineTo(x + w - rad, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + rad);
+        c.lineTo(x + w, y + h - rad);
+        c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        c.lineTo(x + rad, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - rad);
+        c.lineTo(x, y + rad);
+        c.quadraticCurveTo(x, y, x + rad, y);
+        c.closePath();
+      }
+
+      /**
+       * Generates a closed jagged hand-torn paper aperture polygon centered at (0,0)
+       * with natural deckle serrations & macro paper tears.
+       */
+      function buildTornAperturePolygon(halfW, halfH, tearAmount, seedOffset = 0) {
+        const pts = [];
+        const segsX = 34;
+        const segsY = 44;
+
+        // Top edge (left to right)
+        for (let i = 0; i <= segsX; i++) {
+          const u = i / segsX;
+          const x = lerp(-halfW, halfW, u);
+          const env = Math.sin(u * Math.PI);
+          const macro = Math.sin(u * Math.PI * 3.0 + 0.7) * 18 * tearAmount;
+          const deckle = (hash1(101 + i + seedOffset) * 11 + hash1(211 + i * 2) * 5) * tearAmount;
+          const y = -halfH + (macro + deckle) * (0.25 + 0.75 * env);
+          pts.push({ x, y });
+        }
+
+        // Right edge (top to bottom)
+        for (let i = 1; i <= segsY; i++) {
+          const u = i / segsY;
+          const y = lerp(-halfH, halfH, u);
+          const env = Math.sin(u * Math.PI);
+          const macro = Math.cos(u * Math.PI * 2.5 + 0.4) * 20 * tearAmount;
+          const deckle = (hash1(307 + i + seedOffset) * 12 + hash1(409 + i * 3) * 5) * tearAmount;
+          const x = halfW - (macro + deckle) * (0.25 + 0.75 * env);
+          pts.push({ x, y });
+        }
+
+        // Bottom edge (right to left)
+        for (let i = 1; i <= segsX; i++) {
+          const u = i / segsX;
+          const x = lerp(halfW, -halfW, u);
+          const env = Math.sin(u * Math.PI);
+          const macro = Math.sin(u * Math.PI * 3.5 + 1.2) * 18 * tearAmount;
+          const deckle = (hash1(503 + i + seedOffset) * 11 + hash1(607 + i * 2) * 5) * tearAmount;
+          const y = halfH - (macro + deckle) * (0.25 + 0.75 * env);
+          pts.push({ x, y });
+        }
+
+        // Left edge (bottom to top)
+        for (let i = 1; i < segsY; i++) {
+          const u = i / segsY;
+          const y = lerp(halfH, -halfH, u);
+          const env = Math.sin(u * Math.PI);
+          const macro = Math.sin(u * Math.PI * 2.8 + 0.9) * 20 * tearAmount;
+          const deckle = (hash1(701 + i + seedOffset) * 12 + hash1(809 + i * 3) * 5) * tearAmount;
+          const x = -halfW + (macro + deckle) * (0.25 + 0.75 * env);
+          pts.push({ x, y });
+        }
+
+        return pts;
+      }
+
+      function tracePolygon(c, pts, offsetX = 0, offsetY = 0, scaleX = 1, scaleY = 1) {
+        c.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          const px = pts[i].x * scaleX + offsetX;
+          const py = pts[i].y * scaleY + offsetY;
+          if (i === 0) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+        c.closePath();
+      }
+
+      // =========================================================================
+      // 8. OUTER COSMIC-INDIGO PAPER-GRAIN BACKDROP & TOP PROGRESS HAIRLINE
+      // =========================================================================
+      function drawCosmicBackdrop(globalProgress, elapsed) {
+        // Deep cosmic-indigo & charcoal gradient (#0A0C12 -> #10141F -> #141926)
+        const grad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+        grad.addColorStop(0.0, COLORS.cosmicTop);
+        grad.addColorStop(0.55, COLORS.cosmicMid);
+        grad.addColorStop(1.0, COLORS.cosmicBot);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Ambient warm amber & electric teal celestial aura behind torn collage frame
+        const aura = ctx.createRadialGradient(540, 1055, 60, 540, 1055, 640);
+        aura.addColorStop(0.0, 'rgba(245, 158, 11, 0.085)');
+        aura.addColorStop(0.5, 'rgba(45, 212, 191, 0.055)');
+        aura.addColorStop(1.0, 'rgba(10, 12, 18, 0)');
+        ctx.fillStyle = aura;
+        ctx.fillRect(0, 440, LOGICAL_W, 1240);
+
+        // Subtle halftone & fibrous paper texture overlay
+        if (halftonePattern) {
+          ctx.fillStyle = halftonePattern;
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        }
+        if (paperFiberPattern) {
+          ctx.fillStyle = paperFiberPattern;
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        }
+
+        // Faint celestial parallax dust motes drifting across outer backdrop
+        ctx.save();
+        const moteCount = 34;
+        for (let i = 0; i < moteCount; i++) {
+          const seedX = (hash1(i * 17.3) + 1) * 0.5;
+          const seedY = (hash1(i * 29.7) + 1) * 0.5;
+          const speed = 0.012 + (i % 5) * 0.005;
+          const mx = ((seedX + elapsed * speed * (i % 2 === 0 ? 1 : -0.6)) % 1 + 1) % 1 * LOGICAL_W;
+          const my = ((seedY - elapsed * speed * 0.7) % 1 + 1) % 1 * LOGICAL_H;
+          const twinkle = 0.16 + 0.24 * Math.sin(elapsed * 2.4 + i * 1.7);
+          const radius = i % 4 === 0 ? 2.2 : 1.3;
+
+          ctx.fillStyle = i % 3 === 0
+            ? `rgba(245, 158, 11, ${twinkle.toFixed(3)})`
+            : `rgba(245, 239, 226, ${twinkle.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(mx, my, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Subtle archival collage corner registration crop marks
+        ctx.strokeStyle = 'rgba(245, 239, 226, 0.18)';
+        ctx.lineWidth = 1.4;
+        const m = 42;
+        const tick = 16;
+        ctx.beginPath();
+        ctx.moveTo(m, m + tick); ctx.lineTo(m, m); ctx.lineTo(m + tick, m);
+        ctx.moveTo(LOGICAL_W - m - tick, m); ctx.lineTo(LOGICAL_W - m, m); ctx.lineTo(LOGICAL_W - m, m + tick);
+        ctx.moveTo(m, LOGICAL_H - m - tick); ctx.lineTo(m, LOGICAL_H - m); ctx.lineTo(m + tick, LOGICAL_H - m);
+        ctx.moveTo(LOGICAL_W - m - tick, LOGICAL_H - m); ctx.lineTo(LOGICAL_W - m, LOGICAL_H - m); ctx.lineTo(LOGICAL_W - m, LOGICAL_H - m - tick);
+        ctx.stroke();
+        ctx.restore();
+
+        // Top Hairline Progress Bar (y: 0..4px): warm amber -> terracotta -> electric teal
+        ctx.fillStyle = 'rgba(245, 239, 226, 0.08)';
+        ctx.fillRect(0, 0, LOGICAL_W, 4);
+
+        const progGrad = ctx.createLinearGradient(0, 0, LOGICAL_W, 0);
+        progGrad.addColorStop(0.0, COLORS.amber);
+        progGrad.addColorStop(0.55, COLORS.terracotta);
+        progGrad.addColorStop(1.0, COLORS.teal);
+        ctx.fillStyle = progGrad;
+        ctx.fillRect(0, 0, LOGICAL_W * clamp(globalProgress, 0, 1), 4);
+      }
+
+      // =========================================================================
+      // 9. TOP TOPIC HEADER & NEXT-LINE SCENE INDICATOR (y: 52..146px, x: 96..984px)
+      // =========================================================================
+      function drawTopHeader(scene, sceneT, elapsed) {
+        const leftX = 96;
+        const rightX = 984;
+        const maxW = rightX - leftX; // 888px
+
+        const enterT = easeOutCubic(invLerp(0.0, 0.35, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Line 1 (y: 52..98px): CROSSING THE UNKNOWN CHASM · 2026 (auto-scaled <= 888px)
+        let titleSize = 24;
+        ctx.font = `700 ${titleSize}px ${FONTS.mono}`;
+        const measured = ctx.measureText(scene.topicHeader).width;
+        if (measured > maxW) {
+          titleSize = Math.floor(titleSize * (maxW / measured));
+          ctx.font = `700 ${titleSize}px ${FONTS.mono}`;
+        }
+        ctx.fillStyle = COLORS.warmIvory;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(scene.topicHeader, leftX, 86);
+
+        // Pulsing amber lantern dot + Line 2 (y: 106..146px): Next-line scene indicator
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5.0);
+        const dotX = leftX + 7;
+        const dotY = 124;
+
+        ctx.beginPath();
+        ctx.arc(dotX, dotY, 6 + pulse * 4, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(245, 158, 11, ${0.28 * (1 - pulse)})`;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(dotX, dotY, 5, 0, Math.PI * 2);
+        ctx.fillStyle = COLORS.amberBright;
+        ctx.fill();
+
+        const slideY = (1 - enterT) * 10;
+        ctx.font = `700 22px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.amberBright;
+        ctx.fillText(scene.sceneIndicator, leftX + 24, 132 + slideY);
+
+        // Clean right-aligned chapter counter (`01 / 04`)
+        ctx.font = `600 20px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.ivoryMuted;
+        ctx.textAlign = 'right';
+        ctx.fillText(`0${scene.id + 1} / 0${TOTAL_SCENES}`, rightX, 132);
+
+        // Thin structural rule at y: 146px with active amber progress bar
+        ctx.fillStyle = 'rgba(245, 239, 226, 0.16)';
+        ctx.fillRect(leftX, 146, maxW, 1.5);
+
+        const sceneProg = clamp(sceneT / SCENE_DURATION, 0, 1);
+        ctx.fillStyle = COLORS.amber;
+        ctx.fillRect(leftX, 145.5, maxW * sceneProg, 2.5);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. TOP BIG-FONT 2-LINE KINETIC KARAOKE TYPOGRAPHY (y: 215..415px, maxWidth 888px)
+      // =========================================================================
+      function drawKineticTypography(scene, sceneT) {
+        const leftX = 96;
+        const maxW = 888; // Strictly inside x: 96..984px
+        const firstLineY = 282;
+        const lineStep = 76;
+
+        // Deterministic left-to-right karaoke sweep across first 3.1s of scene
+        const karaokeProg = clamp((sceneT - 0.12) / 3.05, 0, 1);
+        const exitAlpha = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+
+        ctx.save();
+        ctx.globalAlpha = exitAlpha;
+
+        scene.subtitleLines.forEach((segments, lineIdx) => {
+          // Auto-scaled editorial display serif strictly within [44px..60px]
+          let fontSize = 58;
+          const plainLine = segments.map(s => s.text).join('');
+          ctx.font = `700 ${fontSize}px ${FONTS.display}`;
+          let totalW = ctx.measureText(plainLine).width;
+          if (totalW > maxW) {
+            fontSize = Math.max(44, Math.floor(fontSize * (maxW / totalW)));
+            ctx.font = `700 ${fontSize}px ${FONTS.display}`;
+          }
+
+          const lineEnter = easeOutCubic(invLerp(lineIdx * 0.14, lineIdx * 0.14 + 0.44, sceneT));
+          const yOff = (1 - lineEnter) * 18;
+          const baseY = firstLineY + lineIdx * lineStep + yOff;
+
+          let cursorX = leftX;
+
+          segments.forEach((seg) => {
+            const segW = ctx.measureText(seg.text).width;
+            const segT = invLerp(seg.start, seg.end, karaokeProg);
+
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'alphabetic';
+
+            if (seg.highlight) {
+              const activeCol = seg.color || COLORS.amber;
+
+              // Subtle luminous wash & crisp underline beneath active keyword
+              if (segT > 0.01) {
+                const easeP = easeOutCubic(segT);
+                ctx.fillStyle = activeCol === COLORS.teal ? COLORS.tealSoft : activeCol === COLORS.terracotta ? COLORS.terracottaSoft : COLORS.amberGlow;
+                roundRectPath(ctx, cursorX - 5, baseY - fontSize * 0.84, segW * easeP + 10, fontSize * 1.06, 9);
+                ctx.fill();
+
+                ctx.fillStyle = activeCol;
+                roundRectPath(ctx, cursorX, baseY + 12, segW * easeP, 4, 2);
+                ctx.fill();
+              }
+
+              // Unswept warm ivory base text
+              ctx.fillStyle = `rgba(245, 239, 226, ${0.38 + 0.62 * lineEnter})`;
+              ctx.fillText(seg.text, cursorX, baseY);
+
+              // Clipped amber / terracotta / teal karaoke sweep fill
+              if (segT > 0) {
+                const sweepW = (segW + 6) * easeOutCubic(segT);
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(cursorX - 2, baseY - fontSize - 8, sweepW, fontSize + 24);
+                ctx.clip();
+                ctx.fillStyle = activeCol;
+                ctx.fillText(seg.text, cursorX, baseY);
+                ctx.restore();
+              }
+            } else {
+              const inkAlpha = (0.42 + 0.58 * easeOutCubic(segT)) * lineEnter;
+              ctx.fillStyle = `rgba(245, 239, 226, ${inkAlpha})`;
+              ctx.fillText(seg.text, cursorX, baseY);
+            }
+
+            cursorX += segW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 11. TORN-FRAME SURREAL CLIFF & BRIDGE COLLAGE STAGE (x: 115..965, y: 495..1650)
+      // =========================================================================
+      function drawTornCollageStage(scene, sceneT, elapsed) {
+        const stageCenterX = 540;
+        const stageCenterY = 1072; // Centered inside y: 495..1650px
+
+        // Continuous seamless 24s camera tilt & parallax oscillation (-3.2° to +3.2°)
+        const loopPhase = (elapsed % TOTAL_DURATION) / TOTAL_DURATION;
+        const tiltDeg = Math.sin(loopPhase * Math.PI * 2 - 0.35) * 3.1;
+        const parallaxX = Math.cos(loopPhase * Math.PI * 2) * 18;
+        const parallaxY = Math.sin(loopPhase * Math.PI * 4) * 10;
+
+        // Scene 01 tears open the aperture; Scenes 02-04 keep full aperture with subtle breathing
+        let tearOpen = 1.0;
+        let zoomScale = 1.0;
+        if (scene.id === 0) {
+          tearOpen = lerp(0.18, 1.0, easeOutBack(invLerp(0.15, 1.65, sceneT), 1.25));
+          zoomScale = lerp(0.93, 1.0, easeOutCubic(invLerp(0.0, 1.8, sceneT)));
+        } else if (scene.id === 2) {
+          // Scene 03 subtle close-depth push
+          zoomScale = 1.0 + 0.035 * Math.sin(invLerp(0.0, 6.0, sceneT) * Math.PI);
+        } else if (scene.id === 3) {
+          // Scene 04 subtle settling back to 1.0 for invisible loop reset
+          zoomScale = 1.0;
+        }
+
+        const frameW = 790;
+        const frameH = 1060;
+
+        ctx.save();
+        // Clip outer stage safety bounds (x: 115..965, y: 495..1650)
+        ctx.beginPath();
+        ctx.rect(115, 495, 850, 1155);
+        ctx.clip();
+
+        ctx.translate(stageCenterX, stageCenterY);
+        ctx.rotate((tiltDeg * Math.PI) / 180);
+        ctx.scale(zoomScale, zoomScale);
+
+        // -----------------------------------------------------------------------
+        // 1. TILTED DARK ARCHITECTURAL / COLLAGE OUTER MAT FRAME
+        // -----------------------------------------------------------------------
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
+        ctx.shadowBlur = 44;
+        ctx.shadowOffsetY = 20;
+        ctx.fillStyle = COLORS.frameCharcoal;
+        roundRectPath(ctx, -frameW * 0.5, -frameH * 0.5, frameW, frameH, 24);
+        ctx.fill();
+        ctx.restore();
+
+        // Subtle paper grain & double archival border on tilted dark frame
+        if (paperFiberPattern) {
+          ctx.save();
+          roundRectPath(ctx, -frameW * 0.5, -frameH * 0.5, frameW, frameH, 24);
+          ctx.clip();
+          ctx.globalAlpha = 0.45;
+          ctx.fillStyle = paperFiberPattern;
+          ctx.fillRect(-frameW * 0.5, -frameH * 0.5, frameW, frameH);
+          ctx.restore();
+        }
+
+        ctx.strokeStyle = COLORS.frameBorder;
+        ctx.lineWidth = 2.5;
+        roundRectPath(ctx, -frameW * 0.5, -frameH * 0.5, frameW, frameH, 24);
+        ctx.stroke();
+
+        // Top & Bottom Archival Frame Plate Stamps inside tilted frame
+        ctx.font = `700 14px ${FONTS.mono}`;
+        ctx.fillStyle = 'rgba(245, 239, 226, 0.42)';
+        ctx.textAlign = 'left';
+        ctx.fillText('PLATE IV // CHASM EXPEDITION', -frameW * 0.5 + 32, -frameH * 0.5 + 30);
+        ctx.textAlign = 'right';
+        ctx.fillText('DEPTH: UNMAPPED', frameW * 0.5 - 32, -frameH * 0.5 + 30);
+
+        // -----------------------------------------------------------------------
+        // 2. MULTI-LAYERED HAND-TORN FIBROUS PAPER DECKLE EDGES (#EFE8D8 & #D8CEBA)
+        // -----------------------------------------------------------------------
+        const apertureHalfW = 328 * lerp(0.32, 1.0, tearOpen);
+        const apertureHalfH = 445 * lerp(0.28, 1.0, tearOpen);
+
+        const outerDecklePts = buildTornAperturePolygon(apertureHalfW + 24, apertureHalfH + 26, 1.05, 11);
+        const midFiberPts = buildTornAperturePolygon(apertureHalfW + 12, apertureHalfH + 13, 1.0, 37);
+        const innerVoidPts = buildTornAperturePolygon(apertureHalfW, apertureHalfH, 0.95, 73);
+
+        // Outer cream deckle tear layer (#EFE8D8) with cast drop shadow onto dark frame
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+        ctx.shadowBlur = 18;
+        ctx.shadowOffsetY = 8;
+        ctx.fillStyle = COLORS.paperIvory;
+        tracePolygon(ctx, outerDecklePts);
+        ctx.fill();
+        ctx.restore();
+
+        // Second exposed fibrous pulp tear layer (#D8CEBA)
+        ctx.save();
+        ctx.fillStyle = COLORS.paperFibrous;
+        tracePolygon(ctx, midFiberPts);
+        ctx.fill();
+
+        // Crisp paper-edge highlight along torn pulp ridge
+        ctx.strokeStyle = 'rgba(255, 253, 248, 0.72)';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+        ctx.restore();
+
+        // -----------------------------------------------------------------------
+        // 3. CLIPPED TORN PORTAL OPENING INTO THE DEEP CHASM VOID (#05070B)
+        // -----------------------------------------------------------------------
+        ctx.save();
+        tracePolygon(ctx, innerVoidPts);
+        ctx.clip();
+
+        // Deep starry/misty chasm void fill (#05070B -> #0D1220)
+        const voidGrad = ctx.createLinearGradient(0, -460, 0, 460);
+        voidGrad.addColorStop(0.0, '#070A12');
+        voidGrad.addColorStop(0.45, '#0D1322');
+        voidGrad.addColorStop(0.75, '#06080E');
+        voidGrad.addColorStop(1.0, COLORS.voidBlack);
+        ctx.fillStyle = voidGrad;
+        ctx.fillRect(-380, -480, 760, 960);
+
+        // PLANE A (FAR BACKGROUND): Starry Void, Pale Crescent Moon & Distant Indigo Chasm Peaks
+        drawPortalFarPlane(ctx, parallaxX, parallaxY, elapsed);
+
+        // PLANE B (MIDGROUND): Jagged Basalt/Ochre Cliffs & Perspective Plank Bridge
+        const explorerProgress = computeExplorerProgress(scene.id, sceneT);
+        drawPortalMidgroundCliffsAndBridge(ctx, parallaxX, parallaxY, explorerProgress, scene, sceneT, elapsed);
+
+        // PLANE C (FOREGROUND HERO & FALLING PEBBLES): Explorer Figure + Dislodged Falling Stones
+        drawExplorerAndFallingPebbles(ctx, parallaxX, parallaxY, explorerProgress, scene, sceneT, elapsed);
+
+        // Inner torn-paper cast shadow vignette around portal perimeter so aperture feels recessed in 3D!
+        ctx.save();
+        ctx.strokeStyle = 'rgba(2, 4, 9, 0.78)';
+        ctx.lineWidth = 22;
+        tracePolygon(ctx, innerVoidPts);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore(); // End torn portal clip
+
+        // -----------------------------------------------------------------------
+        // 4. FOREGROUND OVERLAPPING COLLAGE STRIPS, ARCHIVAL TAPE & PIN ACCENTS
+        // -----------------------------------------------------------------------
+        drawForegroundCollageAccents(ctx, frameW, frameH, apertureHalfW, apertureHalfH, elapsed);
+
+        ctx.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // COMPUTE EXPLORER PROGRESS ACROSS THE 24s SEAMLESS LOOP (0.0 -> 1.0)
+      // -------------------------------------------------------------------------
+      function computeExplorerProgress(sceneId, sceneT) {
+        const u = sceneT / SCENE_DURATION; // 0..1 within current 6s scene
+        if (sceneId === 0) {
+          // Scene 01: Steps onto the left cliff edge & first weathered plank (0.05 -> 0.24)
+          return lerp(0.04, 0.24, easeInOutCubic(u));
+        } else if (sceneId === 1) {
+          // Scene 02: Walks steadily across left-center span toward mid-bridge (0.24 -> 0.56)
+          return lerp(0.24, 0.56, u);
+        } else if (sceneId === 2) {
+          // Scene 03: Crosses right-center span as planks creak & pebbles tumble (0.56 -> 0.84)
+          return lerp(0.56, 0.84, u);
+        } else {
+          // Scene 04: Reaches far terracotta-lit cliff ledge (0.84 -> 0.96), then smoothly resets for Scene 01
+          const walkFinish = lerp(0.84, 0.96, easeOutCubic(invLerp(0.0, 0.68, u)));
+          return walkFinish;
+        }
+      }
+
+      // -------------------------------------------------------------------------
+      // PORTAL PLANE A: FAR CELESTIAL SKY, CRESCENT MOON & LAYERED CHASM PEAKS
+      // -------------------------------------------------------------------------
+      function drawPortalFarPlane(c, px, py, elapsed) {
+        c.save();
+        c.translate(px * 0.35, py * 0.35);
+
+        // Twinkling stars inside chasm sky
+        for (let i = 0; i < 28; i++) {
+          const sx = hash1(i * 41.2) * 320;
+          const sy = -420 + ((hash1(i * 19.8) + 1) * 0.5) * 340;
+          const tw = 0.3 + 0.7 * Math.sin(elapsed * 2.8 + i * 1.9);
+          c.fillStyle = `rgba(245, 239, 226, ${(tw * 0.75).toFixed(3)})`;
+          c.beginPath();
+          c.arc(sx, sy, i % 3 === 0 ? 2.1 : 1.3, 0, Math.PI * 2);
+          c.fill();
+        }
+
+        // Pale Ivory Paper-Cutout Crescent Moon in Upper Sky
+        const moonX = 145;
+        const moonY = -285 + Math.sin(elapsed * 0.9) * 4;
+        const moonAura = c.createRadialGradient(moonX, moonY, 12, moonX, moonY, 95);
+        moonAura.addColorStop(0, 'rgba(245, 239, 226, 0.22)');
+        moonAura.addColorStop(1, 'rgba(245, 239, 226, 0)');
+        c.fillStyle = moonAura;
+        c.beginPath();
+        c.arc(moonX, moonY, 95, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = COLORS.warmIvory;
+        c.beginPath();
+        c.arc(moonX, moonY, 34, -Math.PI * 0.42, Math.PI * 0.62, false);
+        c.quadraticCurveTo(moonX - 4, moonY + 4, moonX + 8, moonY - 32);
+        c.closePath();
+        c.fill();
+
+        // Distant Indigo-Slate Chasm Silhouette Peaks
+        c.fillStyle = '#111726';
+        c.beginPath();
+        c.moveTo(-360, 480);
+        c.lineTo(-360, -90);
+        c.lineTo(-220, -165);
+        c.lineTo(-95, -60);
+        c.lineTo(15, -140);
+        c.lineTo(155, -55);
+        c.lineTo(270, -155);
+        c.lineTo(360, -85);
+        c.lineTo(360, 480);
+        c.closePath();
+        c.fill();
+
+        // Drifting Volumetric Chasm Mist Bands across deep abyss
+        const mistLayers = [
+          { y: 120, amp: 16, speed: 0.55, alpha: 0.14, col: '45, 212, 191' },
+          { y: 235, amp: 20, speed: -0.42, alpha: 0.16, col: '245, 239, 226' },
+          { y: 345, amp: 14, speed: 0.68, alpha: 0.12, col: '245, 158, 11' }
+        ];
+
+        mistLayers.forEach((m, idx) => {
+          const grad = c.createLinearGradient(0, m.y - 45, 0, m.y + 55);
+          grad.addColorStop(0, `rgba(${m.col}, 0)`);
+          grad.addColorStop(0.5, `rgba(${m.col}, ${m.alpha})`);
+          grad.addColorStop(1, `rgba(${m.col}, 0)`);
+          c.fillStyle = grad;
+
+          c.beginPath();
+          c.moveTo(-360, m.y + 60);
+          for (let x = -360; x <= 360; x += 24) {
+            const wy = m.y + Math.sin(x * 0.012 + elapsed * m.speed + idx * 1.4) * m.amp;
+            c.lineTo(x, wy);
+          }
+          c.lineTo(360, m.y + 60);
+          c.closePath();
+          c.fill();
+        });
+
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // BRIDGE GEOMETRY EVALUATOR (SHARED BY PLANKS, CABLES, EXPLORER & PEBBLES)
+      // -------------------------------------------------------------------------
+      function getBridgePoint(u, elapsed, explorerU, sceneId) {
+        // Left cliff anchor (-208, 32) to Right cliff anchor (+208, 22)
+        const leftX = -208;
+        const rightX = 208;
+        const leftY = 32;
+        const rightY = 22;
+
+        const x = lerp(leftX, rightX, u);
+        // Natural catenary suspension sag (max 44px at mid-span u = 0.5)
+        const catenary = 4 * 44 * u * (1 - u);
+        // Gentle wind sway across suspension span
+        const windSway = Math.sin(elapsed * 2.1 + u * Math.PI) * 5.5 * Math.sin(u * Math.PI);
+        // Localized elastic plank depression right underneath explorer's feet!
+        const distToWalker = Math.abs(u - explorerU);
+        const weightDip = distToWalker < 0.14
+          ? Math.cos((distToWalker / 0.14) * Math.PI * 0.5) * (sceneId === 2 ? 12 : 8)
+          : 0;
+
+        const y = lerp(leftY, rightY, u) + catenary + windSway + weightDip;
+        return { x, y, weightDip };
+      }
+
+      // -------------------------------------------------------------------------
+      // PORTAL PLANE B: TEXTURED BASALT/OCHRE CLIFFS & PERSPECTIVE PLANK BRIDGE
+      // -------------------------------------------------------------------------
+      function drawPortalMidgroundCliffsAndBridge(c, px, py, explorerU, scene, sceneT, elapsed) {
+        c.save();
+        c.translate(px * 0.72, py * 0.72);
+
+        // 1. LEFT TEXTURED BASALT & OCHRE CLIFF FACE (x: -360..-195, y: -15..480)
+        drawTexturedCliffFace(c, 'left', scene, sceneT, elapsed);
+
+        // 2. RIGHT TEXTURED BASALT & OCHRE CLIFF FACE (x: +195..+360, y: -25..480)
+        drawTexturedCliffFace(c, 'right', scene, sceneT, elapsed);
+
+        // 3. SUSPENSION BRIDGE ANCHOR POSTS & TAUT SWAYING CABLES
+        const postTopOffset = -68;
+        const leftAnchorBase = getBridgePoint(0, elapsed, explorerU, scene.id);
+        const rightAnchorBase = getBridgePoint(1, elapsed, explorerU, scene.id);
+
+        // Wooden timber anchor posts planted into left & right cliff ledges
+        [leftAnchorBase, rightAnchorBase].forEach((anch) => {
+          c.fillStyle = COLORS.plankDark;
+          roundRectPath(c, anch.x - 8, anch.y + postTopOffset, 16, 76, 3);
+          c.fill();
+          c.strokeStyle = COLORS.plankLight;
+          c.lineWidth = 1.5;
+          c.stroke();
+        });
+
+        // Upper handrail suspension cable & vertical hanger ropes
+        c.strokeStyle = COLORS.cableSteel;
+        c.lineWidth = 2.6;
+        c.beginPath();
+        const cableSegs = 28;
+        for (let i = 0; i <= cableSegs; i++) {
+          const u = i / cableSegs;
+          const deckPt = getBridgePoint(u, elapsed, explorerU, scene.id);
+          const handSag = 4 * 26 * u * (1 - u);
+          const hx = deckPt.x;
+          const hy = lerp(leftAnchorBase.y + postTopOffset + 8, rightAnchorBase.y + postTopOffset + 8, u) + handSag + (deckPt.weightDip * 0.35);
+          if (i === 0) c.moveTo(hx, hy);
+          else c.lineTo(hx, hy);
+        }
+        c.stroke();
+
+        // Lower main structural deck cable
+        c.strokeStyle = 'rgba(148, 163, 184, 0.65)';
+        c.lineWidth = 2.2;
+        c.beginPath();
+        for (let i = 0; i <= cableSegs; i++) {
+          const u = i / cableSegs;
+          const deckPt = getBridgePoint(u, elapsed, explorerU, scene.id);
+          if (i === 0) c.moveTo(deckPt.x, deckPt.y + 4);
+          else c.lineTo(deckPt.x, deckPt.y + 4);
+        }
+        c.stroke();
+
+        // 4. INDIVIDUAL WEATHERED WOODEN PLANKS WITH PERSPECTIVE DEPTH & LANTERN RIM LIGHT
+        const plankCount = 19;
+        const walkerPt = getBridgePoint(explorerU, elapsed, explorerU, scene.id);
+
+        for (let p = 0; p < plankCount; p++) {
+          const u = (p + 0.5) / plankCount;
+          const pt = getBridgePoint(u, elapsed, explorerU, scene.id);
+
+          // Vertical suspender rope every 3rd plank
+          if (p % 3 === 1) {
+            const handSag = 4 * 26 * u * (1 - u);
+            const hy = lerp(leftAnchorBase.y + postTopOffset + 8, rightAnchorBase.y + postTopOffset + 8, u) + handSag + (pt.weightDip * 0.35);
+            c.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+            c.lineWidth = 1.3;
+            c.beginPath();
+            c.moveTo(pt.x, hy);
+            c.lineTo(pt.x, pt.y);
+            c.stroke();
+          }
+
+          // Subtle individual plank tilt & creak under footfall
+          const plankJitter = hash1(p * 19.3) * 0.045 + (pt.weightDip > 2 ? Math.sin(elapsed * 18 + p) * 0.03 : 0);
+          const plankW = 19;
+          const plankH = 8.5;
+
+          c.save();
+          c.translate(pt.x, pt.y);
+          c.rotate(plankJitter);
+
+          // Plank underside shadow
+          c.fillStyle = COLORS.plankDark;
+          roundRectPath(c, -plankW * 0.5, -1, plankW, plankH + 3, 2);
+          c.fill();
+
+          // Weathered wood top surface
+          c.fillStyle = p % 2 === 0 ? COLORS.plankWood : '#6B4837';
+          roundRectPath(c, -plankW * 0.5, -2, plankW, plankH, 2);
+          c.fill();
+
+          // Warm amber lantern rim-light reflection on planks near the explorer!
+          const dist = Math.hypot(pt.x - walkerPt.x, pt.y - walkerPt.y);
+          if (dist < 130) {
+            const glowAlpha = (1 - dist / 130) * 0.75;
+            c.strokeStyle = `rgba(251, 191, 36, ${glowAlpha.toFixed(3)})`;
+            c.lineWidth = 1.8;
+            c.beginPath();
+            c.moveTo(-plankW * 0.45, -2);
+            c.lineTo(plankW * 0.45, -2);
+            c.stroke();
+          }
+
+          c.restore();
+        }
+
+        c.restore();
+      }
+
+      function drawTexturedCliffFace(c, side, scene, sceneT, elapsed) {
+        const isLeft = side === 'left';
+        const dir = isLeft ? 1 : -1;
+        const outerX = isLeft ? -360 : 360;
+        const ledgeEdgeX = isLeft ? -195 : 195;
+        const ledgeY = isLeft ? 32 : 22;
+
+        c.save();
+        // 1. Main Jagged Basalt Cliff Silhouette
+        c.fillStyle = COLORS.cliffBasalt;
+        c.beginPath();
+        c.moveTo(outerX, 480);
+        c.lineTo(outerX, ledgeY - 34);
+        c.lineTo(ledgeEdgeX - dir * 32, ledgeY - 12);
+        c.lineTo(ledgeEdgeX, ledgeY);
+        c.lineTo(ledgeEdgeX - dir * 18, ledgeY + 75);
+        c.lineTo(ledgeEdgeX - dir * 6, ledgeY + 165);
+        c.lineTo(ledgeEdgeX - dir * 34, ledgeY + 265);
+        c.lineTo(ledgeEdgeX - dir * 14, ledgeY + 375);
+        c.lineTo(ledgeEdgeX - dir * 48, 480);
+        c.closePath();
+        c.fill();
+
+        // 2. Sculpted Mid-Basalt Facet Plane for Chiseled Paper-Collage Relief
+        c.fillStyle = COLORS.cliffMid;
+        c.beginPath();
+        c.moveTo(outerX, ledgeY + 18);
+        c.lineTo(ledgeEdgeX - dir * 12, ledgeY + 12);
+        c.lineTo(ledgeEdgeX - dir * 28, ledgeY + 115);
+        c.lineTo(ledgeEdgeX - dir * 16, ledgeY + 225);
+        c.lineTo(ledgeEdgeX - dir * 46, ledgeY + 335);
+        c.lineTo(outerX, ledgeY + 380);
+        c.closePath();
+        c.fill();
+
+        // 3. Diagonal Geological Strata Lines & Terracotta/Ochre Moss Accent Patches
+        c.strokeStyle = 'rgba(10, 12, 18, 0.55)';
+        c.lineWidth = 2.2;
+        for (let s = 0; s < 5; s++) {
+          const sy = ledgeY + 48 + s * 74;
+          c.beginPath();
+          c.moveTo(outerX + dir * 18, sy + 24);
+          c.lineTo(ledgeEdgeX - dir * (22 + (s % 2) * 14), sy - 10);
+          c.stroke();
+        }
+
+        // Warm ochre & terracotta top cliff rim highlight
+        c.strokeStyle = !isLeft && scene.id === 3 ? COLORS.amberBright : COLORS.cliffRim;
+        c.lineWidth = !isLeft && scene.id === 3 ? 3.5 : 2.2;
+        c.beginPath();
+        c.moveTo(outerX, ledgeY - 34);
+        c.lineTo(ledgeEdgeX - dir * 32, ledgeY - 12);
+        c.lineTo(ledgeEdgeX, ledgeY);
+        c.stroke();
+
+        // Scene 04: Illuminated Terracotta & Electric Teal Beacon on Far Right Cliff Ledge!
+        if (!isLeft) {
+          const beaconBoost = scene.id === 3 ? easeOutCubic(invLerp(0.15, 0.95, sceneT)) : 0.25;
+          const bx = 252;
+          const by = ledgeY - 12;
+
+          // Warm radial terracotta-and-teal light bloom across far ledge
+          const bloom = c.createRadialGradient(bx, by - 22, 6, bx, by - 22, 145 * (0.6 + 0.4 * beaconBoost));
+          bloom.addColorStop(0.0, `rgba(251, 191, 36, ${(0.55 * beaconBoost).toFixed(3)})`);
+          bloom.addColorStop(0.45, `rgba(224, 90, 71, ${(0.28 * beaconBoost).toFixed(3)})`);
+          bloom.addColorStop(0.8, `rgba(45, 212, 191, ${(0.16 * beaconBoost).toFixed(3)})`);
+          bloom.addColorStop(1.0, 'rgba(45, 212, 191, 0)');
+          c.fillStyle = bloom;
+          c.beginPath();
+          c.arc(bx, by - 22, 145, 0, Math.PI * 2);
+          c.fill();
+
+          // Minimalist stone cairn & glowing teal/amber wayfinder crystal on far ledge
+          c.fillStyle = COLORS.cliffOchre;
+          roundRectPath(c, bx - 16, by - 14, 32, 16, 4);
+          c.fill();
+
+          c.fillStyle = scene.id === 3 ? COLORS.teal : COLORS.amber;
+          c.beginPath();
+          c.moveTo(bx, by - 42);
+          c.lineTo(bx + 11, by - 22);
+          c.lineTo(bx, by - 12);
+          c.lineTo(bx - 11, by - 22);
+          c.closePath();
+          c.fill();
+        }
+
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // PORTAL PLANE C: EXPLORER FIGURE + GRAVITY-ACCELERATING FALLING PEBBLES
+      // -------------------------------------------------------------------------
+      function drawExplorerAndFallingPebbles(c, px, py, explorerU, scene, sceneT, elapsed) {
+        c.save();
+        c.translate(px, py);
+
+        const walkerPt = getBridgePoint(explorerU, elapsed, explorerU, scene.id);
+
+        // 1. ANIMATED FALLING PEBBLES & CHASM DUST PARTICLES (Gravity Acceleration y = y0 + 0.5*g*t^2)
+        // Spawn deterministic pebble streams from under the walker's current & recent footsteps!
+        const pebbleCount = scene.id === 2 ? 22 : 15;
+        for (let i = 0; i < pebbleCount; i++) {
+          const cycleDur = 1.65 + (i % 4) * 0.28;
+          const age = (elapsed + i * 0.37) % cycleDur;
+          const normAge = age / cycleDur;
+
+          // Origin near walker's recent footstep along the bridge
+          const spawnU = clamp(explorerU - (i % 5) * 0.025, 0.04, 0.94);
+          const origin = getBridgePoint(spawnU, elapsed - age, explorerU, scene.id);
+
+          const vx = hash1(i * 53.1) * 26;
+          const vy0 = 12 + (i % 3) * 14;
+          const gravity = 285; // Smooth downward acceleration into dark chasm void
+
+          const x = origin.x + vx * age;
+          const y = origin.y + 8 + vy0 * age + 0.5 * gravity * age * age;
+          const spin = elapsed * (3.5 + (i % 4)) * (i % 2 === 0 ? 1 : -1);
+          const fade = Math.sin(Math.min(1, normAge * 4) * Math.PI * 0.5) * (1 - Math.pow(normAge, 2.2));
+
+          if (fade <= 0.02 || y > 470) continue;
+
+          c.save();
+          c.globalAlpha = fade * 0.92;
+          c.translate(x, y);
+          c.rotate(spin);
+
+          // Angular polygonal stone pebble or glowing dust mote
+          if (i % 3 === 0) {
+            // Luminous amber/teal dust speck catching lantern light
+            c.fillStyle = i % 6 === 0 ? COLORS.teal : COLORS.amberBright;
+            c.beginPath();
+            c.arc(0, 0, 2.4, 0, Math.PI * 2);
+            c.fill();
+          } else {
+            // Faceted dark basalt/ochre pebble silhouette with warm top rim
+            const r = 3.2 + (i % 3) * 1.3;
+            c.fillStyle = i % 2 === 0 ? '#475569' : COLORS.cliffOchre;
+            c.beginPath();
+            c.moveTo(-r, -r * 0.4);
+            c.lineTo(r * 0.3, -r);
+            c.lineTo(r, r * 0.3);
+            c.lineTo(-r * 0.2, r);
+            c.closePath();
+            c.fill();
+
+            // Rim-lit highlight edge from lantern above
+            if (age < 0.75) {
+              c.strokeStyle = COLORS.amberBright;
+              c.lineWidth = 1.1;
+              c.stroke();
+            }
+          }
+          c.restore();
+        }
+
+        // Scene 03 subtle vertical depth markers in the chasm void beside falling pebbles
+        if (scene.id === 2) {
+          const markerAlpha = clamp(invLerp(0.25, 0.75, sceneT) * (1 - invLerp(5.45, 5.95, sceneT)));
+          c.save();
+          c.globalAlpha = markerAlpha * 0.65;
+          c.font = `600 13px ${FONTS.mono}`;
+          c.fillStyle = COLORS.teal;
+          c.textAlign = 'right';
+          const depths = [
+            { y: 155, tag: '-120M' },
+            { y: 275, tag: '-240M' },
+            { y: 395, tag: '-360M' }
+          ];
+          depths.forEach((d) => {
+            c.fillText(d.tag, 172, d.y);
+            c.strokeStyle = 'rgba(45, 212, 191, 0.35)';
+            c.lineWidth = 1.2;
+            c.beginPath();
+            c.moveTo(140, d.y + 5);
+            c.lineTo(175, d.y + 5);
+            c.stroke();
+          });
+          c.restore();
+        }
+
+        // 2. EXPRESSIVE SILHOUETTED & RIM-LIT EXPLORER FIGURE WALKING ACROSS BRIDGE
+        const strideFreq = scene.id === 3 ? 6.5 : 8.2;
+        const stridePhase = elapsed * strideFreq;
+        const bobY = Math.abs(Math.sin(stridePhase)) * -3.5;
+
+        const ex = walkerPt.x;
+        const ey = walkerPt.y - 3 + bobY;
+
+        c.save();
+        c.translate(ex, ey);
+
+        // Soft warm lantern light pool around the explorer
+        const lanternX = 22;
+        const lanternY = -36 + Math.sin(stridePhase * 2) * 2.5;
+        const halo = c.createRadialGradient(lanternX, lanternY, 4, lanternX, lanternY, 128);
+        halo.addColorStop(0.0, 'rgba(255, 240, 175, 0.92)');
+        halo.addColorStop(0.22, 'rgba(245, 158, 11, 0.44)');
+        halo.addColorStop(0.65, 'rgba(224, 90, 71, 0.14)');
+        halo.addColorStop(1.0, 'rgba(245, 158, 11, 0)');
+        c.fillStyle = halo;
+        c.beginPath();
+        c.arc(lanternX, lanternY, 128, 0, Math.PI * 2);
+        c.fill();
+
+        // Flowing Terracotta-Amber Scarf streaming behind in the chasm wind
+        const scarfWave1 = Math.sin(elapsed * 7.5) * 6;
+        const scarfWave2 = Math.cos(elapsed * 6.2) * 8;
+        c.fillStyle = COLORS.terracotta;
+        c.beginPath();
+        c.moveTo(-2, -48);
+        c.quadraticCurveTo(-22, -52 + scarfWave1, -44, -44 + scarfWave2);
+        c.lineTo(-40, -36 + scarfWave2);
+        c.quadraticCurveTo(-20, -43 + scarfWave1, -2, -41);
+        c.closePath();
+        c.fill();
+
+        // Articulated Walking Legs (Dark Silhouette with Warm Amber Rim Edge)
+        const legSwing = Math.sin(stridePhase) * 0.46;
+        c.strokeStyle = COLORS.voidBlack;
+        c.lineWidth = 6.5;
+        c.lineCap = 'round';
+
+        // Back leg
+        c.beginPath();
+        c.moveTo(-2, -24);
+        c.lineTo(-2 - Math.sin(legSwing) * 14, -11);
+        c.lineTo(-4 - Math.sin(legSwing) * 18, 2);
+        c.stroke();
+
+        // Front leg
+        c.beginPath();
+        c.moveTo(2, -24);
+        c.lineTo(2 + Math.sin(legSwing) * 15, -11);
+        c.lineTo(5 + Math.sin(legSwing) * 19, 2);
+        c.stroke();
+
+        // Explorer Coat / Torso Silhouette (leaned slightly forward into stride)
+        c.fillStyle = COLORS.voidBlack;
+        c.beginPath();
+        c.moveTo(-11, -22);
+        c.lineTo(-7, -50);
+        c.lineTo(8, -50);
+        c.lineTo(12, -22);
+        c.closePath();
+        c.fill();
+
+        // Warm amber rim-light highlight along front edge of coat
+        c.strokeStyle = COLORS.amberBright;
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.moveTo(8, -50);
+        c.lineTo(12, -22);
+        c.stroke();
+
+        // Explorer Hooded Head
+        c.fillStyle = COLORS.voidBlack;
+        c.beginPath();
+        c.arc(2, -59, 8.5, 0, Math.PI * 2);
+        c.fill();
+        c.strokeStyle = COLORS.amberBright;
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.arc(2, -59, 8.5, -0.7, 0.8);
+        c.stroke();
+
+        // Outstretched Arm holding Glowing Lantern
+        c.strokeStyle = COLORS.voidBlack;
+        c.lineWidth = 4.5;
+        c.beginPath();
+        c.moveTo(6, -45);
+        c.lineTo(lanternX, lanternY - 6);
+        c.stroke();
+
+        // Hanging Lantern Glass & Core Flame
+        c.fillStyle = '#FFFBEB';
+        roundRectPath(c, lanternX - 4.5, lanternY - 4, 9, 12, 3);
+        c.fill();
+        c.strokeStyle = COLORS.amber;
+        c.lineWidth = 1.5;
+        c.stroke();
+
+        c.restore();
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // FOREGROUND OVERLAPPING TORN-PAPER STRIPS, ARCHIVAL TAPE & PIN ACCENTS
+      // -------------------------------------------------------------------------
+      function drawForegroundCollageAccents(c, frameW, frameH, apHalfW, apHalfH, elapsed) {
+        c.save();
+
+        // 1. Overlapping Torn Cream Paper Strip peeling across Lower-Left Frame Corner
+        c.save();
+        c.translate(-frameW * 0.5 + 48, frameH * 0.5 - 64);
+        c.rotate(-0.22);
+        c.shadowColor = 'rgba(0, 0, 0, 0.58)';
+        c.shadowBlur = 16;
+        c.shadowOffsetY = 7;
+
+        c.fillStyle = COLORS.paperIvory;
+        c.beginPath();
+        c.moveTo(-78, -22);
+        c.lineTo(84, -18);
+        c.lineTo(78, 24);
+        c.lineTo(-82, 20);
+        c.closePath();
+        c.fill();
+
+        c.shadowColor = 'transparent';
+        c.font = `700 13px ${FONTS.mono}`;
+        c.fillStyle = COLORS.voidBlack;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('FIG. 09 · SUSPENSION SPAN', 2, 1);
+        c.restore();
+
+        // 2. Translucent Archival Masking Tape Strips across Top-Right & Bottom-Right Torn Corners
+        const tapes = [
+          { x: apHalfW - 14, y: -apHalfH + 12, rot: 0.68, w: 112, h: 28 },
+          { x: -apHalfW + 16, y: -apHalfH + 14, rot: -0.72, w: 104, h: 26 },
+          { x: apHalfW - 12, y: apHalfH - 16, rot: -0.64, w: 108, h: 26 }
+        ];
+
+        tapes.forEach((tp) => {
+          c.save();
+          c.translate(tp.x, tp.y);
+          c.rotate(tp.rot);
+          c.fillStyle = COLORS.tapeCream;
+          c.fillRect(-tp.w * 0.5, -tp.h * 0.5, tp.w, tp.h);
+          c.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+          c.lineWidth = 1;
+          c.strokeRect(-tp.w * 0.5, -tp.h * 0.5, tp.w, tp.h);
+          c.restore();
+        });
+
+        // 3. Subtle Brass/Terracotta Collage Pin Accents on Upper Frame Corners
+        [
+          { x: -frameW * 0.5 + 34, y: -frameH * 0.5 + 54, col: COLORS.terracotta },
+          { x: frameW * 0.5 - 34, y: -frameH * 0.5 + 54, col: COLORS.teal }
+        ].forEach((pin) => {
+          c.save();
+          c.shadowColor = 'rgba(0, 0, 0, 0.55)';
+          c.shadowBlur = 8;
+          c.shadowOffsetY = 4;
+          c.beginPath();
+          c.arc(pin.x, pin.y, 8, 0, Math.PI * 2);
+          c.fillStyle = pin.col;
+          c.fill();
+          c.shadowColor = 'transparent';
+          c.beginPath();
+          c.arc(pin.x - 2.5, pin.y - 2.5, 2.5, 0, Math.PI * 2);
+          c.fillStyle = COLORS.warmIvory;
+          c.fill();
+          c.restore();
+        });
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 12. SUBTLE PAUSE INDICATOR (ONLY SHOWN WHEN USER TAPS CANVAS TO PAUSE)
+      // =========================================================================
+      function drawPauseToast(alpha) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const cx = LOGICAL_W * 0.5;
+        const cy = LOGICAL_H * 0.5;
+
+        ctx.fillStyle = 'rgba(10, 12, 18, 0.90)';
+        roundRectPath(ctx, cx - 125, cy - 34, 250, 68, 999);
+        ctx.fill();
+
+        ctx.strokeStyle = COLORS.amber;
+        ctx.lineWidth = 1.8;
+        roundRectPath(ctx, cx - 125, cy - 34, 250, 68, 999);
+        ctx.stroke();
+
+        ctx.fillStyle = COLORS.amberBright;
+        ctx.fillRect(cx - 84, cy - 11, 6, 22);
+        ctx.fillRect(cx - 72, cy - 11, 6, 22);
+
+        ctx.font = `700 20px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.warmIvory;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED · TAP', cx - 50, cy + 1);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 13. MAIN 60FPS+ DETERMINISTIC REQUESTANIMATIONFRAME LOOP
+      // =========================================================================
+      function animateLoop(now) {
+        if (lastFrameTs === null) {
+          lastFrameTs = now;
+        }
+        const dt = Math.min((now - lastFrameTs) / 1000, 0.1);
+        lastFrameTs = now;
+
+        if (isPlaying) {
+          elapsedTime = (elapsedTime + dt) % TOTAL_DURATION;
+          pauseOverlayAlpha = Math.max(0, pauseOverlayAlpha - dt * 5);
+        } else {
+          pauseOverlayAlpha = Math.min(1, pauseOverlayAlpha + dt * 6);
+        }
+
+        const sceneIndex = Math.floor(elapsedTime / SCENE_DURATION) % TOTAL_SCENES;
+        const sceneT = elapsedTime - sceneIndex * SCENE_DURATION;
+        const globalProgress = elapsedTime / TOTAL_DURATION;
+        const activeScene = SCENES[sceneIndex];
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1. Deep Cosmic-Indigo & Charcoal Paper-Grain Backdrop + Top Progress Hairline
+        drawCosmicBackdrop(globalProgress, elapsedTime);
+
+        // 2. Top Topic Header & Next-Line Scene Indicator (y: 52..146px)
+        drawTopHeader(activeScene, sceneT, elapsedTime);
+
+        // 3. Top-Zone Big-Font 2-Line Kinetic Karaoke Typography (y: 215..415px)
+        drawKineticTypography(activeScene, sceneT);
+
+        // 4. Downward-Shifted Torn-Frame Surreal Cliff & Bridge Collage Stage (y: 495..1650px)
+        drawTornCollageStage(activeScene, sceneT, elapsedTime);
+
+        // 5. Subtle Tap-to-Pause Indicator
+        drawPauseToast(pauseOverlayAlpha);
+
+        ctx.restore();
+        requestAnimationFrame(animateLoop);
+      }
+
+      requestAnimationFrame(animateLoop);
+    })();
+  </script>
+</body>
+</html>

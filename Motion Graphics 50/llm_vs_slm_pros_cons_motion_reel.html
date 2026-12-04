@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LLM vs SLM: Pros &amp; Cons — 9:16 Motion Reel</title>
+  <style>
+    /* Reset and full-viewport centered 9:16 stage with zero UI buttons or scrollbars */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #05070D;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    }
+
+    /* Responsive 9:16 container fitted cleanly inside any viewport */
+    #reel-frame {
+      position: relative;
+      width: min(100vw, 56.25vh);
+      height: min(100vh, 177.7778vw);
+      aspect-ratio: 9 / 16;
+      background: #0B0F1A;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div id="reel-frame" title="Click or tap anywhere to pause / resume">
+    <canvas id="reelCanvas"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // =========================================================================
+      // 1. LOGICAL RESOLUTION & SAFE ZONE CONSTANTS (1080 x 1920, 9:16)
+      // =========================================================================
+      const W = 1080;
+      const H = 1920;
+      const TOTAL_DURATION = 24.0; // 24.0s deterministic seamless loop
+
+      const ZONES = {
+        progressBottom: 4,
+        headerLine1Y: 78,
+        headerLine2Y: 128,
+        headerXMin: 96,
+        headerXMax: 984,
+        headerWidth: 888,
+        karaokeTop: 215,
+        karaokeBottom: 415,
+        karaokeCenterY: 315,
+        stageXMin: 115,
+        stageXMax: 965,
+        stageYMin: 495,
+        stageYMax: 1650,
+        stageCenterX: 540,
+        stageCenterY: 1060
+      };
+
+      const PALETTE = {
+        bg: "#0B0F1A",
+        bgDeep: "#070A12",
+        white: "#F8FAFC",
+        slateLight: "#CBD5E1",
+        slateMuted: "#64748B",
+        violet: "#A855F7",
+        violetBright: "#C084FC",
+        magenta: "#EC4899",
+        cyan: "#06B6D4",
+        cyanBright: "#22D3EE",
+        emerald: "#10B981",
+        amber: "#F59E0B",
+        coral: "#F43F5E",
+        cardBg: "rgba(15, 23, 42, 0.86)",
+        cardBorder: "rgba(255, 255, 255, 0.14)"
+      };
+
+      // =========================================================================
+      // 2. DETERMINISTIC TIMELINE & SCENE DEFINITIONS
+      // =========================================================================
+      const SCENES = [
+        {
+          id: "01",
+          name: "Size & Scale",
+          start: 0.0,
+          end: 5.0,
+          lines: [
+            "Big brains vs pocket rockets:",
+            "LLMs tower while SLMs sprint."
+          ],
+          accent: PALETTE.cyanBright
+        },
+        {
+          id: "02",
+          name: "LLM Pros & Cons",
+          start: 5.0,
+          end: 11.0,
+          lines: [
+            "LLMs crush deep reasoning,",
+            "but burn heavy cloud budget."
+          ],
+          accent: PALETTE.violetBright
+        },
+        {
+          id: "03",
+          name: "SLM Pros & Cons",
+          start: 11.0,
+          end: 17.0,
+          lines: [
+            "SLMs run fast and private,",
+            "yet struggle on broad tasks."
+          ],
+          accent: PALETTE.emerald
+        },
+        {
+          id: "04",
+          name: "Hybrid Routing",
+          start: 17.0,
+          end: 24.0,
+          lines: [
+            "Best stack? Use both together:",
+            "SLM for speed, LLM for depth."
+          ],
+          accent: PALETTE.amber
+        }
+      ];
+
+      // =========================================================================
+      // 3. MATH, EASING, SPRING & CLAMPING UTILITIES
+      // =========================================================================
+      const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const invLerp = (a, b, v) => (a === b ? 0 : clamp((v - a) / (b - a), 0, 1));
+      const smoothstep = (e0, e1, x) => {
+        const t = invLerp(e0, e1, x);
+        return t * t * (3 - 2 * t);
+      };
+
+      function easeOutCubic(t) {
+        t = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeInOutCubic(t) {
+        t = clamp(t, 0, 1);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      // Underdamped spring overshoot & settle (Taxonomy #86 / #89)
+      function springOvershoot(t, damping = 6.5, freq = 11.5) {
+        t = clamp(t, 0, 1);
+        if (t === 0) return 0;
+        if (t === 1) return 1;
+        return 1 - Math.exp(-damping * t) * Math.cos(freq * t);
+      }
+
+      // Clamp a rectangular box strictly inside the Focal Stage safe zone
+      function clampRectToStage(x, y, w, h) {
+        const cx = clamp(x, ZONES.stageXMin, ZONES.stageXMax - w);
+        const cy = clamp(y, ZONES.stageYMin, ZONES.stageYMax - h);
+        return { x: cx, y: cy, w, h };
+      }
+
+      // Clamp any 2D point strictly inside the Focal Stage safe zone
+      function clampPointToStage(x, y, pad = 6) {
+        return {
+          x: clamp(x, ZONES.stageXMin + pad, ZONES.stageXMax - pad),
+          y: clamp(y, ZONES.stageYMin + pad, ZONES.stageYMax - pad)
+        };
+      }
+
+      // =========================================================================
+      // 4. 3D PROJECTION & GEOMETRY ENGINE
+      // =========================================================================
+      function rotate3D(p, rx, ry, rz) {
+        let { x, y, z } = p;
+        // Rotate X
+        if (rx !== 0) {
+          const cx = Math.cos(rx), sx = Math.sin(rx);
+          const y1 = y * cx - z * sx;
+          const z1 = y * sx + z * cx;
+          y = y1; z = z1;
+        }
+        // Rotate Y
+        if (ry !== 0) {
+          const cy = Math.cos(ry), sy = Math.sin(ry);
+          const x1 = x * cy + z * sy;
+          const z1 = -x * sy + z * cy;
+          x = x1; z = z1;
+        }
+        // Rotate Z
+        if (rz !== 0) {
+          const cz = Math.cos(rz), sz = Math.sin(rz);
+          const x1 = x * cz - y * sz;
+          const y1 = x * sz + y * cz;
+          x = x1; y = y1;
+        }
+        return { x, y, z };
+      }
+
+      function project3D(p, centerX, centerY, fov = 920) {
+        const depth = Math.max(220, fov + p.z);
+        const scale = fov / depth;
+        const rawX = centerX + p.x * scale;
+        const rawY = centerY + p.y * scale;
+        const clamped = clampPointToStage(rawX, rawY, 4);
+        return {
+          x: clamped.x,
+          y: clamped.y,
+          z: p.z,
+          scale
+        };
+      }
+
+      // =========================================================================
+      // 5. AMBIENT DEPTH PARTICLE FIELD (DETERMINISTIC)
+      // =========================================================================
+      const PARTICLES = Array.from({ length: 48 }, (_, i) => {
+        const s1 = Math.sin(i * 12.9898) * 43758.5453;
+        const s2 = Math.sin(i * 78.233) * 29413.1234;
+        const r1 = s1 - Math.floor(s1);
+        const r2 = s2 - Math.floor(s2);
+        return {
+          baseX: 90 + r1 * 900,
+          baseY: 480 + r2 * 1200,
+          radius: 1.5 + (i % 3) * 1.1,
+          speedX: ((i % 2 === 0 ? 1 : -1) * (6 + (i % 7) * 2.2)),
+          speedY: -(8 + (i % 5) * 3.1),
+          alpha: 0.14 + (i % 4) * 0.08,
+          isCyan: i % 2 === 0
+        };
+      });
+
+      // =========================================================================
+      // 6. CANVAS SETUP & HI-DPI RESPONSIVE SIZING
+      // =========================================================================
+      const frameEl = document.getElementById("reel-frame");
+      const canvas = document.getElementById("reelCanvas");
+      const ctx = canvas.getContext("2d");
+
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = W * dpr;
+        canvas.height = H * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      resizeCanvas();
+      window.addEventListener("resize", resizeCanvas);
+
+      // =========================================================================
+      // 7. PLAY / PAUSE STATE (ZERO UI BUTTONS — FULL-CANVAS TAP/CLICK)
+      // =========================================================================
+      let isPlaying = true;
+      let elapsed = 0.0;
+      let lastTimestamp = null;
+      let pauseIndicatorAlpha = 0.0;
+
+      function togglePlayback() {
+        isPlaying = !isPlaying;
+        pauseIndicatorAlpha = 1.0;
+        if (isPlaying) {
+          lastTimestamp = performance.now();
+        }
+      }
+
+      frameEl.addEventListener("click", togglePlayback);
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "Space") {
+          e.preventDefault();
+          togglePlayback();
+        }
+      });
+
+      // =========================================================================
+      // 8. SHARED DRAWING HELPERS
+      // =========================================================================
+      function drawRoundedRect(x, y, w, h, r) {
+        const radius = Math.min(r, w * 0.5, h * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+      }
+
+      function drawBackground(t, activeScene) {
+        // Deep obsidian-navy vertical gradient
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+        bgGrad.addColorStop(0, "#070A13");
+        bgGrad.addColorStop(0.45, PALETTE.bg);
+        bgGrad.addColorStop(1, "#060911");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Volumetric ambient radial glow behind 3D focal stage
+        const glowColor =
+          activeScene.id === "01" ? "rgba(6, 182, 212, 0.14)" :
+          activeScene.id === "02" ? "rgba(168, 85, 247, 0.16)" :
+          activeScene.id === "03" ? "rgba(16, 185, 129, 0.15)" :
+          "rgba(245, 158, 11, 0.14)";
+
+        const radGrad = ctx.createRadialGradient(
+          ZONES.stageCenterX,
+          ZONES.stageCenterY,
+          40,
+          ZONES.stageCenterX,
+          ZONES.stageCenterY,
+          560
+        );
+        radGrad.addColorStop(0, glowColor);
+        radGrad.addColorStop(0.65, "rgba(15, 23, 42, 0.06)");
+        radGrad.addColorStop(1, "rgba(11, 15, 26, 0)");
+        ctx.fillStyle = radGrad;
+        ctx.fillRect(0, 460, W, 1240);
+
+        // Subtle perspective floor grid inside focal stage
+        ctx.save();
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
+        ctx.lineWidth = 1.5;
+        const horizonY = 1480;
+        const floorBottomY = 1640;
+        for (let i = -5; i <= 5; i++) {
+          const topX = 540 + i * 52;
+          const botX = 540 + i * 82;
+          ctx.beginPath();
+          ctx.moveTo(clamp(topX, 120, 960), horizonY);
+          ctx.lineTo(clamp(botX, 120, 960), floorBottomY);
+          ctx.stroke();
+        }
+        for (let r = 0; r <= 3; r++) {
+          const gy = lerp(horizonY, floorBottomY, r / 3);
+          ctx.beginPath();
+          ctx.moveTo(130, gy);
+          ctx.lineTo(950, gy);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Deterministic drifting depth particles
+        for (let i = 0; i < PARTICLES.length; i++) {
+          const p = PARTICLES[i];
+          const px = 115 + (((p.baseX - 115 + p.speedX * t) % 850 + 850) % 850);
+          const py = 500 + (((p.baseY - 500 + p.speedY * t) % 1140 + 1140) % 1140);
+          ctx.beginPath();
+          ctx.arc(px, py, p.radius, 0, Math.PI * 2);
+          ctx.fillStyle = p.isCyan
+            ? `rgba(34, 211, 238, ${p.alpha})`
+            : `rgba(192, 132, 252, ${p.alpha})`;
+          ctx.fill();
+        }
+      }
+
+      // =========================================================================
+      // 9. TOP PROGRESS HAIRLINE & 2-LINE HEADER
+      // =========================================================================
+      function drawHeaderAndProgress(t, activeScene) {
+        // 1. Top Progress Hairline (y: 0..4px)
+        const progress = clamp(t / TOTAL_DURATION, 0, 1);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+        ctx.fillRect(0, 0, W, ZONES.progressBottom);
+
+        const progGrad = ctx.createLinearGradient(0, 0, W, 0);
+        progGrad.addColorStop(0, PALETTE.cyanBright);
+        progGrad.addColorStop(0.5, PALETTE.violetBright);
+        progGrad.addColorStop(1, PALETTE.amber);
+        ctx.fillStyle = progGrad;
+        ctx.fillRect(0, 0, W * progress, ZONES.progressBottom);
+
+        // 2. Top Header Line 1: Topic Name (y: 52..98px, x: 96..984px)
+        ctx.save();
+        const topicText = "LLM vs SLM: Pros & Cons";
+        let topicFontSize = 44;
+        ctx.font = `800 ${topicFontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif`;
+        while (ctx.measureText(topicText).width > ZONES.headerWidth && topicFontSize > 28) {
+          topicFontSize -= 2;
+          ctx.font = `800 ${topicFontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif`;
+        }
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = PALETTE.white;
+        ctx.fillText(topicText, ZONES.headerXMin, ZONES.headerLine1Y);
+
+        // 3. Top Header Line 2: Simple Scene Number & Name (y: 106..146px, x: 96..984px)
+        const sceneLabel = `Scene ${activeScene.id} · ${activeScene.name}`;
+        ctx.font = `600 30px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif`;
+        ctx.fillStyle = activeScene.accent;
+        ctx.fillText(sceneLabel, ZONES.headerXMin, ZONES.headerLine2Y);
+
+        // Subtle hairline divider below header
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(ZONES.headerXMin, 158);
+        ctx.lineTo(ZONES.headerXMax, 158);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. TOP BIG-FONT 2-LINE KINETIC KARAOKE SUBTITLES (y: 215..415px)
+      // =========================================================================
+      function drawKineticKaraoke(t, activeScene) {
+        const sceneDur = activeScene.end - activeScene.start;
+        const sceneLocal = clamp(t - activeScene.start, 0, sceneDur);
+        // Complete word sweep across 86% of scene duration so final word lingers clearly
+        const sweepProgress = clamp(sceneLocal / (sceneDur * 0.86), 0, 1);
+
+        // Auto-fit font size inside maxWidth = 888px (x: 96..984px)
+        let fontSize = 50;
+        ctx.save();
+        while (fontSize >= 40) {
+          ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif`;
+          const w0 = ctx.measureText(activeScene.lines[0]).width;
+          const w1 = ctx.measureText(activeScene.lines[1]).width;
+          if (w0 <= ZONES.headerWidth && w1 <= ZONES.headerWidth) break;
+          fontSize -= 2;
+        }
+
+        // Tokenize both lines into words for deterministic left-to-right karaoke sweep
+        const lineWords = activeScene.lines.map((line) => line.split(" "));
+        const totalWords = lineWords[0].length + lineWords[1].length;
+        const activeWordFloat = sweepProgress * totalWords;
+
+        const lineHeight = fontSize * 1.38;
+        const startY = ZONES.karaokeCenterY - lineHeight * 0.5;
+
+        // Subtle glass backdrop plate inside karaoke safe zone
+        const plateAlpha = smoothstep(0.0, 0.25, sceneLocal) * (1 - smoothstep(sceneDur - 0.22, sceneDur, sceneLocal));
+        ctx.globalAlpha = plateAlpha;
+        drawRoundedRect(ZONES.headerXMin, ZONES.karaokeTop + 10, ZONES.headerWidth, 180, 24);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.52)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.07)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "left";
+
+        let globalWordIdx = 0;
+        for (let lineIdx = 0; lineIdx < 2; lineIdx++) {
+          const words = lineWords[lineIdx];
+          const fullLine = activeScene.lines[lineIdx];
+          const fullLineW = ctx.measureText(fullLine).width;
+          let cursorX = ZONES.stageCenterX - fullLineW * 0.5;
+          const lineY = startY + lineIdx * lineHeight;
+
+          for (let wIdx = 0; wIdx < words.length; wIdx++) {
+            const word = words[wIdx];
+            const wordW = ctx.measureText(word).width;
+            const spaceW = ctx.measureText(" ").width;
+
+            // Determine word highlight state (past, currently active, upcoming)
+            const wordProgress = clamp(activeWordFloat - globalWordIdx, 0, 1);
+            const isCurrent = activeWordFloat >= globalWordIdx && activeWordFloat < globalWordIdx + 1.0;
+
+            if (isCurrent) {
+              // Glowing pill behind currently spoken/highlighted word
+              const pillPadX = 11;
+              const pillPadY = 9;
+              drawRoundedRect(
+                cursorX - pillPadX,
+                lineY - fontSize * 0.58 - pillPadY * 0.3,
+                wordW + pillPadX * 2,
+                fontSize * 1.16 + pillPadY * 0.6,
+                14
+              );
+              ctx.fillStyle =
+                activeScene.id === "01" ? "rgba(6, 182, 212, 0.28)" :
+                activeScene.id === "02" ? "rgba(168, 85, 247, 0.30)" :
+                activeScene.id === "03" ? "rgba(16, 185, 129, 0.28)" :
+                "rgba(245, 158, 11, 0.30)";
+              ctx.fill();
+              ctx.strokeStyle = activeScene.accent;
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+
+            // Base dim/white text
+            ctx.fillStyle = wordProgress > 0 ? PALETTE.white : "rgba(226, 232, 240, 0.48)";
+            ctx.fillText(word, cursorX, lineY);
+
+            // Deterministic left-to-right color sweep clip over active/completed word
+            if (wordProgress > 0) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(
+                cursorX - 4,
+                lineY - fontSize * 0.75,
+                (wordW + 8) * wordProgress,
+                fontSize * 1.5
+              );
+              ctx.clip();
+              ctx.fillStyle = isCurrent ? activeScene.accent : PALETTE.white;
+              ctx.fillText(word, cursorX, lineY);
+              ctx.restore();
+            }
+
+            cursorX += wordW + spaceW;
+            globalWordIdx++;
+          }
+        }
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 11. REUSABLE 3D MESH & CALLOUT COMPONENTS
+      // =========================================================================
+
+      // Draw a 3D multi-layered Cloud LLM Neural Monolith
+      function drawLLMMonolith(cx, cy, scaleFactor, rotY, rotX, energyPulse, alpha = 1) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        const layers = 6;
+        const layerSpacing = 54 * scaleFactor;
+        const baseHalfW = 132 * scaleFactor;
+        const baseHalfD = 104 * scaleFactor;
+        const layerH = 26 * scaleFactor;
+
+        // Ambient violet aura behind monolith
+        const aura = ctx.createRadialGradient(cx, cy, 10, cx, cy, 240 * scaleFactor);
+        aura.addColorStop(0, "rgba(168, 85, 247, 0.34)");
+        aura.addColorStop(0.6, "rgba(236, 72, 153, 0.12)");
+        aura.addColorStop(1, "rgba(168, 85, 247, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 240 * scaleFactor, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Draw stacked neural compute slabs from bottom to top
+        for (let i = 0; i < layers; i++) {
+          const norm = i / (layers - 1);
+          const taper = 1 - norm * 0.16;
+          const hw = baseHalfW * taper;
+          const hd = baseHalfD * taper;
+          const yCenter = (layers * 0.5 - i - 0.5) * layerSpacing;
+
+          const cornersTop = [
+            { x: -hw, y: yCenter - layerH * 0.5, z: -hd },
+            { x: hw, y: yCenter - layerH * 0.5, z: -hd },
+            { x: hw, y: yCenter - layerH * 0.5, z: hd },
+            { x: -hw, y: yCenter - layerH * 0.5, z: hd }
+          ];
+          const cornersBot = [
+            { x: -hw, y: yCenter + layerH * 0.5, z: -hd },
+            { x: hw, y: yCenter + layerH * 0.5, z: -hd },
+            { x: hw, y: yCenter + layerH * 0.5, z: hd },
+            { x: -hw, y: yCenter + layerH * 0.5, z: hd }
+          ];
+
+          const projTop = cornersTop.map((p) => project3D(rotate3D(p, rotX, rotY + i * 0.06, 0), cx, cy));
+          const projBot = cornersBot.map((p) => project3D(rotate3D(p, rotX, rotY + i * 0.06, 0), cx, cy));
+
+          // Slab translucent body fill
+          ctx.beginPath();
+          ctx.moveTo(projTop[0].x, projTop[0].y);
+          for (let k = 1; k < 4; k++) ctx.lineTo(projTop[k].x, projTop[k].y);
+          ctx.closePath();
+          ctx.fillStyle = i % 2 === 0 ? "rgba(168, 85, 247, 0.22)" : "rgba(236, 72, 153, 0.20)";
+          ctx.fill();
+
+          // Rim-light wireframe edges
+          const pulseGlow = 0.55 + 0.45 * Math.sin(energyPulse * 4 + i * 0.9);
+          ctx.strokeStyle = i % 2 === 0
+            ? `rgba(192, 132, 252, ${0.55 + 0.35 * pulseGlow})`
+            : `rgba(244, 114, 182, ${0.55 + 0.35 * pulseGlow})`;
+          ctx.lineWidth = 2.2;
+
+          // Top perimeter
+          ctx.beginPath();
+          ctx.moveTo(projTop[0].x, projTop[0].y);
+          for (let k = 1; k < 4; k++) ctx.lineTo(projTop[k].x, projTop[k].y);
+          ctx.closePath();
+          ctx.stroke();
+
+          // Bottom perimeter & vertical pillars
+          ctx.beginPath();
+          ctx.moveTo(projBot[0].x, projBot[0].y);
+          for (let k = 1; k < 4; k++) ctx.lineTo(projBot[k].x, projBot[k].y);
+          ctx.closePath();
+          ctx.stroke();
+
+          for (let k = 0; k < 4; k++) {
+            ctx.beginPath();
+            ctx.moveTo(projTop[k].x, projTop[k].y);
+            ctx.lineTo(projBot[k].x, projBot[k].y);
+            ctx.stroke();
+          }
+
+          // Glowing neural node vertices
+          for (let k = 0; k < 4; k++) {
+            ctx.beginPath();
+            ctx.arc(projTop[k].x, projTop[k].y, 3.6 * scaleFactor, 0, Math.PI * 2);
+            ctx.fillStyle = "#F5D0FE";
+            ctx.fill();
+          }
+        }
+
+        // Central vertical data bus spine
+        const topBus = project3D(rotate3D({ x: 0, y: -layers * 0.5 * layerSpacing, z: 0 }, rotX, rotY, 0), cx, cy);
+        const botBus = project3D(rotate3D({ x: 0, y: layers * 0.5 * layerSpacing, z: 0 }, rotX, rotY, 0), cx, cy);
+        const busGrad = ctx.createLinearGradient(topBus.x, topBus.y, botBus.x, botBus.y);
+        busGrad.addColorStop(0, PALETTE.magenta);
+        busGrad.addColorStop(0.5, "#FFFFFF");
+        busGrad.addColorStop(1, PALETTE.violet);
+        ctx.strokeStyle = busGrad;
+        ctx.lineWidth = 4 * scaleFactor;
+        ctx.beginPath();
+        ctx.moveTo(topBus.x, topBus.y);
+        ctx.lineTo(botBus.x, botBus.y);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // Draw a 3D Compact Edge SLM Silicon Die & Circuit Core
+      function drawSLMChipCore(cx, cy, scaleFactor, rotY, rotX, energyPulse, alpha = 1) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Ambient cyan-emerald glow
+        const aura = ctx.createRadialGradient(cx, cy, 8, cx, cy, 190 * scaleFactor);
+        aura.addColorStop(0, "rgba(6, 182, 212, 0.36)");
+        aura.addColorStop(0.65, "rgba(16, 185, 129, 0.14)");
+        aura.addColorStop(1, "rgba(6, 182, 212, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 190 * scaleFactor, 0, Math.PI * 2);
+        ctx.fill();
+
+        const hw = 104 * scaleFactor;
+        const hd = 104 * scaleFactor;
+        const hh = 22 * scaleFactor;
+
+        // Outer substrate board
+        const topPts = [
+          { x: -hw, y: -hh, z: -hd },
+          { x: hw, y: -hh, z: -hd },
+          { x: hw, y: -hh, z: hd },
+          { x: -hw, y: -hh, z: hd }
+        ].map((p) => project3D(rotate3D(p, rotX, rotY, 0), cx, cy));
+
+        const botPts = [
+          { x: -hw, y: hh, z: -hd },
+          { x: hw, y: hh, z: -hd },
+          { x: hw, y: hh, z: hd },
+          { x: -hw, y: hh, z: hd }
+        ].map((p) => project3D(rotate3D(p, rotX, rotY, 0), cx, cy));
+
+        // Substrate fill
+        ctx.beginPath();
+        ctx.moveTo(topPts[0].x, topPts[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(topPts[i].x, topPts[i].y);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(6, 182, 212, 0.24)";
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.cyanBright;
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        // Bottom & edge connectors
+        ctx.beginPath();
+        ctx.moveTo(botPts[0].x, botPts[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(botPts[i].x, botPts[i].y);
+        ctx.closePath();
+        ctx.strokeStyle = "rgba(16, 185, 129, 0.75)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        for (let i = 0; i < 4; i++) {
+          ctx.beginPath();
+          ctx.moveTo(topPts[i].x, topPts[i].y);
+          ctx.lineTo(botPts[i].x, botPts[i].y);
+          ctx.stroke();
+        }
+
+        // Raised inner silicon compute die
+        const dw = hw * 0.54;
+        const dd = hd * 0.54;
+        const dh = 14 * scaleFactor;
+        const dieTop = [
+          { x: -dw, y: -hh - dh, z: -dd },
+          { x: dw, y: -hh - dh, z: -dd },
+          { x: dw, y: -hh - dh, z: dd },
+          { x: -dw, y: -hh - dh, z: dd }
+        ].map((p) => project3D(rotate3D(p, rotX, rotY, 0), cx, cy));
+
+        ctx.beginPath();
+        ctx.moveTo(dieTop[0].x, dieTop[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(dieTop[i].x, dieTop[i].y);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(16, 185, 129, 0.42)";
+        ctx.fill();
+        ctx.strokeStyle = "#A7F3D0";
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        // Gold/cyan edge pins radiating out
+        for (let p = -2; p <= 2; p++) {
+          const offset = p * (hw * 0.32);
+          const pinStart = project3D(rotate3D({ x: offset, y: 0, z: hd }, rotX, rotY, 0), cx, cy);
+          const pinEnd = project3D(rotate3D({ x: offset, y: 4 * scaleFactor, z: hd + 18 * scaleFactor }, rotX, rotY, 0), cx, cy);
+          ctx.strokeStyle = PALETTE.emerald;
+          ctx.lineWidth = 3 * scaleFactor;
+          ctx.beginPath();
+          ctx.moveTo(pinStart.x, pinStart.y);
+          ctx.lineTo(pinEnd.x, pinEnd.y);
+          ctx.stroke();
+        }
+
+        // Pulsing core energy beacon
+        const coreCenter = project3D(rotate3D({ x: 0, y: -hh - dh, z: 0 }, rotX, rotY, 0), cx, cy);
+        const pulseR = (10 + 5 * Math.sin(energyPulse * 6)) * scaleFactor;
+        ctx.beginPath();
+        ctx.arc(coreCenter.x, coreCenter.y, pulseR, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // Draw a clamped callout badge with leader dot & line (Taxonomy #70)
+      function drawCalloutCard({ anchorX, anchorY, cardX, cardY, cardW, cardH, tag, title, accent, progress }) {
+        if (progress <= 0.01) return;
+        const p = springOvershoot(progress, 7.2, 11.0);
+        const box = clampRectToStage(cardX, cardY, cardW, cardH);
+        const pt = clampPointToStage(anchorX, anchorY, 8);
+
+        ctx.save();
+        ctx.globalAlpha = clamp(progress * 2.2, 0, 1);
+
+        // Leader line from 3D anchor to nearest card edge
+        const targetX = pt.x < box.x ? box.x : pt.x > box.x + box.w ? box.x + box.w : box.x + box.w * 0.5;
+        const targetY = box.y + box.h * 0.5;
+        const elbowX = lerp(pt.x, targetX, 0.55);
+
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo(lerp(pt.x, elbowX, p), lerp(pt.y, targetY, p));
+        ctx.lineTo(lerp(pt.x, targetX, p), lerp(pt.y, targetY, p));
+        ctx.stroke();
+
+        // Anchor dot
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 6 * p, 0, Math.PI * 2);
+        ctx.fillStyle = accent;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 12 * p, 0, Math.PI * 2);
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Card container scaled gently from center
+        const cx = box.x + box.w * 0.5;
+        const cy = box.y + box.h * 0.5;
+        ctx.translate(cx, cy);
+        ctx.scale(0.88 + 0.12 * p, 0.88 + 0.12 * p);
+        ctx.translate(-cx, -cy);
+
+        drawRoundedRect(box.x, box.y, box.w, box.h, 18);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        // Left accent stripe
+        drawRoundedRect(box.x + 8, box.y + 12, 6, box.h - 24, 3);
+        ctx.fillStyle = accent;
+        ctx.fill();
+
+        // Tag label (PRO / CON)
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.font = "800 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillStyle = accent;
+        ctx.fillText(tag, box.x + 26, box.y + 28);
+
+        // Main callout text auto-fitted inside card width
+        let fontSize = 27;
+        const maxTextW = box.w - 40;
+        ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif`;
+        while (ctx.measureText(title).width > maxTextW && fontSize > 19) {
+          fontSize -= 1;
+          ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif`;
+        }
+        ctx.fillStyle = PALETTE.white;
+        ctx.fillText(title, box.x + 26, box.y + 62);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 12. SCENE RENDERERS (STRICTLY BOUNDED INSIDE x: 115..965, y: 495..1650)
+      // =========================================================================
+
+      // SCENE 01 · Size & Scale (0.0s – 5.0s)
+      function renderScene01(t, localT) {
+        const entry = springOvershoot(invLerp(0.0, 1.3, localT), 6.2, 10.5);
+        const exitFade = 1 - smoothstep(4.55, 5.0, localT);
+
+        ctx.save();
+        ctx.globalAlpha = exitFade;
+
+        // Scissor split-apart horizontal separation
+        const splitOffset = lerp(0, 210, entry);
+        const llmX = ZONES.stageCenterX - splitOffset;
+        const llmY = 1040 - (1 - entry) * 90;
+        const slmX = ZONES.stageCenterX + splitOffset;
+        const slmY = 1130 + (1 - entry) * 90;
+
+        // Vertical dashed divider line in center
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+        ctx.setLineDash([10, 10]);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(540, 620);
+        ctx.lineTo(540, 1520);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // VS badge in center
+        drawRoundedRect(504, 1045, 72, 48, 14);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.94)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.white;
+        ctx.font = "800 24px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("VS", 540, 1069);
+
+        // Left: Towering 3D Cloud LLM Monolith (100B+ Params)
+        const rotYLLM = 0.55 + localT * 0.45 + (1 - entry) * 1.4;
+        drawLLMMonolith(llmX, llmY, 0.96 * entry, rotYLLM, 0.34, t, 1);
+
+        // Right: Compact 3D Edge SLM Silicon Die (4B Params)
+        const rotYSLM = -0.55 - localT * 0.65 - (1 - entry) * 1.4;
+        drawSLMChipCore(slmX, slmY, 0.95 * entry, rotYSLM, 0.42, t, 1);
+
+        // Animated parameter counter pills clamped inside stage
+        const countProgress = easeOutCubic(invLerp(0.4, 2.2, localT));
+        const llmParams = Math.round(100 * countProgress);
+        const slmParams = (4.0 * countProgress).toFixed(1);
+
+        // LLM Spec Pill (Top-Left of Stage)
+        const llmPill = clampRectToStage(145, 620, 355, 134);
+        drawRoundedRect(llmPill.x, llmPill.y, llmPill.w, llmPill.h, 22);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.violet;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = PALETTE.violetBright;
+        ctx.font = "800 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("CLOUD LLM", llmPill.x + llmPill.w * 0.5, llmPill.y + 32);
+        ctx.fillStyle = PALETTE.white;
+        ctx.font = "900 44px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText(`${llmParams}B+ Params`, llmPill.x + llmPill.w * 0.5, llmPill.y + 78);
+        ctx.fillStyle = PALETTE.slateLight;
+        ctx.font = "600 21px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("Data-Center GPU Cluster", llmPill.x + llmPill.w * 0.5, llmPill.y + 112);
+
+        // SLM Spec Pill (Top-Right of Stage)
+        const slmPill = clampRectToStage(580, 620, 355, 134);
+        drawRoundedRect(slmPill.x, slmPill.y, slmPill.w, slmPill.h, 22);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.cyan;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        ctx.fillStyle = PALETTE.cyanBright;
+        ctx.font = "800 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("EDGE SLM", slmPill.x + slmPill.w * 0.5, slmPill.y + 32);
+        ctx.fillStyle = PALETTE.white;
+        ctx.font = "900 44px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText(`${slmParams}B Params`, slmPill.x + slmPill.w * 0.5, slmPill.y + 78);
+        ctx.fillStyle = PALETTE.slateLight;
+        ctx.font = "600 21px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("Phone · Laptop · Edge NPU", slmPill.x + slmPill.w * 0.5, slmPill.y + 112);
+
+        // Bottom Scale Ratio Bar (y: 1420..1535px)
+        const ratioBox = clampRectToStage(165, 1410, 750, 128);
+        drawRoundedRect(ratioBox.x, ratioBox.y, ratioBox.w, ratioBox.h, 22);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.84)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.textAlign = "left";
+        ctx.fillStyle = PALETTE.slateLight;
+        ctx.font = "700 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("PARAMETER FOOTPRINT COMPARISON", ratioBox.x + 28, ratioBox.y + 32);
+
+        // LLM bar (full width)
+        drawRoundedRect(ratioBox.x + 28, ratioBox.y + 54, 694 * countProgress, 20, 10);
+        ctx.fillStyle = PALETTE.violet;
+        ctx.fill();
+
+        // SLM bar (compact fraction)
+        drawRoundedRect(ratioBox.x + 28, ratioBox.y + 84, Math.max(48, 694 * 0.08 * countProgress), 20, 10);
+        ctx.fillStyle = PALETTE.cyanBright;
+        ctx.fill();
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = PALETTE.cyanBright;
+        ctx.font = "800 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("25x Smaller Memory Footprint", ratioBox.x + ratioBox.w - 28, ratioBox.y + 94);
+
+        ctx.restore();
+      }
+
+      // SCENE 02 · LLM Pros & Cons (5.0s – 11.0s)
+      function renderScene02(t, localT) {
+        const entry = easeOutCubic(invLerp(0.0, 0.75, localT));
+        const exitFade = 1 - smoothstep(5.55, 6.0, localT);
+
+        ctx.save();
+        ctx.globalAlpha = exitFade;
+
+        // 3D cube-face rotation bringing Cloud LLM monolith to center stage (y: 1020px)
+        const centerX = lerp(330, 540, entry);
+        const centerY = 1020;
+        const rotY = 0.4 + localT * 0.55 + (1 - entry) * Math.PI * 0.5;
+        drawLLMMonolith(centerX, centerY, 1.04, rotY, 0.32, t, 1);
+
+        // Title badge above monolith (y: 540..605px)
+        const headerBadge = clampRectToStage(320, 540, 440, 62);
+        drawRoundedRect(headerBadge.x, headerBadge.y, headerBadge.w, headerBadge.h, 18);
+        ctx.fillStyle = "rgba(168, 85, 247, 0.20)";
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.violetBright;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = PALETTE.white;
+        ctx.font = "800 26px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("CLOUD LLM (100B+ PARAMS)", 540, 571);
+
+        // Two PRO cards on top-left and top-right
+        drawCalloutCard({
+          anchorX: 430,
+          anchorY: 880,
+          cardX: 135,
+          cardY: 645,
+          cardW: 365,
+          cardH: 92,
+          tag: "PRO · INTELLIGENCE",
+          title: "Multi-step reasoning",
+          accent: PALETTE.emerald,
+          progress: invLerp(0.5, 1.3, localT)
+        });
+
+        drawCalloutCard({
+          anchorX: 650,
+          anchorY: 910,
+          cardX: 580,
+          cardY: 645,
+          cardW: 365,
+          cardH: 92,
+          tag: "PRO · MEMORY",
+          title: "1M+ token context",
+          accent: PALETTE.violetBright,
+          progress: invLerp(1.0, 1.8, localT)
+        });
+
+        // Two CON cards below flanking the monolith
+        drawCalloutCard({
+          anchorX: 430,
+          anchorY: 1120,
+          cardX: 135,
+          cardY: 1255,
+          cardW: 365,
+          cardH: 92,
+          tag: "CON · SPEED",
+          title: "High cloud latency",
+          accent: PALETTE.amber,
+          progress: invLerp(2.1, 2.9, localT)
+        });
+
+        drawCalloutCard({
+          anchorX: 650,
+          anchorY: 1150,
+          cardX: 580,
+          cardY: 1255,
+          cardW: 365,
+          cardH: 92,
+          tag: "CON · BUDGET",
+          title: "Heavy API token cost",
+          accent: PALETTE.coral,
+          progress: invLerp(2.6, 3.4, localT)
+        });
+
+        // Animated rising Cloud API Cost Meter at bottom of stage (y: 1390..1545px)
+        const meterProgress = easeOutCubic(invLerp(2.4, 4.4, localT));
+        const meterBox = clampRectToStage(165, 1390, 750, 150);
+        drawRoundedRect(meterBox.x, meterBox.y, meterBox.w, meterBox.h, 22);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(244, 63, 94, 0.55)";
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        ctx.textAlign = "left";
+        ctx.fillStyle = PALETTE.coral;
+        ctx.font = "800 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("CLOUD INFERENCE COST & LATENCY METER", meterBox.x + 28, meterBox.y + 34);
+
+        // Bar track
+        const barW = 694;
+        drawRoundedRect(meterBox.x + 28, meterBox.y + 58, barW, 28, 14);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+        ctx.fill();
+
+        const costGrad = ctx.createLinearGradient(meterBox.x + 28, 0, meterBox.x + 28 + barW, 0);
+        costGrad.addColorStop(0, PALETTE.amber);
+        costGrad.addColorStop(1, PALETTE.coral);
+        drawRoundedRect(meterBox.x + 28, meterBox.y + 58, barW * 0.88 * meterProgress, 28, 14);
+        ctx.fillStyle = costGrad;
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.white;
+        ctx.font = "700 23px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText(`Avg Latency: ${Math.round(650 * meterProgress)}ms`, meterBox.x + 28, meterBox.y + 116);
+        ctx.textAlign = "right";
+        ctx.fillStyle = PALETTE.amber;
+        ctx.fillText(`Cost: $${(15.0 * meterProgress).toFixed(2)} / 1M tokens`, meterBox.x + meterBox.w - 28, meterBox.y + 116);
+
+        ctx.restore();
+      }
+
+      // SCENE 03 · SLM Pros & Cons (11.0s – 17.0s)
+      function renderScene03(t, localT) {
+        const entry = springOvershoot(invLerp(0.0, 0.85, localT), 7.5, 11.5);
+        const exitFade = 1 - smoothstep(5.55, 6.0, localT);
+
+        ctx.save();
+        ctx.globalAlpha = exitFade;
+
+        const centerX = 540;
+        const centerY = 1030;
+
+        // Concentric speed rings & Percentage Arc Fill (Taxonomy #75)
+        const arcProgress = easeOutCubic(invLerp(0.4, 2.2, localT));
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 210, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(6, 182, 212, 0.14)";
+        ctx.lineWidth = 10;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 210, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * 0.94 * arcProgress);
+        ctx.strokeStyle = PALETTE.cyanBright;
+        ctx.lineWidth = 10;
+        ctx.lineCap = "round";
+        ctx.stroke();
+
+        // Outer knowledge halo dimming when Cons appear
+        const conDim = smoothstep(2.1, 3.0, localT);
+        ctx.setLineDash([12, 12]);
+        ctx.beginPath();
+        ctx.arc(centerX, centerY, 248, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(148, 163, 184, ${0.32 - 0.18 * conDim})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Central 3D Edge SLM Silicon Die
+        drawSLMChipCore(centerX, centerY, 1.18 * entry, -0.5 + localT * 0.85, 0.44, t, 1);
+
+        // Title badge above chip (y: 540..602px)
+        const headerBadge = clampRectToStage(320, 540, 440, 62);
+        drawRoundedRect(headerBadge.x, headerBadge.y, headerBadge.w, headerBadge.h, 18);
+        ctx.fillStyle = "rgba(6, 182, 212, 0.20)";
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.cyanBright;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = PALETTE.white;
+        ctx.font = "800 26px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("EDGE SLM (1B–15B PARAMS)", 540, 571);
+
+        // Two PRO cards
+        drawCalloutCard({
+          anchorX: 430,
+          anchorY: 910,
+          cardX: 135,
+          cardY: 645,
+          cardW: 365,
+          cardH: 92,
+          tag: "PRO · REAL-TIME",
+          title: "20ms on-device speed",
+          accent: PALETTE.cyanBright,
+          progress: invLerp(0.5, 1.3, localT)
+        });
+
+        drawCalloutCard({
+          anchorX: 650,
+          anchorY: 910,
+          cardX: 580,
+          cardY: 645,
+          cardW: 365,
+          cardH: 92,
+          tag: "PRO · ZERO-TRUST",
+          title: "100% offline privacy",
+          accent: PALETTE.emerald,
+          progress: invLerp(1.0, 1.8, localT)
+        });
+
+        // Two CON cards
+        drawCalloutCard({
+          anchorX: 430,
+          anchorY: 1145,
+          cardX: 135,
+          cardY: 1265,
+          cardW: 365,
+          cardH: 92,
+          tag: "CON · KNOWLEDGE",
+          title: "Narrow domain scope",
+          accent: PALETTE.amber,
+          progress: invLerp(2.1, 2.9, localT)
+        });
+
+        drawCalloutCard({
+          anchorX: 650,
+          anchorY: 1145,
+          cardX: 580,
+          cardY: 1265,
+          cardW: 365,
+          cardH: 92,
+          tag: "CON · COMPLEXITY",
+          title: "Weaker open reasoning",
+          accent: PALETTE.coral,
+          progress: invLerp(2.6, 3.4, localT)
+        });
+
+        // Bottom Edge Efficiency Readout (y: 1395..1545px)
+        const effProgress = easeOutCubic(invLerp(0.8, 2.6, localT));
+        const effBox = clampRectToStage(165, 1395, 750, 145);
+        drawRoundedRect(effBox.x, effBox.y, effBox.w, effBox.h, 22);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(16, 185, 129, 0.55)";
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        ctx.textAlign = "left";
+        ctx.fillStyle = PALETTE.emerald;
+        ctx.font = "800 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("ON-DEVICE NPU BENCHMARK", effBox.x + 28, effBox.y + 34);
+
+        ctx.fillStyle = PALETTE.white;
+        ctx.font = "800 32px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText(`${Math.round(140 * effProgress)} tok/sec`, effBox.x + 28, effBox.y + 82);
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = PALETTE.cyanBright;
+        ctx.fillText("$0.00 Cloud API", effBox.x + effBox.w * 0.52, effBox.y + 82);
+
+        ctx.textAlign = "right";
+        ctx.fillStyle = PALETTE.emerald;
+        ctx.fillText("Local RAM: 3.2 GB", effBox.x + effBox.w - 28, effBox.y + 82);
+
+        ctx.textAlign = "left";
+        ctx.fillStyle = PALETTE.slateLight;
+        ctx.font = "600 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("Ideal for classification, summarization, voice & structured extraction", effBox.x + 28, effBox.y + 122);
+
+        ctx.restore();
+      }
+
+      // SCENE 04 · Hybrid Routing (17.0s – 24.0s)
+      function renderScene04(t, localT) {
+        const entry = springOvershoot(invLerp(0.0, 0.9, localT), 7.0, 11.0);
+        // Smooth seamless loop wrap fade in final 0.45s
+        const loopWrap = 1 - smoothstep(6.55, 7.0, localT);
+
+        ctx.save();
+        ctx.globalAlpha = loopWrap;
+
+        // Top Input Prompt Stream Pill (y: 535..615px)
+        const promptPill = clampRectToStage(260, 535, 560, 76);
+        drawRoundedRect(promptPill.x, promptPill.y, promptPill.w, promptPill.h, 20);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = PALETTE.slateLight;
+        ctx.font = "700 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("INCOMING USER REQUESTS", 540, 558);
+        ctx.fillStyle = PALETTE.white;
+        ctx.font = "800 26px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("Intent & Complexity Classifier", 540, 588);
+
+        // Central 3D Smart Router Octahedral Prism (y: 830px)
+        const routerX = 540;
+        const routerY = 830;
+        const rSize = 86 * entry;
+        const rRot = localT * 1.1;
+
+        const octaVerts = [
+          { x: 0, y: -rSize * 1.15, z: 0 },
+          { x: rSize, y: 0, z: 0 },
+          { x: 0, y: 0, z: rSize },
+          { x: -rSize, y: 0, z: 0 },
+          { x: 0, y: 0, z: -rSize },
+          { x: 0, y: rSize * 1.15, z: 0 }
+        ].map((p) => project3D(rotate3D(p, 0.28, rRot, 0), routerX, routerY));
+
+        const octaEdges = [
+          [0, 1], [0, 2], [0, 3], [0, 4],
+          [5, 1], [5, 2], [5, 3], [5, 4],
+          [1, 2], [2, 3], [3, 4], [4, 1]
+        ];
+
+        // Router amber glow
+        const rGlow = ctx.createRadialGradient(routerX, routerY, 10, routerX, routerY, 150);
+        rGlow.addColorStop(0, "rgba(245, 158, 11, 0.36)");
+        rGlow.addColorStop(1, "rgba(245, 158, 11, 0)");
+        ctx.fillStyle = rGlow;
+        ctx.beginPath();
+        ctx.arc(routerX, routerY, 150, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = PALETTE.amber;
+        ctx.lineWidth = 3;
+        for (let i = 0; i < octaEdges.length; i++) {
+          const [a, b] = octaEdges[i];
+          ctx.beginPath();
+          ctx.moveTo(octaVerts[a].x, octaVerts[a].y);
+          ctx.lineTo(octaVerts[b].x, octaVerts[b].y);
+          ctx.stroke();
+        }
+
+        // Router label badge
+        drawRoundedRect(440, 722, 200, 38, 12);
+        ctx.fillStyle = "rgba(245, 158, 11, 0.22)";
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.amber;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.amber;
+        ctx.font = "800 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("SMART ROUTER", 540, 741);
+
+        // Input beam from Prompt Pill to Router
+        ctx.strokeStyle = "rgba(248, 250, 252, 0.35)";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(540, 611);
+        ctx.lineTo(540, 722);
+        ctx.stroke();
+
+        // Down-left (SLM Node at x: 315, y: 1200) & Down-right (LLM Node at x: 765, y: 1200)
+        const slmNodeX = 315;
+        const slmNodeY = 1210;
+        const llmNodeX = 765;
+        const llmNodeY = 1210;
+
+        // Glowing Bezier Routing Curves (Taxonomy #71)
+        const routeProgress = easeOutCubic(invLerp(0.3, 1.2, localT));
+
+        // Left curve (80% Fast Path -> SLM)
+        ctx.strokeStyle = "rgba(6, 182, 212, 0.35)";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(routerX - 24, routerY + 60);
+        ctx.bezierCurveTo(routerX - 110, 990, slmNodeX, 1020, slmNodeX, slmNodeY - 95);
+        ctx.stroke();
+
+        // Right curve (20% Deep Path -> LLM)
+        ctx.strokeStyle = "rgba(168, 85, 247, 0.35)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(routerX + 24, routerY + 60);
+        ctx.bezierCurveTo(routerX + 110, 990, llmNodeX, 1020, llmNodeX, llmNodeY - 105);
+        ctx.stroke();
+
+        // Animated data packets traveling along the Bezier routes
+        if (routeProgress > 0.2) {
+          // Incoming packets
+          for (let p = 0; p < 2; p++) {
+            const pt = (localT * 1.4 + p * 0.5) % 1;
+            const py = lerp(615, 720, pt);
+            ctx.beginPath();
+            ctx.arc(540, py, 6, 0, Math.PI * 2);
+            ctx.fillStyle = PALETTE.white;
+            ctx.fill();
+          }
+
+          // 4 fast cyan packets on left branch (80% traffic)
+          for (let p = 0; p < 4; p++) {
+            const u = (localT * 1.25 + p * 0.25) % 1;
+            const bx = Math.pow(1 - u, 3) * (routerX - 24) +
+              3 * Math.pow(1 - u, 2) * u * (routerX - 110) +
+              3 * (1 - u) * u * u * slmNodeX +
+              Math.pow(u, 3) * slmNodeX;
+            const by = Math.pow(1 - u, 3) * (routerY + 60) +
+              3 * Math.pow(1 - u, 2) * u * 990 +
+              3 * (1 - u) * u * u * 1020 +
+              Math.pow(u, 3) * (slmNodeY - 95);
+
+            ctx.beginPath();
+            ctx.arc(bx, by, 7.5, 0, Math.PI * 2);
+            ctx.fillStyle = PALETTE.cyanBright;
+            ctx.fill();
+          }
+
+          // 1 deep violet packet on right branch (20% traffic)
+          {
+            const u = (localT * 0.85) % 1;
+            const bx = Math.pow(1 - u, 3) * (routerX + 24) +
+              3 * Math.pow(1 - u, 2) * u * (routerX + 110) +
+              3 * (1 - u) * u * u * llmNodeX +
+              Math.pow(u, 3) * llmNodeX;
+            const by = Math.pow(1 - u, 3) * (routerY + 60) +
+              3 * Math.pow(1 - u, 2) * u * 990 +
+              3 * (1 - u) * u * u * 1020 +
+              Math.pow(u, 3) * (llmNodeY - 105);
+
+            ctx.beginPath();
+            ctx.arc(bx, by, 8.5, 0, Math.PI * 2);
+            ctx.fillStyle = PALETTE.violetBright;
+            ctx.fill();
+          }
+        }
+
+        // Route Percentage Pills
+        const leftBadge = clampRectToStage(165, 975, 220, 56);
+        drawRoundedRect(leftBadge.x, leftBadge.y, leftBadge.w, leftBadge.h, 14);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.cyan;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.cyanBright;
+        ctx.font = "800 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("80% Fast Tasks", leftBadge.x + leftBadge.w * 0.5, leftBadge.y + 28);
+
+        const rightBadge = clampRectToStage(695, 975, 220, 56);
+        drawRoundedRect(rightBadge.x, rightBadge.y, rightBadge.w, rightBadge.h, 14);
+        ctx.fillStyle = PALETTE.cardBg;
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.violet;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = PALETTE.violetBright;
+        ctx.fillText("20% Deep Tasks", rightBadge.x + rightBadge.w * 0.5, rightBadge.y + 28);
+
+        // Render Destination 3D Nodes
+        drawSLMChipCore(slmNodeX, slmNodeY, 0.78 * entry, -0.4 + localT * 0.7, 0.42, t, 1);
+        drawLLMMonolith(llmNodeX, llmNodeY - 10, 0.62 * entry, 0.4 + localT * 0.5, 0.32, t, 1);
+
+        // Bottom Summary Scoreboard Card (y: 1365..1560px)
+        const tick = easeOutCubic(invLerp(1.0, 3.6, localT));
+        const summaryBox = clampRectToStage(145, 1365, 790, 195);
+        drawRoundedRect(summaryBox.x, summaryBox.y, summaryBox.w, summaryBox.h, 24);
+        ctx.fillStyle = "rgba(15, 23, 42, 0.90)";
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.amber;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+
+        ctx.textAlign = "center";
+        ctx.fillStyle = PALETTE.amber;
+        ctx.font = "800 22px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("HYBRID AI ARCHITECTURE OUTCOME", 540, summaryBox.y + 34);
+
+        // 3 Metric Columns inside Summary Box
+        const col1X = summaryBox.x + 145;
+        const col2X = summaryBox.x + 395;
+        const col3X = summaryBox.x + 645;
+        const metricY = summaryBox.y + 92;
+        const subY = summaryBox.y + 134;
+
+        ctx.fillStyle = PALETTE.cyanBright;
+        ctx.font = "900 42px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText(`-${Math.round(72 * tick)}%`, col1X, metricY);
+        ctx.fillStyle = PALETTE.slateLight;
+        ctx.font = "700 21px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("Cloud Cost", col1X, subY);
+
+        ctx.fillStyle = PALETTE.emerald;
+        ctx.font = "900 42px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText(`${(4.5 * tick).toFixed(1)}x`, col2X, metricY);
+        ctx.fillStyle = PALETTE.slateLight;
+        ctx.font = "700 21px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("Faster Avg Speed", col2X, subY);
+
+        ctx.fillStyle = PALETTE.violetBright;
+        ctx.font = "900 42px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText(`${Math.round(99 * tick)}%`, col3X, metricY);
+        ctx.fillStyle = PALETTE.slateLight;
+        ctx.font = "700 21px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("Frontier Quality", col3X, subY);
+
+        ctx.fillStyle = PALETTE.white;
+        ctx.font = "700 20px -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif";
+        ctx.fillText("SLM handles routine speed & privacy · LLM solves complex reasoning", 540, summaryBox.y + 170);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 13. MAIN RENDER FRAME & DETERMINISTIC LOOP
+      // =========================================================================
+      function renderFrame(t) {
+        // Resolve active scene from deterministic timeline
+        let activeScene = SCENES[0];
+        for (let i = 0; i < SCENES.length; i++) {
+          if (t >= SCENES[i].start && t < SCENES[i].end) {
+            activeScene = SCENES[i];
+            break;
+          }
+        }
+
+        const localT = t - activeScene.start;
+
+        // 1. Background & depth particles
+        drawBackground(t, activeScene);
+
+        // 2. Top progress hairline & 2-line header
+        drawHeaderAndProgress(t, activeScene);
+
+        // 3. Top kinetic 2-line karaoke subtitle zone (y: 215..415px)
+        drawKineticKaraoke(t, activeScene);
+
+        // 4. Downward-shifted 3D focal stage (y: 495..1650px, x: 115..965px)
+        if (activeScene.id === "01") {
+          renderScene01(t, localT);
+        } else if (activeScene.id === "02") {
+          renderScene02(t, localT);
+        } else if (activeScene.id === "03") {
+          renderScene03(t, localT);
+        } else {
+          renderScene04(t, localT);
+        }
+
+        // 5. Subtle transient canvas-drawn pause/play indicator (zero DOM buttons)
+        if (!isPlaying || pauseIndicatorAlpha > 0.01) {
+          const alpha = !isPlaying ? 0.85 : pauseIndicatorAlpha * 0.75;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.beginPath();
+          ctx.arc(540, 1780, 34, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = PALETTE.white;
+          if (!isPlaying) {
+            // Pause bars
+            ctx.fillRect(530, 1768, 6, 24);
+            ctx.fillRect(544, 1768, 6, 24);
+          } else {
+            // Play triangle
+            ctx.beginPath();
+            ctx.moveTo(533, 1767);
+            ctx.lineTo(553, 1780);
+            ctx.lineTo(533, 1793);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      }
+
+      function tick(now) {
+        if (lastTimestamp === null) {
+          lastTimestamp = now;
+        }
+        const dt = Math.min(0.1, (now - lastTimestamp) / 1000);
+        lastTimestamp = now;
+
+        if (isPlaying) {
+          elapsed = (elapsed + dt) % TOTAL_DURATION;
+          pauseIndicatorAlpha = Math.max(0, pauseIndicatorAlpha - dt * 2.5);
+        }
+
+        renderFrame(elapsed);
+        requestAnimationFrame(tick);
+      }
+
+      // Start deterministic animation immediately on load
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

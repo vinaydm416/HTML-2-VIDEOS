@@ -1,0 +1,1601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Micro-Turbojet Engine · 2026 — 2D + 3D Disassembly Reel (9:16)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #06090F;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    #stage-container {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    canvas#turbojetReel {
+      display: block;
+      background: #0B1018;
+      box-shadow: 0 36px 100px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(34, 211, 238, 0.16);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-container">
+    <canvas id="turbojetReel"></canvas>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL CANVAS DIMENSIONS & MASTER TIMELINE CONSTANTS
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+      const SCENE_DURATION = 6.0; // 6.0 seconds per scene
+      const TOTAL_SCENES = 4;
+      const TOTAL_DURATION = SCENE_DURATION * TOTAL_SCENES; // 24.0s seamless loop
+
+      // Engineering Obsidian-Slate & Multi-Hue Technical Palette
+      const COLORS = {
+        bgTop: '#0B1018',
+        bgMid: '#121B28',
+        bgBot: '#090E15',
+        cyan: '#22D3EE',
+        cyanDim: 'rgba(34, 211, 238, 0.24)',
+        cyanGlow: 'rgba(34, 211, 238, 0.10)',
+        amber: '#F59E0B',
+        amberBright: '#FBBF24',
+        amberDim: 'rgba(245, 158, 11, 0.26)',
+        coral: '#F43F5E',
+        coralDim: 'rgba(244, 63, 94, 0.24)',
+        emerald: '#10B981',
+        emeraldDim: 'rgba(16, 185, 129, 0.24)',
+        silver: '#E2E8F0',
+        titanium: '#94A3B8',
+        slateDark: '#1E293B',
+        glassBg: 'rgba(13, 20, 32, 0.86)',
+        glassBorder: 'rgba(34, 211, 238, 0.34)',
+        white: '#F8FAFC'
+      };
+
+      const FONTS = {
+        display: '"Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        mono: '"JetBrains Mono", Menlo, Monaco, Consolas, monospace'
+      };
+
+      const canvas = document.getElementById('turbojetReel');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // =========================================================================
+      // 2. EASING, SPRING & 3D VECTOR MATH HELPERS
+      // =========================================================================
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const invLerp = (a, b, v) => clamp((v - a) / (b - a));
+
+      function easeOutCubic(t) {
+        t = clamp(t);
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeInOutCubic(t) {
+        t = clamp(t);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function easeOutBack(t, overshoot = 1.42) {
+        t = clamp(t);
+        const c3 = overshoot + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2);
+      }
+
+      function dampedSpring(t, freq = 12.0, damping = 6.5) {
+        if (t <= 0) return 0;
+        const val = 1 - Math.exp(-damping * t) * Math.cos(freq * t);
+        return clamp(val, -0.25, 1.32);
+      }
+
+      // True 3D Euler rotation (Yaw Y, Pitch X, Roll Z) + Perspective Projection
+      function project3D(pt, cam) {
+        let { x, y, z } = pt;
+
+        // Rotate around Y (Yaw)
+        const cy = Math.cos(cam.yaw);
+        const sy = Math.sin(cam.yaw);
+        const x1 = x * cy - z * sy;
+        const z1 = x * sy + z * cy;
+
+        // Rotate around X (Pitch)
+        const cp = Math.cos(cam.pitch);
+        const sp = Math.sin(cam.pitch);
+        const y2 = y * cp - z1 * sp;
+        const z2 = y * sp + z1 * cp;
+
+        // Rotate around Z (Roll)
+        const cr = Math.cos(cam.roll);
+        const sr = Math.sin(cam.roll);
+        const x3 = x1 * cr - y2 * sr;
+        const y3 = x1 * sr + y2 * cr;
+
+        // Perspective foreshortening blended by cam.perspFactor (0 = 2D ortho, 1 = full 3D)
+        const depth = cam.dist + z2 * cam.perspFactor;
+        const scale = (cam.fov / Math.max(220, depth)) * cam.zoom;
+
+        return {
+          x: cam.cx + x3 * scale,
+          y: cam.cy + y3 * scale,
+          z: z2,
+          scale
+        };
+      }
+
+      function shadeHex(hex, factor) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        const r = clamp(Math.round(((num >> 16) & 255) * factor), 0, 255);
+        const g = clamp(Math.round(((num >> 8) & 255) * factor), 0, 255);
+        const b = clamp(Math.round((num & 255) * factor), 0, 255);
+        return `rgb(${r}, ${g}, ${b})`;
+      }
+
+      // =========================================================================
+      // 3. FOUR-SCENE ENGINEERING SCRIPT (24.0s SEAMLESS LOOP)
+      // =========================================================================
+      const SCENES = [
+        {
+          id: 0,
+          topicHeader: 'MICRO-TURBOJET ENGINE · 2026',
+          sceneSubtitle: 'Scene 01 · 2D Blueprint to 3D Core',
+          subtitleLines: [
+            [
+              { text: 'From ', highlight: false, start: 0.04, end: 0.16 },
+              { text: '2D CAD blueprint', highlight: true, color: '#22D3EE', start: 0.16, end: 0.48 },
+              { text: ' into', highlight: false, start: 0.48, end: 0.58 }
+            ],
+            [
+              { text: 'a ', highlight: false, start: 0.58, end: 0.64 },
+              { text: '140,000 RPM', highlight: true, color: '#F59E0B', start: 0.64, end: 0.88 },
+              { text: ' jet core.', highlight: false, start: 0.88, end: 1.0 }
+            ]
+          ],
+          captionSegments: [
+            { text: 'Orthographic cross-section extrudes into a ', active: false },
+            { text: 'compact 3D propulsion core', active: true, color: '#22D3EE' }
+          ],
+          rpm: '48,500',
+          egt: '410°C',
+          thrust: '112 N',
+          thrustRatio: 0.34
+        },
+        {
+          id: 1,
+          topicHeader: 'MICRO-TURBOJET ENGINE · 2026',
+          sceneSubtitle: 'Scene 02 · Axial-Centrifugal Exploded View',
+          subtitleLines: [
+            [
+              { text: 'Five ', highlight: false, start: 0.04, end: 0.16 },
+              { text: 'CNC-machined stages', highlight: true, color: '#22D3EE', start: 0.16, end: 0.52 }
+            ],
+            [
+              { text: 'separate along ', highlight: false, start: 0.52, end: 0.72 },
+              { text: 'precision axes.', highlight: true, color: '#F59E0B', start: 0.72, end: 1.0 }
+            ]
+          ],
+          captionSegments: [
+            { text: 'Exploded along ', active: false },
+            { text: 'Z-axis laser centerlines', active: true, color: '#22D3EE' },
+            { text: ' with 0.005mm concentricity', active: false }
+          ],
+          rpm: '86,200',
+          egt: '545°C',
+          thrust: '218 N',
+          thrustRatio: 0.58
+        },
+        {
+          id: 2,
+          topicHeader: 'MICRO-TURBOJET ENGINE · 2026',
+          sceneSubtitle: 'Scene 03 · Component Inspection & Airflow Flow',
+          subtitleLines: [
+            [
+              { text: '4.2:1 ', highlight: true, color: '#22D3EE', start: 0.04, end: 0.24 },
+              { text: 'compressed air', highlight: false, start: 0.24, end: 0.50 }
+            ],
+            [
+              { text: 'ignites in an ', highlight: false, start: 0.50, end: 0.70 },
+              { text: 'annular vaporizer.', highlight: true, color: '#F59E0B', start: 0.70, end: 1.0 }
+            ]
+          ],
+          captionSegments: [
+            { text: 'Inspecting ', active: false },
+            { text: 'centrifugal impeller & 840°C combustor', active: true, color: '#F59E0B' },
+            { text: ' internal flow', active: false }
+          ],
+          rpm: '118,400',
+          egt: '842°C',
+          thrust: '310 N',
+          thrustRatio: 0.82
+        },
+        {
+          id: 3,
+          topicHeader: 'MICRO-TURBOJET ENGINE · 2026',
+          sceneSubtitle: 'Scene 04 · Precision Reassembly & Thrust Test',
+          subtitleLines: [
+            [
+              { text: 'Harmonic ', highlight: false, start: 0.04, end: 0.22 },
+              { text: 'axial lock-in', highlight: true, color: '#22D3EE', start: 0.22, end: 0.50 }
+            ],
+            [
+              { text: 'unleashes ', highlight: false, start: 0.50, end: 0.68 },
+              { text: 'Mach exhaust thrust.', highlight: true, color: '#F59E0B', start: 0.68, end: 1.0 }
+            ]
+          ],
+          captionSegments: [
+            { text: 'Full spool lock-in ignites ', active: false },
+            { text: '380 N Mach diamond thrust plume', active: true, color: '#10B981' }
+          ],
+          rpm: '142,000',
+          egt: '765°C',
+          thrust: '380 N',
+          thrustRatio: 1.0
+        }
+      ];
+
+      // =========================================================================
+      // 4. RESPONSIVE HIGH-DPI SCALING (EXACT 1080x1920 ASPECT PRESERVED)
+      // =========================================================================
+      let dpr = 1;
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const aspect = LOGICAL_W / LOGICAL_H; // 9 / 16 = 0.5625
+        let displayW, displayH;
+
+        if (vw / vh < aspect) {
+          displayW = vw;
+          displayH = vw / aspect;
+        } else {
+          displayH = vh;
+          displayW = vh * aspect;
+        }
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.style.width = `${Math.floor(displayW)}px`;
+        canvas.style.height = `${Math.floor(displayH)}px`;
+        canvas.width = Math.round(LOGICAL_W * dpr);
+        canvas.height = Math.round(LOGICAL_H * dpr);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 5. SILENT AUTO-PLAY & FULL-CANVAS TAP-TO-PAUSE (ZERO BUTTONS, ZERO AUDIO)
+      // =========================================================================
+      let isPlaying = true;
+      let elapsedTime = 0;
+      let lastFrameTs = null;
+      let pauseOverlayAlpha = 0;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastFrameTs = performance.now();
+        }
+      }, { passive: false });
+
+      // =========================================================================
+      // 6. VECTOR PRIMITIVES & BACKDROP BLUEPRINT GRID
+      // =========================================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        c.beginPath();
+        c.moveTo(x + rad, y);
+        c.lineTo(x + w - rad, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + rad);
+        c.lineTo(x + w, y + h - rad);
+        c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        c.lineTo(x + rad, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - rad);
+        c.lineTo(x, y + rad);
+        c.quadraticCurveTo(x, y, x + rad, y);
+        c.closePath();
+      }
+
+      function drawObsidianBlueprintBackdrop(globalProgress, elapsed) {
+        // Deep obsidian-slate gradient (#0B1018 -> #121B28 -> #090E15)
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+        bgGrad.addColorStop(0.0, COLORS.bgTop);
+        bgGrad.addColorStop(0.52, COLORS.bgMid);
+        bgGrad.addColorStop(1.0, COLORS.bgBot);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Ambient technical spotlight behind 3D stage center (x: 540, y: 1020)
+        const rad = ctx.createRadialGradient(540, 1020, 40, 540, 1020, 620);
+        rad.addColorStop(0, 'rgba(34, 211, 238, 0.085)');
+        rad.addColorStop(0.55, 'rgba(245, 158, 11, 0.035)');
+        rad.addColorStop(1, 'rgba(9, 14, 21, 0)');
+        ctx.fillStyle = rad;
+        ctx.fillRect(0, 440, LOGICAL_W, 1160);
+
+        // Precision Orthographic CAD Blueprint Grid (subtle 60px major / 20px minor inside stage)
+        ctx.save();
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.035)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 60; x < LOGICAL_W; x += 60) {
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, LOGICAL_H);
+        }
+        for (let y = 60; y < LOGICAL_H; y += 60) {
+          ctx.moveTo(0, y);
+          ctx.lineTo(LOGICAL_W, y);
+        }
+        ctx.stroke();
+
+        // Precision CAD registration crosshairs at 240px intersections
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.14)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let x = 240; x < LOGICAL_W - 120; x += 240) {
+          for (let y = 480; y <= 1440; y += 240) {
+            ctx.moveTo(x - 6, y);
+            ctx.lineTo(x + 6, y);
+            ctx.moveTo(x, y - 6);
+            ctx.lineTo(x, y + 6);
+          }
+        }
+        ctx.stroke();
+
+        // Corner CAD frame crop marks inside outer safe margins
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+        ctx.lineWidth = 1.5;
+        const m = 42;
+        const tick = 16;
+        ctx.beginPath();
+        ctx.moveTo(m, m + tick); ctx.lineTo(m, m); ctx.lineTo(m + tick, m);
+        ctx.moveTo(LOGICAL_W - m - tick, m); ctx.lineTo(LOGICAL_W - m, m); ctx.lineTo(LOGICAL_W - m, m + tick);
+        ctx.moveTo(m, LOGICAL_H - m - tick); ctx.lineTo(m, LOGICAL_H - m); ctx.lineTo(m + tick, LOGICAL_H - m);
+        ctx.moveTo(LOGICAL_W - m - tick, LOGICAL_H - m); ctx.lineTo(LOGICAL_W - m, LOGICAL_H - m); ctx.lineTo(LOGICAL_W - m, LOGICAL_H - m - tick);
+        ctx.stroke();
+        ctx.restore();
+
+        // Top Progress Hairline (y: 0..4px): cyan -> amber -> coral
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.08)';
+        ctx.fillRect(0, 0, LOGICAL_W, 4);
+
+        const progGrad = ctx.createLinearGradient(0, 0, LOGICAL_W, 0);
+        progGrad.addColorStop(0.0, COLORS.cyan);
+        progGrad.addColorStop(0.55, COLORS.amber);
+        progGrad.addColorStop(1.0, COLORS.coral);
+        ctx.fillStyle = progGrad;
+        ctx.fillRect(0, 0, LOGICAL_W * clamp(globalProgress, 0, 1), 4);
+      }
+
+      // =========================================================================
+      // 7. TOP TOPIC HEADER & SCENE SUBTITLE (y: 52..146px, x: 96..984px)
+      // =========================================================================
+      function drawTopHeader(scene, sceneT, elapsed) {
+        const leftX = 96;
+        const rightX = 984;
+        const maxW = rightX - leftX; // 888px
+
+        const enterT = easeOutCubic(invLerp(0.0, 0.35, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Line 1 (y: 52..98px): Bold uppercase sans-serif "MICRO-TURBOJET ENGINE · 2026"
+        let titleSize = 27;
+        ctx.font = `700 ${titleSize}px ${FONTS.display}`;
+        const measured = ctx.measureText(scene.topicHeader).width;
+        if (measured > maxW) {
+          titleSize = Math.floor(titleSize * (maxW / measured));
+          ctx.font = `700 ${titleSize}px ${FONTS.display}`;
+        }
+        ctx.fillStyle = COLORS.silver;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(scene.topicHeader, leftX, 86);
+
+        // Pulsing cyan telemetry dot + Line 2 (y: 106..146px)
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5.0);
+        const dotX = leftX + 7;
+        const dotY = 124;
+
+        ctx.beginPath();
+        ctx.arc(dotX, dotY, 6 + pulse * 4, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(34, 211, 238, ${0.26 * (1 - pulse)})`;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(dotX, dotY, 5, 0, Math.PI * 2);
+        ctx.fillStyle = COLORS.cyan;
+        ctx.fill();
+
+        const slideY = (1 - enterT) * 10;
+        ctx.font = `600 22px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.cyan;
+        ctx.fillText(scene.sceneSubtitle, leftX + 24, 132 + slideY);
+
+        // Right-aligned chapter counter (`01 / 04`)
+        ctx.font = `600 20px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.titanium;
+        ctx.textAlign = 'right';
+        ctx.fillText(`0${scene.id + 1} / 0${TOTAL_SCENES}`, rightX, 132);
+
+        // Thin structural rule at y: 146px with active scene progress bar
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.18)';
+        ctx.fillRect(leftX, 146, maxW, 1.5);
+
+        const sceneProg = clamp(sceneT / SCENE_DURATION, 0, 1);
+        ctx.fillStyle = COLORS.cyan;
+        ctx.fillRect(leftX, 145.5, maxW * sceneProg, 2.5);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. TOP BIG-FONT 2-LINE KINETIC KARAOKE SUBTITLES (y: 215..415px, maxWidth 888px)
+      // =========================================================================
+      function drawKineticSubtitles(scene, sceneT) {
+        const leftX = 96;
+        const maxW = 888; // Strictly inside x: 96..984px
+        const firstLineY = 282;
+        const lineStep = 76;
+
+        // Deterministic left-to-right karaoke sweep across first 3.1s of scene
+        const karaokeProg = clamp((sceneT - 0.12) / 3.05, 0, 1);
+        const exitAlpha = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+
+        ctx.save();
+        ctx.globalAlpha = exitAlpha;
+
+        scene.subtitleLines.forEach((segments, lineIdx) => {
+          // Dynamically auto-scaled within [42px..56px] so every word fits inside width 888px
+          let fontSize = 55;
+          const plainLine = segments.map(s => s.text).join('');
+          ctx.font = `700 ${fontSize}px ${FONTS.display}`;
+          let totalW = ctx.measureText(plainLine).width;
+          if (totalW > maxW) {
+            fontSize = Math.max(42, Math.floor(fontSize * (maxW / totalW)));
+            ctx.font = `700 ${fontSize}px ${FONTS.display}`;
+          }
+
+          const lineEnter = easeOutCubic(invLerp(lineIdx * 0.14, lineIdx * 0.14 + 0.44, sceneT));
+          const yOff = (1 - lineEnter) * 18;
+          const baseY = firstLineY + lineIdx * lineStep + yOff;
+
+          let cursorX = leftX;
+
+          segments.forEach((seg) => {
+            const segW = ctx.measureText(seg.text).width;
+            const segT = invLerp(seg.start, seg.end, karaokeProg);
+
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'alphabetic';
+
+            if (seg.highlight) {
+              const activeCol = seg.color || COLORS.cyan;
+
+              // Subtle luminous wash & crisp underline beneath active keyword
+              if (segT > 0.01) {
+                const easeP = easeOutCubic(segT);
+                ctx.fillStyle = activeCol === COLORS.amber ? COLORS.amberDim : COLORS.cyanGlow;
+                roundRectPath(ctx, cursorX - 5, baseY - fontSize * 0.84, segW * easeP + 10, fontSize * 1.06, 8);
+                ctx.fill();
+
+                ctx.fillStyle = activeCol;
+                roundRectPath(ctx, cursorX, baseY + 12, segW * easeP, 4, 2);
+                ctx.fill();
+              }
+
+              // Unswept silver base text
+              ctx.fillStyle = `rgba(226, 232, 240, ${0.36 + 0.64 * lineEnter})`;
+              ctx.fillText(seg.text, cursorX, baseY);
+
+              // Clipped cyan / amber karaoke sweep fill
+              if (segT > 0) {
+                const sweepW = (segW + 6) * easeOutCubic(segT);
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(cursorX - 2, baseY - fontSize - 8, sweepW, fontSize + 24);
+                ctx.clip();
+                ctx.fillStyle = activeCol;
+                ctx.fillText(seg.text, cursorX, baseY);
+                ctx.restore();
+              }
+            } else {
+              const inkAlpha = (0.40 + 0.60 * easeOutCubic(segT)) * lineEnter;
+              ctx.fillStyle = `rgba(248, 250, 252, ${inkAlpha})`;
+              ctx.fillText(seg.text, cursorX, baseY);
+            }
+
+            cursorX += segW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. TRUE 3D MESH BUILDER & PAINTER'S ALGORITHM RENDERER
+      //    Engine Axis = Y-Axis (Vertical Spine: Top = Intake, Bottom = Exhaust)
+      // =========================================================================
+      /**
+       * Renders a 3D frustum/cylinder with shaded CAD quad facets, top/bottom rim rings,
+       * and optional 2D blueprint wireframe overlay.
+       */
+      function render3DFrustum(c, cam, opts) {
+        const {
+          y1,
+          y2,
+          r1,
+          r2,
+          segments = 24,
+          baseHex = '#94A3B8',
+          rimColor = '#22D3EE',
+          wireAlpha = 0.25,
+          fillAlpha = 0.94,
+          glow = false,
+          spinOffset = 0,
+          drawCaps = true
+        } = opts;
+
+        const ring1 = [];
+        const ring2 = [];
+        for (let i = 0; i < segments; i++) {
+          const ang = (i / segments) * Math.PI * 2 + spinOffset;
+          const cos = Math.cos(ang);
+          const sin = Math.sin(ang);
+          ring1.push(project3D({ x: cos * r1, y: y1, z: sin * r1 }, cam));
+          ring2.push(project3D({ x: cos * r2, y: y2, z: sin * r2 }, cam));
+        }
+
+        // Build side quad faces sorted back-to-front by average Z
+        const quads = [];
+        for (let i = 0; i < segments; i++) {
+          const next = (i + 1) % segments;
+          const p0 = ring1[i];
+          const p1 = ring1[next];
+          const p2 = ring2[next];
+          const p3 = ring2[i];
+
+          const avgZ = (p0.z + p1.z + p2.z + p3.z) * 0.25;
+          const midAngle = ((i + 0.5) / segments) * Math.PI * 2 + spinOffset + cam.yaw;
+          // Directional studio key light from upper-left-front
+          const light = 0.56 + 0.44 * Math.cos(midAngle + 0.65);
+
+          quads.push({
+            pts: [p0, p1, p2, p3],
+            z: avgZ,
+            shade: light
+          });
+        }
+
+        quads.sort((a, b) => b.z - a.z);
+
+        c.save();
+        if (glow) {
+          c.shadowColor = rimColor;
+          c.shadowBlur = 18;
+        }
+
+        quads.forEach((q) => {
+          c.beginPath();
+          c.moveTo(q.pts[0].x, q.pts[0].y);
+          c.lineTo(q.pts[1].x, q.pts[1].y);
+          c.lineTo(q.pts[2].x, q.pts[2].y);
+          c.lineTo(q.pts[3].x, q.pts[3].y);
+          c.closePath();
+
+          if (fillAlpha > 0.01) {
+            c.globalAlpha = fillAlpha;
+            c.fillStyle = shadeHex(baseHex, q.shade);
+            c.fill();
+          }
+
+          if (wireAlpha > 0.01) {
+            c.globalAlpha = wireAlpha;
+            c.strokeStyle = rimColor;
+            c.lineWidth = 1.1;
+            c.stroke();
+          }
+        });
+
+        // Crisp top & bottom circular CAD rim outlines
+        if (drawCaps) {
+          [ring1, ring2].forEach((ring) => {
+            c.globalAlpha = Math.max(0.45, wireAlpha + 0.35);
+            c.strokeStyle = rimColor;
+            c.lineWidth = 1.8;
+            c.beginPath();
+            ring.forEach((p, idx) => (idx === 0 ? c.moveTo(p.x, p.y) : c.lineTo(p.x, p.y)));
+            c.closePath();
+            c.stroke();
+          });
+        }
+
+        c.restore();
+      }
+
+      /**
+       * Renders a 3D radial ring of twisted impeller or turbine blades
+       */
+      function render3DBladeDisk(c, cam, opts) {
+        const {
+          yCenter,
+          rInner,
+          rOuter,
+          height,
+          bladeCount = 14,
+          spinAngle = 0,
+          twist = 0.42,
+          bladeHex = '#E2E8F0',
+          edgeColor = '#22D3EE',
+          fillAlpha = 0.95
+        } = opts;
+
+        const blades = [];
+        for (let i = 0; i < bladeCount; i++) {
+          const a0 = (i / bladeCount) * Math.PI * 2 + spinAngle;
+          const a1 = a0 + twist;
+
+          const p0 = project3D({ x: Math.cos(a0) * rInner, y: yCenter - height * 0.5, z: Math.sin(a0) * rInner }, cam);
+          const p1 = project3D({ x: Math.cos(a0) * rOuter, y: yCenter - height * 0.35, z: Math.sin(a0) * rOuter }, cam);
+          const p2 = project3D({ x: Math.cos(a1) * rOuter, y: yCenter + height * 0.45, z: Math.sin(a1) * rOuter }, cam);
+          const p3 = project3D({ x: Math.cos(a1) * rInner, y: yCenter + height * 0.5, z: Math.sin(a1) * rInner }, cam);
+
+          const avgZ = (p0.z + p1.z + p2.z + p3.z) * 0.25;
+          const shade = 0.62 + 0.38 * Math.cos(a0 + cam.yaw + 0.5);
+          blades.push({ pts: [p0, p1, p2, p3], z: avgZ, shade });
+        }
+
+        blades.sort((a, b) => b.z - a.z);
+
+        c.save();
+        blades.forEach((b) => {
+          c.beginPath();
+          c.moveTo(b.pts[0].x, b.pts[0].y);
+          c.lineTo(b.pts[1].x, b.pts[1].y);
+          c.lineTo(b.pts[2].x, b.pts[2].y);
+          c.lineTo(b.pts[3].x, b.pts[3].y);
+          c.closePath();
+
+          if (fillAlpha > 0.01) {
+            c.globalAlpha = fillAlpha;
+            c.fillStyle = shadeHex(bladeHex, b.shade);
+            c.fill();
+          }
+          c.globalAlpha = 0.85;
+          c.strokeStyle = edgeColor;
+          c.lineWidth = 1.35;
+          c.stroke();
+        });
+        c.restore();
+      }
+
+      // =========================================================================
+      // 10. 2D TECHNICAL CALLOUT LABELS (CLAMPED INSIDE x: 118..962, y: 500..1535)
+      // =========================================================================
+      function drawTechnicalCalloutTag(c, anchorPt, elbowX, boxY, codeTag, titleText, subText, accentColor, alpha = 1) {
+        if (alpha <= 0.01) return;
+        c.save();
+        c.globalAlpha = alpha;
+
+        c.font = `700 15px ${FONTS.mono}`;
+        const codeW = c.measureText(codeTag).width;
+        c.font = `700 18px ${FONTS.display}`;
+        const titleW = c.measureText(titleText).width;
+        c.font = `500 14px ${FONTS.mono}`;
+        const subW = c.measureText(subText).width;
+
+        const boxW = Math.max(codeW + 24, titleW, subW) + 34;
+        const boxH = 66;
+
+        // Place box to left or right of elbowX, strictly clamped inside x: 120..960, y: 502..1532
+        const isLeft = elbowX < 540;
+        let boxX = isLeft ? elbowX - boxW : elbowX;
+        boxX = clamp(boxX, 120, 960 - boxW);
+        const clampedY = clamp(boxY - boxH * 0.5, 502, 1532 - boxH);
+
+        const connectX = isLeft ? boxX + boxW : boxX;
+        const connectY = clampedY + boxH * 0.5;
+        const midX = lerp(anchorPt.x, connectX, 0.52);
+
+        // Clean 2D CAD leader line from 3D part anchor to 2D technical callout box
+        c.strokeStyle = accentColor;
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.moveTo(anchorPt.x, anchorPt.y);
+        c.lineTo(midX, connectY);
+        c.lineTo(connectX, connectY);
+        c.stroke();
+
+        // Anchor node circle on 3D part
+        c.beginPath();
+        c.arc(anchorPt.x, anchorPt.y, 5, 0, Math.PI * 2);
+        c.fillStyle = accentColor;
+        c.fill();
+        c.beginPath();
+        c.arc(anchorPt.x, anchorPt.y, 9, 0, Math.PI * 2);
+        c.strokeStyle = accentColor;
+        c.lineWidth = 1.2;
+        c.stroke();
+
+        // Glassmorphic dark technical label box
+        c.fillStyle = 'rgba(11, 16, 24, 0.90)';
+        roundRectPath(c, boxX, clampedY, boxW, boxH, 10);
+        c.fill();
+
+        c.strokeStyle = accentColor;
+        c.lineWidth = 1.6;
+        roundRectPath(c, boxX, clampedY, boxW, boxH, 10);
+        c.stroke();
+
+        // Left vertical accent bar inside tag
+        c.fillStyle = accentColor;
+        roundRectPath(c, boxX + 6, clampedY + 8, 4, boxH - 16, 2);
+        c.fill();
+
+        // Text lines
+        c.textAlign = 'left';
+        c.textBaseline = 'alphabetic';
+        c.font = `700 13px ${FONTS.mono}`;
+        c.fillStyle = accentColor;
+        c.fillText(codeTag, boxX + 18, clampedY + 21);
+
+        c.font = `700 18px ${FONTS.display}`;
+        c.fillStyle = COLORS.white;
+        c.fillText(titleText, boxX + 18, clampedY + 42);
+
+        c.font = `500 13px ${FONTS.mono}`;
+        c.fillStyle = COLORS.titanium;
+        c.fillText(subText, boxX + 18, clampedY + 59);
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 11. CENTRAL 2D + 3D DISASSEMBLY STAGE (x: 115..965, y: 495..1540)
+      // =========================================================================
+      function drawEngineStage(scene, sceneT, elapsed) {
+        const stageX = 115;
+        const stageY = 495;
+        const stageW = 850;
+        const stageH = 1045; // 495..1540px, centered around y = 1018px
+
+        ctx.save();
+        // Clip all 3D geometry, laser alignment axes & callouts strictly inside stage
+        ctx.beginPath();
+        ctx.rect(stageX, stageY, stageW, stageH);
+        ctx.clip();
+
+        // Subtle technical viewport border
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.16)';
+        ctx.lineWidth = 1.5;
+        roundRectPath(ctx, stageX + 2, stageY + 2, stageW - 4, stageH - 4, 24);
+        ctx.stroke();
+
+        // -----------------------------------------------------------------------
+        // COMPUTE DETERMINISTIC MULTI-SCENE CAMERA & EXPLOSION PARAMETERS
+        // -----------------------------------------------------------------------
+        let explodeFactor = 0; // 0 = assembled core, 1 = full 5-part exploded view
+        let perspFactor = 1;   // 0 = flat 2D orthographic blueprint, 1 = full 3D solid CAD
+        let yaw = 0.42;
+        let pitch = 0.34;
+        let roll = -0.18;
+        let zoom = 1.0;
+        let stageCenterY = 1010;
+        let shakeX = 0;
+        let shakeY = 0;
+        let lockFlashAlpha = 0;
+        let plumeIntensity = 0;
+
+        if (scene.id === 0) {
+          // Scene 01 (00:00-00:06): 2D Blueprint to 3D Extrusion
+          const extrudeT = easeInOutCubic(invLerp(0.85, 2.85, sceneT));
+          perspFactor = extrudeT;
+          explodeFactor = 0;
+          yaw = lerp(0.0, 0.46, extrudeT) + Math.sin(sceneT * 0.8) * 0.06 * extrudeT;
+          pitch = lerp(0.0, 0.36, extrudeT);
+          roll = lerp(0.0, -0.22, extrudeT);
+          zoom = lerp(0.95, 1.08, extrudeT);
+        } else if (scene.id === 1) {
+          // Scene 02 (00:06-00:12): Axial-Centrifugal Exploded View along central Z-axis
+          const expT = dampedSpring(Math.max(0, sceneT - 0.25), 9.5, 6.2);
+          explodeFactor = clamp(expT, 0, 1.08);
+          perspFactor = 1.0;
+          yaw = 0.46 + Math.sin(sceneT * 0.9) * 0.14;
+          pitch = 0.36 + Math.cos(sceneT * 0.7) * 0.05;
+          roll = -0.24; // Tilted diagonal engineering axis across stage!
+          zoom = 0.94;
+        } else if (scene.id === 2) {
+          // Scene 03 (00:12-00:18): Component Inspection & Airflow Flow
+          explodeFactor = 0.96 + Math.sin(sceneT * 1.4) * 0.03;
+          perspFactor = 1.0;
+          yaw = 0.55 + Math.sin(sceneT * 1.1) * 0.24;
+          pitch = 0.42 + Math.sin(sceneT * 0.8) * 0.06;
+          roll = -0.22;
+          zoom = lerp(0.96, 1.08, easeInOutCubic(invLerp(0.0, 1.5, sceneT)));
+        } else {
+          // Scene 04 (00:18-00:24): Precision Reassembly & Thrust Test + Seamless Loop Reset
+          const reassembleT = dampedSpring(Math.max(0, sceneT - 0.25), 11.5, 6.8);
+          const loopResetT = easeInOutCubic(invLerp(5.15, 6.0, sceneT));
+          explodeFactor = clamp(1.0 - reassembleT, 0, 1);
+
+          // Micro-shake & cyan/amber lock flash right when parts snap together at t ~ 0.95s
+          const impactT = invLerp(0.75, 1.35, sceneT);
+          if (impactT > 0 && impactT < 1) {
+            const decay = Math.exp(-impactT * 5.5);
+            shakeX = Math.sin(impactT * 55) * 9 * decay;
+            shakeY = Math.cos(impactT * 48) * 7 * decay;
+            lockFlashAlpha = Math.sin(impactT * Math.PI) * 0.85;
+          }
+
+          // Afterburn / Mach diamond exhaust plume ignites once locked (t: 1.25..5.1s), then fades for seamless loop
+          const ignOn = easeOutCubic(invLerp(1.15, 1.85, sceneT));
+          const ignOff = 1 - loopResetT;
+          plumeIntensity = ignOn * ignOff;
+
+          perspFactor = lerp(1.0, 0.0, loopResetT); // Smoothly flattens back to 2D orthographic for Scene 01!
+          yaw = lerp(0.46, 0.0, loopResetT) + Math.sin(sceneT * 1.2) * 0.08 * (1 - loopResetT);
+          pitch = lerp(0.36, 0.0, loopResetT);
+          roll = lerp(-0.22, 0.0, loopResetT);
+          zoom = lerp(1.05, 0.95, loopResetT);
+          stageCenterY = lerp(960, 1010, loopResetT); // Shift slightly up during thrust test to showcase Mach plume
+        }
+
+        const cam = {
+          cx: 540 + shakeX,
+          cy: stageCenterY + shakeY,
+          yaw,
+          pitch,
+          roll,
+          fov: 920,
+          dist: 960,
+          zoom,
+          perspFactor
+        };
+
+        // -----------------------------------------------------------------------
+        // 1. GLOWING ALIGNMENT AXES (X/Y/Z LASER CENTERLINES + DIMENSION TICKS)
+        // -----------------------------------------------------------------------
+        drawAlignmentAxes(ctx, cam, explodeFactor, elapsed);
+
+        // -----------------------------------------------------------------------
+        // 2. FIVE ENGINE COMPONENTS ALONG CENTRAL AXIS (Top = Intake, Bottom = Exhaust)
+        // -----------------------------------------------------------------------
+        // Base assembled Y offsets along engine spine vs exploded Y offsets
+        const expDist = 112 * explodeFactor;
+        const spinSpeed = scene.id === 3 ? 16.0 : scene.id === 2 ? 11.0 : 7.5;
+        const rotorSpin = elapsed * spinSpeed;
+
+        const parts = [
+          {
+            id: 'intake',
+            yOffset: -155 - expDist * 1.65,
+            code: '01 · INTAKE',
+            title: 'Carbon Shroud & Spinner',
+            sub: 'Ø 118mm · Bellmouth',
+            color: COLORS.cyan
+          },
+          {
+            id: 'impeller',
+            yOffset: -68 - expDist * 0.85,
+            code: '02 · COMPRESSOR',
+            title: 'Titanium Impeller',
+            sub: '7075-T6 · 4.2:1 PR',
+            color: COLORS.cyan
+          },
+          {
+            id: 'combustor',
+            yOffset: 18,
+            code: '03 · COMBUSTOR',
+            title: 'Annular Vaporizer',
+            sub: '12-Nozzle · 840°C',
+            color: COLORS.amber
+          },
+          {
+            id: 'turbine',
+            yOffset: 105 + expDist * 0.85,
+            code: '04 · TURBINE',
+            title: 'Inconel Axial Wheel',
+            sub: '718 Alloy · 140k RPM',
+            color: COLORS.amber
+          },
+          {
+            id: 'nozzle',
+            yOffset: 185 + expDist * 1.65,
+            code: '05 · EXHAUST',
+            title: 'Convergent Nozzle',
+            sub: 'Mach 0.92 · 380 N',
+            color: COLORS.coral
+          }
+        ];
+
+        // Painter's depth sort of the 5 major sub-assemblies based on camera pitch
+        const sortedParts = [...parts].sort((a, b) => {
+          const za = project3D({ x: 0, y: a.yOffset, z: 0 }, cam).z;
+          const zb = project3D({ x: 0, y: b.yOffset, z: 0 }, cam).z;
+          return zb - za;
+        });
+
+        const fillOpacity = lerp(0.16, 0.94, perspFactor); // Translucent blueprint in 2D, solid CAD in 3D!
+        const wireOpacity = lerp(0.95, 0.34, perspFactor);
+
+        // Draw Exhaust Mach Diamond Plume behind nozzle in Scene 04
+        if (plumeIntensity > 0.01) {
+          drawMachExhaustPlume(ctx, cam, parts[4].yOffset + 46, plumeIntensity, elapsed);
+        }
+
+        sortedParts.forEach((part) => {
+          if (part.id === 'intake') {
+            drawPart01Intake(ctx, cam, part.yOffset, rotorSpin, fillOpacity, wireOpacity);
+          } else if (part.id === 'impeller') {
+            drawPart02Impeller(ctx, cam, part.yOffset, rotorSpin, fillOpacity, wireOpacity);
+          } else if (part.id === 'combustor') {
+            drawPart03Combustor(ctx, cam, part.yOffset, scene.id === 2 || plumeIntensity > 0.2, elapsed, fillOpacity, wireOpacity);
+          } else if (part.id === 'turbine') {
+            drawPart04Turbine(ctx, cam, part.yOffset, -rotorSpin * 1.15, fillOpacity, wireOpacity);
+          } else if (part.id === 'nozzle') {
+            drawPart05Nozzle(ctx, cam, part.yOffset, fillOpacity, wireOpacity);
+          }
+        });
+
+        // -----------------------------------------------------------------------
+        // 3. ANIMATED AIRFLOW STREAMLINE PARTICLES THREADING THROUGH ENGINE CORE
+        // -----------------------------------------------------------------------
+        if (scene.id === 1 || scene.id === 2 || plumeIntensity > 0.2) {
+          drawAirflowParticles(ctx, cam, parts[0].yOffset - 65, parts[4].yOffset + 65, elapsed);
+        }
+
+        // -----------------------------------------------------------------------
+        // 4. SCENE-SPECIFIC 2D TECHNICAL CALLOUT LABELS & INSPECTION RETICLE
+        // -----------------------------------------------------------------------
+        if (scene.id === 0) {
+          const labelAlpha = clamp(invLerp(0.35, 0.85, sceneT) * (1 - invLerp(5.55, 5.95, sceneT)));
+          const topPt = project3D({ x: -82, y: -155, z: 0 }, cam);
+          const midPt = project3D({ x: 92, y: 18, z: 0 }, cam);
+          const botPt = project3D({ x: -64, y: 185, z: 0 }, cam);
+
+          drawTechnicalCalloutTag(ctx, topPt, 330, 675, 'STAGE 01', 'Air Intake Bellmouth', 'Ø 118mm · 0.62 kg/s', COLORS.cyan, labelAlpha);
+          drawTechnicalCalloutTag(ctx, midPt, 750, 995, 'STAGE 03', 'Annular Combustor', 'Jet-A1 · 840°C Core', COLORS.amber, labelAlpha);
+          drawTechnicalCalloutTag(ctx, botPt, 330, 1345, 'STAGE 05', 'Convergent Nozzle', 'Ti-6Al-4V · 380 N', COLORS.coral, labelAlpha);
+        } else if (scene.id === 1) {
+          // Exploded View: All 5 components get staggered non-overlapping 2D technical leader callouts!
+          const staggerSlots = [
+            { part: parts[0], elbowX: 335, boxY: 565, sideX: -75, delay: 0.35 },
+            { part: parts[1], elbowX: 745, boxY: 755, sideX: 75, delay: 0.55 },
+            { part: parts[2], elbowX: 325, boxY: 985, sideX: -82, delay: 0.75 },
+            { part: parts[3], elbowX: 745, boxY: 1215, sideX: 70, delay: 0.95 },
+            { part: parts[4], elbowX: 335, boxY: 1425, sideX: -58, delay: 1.15 }
+          ];
+
+          staggerSlots.forEach((slot) => {
+            const a = clamp(invLerp(slot.delay, slot.delay + 0.45, sceneT) * (1 - invLerp(5.55, 5.95, sceneT)));
+            const anchor = project3D({ x: slot.sideX, y: slot.part.yOffset, z: 0 }, cam);
+            drawTechnicalCalloutTag(ctx, anchor, slot.elbowX, slot.boxY, slot.part.code, slot.part.title, slot.part.sub, slot.part.color, a);
+          });
+        } else if (scene.id === 2) {
+          // Scene 03: Target Reticle Inspecting Compressor & Combustor + Thermal Callouts
+          const targetPart = sceneT < 3.0 ? parts[1] : parts[2];
+          const targetPt = project3D({ x: 0, y: targetPart.yOffset, z: 0 }, cam);
+          drawInspectionReticle(ctx, targetPt.x, targetPt.y, sceneT < 3.0 ? COLORS.cyan : COLORS.amber, elapsed);
+
+          const a = clamp(invLerp(0.3, 0.7, sceneT) * (1 - invLerp(5.55, 5.95, sceneT)));
+          const pImp = project3D({ x: -80, y: parts[1].yOffset, z: 0 }, cam);
+          const pComb = project3D({ x: 84, y: parts[2].yOffset, z: 0 }, cam);
+          drawTechnicalCalloutTag(ctx, pImp, 330, 725, 'PRESSURE RATIO', '4.2 : 1 Centrifugal', '18-Blade Radial Diffuser', COLORS.cyan, a);
+          drawTechnicalCalloutTag(ctx, pComb, 750, 1145, 'THERMAL PEAK', '842°C Flame Ring', '12 Vaporizer Fuel Tubes', COLORS.amber, a);
+        } else {
+          // Scene 04: Reassembled Lock-in & Exhaust Plume Callouts
+          const a = clamp(invLerp(0.9, 1.4, sceneT) * (1 - invLerp(5.45, 5.95, sceneT)));
+          const shaftPt = project3D({ x: -75, y: -20, z: 0 }, cam);
+          const exhaustPt = project3D({ x: 42, y: parts[4].yOffset + 95, z: 0 }, cam);
+          drawTechnicalCalloutTag(ctx, shaftPt, 330, 745, 'SPOOL LOCKED', '142,000 RPM Sync', 'Ceramic Hybrid Bearings', COLORS.cyan, a);
+          drawTechnicalCalloutTag(ctx, exhaustPt, 750, 1275, 'MACH PLUME', '380 N Static Thrust', 'Specific Impulse 1,840s', COLORS.emerald, a);
+        }
+
+        // Impact lock-in flash ring when parts snap together in Scene 04
+        if (lockFlashAlpha > 0.01) {
+          const coreCenter = project3D({ x: 0, y: 18, z: 0 }, cam);
+          ctx.save();
+          ctx.globalAlpha = lockFlashAlpha;
+          ctx.strokeStyle = COLORS.cyan;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(coreCenter.x, coreCenter.y, 140 + (1 - lockFlashAlpha) * 180, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // GLOWING X/Y/Z ALIGNMENT AXES & DIMENSION TICKS
+      // -------------------------------------------------------------------------
+      function drawAlignmentAxes(c, cam, explodeFactor, elapsed) {
+        const axisHalfLen = 310 + explodeFactor * 220;
+        const pTop = project3D({ x: 0, y: -axisHalfLen, z: 0 }, cam);
+        const pBot = project3D({ x: 0, y: axisHalfLen, z: 0 }, cam);
+
+        // Orthogonal radial X & Z alignment cross-axes at combustor center (0, 18, 0)
+        const radLen = 195 + explodeFactor * 45;
+        const pLeft = project3D({ x: -radLen, y: 18, z: 0 }, cam);
+        const pRight = project3D({ x: radLen, y: 18, z: 0 }, cam);
+        const pFront = project3D({ x: 0, y: 18, z: radLen }, cam);
+        const pBack = project3D({ x: 0, y: 18, z: -radLen }, cam);
+
+        c.save();
+        // Primary longitudinal Z/Engine centerline (Cyan dashed laser axis)
+        c.strokeStyle = 'rgba(34, 211, 238, 0.55)';
+        c.lineWidth = 2.0;
+        c.setLineDash([12, 8]);
+        c.lineDashOffset = -elapsed * 32;
+        c.beginPath();
+        c.moveTo(pTop.x, pTop.y);
+        c.lineTo(pBot.x, pBot.y);
+        c.stroke();
+
+        // Radial X & Z alignment cross-axes
+        c.strokeStyle = 'rgba(245, 158, 11, 0.34)';
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.moveTo(pLeft.x, pLeft.y);
+        c.lineTo(pRight.x, pRight.y);
+        c.moveTo(pBack.x, pBack.y);
+        c.lineTo(pFront.x, pFront.y);
+        c.stroke();
+        c.setLineDash([]);
+
+        // Precision dimension tick marks along primary engine centerline
+        const tickCount = 12;
+        c.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+        c.lineWidth = 1.5;
+        for (let i = -tickCount; i <= tickCount; i++) {
+          const ty = (i / tickCount) * (axisHalfLen - 25);
+          const tw = i % 3 === 0 ? 14 : 7;
+          const a = project3D({ x: -tw, y: ty, z: 0 }, cam);
+          const b = project3D({ x: tw, y: ty, z: 0 }, cam);
+          c.beginPath();
+          c.moveTo(a.x, a.y);
+          c.lineTo(b.x, b.y);
+          c.stroke();
+        }
+
+        // Axis endpoint labels clamped inside stage
+        c.font = `700 13px ${FONTS.mono}`;
+        c.fillStyle = COLORS.cyan;
+        c.textAlign = 'center';
+        c.fillText('AXIS // +Z INTAKE', clamp(pTop.x, 195, 885), clamp(pTop.y - 10, 518, 1515));
+        c.fillStyle = COLORS.amber;
+        c.fillText('AXIS // -Z EXHAUST', clamp(pBot.x, 195, 885), clamp(pBot.y + 18, 520, 1525));
+
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // INDIVIDUAL 3D SUB-ASSEMBLY MESHES (PARTS 01..05)
+      // -------------------------------------------------------------------------
+      function drawPart01Intake(c, cam, yOff, spin, fillA, wireA) {
+        // Outer Carbon Intake Shroud Bellmouth
+        render3DFrustum(c, cam, {
+          y1: yOff - 36,
+          y2: yOff + 36,
+          r1: 96,
+          r2: 86,
+          segments: 24,
+          baseHex: '#334155',
+          rimColor: COLORS.cyan,
+          fillAlpha: fillA,
+          wireAlpha: wireA
+        });
+
+        // Inner Titanium Nose Cone Spinner (pointed upward along -Y)
+        render3DFrustum(c, cam, {
+          y1: yOff - 64,
+          y2: yOff + 18,
+          r1: 6,
+          r2: 38,
+          segments: 18,
+          baseHex: '#E2E8F0',
+          rimColor: COLORS.cyan,
+          fillAlpha: fillA,
+          wireAlpha: wireA,
+          spinOffset: spin
+        });
+
+        // Intake Strut Vanes
+        render3DBladeDisk(c, cam, {
+          yCenter: yOff + 8,
+          rInner: 36,
+          rOuter: 84,
+          height: 22,
+          bladeCount: 6,
+          spinAngle: spin * 0.25,
+          twist: 0.22,
+          bladeHex: '#94A3B8',
+          edgeColor: COLORS.cyan,
+          fillAlpha: fillA
+        });
+      }
+
+      function drawPart02Impeller(c, cam, yOff, spin, fillA, wireA) {
+        // Central Titanium Hub
+        render3DFrustum(c, cam, {
+          y1: yOff - 26,
+          y2: yOff + 26,
+          r1: 30,
+          r2: 46,
+          segments: 20,
+          baseHex: '#CBD5E1',
+          rimColor: COLORS.cyan,
+          fillAlpha: fillA,
+          wireAlpha: wireA,
+          spinOffset: spin
+        });
+
+        // High-Speed Centrifugal Radial Impeller Blades
+        render3DBladeDisk(c, cam, {
+          yCenter: yOff,
+          rInner: 34,
+          rOuter: 86,
+          height: 44,
+          bladeCount: 14,
+          spinAngle: spin,
+          twist: 0.48,
+          bladeHex: '#E2E8F0',
+          edgeColor: COLORS.cyan,
+          fillAlpha: fillA
+        });
+      }
+
+      function drawPart03Combustor(c, cam, yOff, isHot, elapsed, fillA, wireA) {
+        // Outer Titanium Pressure Casing
+        render3DFrustum(c, cam, {
+          y1: yOff - 48,
+          y2: yOff + 48,
+          r1: 92,
+          r2: 92,
+          segments: 24,
+          baseHex: '#475569',
+          rimColor: isHot ? COLORS.amber : COLORS.titanium,
+          fillAlpha: fillA * 0.86,
+          wireAlpha: wireA
+        });
+
+        // Inner Annular Flame Liner (Glowing Amber-Coral when combusting)
+        const pulse = isHot ? 0.85 + 0.15 * Math.sin(elapsed * 14) : 1.0;
+        render3DFrustum(c, cam, {
+          y1: yOff - 38,
+          y2: yOff + 38,
+          r1: 66,
+          r2: 64,
+          segments: 20,
+          baseHex: isHot ? '#F59E0B' : '#94A3B8',
+          rimColor: isHot ? COLORS.coral : COLORS.amber,
+          fillAlpha: isHot ? clamp(fillA * pulse, 0.35, 0.98) : fillA * 0.7,
+          wireAlpha: 0.75,
+          glow: isHot
+        });
+
+        // 12 Fuel Vaporizer Injector Nozzles around Upper Rim
+        const injCount = 12;
+        for (let i = 0; i < injCount; i++) {
+          const a = (i / injCount) * Math.PI * 2;
+          const pt = project3D({ x: Math.cos(a) * 76, y: yOff - 36, z: Math.sin(a) * 76 }, cam);
+          c.beginPath();
+          c.arc(pt.x, pt.y, 4.2 * pt.scale, 0, Math.PI * 2);
+          c.fillStyle = isHot ? COLORS.coral : COLORS.amber;
+          c.fill();
+        }
+      }
+
+      function drawPart04Turbine(c, cam, yOff, spin, fillA, wireA) {
+        // Inconel Turbine Hub Disk
+        render3DFrustum(c, cam, {
+          y1: yOff - 18,
+          y2: yOff + 18,
+          r1: 36,
+          r2: 34,
+          segments: 20,
+          baseHex: '#D97706',
+          rimColor: COLORS.amberBright,
+          fillAlpha: fillA,
+          wireAlpha: wireA,
+          spinOffset: spin
+        });
+
+        // 16 High-Temperature Inconel Axial Turbine Blades
+        render3DBladeDisk(c, cam, {
+          yCenter: yOff,
+          rInner: 35,
+          rOuter: 78,
+          height: 30,
+          bladeCount: 16,
+          spinAngle: spin,
+          twist: -0.38,
+          bladeHex: '#F59E0B',
+          edgeColor: COLORS.amberBright,
+          fillAlpha: fillA
+        });
+      }
+
+      function drawPart05Nozzle(c, cam, yOff, fillA, wireA) {
+        // Convergent Exhaust Cone
+        render3DFrustum(c, cam, {
+          y1: yOff - 34,
+          y2: yOff + 42,
+          r1: 84,
+          r2: 52,
+          segments: 24,
+          baseHex: '#334155',
+          rimColor: COLORS.coral,
+          fillAlpha: fillA,
+          wireAlpha: wireA
+        });
+
+        // Inner Exhaust Tailcone Bullet
+        render3DFrustum(c, cam, {
+          y1: yOff - 28,
+          y2: yOff + 32,
+          r1: 32,
+          r2: 4,
+          segments: 16,
+          baseHex: '#94A3B8',
+          rimColor: COLORS.amber,
+          fillAlpha: fillA,
+          wireAlpha: wireA
+        });
+      }
+
+      // -------------------------------------------------------------------------
+      // ANIMATED AIRFLOW PARTICLES & MACH EXHAUST PLUME
+      // -------------------------------------------------------------------------
+      function drawAirflowParticles(c, cam, yStart, yEnd, elapsed) {
+        c.save();
+        const streamCount = 14;
+        for (let i = 0; i < streamCount; i++) {
+          const p = (elapsed * 0.75 + i / streamCount) % 1;
+          const y = lerp(yStart, yEnd, p);
+          const laneAngle = (i * 2.39996) + elapsed * 2.2;
+          const radius = p < 0.45 ? lerp(58, 72, p / 0.45) : lerp(72, 42, (p - 0.45) / 0.55);
+          const pt = project3D({ x: Math.cos(laneAngle) * radius, y, z: Math.sin(laneAngle) * radius }, cam);
+
+          // Color shifts from cool cyan intake air to hot amber-coral exhaust gas
+          const col = p < 0.42 ? COLORS.cyan : p < 0.75 ? COLORS.amberBright : COLORS.coral;
+          c.globalAlpha = Math.sin(p * Math.PI) * 0.88;
+          c.beginPath();
+          c.arc(pt.x, pt.y, 4.5 * pt.scale, 0, Math.PI * 2);
+          c.fillStyle = col;
+          c.fill();
+        }
+        c.restore();
+      }
+
+      function drawMachExhaustPlume(c, cam, yNozzleExit, intensity, elapsed) {
+        const pOrigin = project3D({ x: 0, y: yNozzleExit, z: 0 }, cam);
+        const pTip = project3D({ x: 0, y: yNozzleExit + 295 * intensity, z: 0 }, cam);
+        const angle = Math.atan2(pTip.y - pOrigin.y, pTip.x - pOrigin.x);
+        const len = Math.hypot(pTip.x - pOrigin.x, pTip.y - pOrigin.y);
+        if (len < 10) return;
+
+        c.save();
+        c.translate(pOrigin.x, pOrigin.y);
+        c.rotate(angle);
+        c.globalAlpha = intensity;
+
+        // Outer translucent cyan-to-amber exhaust jet cone
+        const plumeGrad = c.createLinearGradient(0, 0, len, 0);
+        plumeGrad.addColorStop(0.0, 'rgba(34, 211, 238, 0.85)');
+        plumeGrad.addColorStop(0.45, 'rgba(245, 158, 11, 0.52)');
+        plumeGrad.addColorStop(1.0, 'rgba(244, 63, 94, 0.0)');
+
+        const flicker = Math.sin(elapsed * 32) * 3;
+        c.fillStyle = plumeGrad;
+        c.beginPath();
+        c.moveTo(0, -36);
+        c.quadraticCurveTo(len * 0.45, -46 + flicker, len, 0);
+        c.quadraticCurveTo(len * 0.45, 46 - flicker, 0, 36);
+        c.closePath();
+        c.fill();
+
+        // 4 Luminous Mach Shock Diamonds along centerline
+        for (let d = 0; d < 4; d++) {
+          const dx = 36 + d * 54 + Math.sin(elapsed * 24 + d) * 3;
+          if (dx > len - 24) break;
+          const dw = 24 - d * 3;
+          const dh = 18 - d * 2.5;
+          c.fillStyle = d % 2 === 0 ? 'rgba(248, 250, 252, 0.90)' : 'rgba(34, 211, 238, 0.85)';
+          c.beginPath();
+          c.moveTo(dx - dw, 0);
+          c.lineTo(dx, -dh);
+          c.lineTo(dx + dw, 0);
+          c.lineTo(dx, dh);
+          c.closePath();
+          c.fill();
+        }
+
+        c.restore();
+      }
+
+      function drawInspectionReticle(c, cx, cy, color, elapsed) {
+        c.save();
+        c.translate(cx, cy);
+
+        // Rotating outer dashed CAD inspection ring
+        c.save();
+        c.rotate(elapsed * 0.9);
+        c.strokeStyle = color;
+        c.lineWidth = 2.2;
+        c.setLineDash([18, 12]);
+        c.beginPath();
+        c.arc(0, 0, 128, 0, Math.PI * 2);
+        c.stroke();
+        c.restore();
+
+        // Counter-rotating inner precision ring
+        c.save();
+        c.rotate(-elapsed * 1.4);
+        c.strokeStyle = 'rgba(248, 250, 252, 0.45)';
+        c.lineWidth = 1.4;
+        c.setLineDash([6, 14]);
+        c.beginPath();
+        c.arc(0, 0, 108, 0, Math.PI * 2);
+        c.stroke();
+        c.restore();
+
+        // 4 Corner reticle brackets
+        const r = 138;
+        c.strokeStyle = color;
+        c.lineWidth = 3;
+        for (let i = 0; i < 4; i++) {
+          const a = (i * Math.PI) / 2 + Math.PI / 4;
+          c.beginPath();
+          c.arc(0, 0, r, a - 0.14, a + 0.14);
+          c.stroke();
+        }
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 12. BOTTOM MOTION CAPTION PILL & ENGINEERING TELEMETRY STRIP (y: 1560..1735)
+      // =========================================================================
+      function drawBottomMotionCaptionAndTelemetry(scene, sceneT) {
+        const boxX = 115;
+        const boxY = 1562; // Strictly within y: 1560..1735px
+        const boxW = 850;  // Strictly within x: 115..965px
+        const boxH = 170;
+        const radius = 24;
+
+        const enterT = easeOutCubic(invLerp(0.14, 0.48, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+        if (alpha <= 0.01) return;
+
+        const yShift = (1 - enterT) * 16 + (1 - exitT) * 12;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(0, yShift);
+
+        // Dark glassmorphic technical container
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+        ctx.shadowBlur = 28;
+        ctx.shadowOffsetY = 10;
+
+        ctx.fillStyle = COLORS.glassBg;
+        roundRectPath(ctx, boxX, boxY, boxW, boxH, radius);
+        ctx.fill();
+
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+
+        ctx.strokeStyle = COLORS.glassBorder;
+        ctx.lineWidth = 1.8;
+        roundRectPath(ctx, boxX, boxY, boxW, boxH, radius);
+        ctx.stroke();
+
+        // Top Half (y: 1562..1636): Centered Motion Caption Pill Text with Active Keyword Highlight
+        const capCenterY = boxY + 42;
+        let capFont = 23;
+        const fullCapText = scene.captionSegments.map(s => s.text).join('');
+        ctx.font = `600 ${capFont}px ${FONTS.display}`;
+        let totalCapW = ctx.measureText(fullCapText).width;
+        const maxCapW = boxW - 56;
+        if (totalCapW > maxCapW) {
+          capFont = Math.floor(capFont * (maxCapW / totalCapW));
+          ctx.font = `600 ${capFont}px ${FONTS.display}`;
+          totalCapW = ctx.measureText(fullCapText).width;
+        }
+
+        let cursorX = 540 - totalCapW * 0.5;
+        scene.captionSegments.forEach((seg) => {
+          const sw = ctx.measureText(seg.text).width;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+
+          if (seg.active) {
+            const col = seg.color || COLORS.cyan;
+            ctx.fillStyle = col === COLORS.amber ? COLORS.amberDim : col === COLORS.emerald ? COLORS.emeraldDim : COLORS.cyanDim;
+            roundRectPath(ctx, cursorX - 6, capCenterY - 17, sw + 12, 34, 8);
+            ctx.fill();
+
+            ctx.fillStyle = col;
+            ctx.font = `700 ${capFont}px ${FONTS.display}`;
+            ctx.fillText(seg.text, cursorX, capCenterY + 1);
+            ctx.font = `600 ${capFont}px ${FONTS.display}`;
+          } else {
+            ctx.fillStyle = COLORS.silver;
+            ctx.fillText(seg.text, cursorX, capCenterY + 1);
+          }
+          cursorX += sw;
+        });
+
+        // Crisp horizontal divider inside card
+        const divY = boxY + 80;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(boxX + 28, divY);
+        ctx.lineTo(boxX + boxW - 28, divY);
+        ctx.stroke();
+
+        // Bottom Half (y: 1642..1732): Real-Time RPM / EGT / Thrust Telemetry Readout & Thrust Bar
+        const rowY = divY + 34;
+        const metrics = [
+          { label: 'SPOOL RPM', val: scene.rpm, col: COLORS.cyan, x: boxX + 32 },
+          { label: 'EXHAUST EGT', val: scene.egt, col: COLORS.amber, x: boxX + 275 },
+          { label: 'STATIC THRUST', val: scene.thrust, col: COLORS.emerald, x: boxX + 515 }
+        ];
+
+        metrics.forEach((m) => {
+          ctx.font = `600 13px ${FONTS.mono}`;
+          ctx.fillStyle = COLORS.titanium;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillText(m.label, m.x, rowY);
+
+          ctx.font = `700 22px ${FONTS.mono}`;
+          ctx.fillStyle = m.col;
+          ctx.fillText(m.val, m.x, rowY + 26);
+        });
+
+        // Right-side compact Thrust Output Gauge Bar
+        const gaugeX = boxX + 705;
+        const gaugeW = 115;
+        const gaugeY = rowY + 6;
+        const gaugeH = 16;
+
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+        roundRectPath(ctx, gaugeX, gaugeY, gaugeW, gaugeH, 999);
+        ctx.fill();
+
+        const barAnim = easeOutCubic(invLerp(0.2, 1.3, sceneT));
+        const fillW = Math.max(14, gaugeW * scene.thrustRatio * barAnim);
+        const barGrad = ctx.createLinearGradient(gaugeX, 0, gaugeX + gaugeW, 0);
+        barGrad.addColorStop(0, COLORS.cyan);
+        barGrad.addColorStop(0.6, COLORS.amber);
+        barGrad.addColorStop(1, COLORS.emerald);
+        ctx.fillStyle = barGrad;
+        roundRectPath(ctx, gaugeX, gaugeY, fillW, gaugeH, 999);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 13. SUBTLE PAUSE TOAST (ONLY SHOWN WHEN USER TAPS CANVAS TO PAUSE)
+      // =========================================================================
+      function drawPauseToast(alpha) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const cx = LOGICAL_W * 0.5;
+        const cy = LOGICAL_H * 0.5;
+
+        ctx.fillStyle = 'rgba(11, 16, 24, 0.90)';
+        roundRectPath(ctx, cx - 125, cy - 34, 250, 68, 999);
+        ctx.fill();
+
+        ctx.strokeStyle = COLORS.cyan;
+        ctx.lineWidth = 1.8;
+        roundRectPath(ctx, cx - 125, cy - 34, 250, 68, 999);
+        ctx.stroke();
+
+        ctx.fillStyle = COLORS.cyan;
+        ctx.fillRect(cx - 84, cy - 11, 6, 22);
+        ctx.fillRect(cx - 72, cy - 11, 6, 22);
+
+        ctx.font = `700 20px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.white;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED · TAP', cx - 50, cy + 1);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 14. MAIN 60FPS+ DETERMINISTIC ANIMATION LOOP
+      // =========================================================================
+      function renderLoop(now) {
+        if (lastFrameTs === null) {
+          lastFrameTs = now;
+        }
+        const dt = Math.min((now - lastFrameTs) / 1000, 0.1);
+        lastFrameTs = now;
+
+        if (isPlaying) {
+          elapsedTime = (elapsedTime + dt) % TOTAL_DURATION;
+          pauseOverlayAlpha = Math.max(0, pauseOverlayAlpha - dt * 5);
+        } else {
+          pauseOverlayAlpha = Math.min(1, pauseOverlayAlpha + dt * 6);
+        }
+
+        const sceneIndex = Math.floor(elapsedTime / SCENE_DURATION) % TOTAL_SCENES;
+        const sceneT = elapsedTime - sceneIndex * SCENE_DURATION;
+        const globalProgress = elapsedTime / TOTAL_DURATION;
+        const activeScene = SCENES[sceneIndex];
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1. Deep Technical Obsidian-Slate Blueprint Backdrop & Top Progress Hairline
+        drawObsidianBlueprintBackdrop(globalProgress, elapsedTime);
+
+        // 2. Top Topic Header & Next-Line Scene Subtitle (y: 52..146px)
+        drawTopHeader(activeScene, sceneT, elapsedTime);
+
+        // 3. Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px)
+        drawKineticSubtitles(activeScene, sceneT);
+
+        // 4. Downward-Shifted Central 2D + 3D Disassembly Stage (y: 495..1540px)
+        drawEngineStage(activeScene, sceneT, elapsedTime);
+
+        // 5. Bottom Motion Caption Pill & Real-Time RPM / EGT / Thrust Strip (y: 1560..1735px)
+        drawBottomMotionCaptionAndTelemetry(activeScene, sceneT);
+
+        // 6. Subtle Tap-to-Pause Indicator
+        drawPauseToast(pauseOverlayAlpha);
+
+        ctx.restore();
+        requestAnimationFrame(renderLoop);
+      }
+
+      requestAnimationFrame(renderLoop);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bay of Bengal Cyclogenesis · 2026 — Atmospheric Streamline Map Reel (9:16)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Inter:wght@500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Oswald:wght@700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #06080C;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Barlow Condensed', 'Oswald', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    #stage-wrap {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    canvas#streamlineReel {
+      display: block;
+      background: #080C12;
+      box-shadow: 0 36px 104px rgba(0, 0, 0, 0.88), 0 0 0 1px rgba(6, 182, 212, 0.16);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="streamlineReel"></canvas>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL DIMENSIONS & DETERMINISTIC TIMELINE CONSTANTS
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+      const SCENE_DURATION = 6.0; // 6.0 seconds per scene
+      const TOTAL_SCENES = 4;
+      const TOTAL_DURATION = SCENE_DURATION * TOTAL_SCENES; // 24.0s seamless loop
+
+      // Atmospheric Streamline Cartographic & Editorial Color Palette
+      const COLORS = {
+        darkTop: '#080C12',
+        darkMid: '#0D141F',
+        darkBot: '#06090E',
+        mapBgTop: '#F4F6F9',
+        mapBgBot: '#E8EEF5',
+        mapLand: '#DCE3EC',
+        mapLandShade: '#D1DAE6',
+        mapCoast: '#94A3B8',
+        mapGraticule: 'rgba(100, 116, 139, 0.16)',
+        mapBathymetry: 'rgba(2, 132, 199, 0.12)',
+        inkDeep: '#0B1220',
+        inkSlate: '#334155',
+        inkMuted: '#64748B',
+        navyStream: '#0F294A',
+        cobaltStream: '#1D4ED8',
+        azureStream: '#0284C7',
+        cyanStream: '#06B6D4',
+        amberCore: '#F59E0B',
+        coralCore: '#E11D48',
+        crimsonTarget: '#E11D48',
+        crimsonSoft: 'rgba(225, 29, 72, 0.16)',
+        cyanBright: '#22D3EE',
+        cyanSoft: 'rgba(34, 211, 238, 0.16)',
+        silverText: '#E2E8F0',
+        white: '#FFFFFF'
+      };
+
+      const FONTS = {
+        condensed: '"Barlow Condensed", "Oswald", Impact, "Arial Narrow", sans-serif',
+        sans: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        mono: '"JetBrains Mono", Menlo, Monaco, Consolas, monospace'
+      };
+
+      const canvas = document.getElementById('streamlineReel');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // =========================================================================
+      // 2. EASING & DETERMINISTIC HASH HELPERS
+      // =========================================================================
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const invLerp = (a, b, v) => clamp((v - a) / (b - a));
+
+      function easeOutCubic(t) {
+        t = clamp(t);
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeInOutCubic(t) {
+        t = clamp(t);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function easeOutBack(t, overshoot = 1.38) {
+        t = clamp(t);
+        const c3 = overshoot + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2);
+      }
+
+      function hash1(n) {
+        const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+        return s - Math.floor(s); // [0, 1)
+      }
+
+      // =========================================================================
+      // 3. FOUR-SCENE SYNOPTIC SCRIPT (24.0s SEAMLESS LOOP)
+      // =========================================================================
+      const SCENES = [
+        {
+          id: 0,
+          topicHeader: 'BAY OF BENGAL CYCLOGENESIS · 2026',
+          sceneIndicator: 'Scene 01 · Tropical Wave Convergence',
+          // Top 2-line kinetic karaoke subtitle (y: 215..415px, maxWidth 888px)
+          subtitleLines: [
+            [
+              { text: 'Warm ', highlight: false, start: 0.04, end: 0.16 },
+              { text: 'easterly trade winds', highlight: true, color: '#22D3EE', start: 0.16, end: 0.50 },
+              { text: ' curl', highlight: false, start: 0.50, end: 0.60 }
+            ],
+            [
+              { text: 'into a ', highlight: false, start: 0.60, end: 0.70 },
+              { text: '13.6°N low-pressure', highlight: true, color: '#E11D48', start: 0.70, end: 0.90 },
+              { text: ' swirl.', highlight: false, start: 0.90, end: 1.0 }
+            ]
+          ],
+          // Top-left light map frame metadata block
+          metaLatLon: 'LAT 13.62°N · LON 83.40°E',
+          metaDate: '04 DEC 2026 · 06:00 UTC',
+          metaPeak: '996 HPA · 48 KT INITIAL',
+          // Centered condensed uppercase headline across vortex
+          vortexTitle: 'VORTEX LOCK',
+          vortexSub: 'SYNOPTIC ORIGIN · BASIN SECTOR 04',
+          // Vortex kinematic parameters
+          eyeXStart: 645,
+          eyeYStart: 1065,
+          eyeXEnd: 615,
+          eyeYEnd: 1045,
+          swirlStrength: 1.15,
+          inflowRatio: 0.42,
+          coreRadius: 88,
+          shearHeat: 0.08,
+          // Bottom meteorological telemetry
+          pressureStart: 1002,
+          pressureEnd: 996,
+          windStart: 34,
+          windEnd: 48,
+          sstVal: '29.4°C',
+          intensityRatio: 0.34
+        },
+        {
+          id: 1,
+          topicHeader: 'BAY OF BENGAL CYCLOGENESIS · 2026',
+          sceneIndicator: 'Scene 02 · Warm Core Deepening',
+          subtitleLines: [
+            [
+              { text: 'Latent ', highlight: false, start: 0.04, end: 0.18 },
+              { text: 'ocean heat release', highlight: true, color: '#22D3EE', start: 0.18, end: 0.52 }
+            ],
+            [
+              { text: 'plunges ', highlight: false, start: 0.52, end: 0.66 },
+              { text: 'core pressure to 974 hPa.', highlight: true, color: '#E11D48', start: 0.66, end: 1.0 }
+            ]
+          ],
+          metaLatLon: 'LAT 14.38°N · LON 82.15°E',
+          metaDate: '04 DEC 2026 · 18:00 UTC',
+          metaPeak: '974 HPA · 82 KT GALE CORE',
+          vortexTitle: 'PRESSURE DROP',
+          vortexSub: 'RAPID DEEPENING · -22 HPA / 12H',
+          eyeXStart: 615,
+          eyeYStart: 1045,
+          eyeXEnd: 575,
+          eyeYEnd: 1005,
+          swirlStrength: 1.65,
+          inflowRatio: 0.52,
+          coreRadius: 68,
+          shearHeat: 0.42,
+          pressureStart: 996,
+          pressureEnd: 974,
+          windStart: 48,
+          windEnd: 82,
+          sstVal: '29.6°C',
+          intensityRatio: 0.62
+        },
+        {
+          id: 2,
+          topicHeader: 'BAY OF BENGAL CYCLOGENESIS · 2026',
+          sceneIndicator: 'Scene 03 · Eyewall Intensification',
+          subtitleLines: [
+            [
+              { text: 'Concentrated ', highlight: false, start: 0.04, end: 0.24 },
+              { text: '115-knot eyewall bands', highlight: true, color: '#E11D48', start: 0.24, end: 0.58 }
+            ],
+            [
+              { text: 'tighten around a ', highlight: false, start: 0.58, end: 0.78 },
+              { text: 'calm clear eye.', highlight: true, color: '#22D3EE', start: 0.78, end: 1.0 }
+            ]
+          ],
+          metaLatLon: 'LAT 15.10°N · LON 81.05°E',
+          metaDate: '05 DEC 2026 · 06:00 UTC',
+          metaPeak: '954 HPA · 115 KT PEAK',
+          vortexTitle: 'EYEWALL SURGE',
+          vortexSub: 'CATEGORY 4 EQUIVALENT · EYE 28 KM',
+          eyeXStart: 575,
+          eyeYStart: 1005,
+          eyeXEnd: 535,
+          eyeYEnd: 965,
+          swirlStrength: 2.25,
+          inflowRatio: 0.34,
+          coreRadius: 52,
+          shearHeat: 0.92,
+          pressureStart: 974,
+          pressureEnd: 954,
+          windStart: 82,
+          windEnd: 115,
+          sstVal: '29.5°C',
+          intensityRatio: 0.94
+        },
+        {
+          id: 3,
+          topicHeader: 'BAY OF BENGAL CYCLOGENESIS · 2026',
+          sceneIndicator: 'Scene 04 · Coastal Track Projection',
+          subtitleLines: [
+            [
+              { text: 'Steering ridges ', highlight: false, start: 0.04, end: 0.26 },
+              { text: 'guide the storm', highlight: true, color: '#22D3EE', start: 0.26, end: 0.54 }
+            ],
+            [
+              { text: 'northwest toward ', highlight: false, start: 0.54, end: 0.74 },
+              { text: 'the eastern coast.', highlight: true, color: '#E11D48', start: 0.74, end: 1.0 }
+            ]
+          ],
+          metaLatLon: 'LAT 15.85°N · LON 80.35°E',
+          metaDate: '05 DEC 2026 · 18:00 UTC',
+          metaPeak: '968 HPA · LANDFALL CONE',
+          vortexTitle: 'LANDFALL TRACK',
+          vortexSub: '72-HR FORECAST CONE · 310° NW',
+          eyeXStart: 535,
+          eyeYStart: 965,
+          eyeXEnd: 492,
+          eyeYEnd: 922,
+          swirlStrength: 1.85,
+          inflowRatio: 0.40,
+          coreRadius: 62,
+          shearHeat: 0.65,
+          pressureStart: 954,
+          pressureEnd: 968,
+          windStart: 115,
+          windEnd: 98,
+          sstVal: '28.9°C',
+          intensityRatio: 0.78
+        }
+      ];
+
+      // =========================================================================
+      // 4. RESPONSIVE HIGH-DPI SCALING (EXACT 1080x1920 ASPECT PRESERVED)
+      // =========================================================================
+      let dpr = 1;
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const aspect = LOGICAL_W / LOGICAL_H; // 9 / 16 = 0.5625
+        let displayW, displayH;
+
+        if (vw / vh < aspect) {
+          displayW = vw;
+          displayH = vw / aspect;
+        } else {
+          displayH = vh;
+          displayW = vh * aspect;
+        }
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.style.width = `${Math.floor(displayW)}px`;
+        canvas.style.height = `${Math.floor(displayH)}px`;
+        canvas.width = Math.round(LOGICAL_W * dpr);
+        canvas.height = Math.round(LOGICAL_H * dpr);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 5. SILENT AUTO-PLAY & FULL-CANVAS TAP-TO-PAUSE (ZERO BUTTONS, ZERO AUDIO)
+      // =========================================================================
+      let isPlaying = true;
+      let elapsedTime = 0;
+      let lastFrameTs = null;
+      let pauseOverlayAlpha = 0;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastFrameTs = performance.now();
+        }
+      }, { passive: false });
+
+      // =========================================================================
+      // 6. DETERMINISTIC STREAMLINE PARTICLE SEED POOL (220 RIBBON SEEDS)
+      // =========================================================================
+      const MAP_RECT = { x: 115, y: 510, w: 850, h: 1020, r: 22 };
+
+      const STREAMLINE_SEEDS = [];
+      const SEED_COUNT = 225;
+      for (let i = 0; i < SEED_COUNT; i++) {
+        // Stratified distribution across polar rings around vortex + broader basin grid
+        const isPolar = i < 165;
+        const u = hash1(i * 19.31);
+        const v = hash1(i * 47.73);
+        const w = hash1(i * 83.17);
+        STREAMLINE_SEEDS.push({
+          isPolar,
+          ringNorm: Math.pow(u, 0.72), // denser near inner core & spiral arms
+          baseAngle: v * Math.PI * 2,
+          gridX: MAP_RECT.x + u * MAP_RECT.w,
+          gridY: MAP_RECT.y + v * MAP_RECT.h,
+          phaseOffset: w,
+          speedMult: 0.78 + hash1(i * 11.9) * 0.48,
+          lengthSteps: 14 + Math.floor(hash1(i * 31.4) * 12),
+          widthBase: 1.5 + hash1(i * 61.2) * 2.1
+        });
+      }
+
+      /**
+       * Evaluates the 2D Rankine-vortex + logarithmic spiral inflow + trade-wind steering
+       * velocity vector at any cartographic coordinate (x, y) inside the map frame.
+       */
+      function sampleWindField(x, y, eyeX, eyeY, params) {
+        const dx = x - eyeX;
+        const dy = y - eyeY;
+        const r = Math.hypot(dx, dy);
+        const safeR = Math.max(r, 1.0);
+
+        // Unit radial (outward) and tangential (counter-clockwise Northern Hemisphere cyclone)
+        const rx = dx / safeR;
+        const ry = dy / safeR;
+        const tx = ry;   // CCW rotation on screen Y-down: (dy/r, -dx/r)
+        const ty = -rx;
+
+        // Rankine vortex tangential profile: linear spin-up inside coreRadius, decaying outside
+        const rc = params.coreRadius;
+        let vTan;
+        if (r < rc) {
+          vTan = (r / rc) * 260 * params.swirlStrength;
+        } else {
+          vTan = Math.pow(rc / r, 0.62) * 260 * params.swirlStrength;
+        }
+
+        // Smooth calm eye damping very close to center (r < 18px)
+        const eyeCalm = clamp((r - 12) / 22, 0.08, 1.0);
+        vTan *= eyeCalm;
+
+        // Radial spiral inflow (pulls outer air inward toward eyewall, weakens inside eye)
+        const inflowEnv = r < rc ? (r / rc) * 0.35 : Math.pow(rc / r, 0.75);
+        const vRad = -vTan * params.inflowRatio * inflowEnv;
+
+        // Subtle synoptic background trade-wind drift (east-to-northwest steering)
+        const bgVx = -26 * (1 - clamp(220 / (r + 120), 0, 0.85));
+        const bgVy = -14 * (1 - clamp(220 / (r + 120), 0, 0.85));
+
+        const vx = tx * vTan + rx * vRad + bgVx;
+        const vy = ty * vTan + ry * vRad + bgVy;
+        const speed = Math.hypot(vx, vy);
+
+        return { vx, vy, speed, r };
+      }
+
+      // =========================================================================
+      // 7. VECTOR SHAPE HELPERS
+      // =========================================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        c.beginPath();
+        c.moveTo(x + rad, y);
+        c.lineTo(x + w - rad, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + rad);
+        c.lineTo(x + w, y + h - rad);
+        c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        c.lineTo(x + rad, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - rad);
+        c.lineTo(x, y + rad);
+        c.quadraticCurveTo(x, y, x + rad, y);
+        c.closePath();
+      }
+
+      // =========================================================================
+      // 8. DARK ATMOSPHERIC BACKDROP & TOP MULTI-STOP PROGRESS HAIRLINE
+      // =========================================================================
+      function drawDarkAtmosphericBackdrop(globalProgress, elapsed) {
+        // Deep dark atmospheric backdrop (#080C12 -> #0D141F -> #06090E)
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+        bgGrad.addColorStop(0.0, COLORS.darkTop);
+        bgGrad.addColorStop(0.52, COLORS.darkMid);
+        bgGrad.addColorStop(1.0, COLORS.darkBot);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Subtle ambient cyan & crimson atmospheric aura behind light map frame
+        const aura = ctx.createRadialGradient(540, 1020, 60, 540, 1020, 640);
+        aura.addColorStop(0.0, 'rgba(6, 182, 212, 0.11)');
+        aura.addColorStop(0.55, 'rgba(29, 78, 216, 0.08)');
+        aura.addColorStop(1.0, 'rgba(6, 9, 14, 0)');
+        ctx.fillStyle = aura;
+        ctx.fillRect(0, 440, LOGICAL_W, 1220);
+
+        // Subtle dark latitude/longitude telemetry grid & concentric contour rings
+        ctx.save();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let x = 96; x <= 984; x += 111) {
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, LOGICAL_H);
+        }
+        for (let y = 120; y < LOGICAL_H; y += 120) {
+          ctx.moveTo(0, y);
+          ctx.lineTo(LOGICAL_W, y);
+        }
+        ctx.stroke();
+
+        // Dark topographic radar rings outside map frame
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.045)';
+        [440, 560, 680].forEach((r, idx) => {
+          ctx.beginPath();
+          ctx.arc(540, 1020, r + Math.sin(elapsed * 0.8 + idx) * 6, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+
+        // Crisp outer corner framing marks inside safe margins
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.20)';
+        ctx.lineWidth = 1.5;
+        const m = 42;
+        const tick = 16;
+        ctx.beginPath();
+        ctx.moveTo(m, m + tick); ctx.lineTo(m, m); ctx.lineTo(m + tick, m);
+        ctx.moveTo(LOGICAL_W - m - tick, m); ctx.lineTo(LOGICAL_W - m, m); ctx.lineTo(LOGICAL_W - m, m + tick);
+        ctx.moveTo(m, LOGICAL_H - m - tick); ctx.lineTo(m, LOGICAL_H - m); ctx.lineTo(m + tick, LOGICAL_H - m);
+        ctx.moveTo(LOGICAL_W - m - tick, LOGICAL_H - m); ctx.lineTo(LOGICAL_W - m, LOGICAL_H - m); ctx.lineTo(LOGICAL_W - m, LOGICAL_H - m - tick);
+        ctx.stroke();
+        ctx.restore();
+
+        // Top Hairline Progress Bar (y: 0..4px): crimson (#E11D48) -> cobalt (#1D4ED8) -> cyan (#06B6D4)
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.08)';
+        ctx.fillRect(0, 0, LOGICAL_W, 4);
+
+        const progGrad = ctx.createLinearGradient(0, 0, LOGICAL_W, 0);
+        progGrad.addColorStop(0.0, COLORS.crimsonTarget);
+        progGrad.addColorStop(0.5, COLORS.cobaltStream);
+        progGrad.addColorStop(1.0, COLORS.cyanStream);
+        ctx.fillStyle = progGrad;
+        ctx.fillRect(0, 0, LOGICAL_W * clamp(globalProgress, 0, 1), 4);
+      }
+
+      // =========================================================================
+      // 9. TOP TOPIC HEADER & NEXT-LINE SCENE INDICATOR (y: 52..146px, x: 96..984px)
+      // =========================================================================
+      function drawTopHeader(scene, sceneT, elapsed) {
+        const leftX = 96;
+        const rightX = 984;
+        const maxW = rightX - leftX; // 888px
+
+        const enterT = easeOutCubic(invLerp(0.0, 0.35, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Line 1 (y: 52..98px): Bold uppercase condensed display title (auto-scaled <= 888px)
+        let titleSize = 34;
+        ctx.font = `800 ${titleSize}px ${FONTS.condensed}`;
+        const measured = ctx.measureText(scene.topicHeader).width;
+        if (measured > maxW) {
+          titleSize = Math.floor(titleSize * (maxW / measured));
+          ctx.font = `800 ${titleSize}px ${FONTS.condensed}`;
+        }
+        ctx.fillStyle = COLORS.silverText;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(scene.topicHeader, leftX, 88);
+
+        // Pulsing crimson telemetry indicator + Line 2 (y: 106..146px)
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5.2);
+        const dotX = leftX + 7;
+        const dotY = 124;
+
+        ctx.beginPath();
+        ctx.arc(dotX, dotY, 6 + pulse * 4, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(225, 29, 72, ${0.28 * (1 - pulse)})`;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(dotX, dotY, 5, 0, Math.PI * 2);
+        ctx.fillStyle = COLORS.crimsonTarget;
+        ctx.fill();
+
+        const slideY = (1 - enterT) * 10;
+        ctx.font = `600 22px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.cyanBright;
+        ctx.fillText(scene.sceneIndicator, leftX + 24, 132 + slideY);
+
+        // Right-aligned chapter counter (`01 / 04`)
+        ctx.font = `600 20px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.inkMuted;
+        ctx.textAlign = 'right';
+        ctx.fillText(`0${scene.id + 1} / 0${TOTAL_SCENES}`, rightX, 132);
+
+        // Thin structural rule at y: 146px with active crimson-cyan progress bar
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.18)';
+        ctx.fillRect(leftX, 146, maxW, 1.5);
+
+        const sceneProg = clamp(sceneT / SCENE_DURATION, 0, 1);
+        ctx.fillStyle = COLORS.crimsonTarget;
+        ctx.fillRect(leftX, 145.5, maxW * sceneProg, 2.5);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. TOP BIG-FONT 2-LINE KINETIC KARAOKE SUBTITLES (y: 215..415px, maxWidth 888px)
+      // =========================================================================
+      function drawKineticSubtitles(scene, sceneT) {
+        const leftX = 96;
+        const maxW = 888; // Strictly inside x: 96..984px
+        const firstLineY = 285;
+        const lineStep = 78;
+
+        // Deterministic left-to-right karaoke sweep across first 3.1s of scene
+        const karaokeProg = clamp((sceneT - 0.12) / 3.05, 0, 1);
+        const exitAlpha = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+
+        ctx.save();
+        ctx.globalAlpha = exitAlpha;
+
+        scene.subtitleLines.forEach((segments, lineIdx) => {
+          // Bold condensed display font strictly within [44px..56px], auto-fitted to maxW 888px
+          let fontSize = 56;
+          const plainLine = segments.map(s => s.text).join('');
+          ctx.font = `800 ${fontSize}px ${FONTS.condensed}`;
+          let totalW = ctx.measureText(plainLine).width;
+          if (totalW > maxW) {
+            fontSize = Math.max(44, Math.floor(fontSize * (maxW / totalW)));
+            ctx.font = `800 ${fontSize}px ${FONTS.condensed}`;
+          }
+
+          const lineEnter = easeOutCubic(invLerp(lineIdx * 0.14, lineIdx * 0.14 + 0.44, sceneT));
+          const yOff = (1 - lineEnter) * 18;
+          const baseY = firstLineY + lineIdx * lineStep + yOff;
+
+          let cursorX = leftX;
+
+          segments.forEach((seg) => {
+            const segW = ctx.measureText(seg.text).width;
+            const segT = invLerp(seg.start, seg.end, karaokeProg);
+
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'alphabetic';
+
+            if (seg.highlight) {
+              const activeCol = seg.color || COLORS.cyanBright;
+
+              // Subtle luminous wash & crisp underline beneath active keyword
+              if (segT > 0.01) {
+                const easeP = easeOutCubic(segT);
+                ctx.fillStyle = activeCol === COLORS.crimsonTarget ? COLORS.crimsonSoft : COLORS.cyanSoft;
+                roundRectPath(ctx, cursorX - 5, baseY - fontSize * 0.84, segW * easeP + 10, fontSize * 1.06, 8);
+                ctx.fill();
+
+                ctx.fillStyle = activeCol;
+                roundRectPath(ctx, cursorX, baseY + 12, segW * easeP, 4, 2);
+                ctx.fill();
+              }
+
+              // Unswept silver base text
+              ctx.fillStyle = `rgba(226, 232, 240, ${0.38 + 0.62 * lineEnter})`;
+              ctx.fillText(seg.text, cursorX, baseY);
+
+              // Clipped cyan/crimson karaoke sweep fill
+              if (segT > 0) {
+                const sweepW = (segW + 6) * easeOutCubic(segT);
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(cursorX - 2, baseY - fontSize - 8, sweepW, fontSize + 24);
+                ctx.clip();
+                ctx.fillStyle = activeCol;
+                ctx.fillText(seg.text, cursorX, baseY);
+                ctx.restore();
+              }
+            } else {
+              const inkAlpha = (0.42 + 0.58 * easeOutCubic(segT)) * lineEnter;
+              ctx.fillStyle = `rgba(255, 255, 255, ${inkAlpha})`;
+              ctx.fillText(seg.text, cursorX, baseY);
+            }
+
+            cursorX += segW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 11. WIDESCREEN LIGHT MAP FRAME + SWIRLING BLUE WIND STREAMLINES +
+      //     THIN RED TARGET RING + BOLD CONDENSED HEADLINE ACROSS VORTEX
+      //     (x: 115..965px, y: 510..1530px)
+      // =========================================================================
+      function drawLightMapFrameStage(scene, sceneT, elapsed) {
+        const { x: mx, y: my, w: mw, h: mh, r: mr } = MAP_RECT;
+
+        // Smooth interpolation of vortex eye & parameters across the 6s scene
+        const sceneEase = easeInOutCubic(clamp(sceneT / SCENE_DURATION, 0, 1));
+        const eyeX = lerp(scene.eyeXStart, scene.eyeXEnd, sceneEase);
+        const eyeY = lerp(scene.eyeYStart, scene.eyeYEnd, sceneEase);
+
+        // Subtle scene-to-scene zoom pulse in Scene 03 (Eyewall Intensification)
+        const mapScale = scene.id === 2
+          ? 1.0 + 0.035 * Math.sin(invLerp(0.0, 6.0, sceneT) * Math.PI)
+          : 1.0;
+
+        ctx.save();
+
+        // Outer soft elevation shadow under light map frame
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+        ctx.shadowBlur = 42;
+        ctx.shadowOffsetY = 18;
+        ctx.fillStyle = COLORS.mapBgTop;
+        roundRectPath(ctx, mx, my, mw, mh, mr);
+        ctx.fill();
+
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+
+        // Clip ALL cartography, streamlines, target rings & vortex headline inside light map frame
+        ctx.save();
+        roundRectPath(ctx, mx, my, mw, mh, mr);
+        ctx.clip();
+
+        // Apply subtle map zoom centered on vortex eye
+        ctx.translate(eyeX, eyeY);
+        ctx.scale(mapScale, mapScale);
+        ctx.translate(-eyeX, -eyeY);
+
+        // 1. PALE CARTOGRAPHIC ALABASTER-ICE BASE SURFACE (#F4F6F9 -> #E8EEF5)
+        const mapGrad = ctx.createLinearGradient(mx, my, mx, my + mh);
+        mapGrad.addColorStop(0.0, COLORS.mapBgTop);
+        mapGrad.addColorStop(1.0, COLORS.mapBgBot);
+        ctx.fillStyle = mapGrad;
+        ctx.fillRect(mx - 40, my - 40, mw + 80, mh + 80);
+
+        // 2. CARTOGRAPHIC BATHYMETRY CONTOURS & EASTERN INDIAN / BAY OF BENGAL COASTLINE
+        drawBayOfBengalCartography(ctx, mx, my, mw, mh);
+
+        // 3. LATITUDE / LONGITUDE GRATICULE LINES & DEGREE TICKS
+        drawCartographicGraticule(ctx, mx, my, mw, mh);
+
+        // 4. SCENE 04 FORECAST TRACK CONE OF UNCERTAINTY (Visible in Scene 04, fading smoothly for loop)
+        if (scene.id === 3) {
+          const coneAlpha = clamp(invLerp(0.15, 0.75, sceneT) * (1 - invLerp(5.45, 5.95, sceneT)));
+          drawForecastTrackCone(ctx, eyeX, eyeY, coneAlpha, elapsed);
+        }
+
+        // 5. 220+ ANIMATED SWIRLING BLUE WIND STREAMLINES (Rankine Vortex + Spiral Inflow)
+        drawSwirlingBlueWindStreamlines(ctx, eyeX, eyeY, scene, sceneT, elapsed);
+
+        // 6. THIN RED TARGET RING & CONCENTRIC PRECISION RADAR RETICLE ON VORTEX EYE
+        drawRedTargetReticle(ctx, eyeX, eyeY, scene, sceneT, elapsed);
+
+        // 7. BOLD CONDENSED UPPERCASE HEADLINE TEXT CENTERED ACROSS THE VORTEX
+        drawCenteredVortexHeadline(ctx, eyeX, eyeY, scene, sceneT);
+
+        // 8. TOP-LEFT CORNER UPPERCASE LOCATION / DATE METADATA BLOCK (x: 145, y: 542)
+        drawMapTopLeftMetadata(ctx, mx + 28, my + 28, scene, sceneT, elapsed);
+
+        // 9. BOTTOM-RIGHT COMPACT WIND SPEED LEGEND SCALE INSIDE LIGHT MAP
+        drawMapWindScaleLegend(ctx, mx + mw - 275, my + mh - 58);
+
+        ctx.restore(); // End light map clip
+
+        // Crisp 2px border framing the widescreen light map card
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.65)';
+        ctx.lineWidth = 2.0;
+        roundRectPath(ctx, mx, my, mw, mh, mr);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // STYLIZED BAY OF BENGAL & EASTERN INDIAN SHORELINE CARTOGRAPHY
+      // -------------------------------------------------------------------------
+      function drawBayOfBengalCartography(c, mx, my, mw, mh) {
+        c.save();
+
+        // Subtle oceanic bathymetry contour polygons in western Bay of Bengal
+        c.strokeStyle = COLORS.mapBathymetry;
+        c.lineWidth = 1.4;
+        for (let b = 0; b < 3; b++) {
+          const off = 36 + b * 48;
+          c.beginPath();
+          c.moveTo(mx + 255 + off, my);
+          c.quadraticCurveTo(mx + 235 + off, my + 260, mx + 175 + off, my + 480);
+          c.quadraticCurveTo(mx + 125 + off, my + 720, mx + 135 + off, my + mh);
+          c.stroke();
+        }
+
+        // Stylized Eastern Indian Mainland (Odisha / Andhra Pradesh / Tamil Nadu coast) on Left
+        c.fillStyle = COLORS.mapLand;
+        c.beginPath();
+        c.moveTo(mx - 40, my - 40);
+        c.lineTo(mx + 310, my - 40);
+        c.lineTo(mx + 285, my + 95);
+        c.lineTo(mx + 258, my + 195);
+        c.lineTo(mx + 232, my + 290);
+        c.lineTo(mx + 188, my + 385);
+        c.lineTo(mx + 148, my + 475);
+        c.lineTo(mx + 128, my + 585);
+        c.lineTo(mx + 114, my + 720);
+        c.lineTo(mx + 118, my + 860);
+        c.lineTo(mx + 96, my + mh + 40);
+        c.lineTo(mx - 40, my + mh + 40);
+        c.closePath();
+        c.fill();
+
+        // Subtle inland topographic relief polygon
+        c.fillStyle = COLORS.mapLandShade;
+        c.beginPath();
+        c.moveTo(mx - 40, my + 120);
+        c.lineTo(mx + 135, my + 240);
+        c.lineTo(mx + 85, my + 540);
+        c.lineTo(mx + 52, my + 840);
+        c.lineTo(mx - 40, my + 920);
+        c.closePath();
+        c.fill();
+
+        // Crisp 1.8px Cartographic Coastline Ink (#94A3B8)
+        c.strokeStyle = COLORS.mapCoast;
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.moveTo(mx + 310, my - 40);
+        c.lineTo(mx + 285, my + 95);
+        c.lineTo(mx + 258, my + 195);
+        c.lineTo(mx + 232, my + 290);
+        c.lineTo(mx + 188, my + 385);
+        c.lineTo(mx + 148, my + 475);
+        c.lineTo(mx + 128, my + 585);
+        c.lineTo(mx + 114, my + 720);
+        c.lineTo(mx + 118, my + 860);
+        c.lineTo(mx + 96, my + mh + 40);
+        c.stroke();
+
+        // Stylized Andaman & Nicobar Island Chain on Far Lower-Right Edge
+        const islands = [
+          { x: mx + mw - 58, y: my + 670, rx: 10, ry: 34, rot: 0.14 },
+          { x: mx + mw - 52, y: my + 738, rx: 9, ry: 28, rot: 0.12 },
+          { x: mx + mw - 44, y: my + 815, rx: 7, ry: 18, rot: 0.18 },
+          { x: mx + mw - 36, y: my + 885, rx: 8, ry: 24, rot: 0.22 }
+        ];
+        islands.forEach((isl) => {
+          c.save();
+          c.translate(isl.x, isl.y);
+          c.rotate(isl.rot);
+          c.fillStyle = COLORS.mapLand;
+          c.strokeStyle = COLORS.mapCoast;
+          c.lineWidth = 1.4;
+          c.beginPath();
+          c.ellipse(0, 0, isl.rx, isl.ry, 0, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+          c.restore();
+        });
+
+        // Subtle Coastal Reference Cities (Visakhapatnam, Nellore, Chennai)
+        const cities = [
+          { x: mx + 232, y: my + 290, name: 'VISAKHAPATNAM' },
+          { x: mx + 128, y: my + 585, name: 'NELLORE' },
+          { x: mx + 114, y: my + 720, name: 'CHENNAI' }
+        ];
+        c.font = `600 12px ${FONTS.mono}`;
+        cities.forEach((ct) => {
+          c.fillStyle = COLORS.inkSlate;
+          c.beginPath();
+          c.arc(ct.x, ct.y, 3.5, 0, Math.PI * 2);
+          c.fill();
+
+          c.fillStyle = COLORS.inkMuted;
+          c.textAlign = 'right';
+          c.textBaseline = 'middle';
+          c.fillText(ct.name, ct.x - 10, ct.y);
+        });
+
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // CARTOGRAPHIC LATITUDE / LONGITUDE GRATICULE & COORDINATE LABELS
+      // -------------------------------------------------------------------------
+      function drawCartographicGraticule(c, mx, my, mw, mh) {
+        c.save();
+        c.strokeStyle = COLORS.mapGraticule;
+        c.fillStyle = 'rgba(100, 116, 139, 0.62)';
+        c.font = `600 12px ${FONTS.mono}`;
+        c.lineWidth = 1.0;
+
+        // Meridians (Longitude: 80°E to 88°E)
+        const lonSteps = [
+          { x: mx + 140, label: '80°E' },
+          { x: mx + 340, label: '82°E' },
+          { x: mx + 540, label: '84°E' },
+          { x: mx + 740, label: '86°E' }
+        ];
+        lonSteps.forEach((m) => {
+          c.beginPath();
+          c.moveTo(m.x, my);
+          c.lineTo(m.x, my + mh);
+          c.stroke();
+
+          c.textAlign = 'center';
+          c.textBaseline = 'bottom';
+          c.fillText(m.label, m.x, my + mh - 12);
+        });
+
+        // Parallels (Latitude: 18°N down to 10°N)
+        const latSteps = [
+          { y: my + 220, label: '18°N' },
+          { y: my + 430, label: '16°N' },
+          { y: my + 640, label: '14°N' },
+          { y: my + 850, label: '12°N' }
+        ];
+        latSteps.forEach((p) => {
+          c.beginPath();
+          c.moveTo(mx, p.y);
+          c.lineTo(mx + mw, p.y);
+          c.stroke();
+
+          c.textAlign = 'right';
+          c.textBaseline = 'bottom';
+          c.fillText(p.label, mx + mw - 14, p.y - 5);
+        });
+
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 04 FORECAST TRACK CONE OF UNCERTAINTY
+      // -------------------------------------------------------------------------
+      function drawForecastTrackCone(c, eyeX, eyeY, alpha, elapsed) {
+        if (alpha <= 0.01) return;
+        c.save();
+        c.globalAlpha = alpha;
+
+        // Cone projecting northwest from eyeX, eyeY toward eastern coast (mx + 135, my + 560)
+        const endX = 248;
+        const endY = 1085;
+        const angle = Math.atan2(endY - eyeY, endX - eyeX);
+        const perpX = -Math.sin(angle);
+        const perpY = Math.cos(angle);
+
+        const rStart = 28;
+        const rEnd = 105;
+
+        // Translucent crimson-amber uncertainty cone fill
+        const coneGrad = c.createLinearGradient(eyeX, eyeY, endX, endY);
+        coneGrad.addColorStop(0.0, 'rgba(225, 29, 72, 0.22)');
+        coneGrad.addColorStop(1.0, 'rgba(225, 29, 72, 0.08)');
+        c.fillStyle = coneGrad;
+
+        c.beginPath();
+        c.moveTo(eyeX + perpX * rStart, eyeY + perpY * rStart);
+        c.lineTo(endX + perpX * rEnd, endY + perpY * rEnd);
+        c.arc(endX, endY, rEnd, angle + Math.PI * 0.5, angle - Math.PI * 0.5, false);
+        c.lineTo(eyeX - perpX * rStart, eyeY - perpY * rStart);
+        c.closePath();
+        c.fill();
+
+        // Dashed crimson cone boundary
+        c.strokeStyle = 'rgba(225, 29, 72, 0.65)';
+        c.lineWidth = 2.0;
+        c.setLineDash([10, 8]);
+        c.lineDashOffset = -elapsed * 28;
+        c.stroke();
+        c.setLineDash([]);
+
+        // Centerline track waypoints (+24H, +48H, LANDFALL)
+        const waypoints = [
+          { t: 0.35, label: '+24H' },
+          { t: 0.70, label: '+48H' },
+          { t: 1.0, label: 'LANDFALL' }
+        ];
+        waypoints.forEach((wp) => {
+          const wx = lerp(eyeX, endX, wp.t);
+          const wy = lerp(eyeY, endY, wp.t);
+          c.beginPath();
+          c.arc(wx, wy, 5.5, 0, Math.PI * 2);
+          c.fillStyle = COLORS.crimsonTarget;
+          c.fill();
+          c.strokeStyle = COLORS.white;
+          c.lineWidth = 1.5;
+          c.stroke();
+
+          c.font = `700 12px ${FONTS.mono}`;
+          c.fillStyle = COLORS.crimsonTarget;
+          c.textAlign = 'center';
+          c.fillText(wp.label, wx, wy - 12);
+        });
+
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // 225+ ANIMATED SWIRLING BLUE WIND STREAMLINES (MULTI-HUE VELOCITY RIBBONS)
+      // -------------------------------------------------------------------------
+      function getWindColor(speedNorm, shearHeat, distToEye) {
+        // Inner eyewall shear highlight (subtle amber-coral streak when storm intensifies)
+        if (shearHeat > 0.25 && distToEye < 115 && speedNorm > 0.74) {
+          return shearHeat > 0.7 ? COLORS.coralCore : COLORS.amberCore;
+        }
+        if (speedNorm > 0.68) return COLORS.cyanStream;   // Electric cyan high-velocity core
+        if (speedNorm > 0.45) return COLORS.azureStream;  // Azure mid-band
+        if (speedNorm > 0.24) return COLORS.cobaltStream; // Rich cobalt outer spiral
+        return COLORS.navyStream;                         // Deep navy outer inflow
+      }
+
+      function drawSwirlingBlueWindStreamlines(c, eyeX, eyeY, scene, sceneT, elapsed) {
+        c.save();
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+
+        const dtStep = 0.042; // RK2 advection step size
+
+        for (let i = 0; i < STREAMLINE_SEEDS.length; i++) {
+          const seed = STREAMLINE_SEEDS[i];
+          const cycleDur = 2.4 / seed.speedMult;
+          const age = (elapsed + seed.phaseOffset * cycleDur) % cycleDur;
+          const normAge = age / cycleDur; // 0 -> 1 lifecycle fade-in & fade-out
+
+          // Smooth bell-curve opacity envelope so ribbons never pop abruptly
+          const lifeAlpha = Math.sin(normAge * Math.PI);
+          if (lifeAlpha <= 0.02) continue;
+
+          // Compute starting seed coordinate
+          let sx, sy;
+          if (seed.isPolar) {
+            const rad = 26 + seed.ringNorm * 455;
+            const ang = seed.baseAngle + elapsed * 0.22 * seed.speedMult;
+            sx = eyeX + Math.cos(ang) * rad;
+            sy = eyeY + Math.sin(ang) * rad;
+          } else {
+            sx = seed.gridX;
+            sy = seed.gridY;
+          }
+
+          // Advect particle along velocity field using 2nd-order Runge-Kutta (RK2)
+          // First advance slightly by normAge * 0.45s so ribbons actively travel along streamlines!
+          const travelAdvance = normAge * 10;
+          let cx = sx;
+          let cy = sy;
+          for (let pre = 0; pre < travelAdvance; pre++) {
+            const v1 = sampleWindField(cx, cy, eyeX, eyeY, scene);
+            const mx = cx + v1.vx * dtStep * 0.5;
+            const my = cy + v1.vy * dtStep * 0.5;
+            const v2 = sampleWindField(mx, my, eyeX, eyeY, scene);
+            cx += v2.vx * dtStep;
+            cy += v2.vy * dtStep;
+          }
+
+          // Now trace ribbon tail -> head points
+          const pts = [{ x: cx, y: cy }];
+          let avgSpeed = 0;
+          let minEyeDist = 9999;
+
+          for (let s = 0; s < seed.lengthSteps; s++) {
+            const v1 = sampleWindField(cx, cy, eyeX, eyeY, scene);
+            const mx = cx + v1.vx * dtStep * 0.5;
+            const my = cy + v1.vy * dtStep * 0.5;
+            const v2 = sampleWindField(mx, my, eyeX, eyeY, scene);
+
+            cx += v2.vx * dtStep;
+            cy += v2.vy * dtStep;
+            avgSpeed += v2.speed;
+            if (v2.r < minEyeDist) minEyeDist = v2.r;
+            pts.push({ x: cx, y: cy });
+          }
+
+          avgSpeed /= seed.lengthSteps;
+          const speedNorm = clamp(avgSpeed / 310, 0, 1);
+          const strokeCol = getWindColor(speedNorm, scene.shearHeat, minEyeDist);
+
+          // Draw multi-segment tapered velocity streamline ribbon
+          c.strokeStyle = strokeCol;
+          c.globalAlpha = lifeAlpha * (0.48 + 0.46 * speedNorm);
+          c.lineWidth = seed.widthBase * (0.75 + 0.55 * speedNorm);
+
+          c.beginPath();
+          for (let p = 0; p < pts.length; p++) {
+            if (p === 0) c.moveTo(pts[p].x, pts[p].y);
+            else c.lineTo(pts[p].x, pts[p].y);
+          }
+          c.stroke();
+
+          // Crisp directional chevron arrowhead on fast spiral streamlines
+          if (pts.length >= 4 && speedNorm > 0.36 && i % 2 === 0) {
+            const head = pts[pts.length - 1];
+            const prev = pts[pts.length - 3];
+            const ang = Math.atan2(head.y - prev.y, head.x - prev.x);
+            const headLen = 6.5 + speedNorm * 4.5;
+
+            c.beginPath();
+            c.moveTo(head.x - Math.cos(ang - 0.52) * headLen, head.y - Math.sin(ang - 0.52) * headLen);
+            c.lineTo(head.x, head.y);
+            c.lineTo(head.x - Math.cos(ang + 0.52) * headLen, head.y - Math.sin(ang + 0.52) * headLen);
+            c.stroke();
+          }
+        }
+
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // THIN RED TARGET RING & CONCENTRIC PRECISION RADAR RETICLE ON VORTEX EYE
+      // -------------------------------------------------------------------------
+      function drawRedTargetReticle(c, eyeX, eyeY, scene, sceneT, elapsed) {
+        c.save();
+        c.translate(eyeX, eyeY);
+
+        // 1. Expanding Crimson Radar Shockwave Pulse Ring
+        const pulsePhase = (elapsed * 0.58) % 1;
+        const pulseR = 32 + pulsePhase * 235;
+        const pulseAlpha = Math.sin(pulsePhase * Math.PI) * 0.55;
+        if (pulseAlpha > 0.01) {
+          c.beginPath();
+          c.arc(0, 0, pulseR, 0, Math.PI * 2);
+          c.strokeStyle = `rgba(225, 29, 72, ${pulseAlpha.toFixed(3)})`;
+          c.lineWidth = 1.6;
+          c.stroke();
+        }
+
+        // 2. Outer Thin Red Target Ring (`r = 195px`) with 36 Compass Degree Ticks
+        const outerR = 198;
+        c.strokeStyle = COLORS.crimsonTarget;
+        c.lineWidth = 1.65;
+        c.beginPath();
+        c.arc(0, 0, outerR, 0, Math.PI * 2);
+        c.stroke();
+
+        // Compass degree ticks around outer thin red ring
+        c.save();
+        c.rotate(elapsed * 0.14);
+        for (let i = 0; i < 36; i++) {
+          const ang = (i / 36) * Math.PI * 2;
+          const isMajor = i % 3 === 0;
+          const rIn = outerR - (isMajor ? 10 : 5);
+          const rOut = outerR + (isMajor ? 4 : 0);
+          c.strokeStyle = isMajor ? COLORS.crimsonTarget : 'rgba(225, 29, 72, 0.55)';
+          c.lineWidth = isMajor ? 1.8 : 1.1;
+          c.beginPath();
+          c.moveTo(Math.cos(ang) * rIn, Math.sin(ang) * rIn);
+          c.lineTo(Math.cos(ang) * rOut, Math.sin(ang) * rOut);
+          c.stroke();
+        }
+        c.restore();
+
+        // 3. Middle Dashed Crimson Target Ring (`r = 128px`)
+        c.save();
+        c.rotate(-elapsed * 0.28);
+        c.strokeStyle = 'rgba(225, 29, 72, 0.78)';
+        c.lineWidth = 1.5;
+        c.setLineDash([12, 10]);
+        c.beginPath();
+        c.arc(0, 0, 128, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        c.restore();
+
+        // 4. Inner Eyewall Thin Red Target Ring (`r = scene.coreRadius`)
+        c.strokeStyle = COLORS.crimsonTarget;
+        c.lineWidth = 2.0;
+        c.beginPath();
+        c.arc(0, 0, scene.coreRadius, 0, Math.PI * 2);
+        c.stroke();
+
+        // 5. Precision Cardinal Crosshair Lines extending slightly outside outer target ring
+        const crossIn = 24;
+        const crossOut = outerR + 22;
+        c.strokeStyle = 'rgba(225, 29, 72, 0.75)';
+        c.lineWidth = 1.5;
+        c.beginPath();
+        // Horizontal hairlines
+        c.moveTo(-crossOut, 0); c.lineTo(-crossIn, 0);
+        c.moveTo(crossIn, 0); c.lineTo(crossOut, 0);
+        // Vertical hairlines
+        c.moveTo(0, -crossOut); c.lineTo(0, -crossIn);
+        c.moveTo(0, crossIn); c.lineTo(0, crossOut);
+        c.stroke();
+
+        // Small Crimson Eye Center Dot
+        c.beginPath();
+        c.arc(0, 0, 4.5, 0, Math.PI * 2);
+        c.fillStyle = COLORS.crimsonTarget;
+        c.fill();
+
+        // Compact Top-of-Reticle Micro Tag (`EYE LOCK · 13.6°N`)
+        c.font = `700 12px ${FONTS.mono}`;
+        c.fillStyle = COLORS.crimsonTarget;
+        c.textAlign = 'center';
+        c.textBaseline = 'bottom';
+        c.fillText('TARGET // VORTEX EYE', 0, -outerR - 10);
+
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // BOLD CONDENSED UPPERCASE HEADLINE TEXT CENTERED ACROSS THE VORTEX
+      // -------------------------------------------------------------------------
+      function drawCenteredVortexHeadline(c, eyeX, eyeY, scene, sceneT) {
+        const enterT = easeOutBack(invLerp(0.18, 0.72, sceneT), 1.32);
+        const exitT = 1 - easeInOutCubic(invLerp(5.58, 6.0, sceneT));
+        const alpha = clamp(invLerp(0.18, 0.42, sceneT) * exitT);
+        if (alpha <= 0.01) return;
+
+        // Clamp horizontal center so wide condensed title never clips left/right edges of map frame
+        const titleCenterX = clamp(eyeX, 345, 735);
+        const titleCenterY = eyeY + 4;
+        const maxTitleW = 680;
+
+        c.save();
+        ctx.globalAlpha = alpha;
+        c.translate(titleCenterX, titleCenterY);
+        const scale = lerp(0.86, 1.0, enterT);
+        c.scale(scale, scale);
+
+        // Auto-fit oversized condensed uppercase headline (`VORTEX LOCK`, `PRESSURE DROP`, etc.)
+        let fontSize = 98;
+        c.font = `800 ${fontSize}px ${FONTS.condensed}`;
+        let measuredW = c.measureText(scene.vortexTitle).width;
+        if (measuredW > maxTitleW) {
+          fontSize = Math.floor(fontSize * (maxTitleW / measuredW));
+          c.font = `800 ${fontSize}px ${FONTS.condensed}`;
+          measuredW = c.measureText(scene.vortexTitle).width;
+        }
+
+        // Subtle frosted cartographic backing pill so streamlines swirl behind while title stays 100% legible
+        const padX = 28;
+        const boxW = measuredW + padX * 2;
+        const boxH = fontSize * 1.18;
+
+        c.fillStyle = 'rgba(244, 246, 249, 0.78)';
+        roundRectPath(c, -boxW * 0.5, -boxH * 0.52, boxW, boxH, 12);
+        c.fill();
+
+        // Thin crimson editorial accent rule along top & bottom of headline lockup
+        c.fillStyle = COLORS.crimsonTarget;
+        c.fillRect(-boxW * 0.5, -boxH * 0.52, boxW, 3.5);
+        c.fillStyle = COLORS.inkDeep;
+        c.fillRect(-boxW * 0.5, boxH * 0.48 - 2, boxW, 2);
+
+        // Crisp alabaster halo + bold deep ink (#0B1220) condensed uppercase typography
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.lineJoin = 'round';
+        c.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+        c.lineWidth = 6;
+        c.strokeText(scene.vortexTitle, 0, 2);
+
+        c.fillStyle = COLORS.inkDeep;
+        c.fillText(scene.vortexTitle, 0, 2);
+
+        // Compact condensed/monospace sub-banner right underneath headline
+        const subY = boxH * 0.5 + 18;
+        c.font = `700 15px ${FONTS.mono}`;
+        const subW = c.measureText(scene.vortexSub).width + 28;
+        c.fillStyle = COLORS.inkDeep;
+        roundRectPath(c, -subW * 0.5, subY - 13, subW, 26, 999);
+        c.fill();
+
+        c.fillStyle = COLORS.white;
+        c.fillText(scene.vortexSub, 0, subY + 1);
+
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // TOP-LEFT CORNER UPPERCASE LOCATION / DATE METADATA BLOCK INSIDE LIGHT MAP
+      // -------------------------------------------------------------------------
+      function drawMapTopLeftMetadata(c, x, y, scene, sceneT, elapsed) {
+        const enterT = easeOutCubic(invLerp(0.08, 0.45, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.60, 6.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+        if (alpha <= 0.01) return;
+
+        c.save();
+        c.globalAlpha = alpha;
+
+        const boxW = 336;
+        const boxH = 104;
+
+        // Crisp translucent light cartographic card with thin slate-ink border
+        c.fillStyle = 'rgba(244, 246, 249, 0.92)';
+        roundRectPath(c, x, y, boxW, boxH, 10);
+        c.fill();
+
+        c.strokeStyle = 'rgba(11, 18, 32, 0.22)';
+        c.lineWidth = 1.5;
+        roundRectPath(c, x, y, boxW, boxH, 10);
+        c.stroke();
+
+        // Left vertical crimson telemetry bar
+        c.fillStyle = COLORS.crimsonTarget;
+        roundRectPath(c, x + 8, y + 10, 4, boxH - 20, 2);
+        c.fill();
+
+        // Blinking crimson satellite fix dot
+        const blink = 0.45 + 0.55 * Math.sin(elapsed * 6.0);
+        c.beginPath();
+        c.arc(x + 26, y + 23, 4.5, 0, Math.PI * 2);
+        c.fillStyle = `rgba(225, 29, 72, ${blink.toFixed(3)})`;
+        c.fill();
+
+        // Line 1: Coordinates
+        c.font = `700 15px ${FONTS.mono}`;
+        c.fillStyle = COLORS.inkDeep;
+        c.textAlign = 'left';
+        c.textBaseline = 'middle';
+        c.fillText(scene.metaLatLon, x + 38, y + 24);
+
+        // Line 2: Date & UTC Timestamp
+        c.font = `600 14px ${FONTS.mono}`;
+        c.fillStyle = COLORS.inkSlate;
+        c.fillText(scene.metaDate, x + 22, y + 52);
+
+        // Line 3: Central Pressure & Peak Wind Intensity
+        c.font = `700 14px ${FONTS.mono}`;
+        c.fillStyle = COLORS.crimsonTarget;
+        c.fillText(scene.metaPeak, x + 22, y + 80);
+
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // COMPACT WIND VELOCITY COLOR SCALE LEGEND (Bottom-Right of Light Map)
+      // -------------------------------------------------------------------------
+      function drawMapWindScaleLegend(c, x, y) {
+        c.save();
+        const w = 248;
+        const h = 36;
+
+        c.fillStyle = 'rgba(244, 246, 249, 0.90)';
+        roundRectPath(c, x, y, w, h, 8);
+        c.fill();
+        c.strokeStyle = 'rgba(11, 18, 32, 0.18)';
+        c.lineWidth = 1.2;
+        roundRectPath(c, x, y, w, h, 8);
+        c.stroke();
+
+        c.font = `700 11px ${FONTS.mono}`;
+        c.fillStyle = COLORS.inkDeep;
+        c.textAlign = 'left';
+        c.textBaseline = 'middle';
+        c.fillText('KT', x + 10, y + h * 0.5 + 1);
+
+        const barX = x + 32;
+        const barW = 148;
+        const grad = c.createLinearGradient(barX, 0, barX + barW, 0);
+        grad.addColorStop(0.0, COLORS.navyStream);
+        grad.addColorStop(0.35, COLORS.cobaltStream);
+        grad.addColorStop(0.7, COLORS.cyanStream);
+        grad.addColorStop(1.0, COLORS.crimsonTarget);
+
+        c.fillStyle = grad;
+        roundRectPath(c, barX, y + 12, barW, 12, 6);
+        c.fill();
+
+        c.font = `700 11px ${FONTS.mono}`;
+        c.fillStyle = COLORS.inkSlate;
+        c.textAlign = 'right';
+        c.fillText('30→120', x + w - 10, y + h * 0.5 + 1);
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 12. BOTTOM GLASSMORPHIC METEOROLOGICAL TELEMETRY STRIP (y: 1555..1645px)
+      // =========================================================================
+      function drawBottomTelemetryStrip(scene, sceneT) {
+        const boxX = 115;
+        const boxY = 1555; // Strictly inside y: 1555..1645px, keeping y: 1650..1920px clear
+        const boxW = 850;  // Strictly inside x: 115..965px
+        const boxH = 90;
+        const radius = 18;
+
+        const enterT = easeOutCubic(invLerp(0.14, 0.48, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+        if (alpha <= 0.01) return;
+
+        const prog = easeInOutCubic(clamp(sceneT / SCENE_DURATION, 0, 1));
+        const currentHpa = Math.round(lerp(scene.pressureStart, scene.pressureEnd, prog));
+        const currentKt = Math.round(lerp(scene.windStart, scene.windEnd, prog));
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Dark glassmorphic surface
+        ctx.fillStyle = 'rgba(13, 20, 31, 0.88)';
+        roundRectPath(ctx, boxX, boxY, boxW, boxH, radius);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.28)';
+        ctx.lineWidth = 1.6;
+        roundRectPath(ctx, boxX, boxY, boxW, boxH, radius);
+        ctx.stroke();
+
+        // Three crisp meteorological readouts + animated intensity bar
+        const cols = [
+          { label: 'CENTRAL PRESSURE', val: `${currentHpa} hPa`, col: COLORS.crimsonTarget, x: boxX + 28 },
+          { label: 'MAX SUSTAINED WIND', val: `${currentKt} kt`, col: COLORS.cyanBright, x: boxX + 265 },
+          { label: 'SEA SURFACE TEMP', val: scene.sstVal, col: COLORS.amberCore, x: boxX + 505 }
+        ];
+
+        cols.forEach((item) => {
+          ctx.font = `600 12px ${FONTS.mono}`;
+          ctx.fillStyle = COLORS.inkMuted;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillText(item.label, item.x, boxY + 33);
+
+          ctx.font = `700 24px ${FONTS.mono}`;
+          ctx.fillStyle = item.col;
+          ctx.fillText(item.val, item.x, boxY + 66);
+        });
+
+        // Right-side storm intensity bar
+        const barX = boxX + 700;
+        const barY = boxY + 38;
+        const barW = 122;
+        const barH = 16;
+
+        ctx.fillStyle = 'rgba(30, 41, 59, 0.9)';
+        roundRectPath(ctx, barX, barY, barW, barH, 999);
+        ctx.fill();
+
+        const barFillW = Math.max(16, barW * scene.intensityRatio * (0.75 + 0.25 * prog));
+        const barGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+        barGrad.addColorStop(0.0, COLORS.cyanStream);
+        barGrad.addColorStop(0.6, COLORS.amberCore);
+        barGrad.addColorStop(1.0, COLORS.crimsonTarget);
+        ctx.fillStyle = barGrad;
+        roundRectPath(ctx, barX, barY, barFillW, barH, 999);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 13. SUBTLE PAUSE TOAST (ONLY VISIBLE WHEN USER TAPS CANVAS TO PAUSE)
+      // =========================================================================
+      function drawPauseToast(alpha) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const cx = LOGICAL_W * 0.5;
+        const cy = LOGICAL_H * 0.5;
+
+        ctx.fillStyle = 'rgba(8, 12, 18, 0.90)';
+        roundRectPath(ctx, cx - 125, cy - 34, 250, 68, 999);
+        ctx.fill();
+
+        ctx.strokeStyle = COLORS.crimsonTarget;
+        ctx.lineWidth = 1.8;
+        roundRectPath(ctx, cx - 125, cy - 34, 250, 68, 999);
+        ctx.stroke();
+
+        ctx.fillStyle = COLORS.crimsonTarget;
+        ctx.fillRect(cx - 84, cy - 11, 6, 22);
+        ctx.fillRect(cx - 72, cy - 11, 6, 22);
+
+        ctx.font = `700 20px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.white;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED · TAP', cx - 50, cy + 1);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 14. MAIN 60FPS+ DETERMINISTIC REQUESTANIMATIONFRAME LOOP
+      // =========================================================================
+      function renderLoop(now) {
+        if (lastFrameTs === null) {
+          lastFrameTs = now;
+        }
+        const dt = Math.min((now - lastFrameTs) / 1000, 0.1);
+        lastFrameTs = now;
+
+        if (isPlaying) {
+          elapsedTime = (elapsedTime + dt) % TOTAL_DURATION;
+          pauseOverlayAlpha = Math.max(0, pauseOverlayAlpha - dt * 5);
+        } else {
+          pauseOverlayAlpha = Math.min(1, pauseOverlayAlpha + dt * 6);
+        }
+
+        const sceneIndex = Math.floor(elapsedTime / SCENE_DURATION) % TOTAL_SCENES;
+        const sceneT = elapsedTime - sceneIndex * SCENE_DURATION;
+        const globalProgress = elapsedTime / TOTAL_DURATION;
+        const activeScene = SCENES[sceneIndex];
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1. Deep Dark Atmospheric Backdrop & Multi-Stop Progress Hairline
+        drawDarkAtmosphericBackdrop(globalProgress, elapsedTime);
+
+        // 2. Top Topic Header & Next-Line Scene Indicator (y: 52..146px)
+        drawTopHeader(activeScene, sceneT, elapsedTime);
+
+        // 3. Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px)
+        drawKineticSubtitles(activeScene, sceneT);
+
+        // 4. Downward-Shifted Widescreen Light Map Frame + Swirling Blue Wind Streamlines +
+        //    Thin Red Target Ring + Centered Condensed Vortex Headline (y: 510..1530px)
+        drawLightMapFrameStage(activeScene, sceneT, elapsedTime);
+
+        // 5. Bottom Glassmorphic Meteorological Telemetry Strip (y: 1555..1645px)
+        drawBottomTelemetryStrip(activeScene, sceneT);
+
+        // 6. Subtle Tap-to-Pause Indicator
+        drawPauseToast(pauseOverlayAlpha);
+
+        ctx.restore();
+        requestAnimationFrame(renderLoop);
+      }
+
+      requestAnimationFrame(renderLoop);
+    })();
+  </script>
+</body>
+</html>

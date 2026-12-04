@@ -1,0 +1,1544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Solid-State vs Lithium-Ion Batteries — Split-Screen Comparison Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Reset and lock viewport to prevent scrollbars and ensure crisp centered 9:16 framing */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #080a14;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    /* Responsive 9:16 stage container scaled cleanly inside any viewport */
+    #reel-frame {
+      position: relative;
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+      background-color: #090c18;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow:
+        0 28px 95px rgba(0, 0, 0, 0.88),
+        0 0 0 1px rgba(0, 240, 255, 0.2);
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <!-- Single 9:16 motion graphics canvas container with zero buttons and zero audio -->
+  <div id="reel-frame" aria-label="Solid-State vs Lithium-Ion Batteries Split-Screen Comparison Reel">
+    <canvas id="reel-canvas"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. MASTER TIMELINE & SPATIAL SAFE ZONES (1080x1920)
+      // =========================================================================
+      const VIRTUAL_W = 1080;
+      const VIRTUAL_H = 1920;
+      const LOOP_DURATION = 24.0; // 4 scenes * 6.0s each
+      const SCENE_DURATION = 6.0;
+
+      // Exact Spatial Layout Zones
+      const ZONES = {
+        progressTop: 0,
+        progressBottom: 4,
+        headerLeft: 96,
+        headerRight: 984,
+        topicTop: 52,
+        topicBottom: 98,
+        sceneTop: 106,
+        sceneBottom: 146,
+        captionTop: 215,
+        captionBottom: 415,
+        captionLeft: 96,
+        captionRight: 984,
+        captionMaxWidth: 888,
+        stageLeft: 115,
+        stageRight: 965,
+        stageTop: 495,
+        stageBottom: 1650,
+        leftColLeft: 115,
+        leftColRight: 522,
+        leftColW: 407,
+        leftColCenter: 318.5,
+        centerX: 540,
+        rightColLeft: 558,
+        rightColRight: 965,
+        rightColW: 407,
+        rightColCenter: 761.5,
+        legendLeft: 115,
+        legendRight: 965,
+        legendTop: 1675,
+        legendBottom: 1730
+      };
+
+      // Palette Tokens
+      const PALETTE = {
+        studioBg: '#080a14',
+        studioMid: '#0c1020',
+        studioBottom: '#0a0d1a',
+        gridLine: 'rgba(148, 163, 184, 0.055)',
+        leftCardBg: '#10172a',
+        leftCardInner: '#0b101f',
+        rightCardBg: '#121329',
+        rightCardInner: '#0c0d1e',
+        cyan: '#00f0ff',
+        sky: '#38bdf8',
+        amber: '#f59e0b',
+        amberBright: '#fbbf24',
+        coral: '#ff4d6d',
+        coralSoft: '#fb7185',
+        emerald: '#10b981',
+        emeraldBright: '#34d399',
+        violet: '#a855f7',
+        textPrimary: '#f8fafc',
+        textMuted: '#94a3b8',
+        textDim: '#64748b'
+      };
+
+      // Four Synchronized Comparison Metric Rows
+      const METRIC_ROWS = [
+        {
+          id: 0,
+          label: 'ENERGY DENSITY',
+          iconType: 'battery',
+          yTop: 920,
+          yBottom: 1085,
+          leftFill: 0.52,
+          rightFill: 1.0,
+          leftValueNum: 260,
+          rightValueNum: 500,
+          leftFormat: (v) => `${Math.round(v)} Wh/kg`,
+          rightFormat: (v) => `${Math.round(v)} Wh/kg`,
+          leftSub: 'Bulky liquid solvent',
+          rightSub: 'Dense lithium-metal'
+        },
+        {
+          id: 1,
+          label: 'FAST CHARGE 10–80%',
+          iconType: 'bolt',
+          yTop: 1100,
+          yBottom: 1265,
+          leftFill: 0.36, // Slower (28 min vs 9 min; bar reflects speed score)
+          rightFill: 0.96,
+          leftValueNum: 28,
+          rightValueNum: 9,
+          leftFormat: (v) => `${Math.max(1, Math.round(v))} min`,
+          rightFormat: (v) => `${Math.max(1, Math.round(v))} min`,
+          leftSub: 'Dendrite-capped rate',
+          rightSub: '3.1x faster ion flux'
+        },
+        {
+          id: 2,
+          label: 'THERMAL STABILITY',
+          iconType: 'thermal',
+          yTop: 1280,
+          yBottom: 1445,
+          leftFill: 0.38,
+          rightFill: 1.0,
+          leftValueNum: 150,
+          rightValueNum: 400,
+          leftFormat: (v) => `${Math.round(v)}°C Limit`,
+          rightFormat: (v) => `${Math.round(v)}°C Safe`,
+          leftSub: 'Flammable carbonate',
+          rightSub: 'Non-flammable ceramic'
+        },
+        {
+          id: 3,
+          label: 'CYCLE LIFESPAN',
+          iconType: 'cycle',
+          yTop: 1460,
+          yBottom: 1625,
+          leftFill: 0.24,
+          rightFill: 1.0,
+          leftValueNum: 1200,
+          rightValueNum: 5000,
+          leftFormat: (v) => `${Math.round(v).toLocaleString()} Cycles`,
+          rightFormat: (v) => `${Math.round(v).toLocaleString()}+ Cycles`,
+          leftSub: 'SEI layer degradation',
+          rightSub: 'Zero interface cracking'
+        }
+      ];
+
+      // Four Deterministic Scenes (00:00 - 00:24)
+      const SCENES = [
+        {
+          id: 0,
+          start: 0.0,
+          end: 6.0,
+          headerLabel: 'Scene 01 · Electrolyte Architecture',
+          caption: 'Liquid electrolytes limit energy density while solid ceramics pack twice the power.',
+          activeRow: 0,
+          vsTargetY: 1002,
+          legendStatus: 'ROW 01 FOCUS · PACKING 2X SPECIFIC ENERGY',
+          legendBadge: 'ADVANTAGE: +92% DENSITY'
+        },
+        {
+          id: 1,
+          start: 6.0,
+          end: 12.0,
+          headerLabel: 'Scene 02 · Fast-Charge Ion Velocity',
+          caption: 'Solid lattices eliminate dendrite risk and slash fast charging under ten minutes.',
+          activeRow: 1,
+          vsTargetY: 1182,
+          legendStatus: 'ROW 02 FOCUS · ZERO DENDRITE SHORT-CIRCUIT',
+          legendBadge: 'ADVANTAGE: 3.1X FASTER'
+        },
+        {
+          id: 2,
+          start: 12.0,
+          end: 18.0,
+          headerLabel: 'Scene 03 · Thermal & Fire Safety',
+          caption: 'Flammable liquid solvents ignite under heat while solid cells stay rock steady.',
+          activeRow: 2,
+          vsTargetY: 1362,
+          legendStatus: 'ROW 03 FOCUS · INORGANIC CERAMIC BARRIER',
+          legendBadge: 'ADVANTAGE: +250°C MARGIN'
+        },
+        {
+          id: 3,
+          start: 18.0,
+          end: 24.0,
+          headerLabel: 'Scene 04 · Longevity & Final Verdict',
+          caption: 'Five thousand charge cycles make solid state the next leap in clean storage.',
+          activeRow: 3,
+          vsTargetY: 1542,
+          legendStatus: 'FINAL VERDICT · 4 / 4 METRICS WON BY SOLID-STATE',
+          legendBadge: 'VERDICT: 4.1X LONGER LIFE'
+        }
+      ];
+
+      // =========================================================================
+      // 2. CANVAS SETUP, HIGH-DPI SCALING & DETERMINISTIC CLOCK
+      // =========================================================================
+      const frameEl = document.getElementById('reel-frame');
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+
+      let dpr = 1;
+      let scaleX = 1;
+      let scaleY = 1;
+
+      function resizeCanvas() {
+        try {
+          const rect = frameEl.getBoundingClientRect();
+          const w = Math.max(1, rect.width);
+          const h = Math.max(1, rect.height);
+          dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+
+          scaleX = canvas.width / VIRTUAL_W;
+          scaleY = canvas.height / VIRTUAL_H;
+        } catch (err) {
+          console.error('Canvas resize error:', err);
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Master clock state (strictly 100% silent, zero audio)
+      let isPlaying = true;
+      let simTime = 0.0;
+      let lastTimestamp = null;
+
+      function togglePlayState() {
+        isPlaying = !isPlaying;
+        lastTimestamp = performance.now();
+      }
+
+      function restartTimeline() {
+        simTime = 0.0;
+        isPlaying = true;
+        lastTimestamp = performance.now();
+      }
+
+      let lastTapTime = 0;
+      frameEl.addEventListener('click', (e) => {
+        e.preventDefault();
+        const now = performance.now();
+        if (now - lastTapTime < 300) {
+          lastTapTime = 0;
+          restartTimeline();
+        } else {
+          lastTapTime = now;
+          togglePlayState();
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlayState();
+        } else if (e.key === 'r' || e.key === 'R') {
+          restartTimeline();
+        }
+      });
+
+      // =========================================================================
+      // 3. MATH, EASING, TEXT AUTO-SCALING & 3D COLUMN PROJECTION UTILITIES
+      // =========================================================================
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - c, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      }
+
+      function easeOutBack(t) {
+        const c = clamp(t, 0, 1);
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(c - 1, 3) + c1 * Math.pow(c - 1, 2);
+      }
+
+      function roundRectPath(context, x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        context.beginPath();
+        context.moveTo(x + rad, y);
+        context.arcTo(x + w, y, x + w, y + h, rad);
+        context.arcTo(x + w, y + h, x, y + h, rad);
+        context.arcTo(x, y + h, x, y, rad);
+        context.arcTo(x, y, x + w, y, rad);
+        context.closePath();
+      }
+
+      /**
+       * Renders single-line text guaranteed to fit within maxWidth by auto-scaling
+       * font size down if needed so zero clipping ever occurs.
+       */
+      function drawFittedText(text, x, y, maxWidth, baseSize, weight = '800', family = 'Inter, -apple-system, BlinkMacSystemFont, sans-serif') {
+        ctx.save();
+        let size = baseSize;
+        ctx.font = `${weight} ${size}px ${family}`;
+        let measured = ctx.measureText(text).width;
+        if (measured > maxWidth && measured > 0) {
+          size = Math.max(11, Math.floor(size * (maxWidth / measured)));
+          ctx.font = `${weight} ${size}px ${family}`;
+        }
+        ctx.fillText(text, x, y);
+        ctx.restore();
+      }
+
+      /**
+       * Project a 3D point inside a specific column bounding box so vertices
+       * never bleed across the center divider or outer edges.
+       */
+      function project3DInColumn(x, y, z, ox, oy, yaw, pitch, bounds, fov = 620) {
+        const cosY = Math.cos(yaw);
+        const sinY = Math.sin(yaw);
+        const cosP = Math.cos(pitch);
+        const sinP = Math.sin(pitch);
+
+        const x1 = x * cosY - z * sinY;
+        const z1 = x * sinY + z * cosY;
+
+        const y2 = y * cosP - z1 * sinP;
+        const z2 = y * sinP + z1 * cosP;
+
+        const depth = Math.max(200, fov + z2);
+        const scale = fov / depth;
+
+        return {
+          x: clamp(ox + x1 * scale, bounds.minX, bounds.maxX),
+          y: clamp(oy + y2 * scale, bounds.minY, bounds.maxY),
+          z: z2,
+          scale
+        };
+      }
+
+      // =========================================================================
+      // 4. STUDIO BACKDROP, PROGRESS BAR, HEADER & 2-LINE KARAOKE SUBTITLES
+      // =========================================================================
+      function drawStudioBackdrop(t) {
+        const grad = ctx.createLinearGradient(0, 0, 0, VIRTUAL_H);
+        grad.addColorStop(0.0, PALETTE.studioBg);
+        grad.addColorStop(0.55, PALETTE.studioMid);
+        grad.addColorStop(1.0, PALETTE.studioBottom);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+
+        // Dual ambient column glows (Electric Blue left, Coral-Emerald right)
+        const leftGlow = ctx.createRadialGradient(318, 920, 20, 318, 920, 440);
+        leftGlow.addColorStop(0, 'rgba(56, 189, 248, 0.11)');
+        leftGlow.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = leftGlow;
+        ctx.fillRect(0, 460, 540, 1260);
+
+        const rightGlow = ctx.createRadialGradient(762, 920, 20, 762, 920, 440);
+        rightGlow.addColorStop(0, 'rgba(16, 185, 129, 0.12)');
+        rightGlow.addColorStop(0.5, 'rgba(255, 77, 109, 0.07)');
+        rightGlow.addColorStop(1, 'rgba(16, 185, 129, 0)');
+        ctx.fillStyle = rightGlow;
+        ctx.fillRect(540, 460, 540, 1260);
+
+        // Subtle calibrated grid
+        ctx.save();
+        ctx.strokeStyle = PALETTE.gridLine;
+        ctx.lineWidth = 1.5;
+        const step = 64;
+        for (let gx = 64; gx < VIRTUAL_W; gx += step) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 168);
+          ctx.lineTo(gx, 1740);
+          ctx.stroke();
+        }
+        for (let gy = 192; gy < 1740; gy += step) {
+          ctx.beginPath();
+          ctx.moveTo(48, gy);
+          ctx.lineTo(VIRTUAL_W - 48, gy);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawTopProgressBar(t) {
+        const progress = clamp(t / LOOP_DURATION, 0, 1);
+        const w = VIRTUAL_W * progress;
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.fillRect(0, ZONES.progressTop, VIRTUAL_W, ZONES.progressBottom);
+
+        if (w > 0) {
+          const grad = ctx.createLinearGradient(0, 0, VIRTUAL_W, 0);
+          grad.addColorStop(0.0, PALETTE.cyan);
+          grad.addColorStop(0.5, PALETTE.coral);
+          grad.addColorStop(1.0, PALETTE.emerald);
+
+          ctx.save();
+          ctx.shadowColor = PALETTE.cyan;
+          ctx.shadowBlur = 10;
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, ZONES.progressTop, w, ZONES.progressBottom);
+          ctx.restore();
+        }
+      }
+
+      function drawTopHeader(scene, sceneLocalT) {
+        const fade = easeOutCubic(clamp(sceneLocalT / 0.35, 0, 1));
+        ctx.save();
+        ctx.globalAlpha = fade;
+
+        // Line 1: Topic Name (y: 52..98px, x: 96..984px, maxWidth: 888px)
+        ctx.fillStyle = PALETTE.cyan;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        drawFittedText(
+          'SOLID-STATE VS LITHIUM-ION',
+          ZONES.headerLeft,
+          75,
+          ZONES.headerRight - ZONES.headerLeft,
+          34,
+          '900'
+        );
+
+        // Line 2: Scene Number & Name (y: 106..146px, x: 96..984px, maxWidth: 888px)
+        ctx.fillStyle = PALETTE.textMuted;
+        drawFittedText(
+          scene.headerLabel,
+          ZONES.headerLeft,
+          126,
+          ZONES.headerRight - ZONES.headerLeft,
+          24,
+          '600'
+        );
+
+        // Clean hairline rule at y = 158px
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(ZONES.headerLeft, 158);
+        ctx.lineTo(ZONES.headerRight, 158);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      /**
+       * Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px, x: 96..984px, maxWidth: 888px)
+       */
+      function drawKaraokeSubtitles(scene, sceneLocalT) {
+        const words = scene.caption.split(/\s+/);
+        const fontSize = 46;
+        const lineHeight = 64;
+        const maxWidth = ZONES.captionMaxWidth;
+
+        ctx.save();
+        ctx.font = `800 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+
+        // Wrap strictly into 1 or 2 balanced lines inside maxWidth (888px)
+        const lines = [];
+        let currentLine = [];
+
+        for (let i = 0; i < words.length; i++) {
+          const w = words[i];
+          const candidate = currentLine.length === 0 ? w : `${currentLine.join(' ')} ${w}`;
+          const width = ctx.measureText(candidate).width;
+
+          if (width <= maxWidth) {
+            currentLine.push(w);
+          } else if (lines.length === 0) {
+            lines.push(currentLine);
+            currentLine = [w];
+          } else {
+            currentLine.push(w);
+          }
+        }
+        if (currentLine.length > 0 && lines.length < 2) {
+          lines.push(currentLine);
+        } else if (currentLine.length > 0 && lines.length === 2) {
+          lines[1] = lines[1].concat(currentLine);
+        }
+
+        const totalBlockH = lines.length * lineHeight;
+        const centerY = (ZONES.captionTop + ZONES.captionBottom) * 0.5;
+        const startY = centerY - totalBlockH * 0.5 + lineHeight * 0.5;
+
+        const spaceWidth = ctx.measureText(' ').width;
+        const positionedWords = [];
+
+        lines.forEach((lineWords, lineIdx) => {
+          const fullStr = lineWords.join(' ');
+          const rawWidth = ctx.measureText(fullStr).width;
+          const lineScale = rawWidth > maxWidth ? maxWidth / rawWidth : 1;
+          const y = clamp(startY + lineIdx * lineHeight, ZONES.captionTop + 34, ZONES.captionBottom - 34);
+
+          let cursorX = ZONES.captionLeft;
+          lineWords.forEach((word) => {
+            const wordW = ctx.measureText(word).width * lineScale;
+            positionedWords.push({
+              word,
+              x: cursorX,
+              y,
+              w: wordW,
+              h: fontSize,
+              lineScale
+            });
+            cursorX += wordW + spaceWidth * lineScale;
+          });
+        });
+
+        // Deterministic word-by-word karaoke sweep synced to the 6.0s scene window
+        const sweepStart = 0.22;
+        const sweepEnd = 4.95;
+        const sweepProgress = clamp((sceneLocalT - sweepStart) / (sweepEnd - sweepStart), 0, 1);
+        const activeFloatIdx = sweepProgress * positionedWords.length;
+        const enterAlpha = easeOutCubic(clamp(sceneLocalT / 0.28, 0, 1));
+
+        ctx.globalAlpha = enterAlpha;
+
+        positionedWords.forEach((pw, idx) => {
+          const spokenFactor = clamp(activeFloatIdx - idx + 0.35, 0, 1);
+          const isCurrent = idx <= activeFloatIdx && activeFloatIdx < idx + 1.12;
+          const lift = isCurrent ? -4 * Math.sin(clamp(activeFloatIdx - idx, 0, 1) * Math.PI) : 0;
+
+          ctx.save();
+          ctx.translate(pw.x, pw.y + lift);
+          if (pw.lineScale < 1) {
+            ctx.scale(pw.lineScale, 1);
+          }
+
+          // Luminous highlight pill behind active/spoken words
+          if (spokenFactor > 0.08) {
+            const padX = 10;
+            const padY = 6;
+            const boxW = pw.w / (pw.lineScale || 1) + padX * 2;
+            const boxH = pw.h + padY * 2;
+
+            ctx.save();
+            ctx.globalAlpha = (isCurrent ? 0.32 : 0.13) * spokenFactor * enterAlpha;
+            ctx.fillStyle = isCurrent ? PALETTE.emerald : PALETTE.cyan;
+            roundRectPath(ctx, -padX, -boxH * 0.5, boxW, boxH, 12);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          if (isCurrent) {
+            ctx.shadowColor = PALETTE.emeraldBright;
+            ctx.shadowBlur = 14;
+            ctx.fillStyle = PALETTE.emeraldBright;
+          } else if (spokenFactor > 0.5) {
+            ctx.fillStyle = PALETTE.textPrimary;
+          } else {
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.5)';
+          }
+
+          ctx.fillText(pw.word, 0, 0);
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 5. SPLIT-SCREEN TWO-COLUMN CARDS, HEADERS & 3D CELL CROSS-SECTIONS
+      // =========================================================================
+
+      /**
+       * Renders Left & Right Split-Screen Column Cards with internal grids and top headers
+       */
+      function drawSplitColumnCards(scene, t) {
+        const top = ZONES.stageTop;
+        const h = ZONES.stageBottom - ZONES.stageTop; // 1155px
+
+        // 1. LEFT COLUMN CARD: LITHIUM-ION (x: 115..522, w: 407)
+        ctx.save();
+        ctx.fillStyle = PALETTE.leftCardBg;
+        roundRectPath(ctx, ZONES.leftColLeft, top, ZONES.leftColW, h, 24);
+        ctx.fill();
+
+        ctx.strokeStyle =
+          scene.id === 2
+            ? 'rgba(245, 158, 11, 0.55)'
+            : 'rgba(56, 189, 248, 0.34)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Subtle inner vertical & horizontal grid lines inside Left Card
+        ctx.save();
+        roundRectPath(ctx, ZONES.leftColLeft, top, ZONES.leftColW, h, 24);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+        ctx.lineWidth = 1;
+        for (let gx = ZONES.leftColLeft + 50; gx < ZONES.leftColRight; gx += 50) {
+          ctx.beginPath();
+          ctx.moveTo(gx, top);
+          ctx.lineTo(gx, top + h);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Left Column Header Badge (y: 515..585px)
+        const lhX = ZONES.leftColLeft + 18;
+        const lhY = 515;
+        const lhW = ZONES.leftColW - 36; // 371px
+        const lhH = 70;
+
+        ctx.fillStyle = PALETTE.leftCardInner;
+        roundRectPath(ctx, lhX, lhY, lhW, lhH, 16);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.3)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Status dot
+        ctx.fillStyle = scene.id === 2 ? PALETTE.amber : PALETTE.sky;
+        ctx.beginPath();
+        ctx.arc(lhX + 22, lhY + 26, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        drawFittedText('LITHIUM-ION', lhX + 38, lhY + 26, lhW - 54, 21, '900');
+
+        ctx.fillStyle = scene.id === 2 ? PALETTE.amberBright : PALETTE.sky;
+        drawFittedText('LIQUID ELECTROLYTE', lhX + 38, lhY + 50, lhW - 54, 13, '700', '"JetBrains Mono", monospace');
+        ctx.restore();
+
+        // 2. RIGHT COLUMN CARD: SOLID-STATE (x: 558..965, w: 407)
+        ctx.save();
+        ctx.fillStyle = PALETTE.rightCardBg;
+        roundRectPath(ctx, ZONES.rightColLeft, top, ZONES.rightColW, h, 24);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.45)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Subtle inner grid inside Right Card
+        ctx.save();
+        roundRectPath(ctx, ZONES.rightColLeft, top, ZONES.rightColW, h, 24);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.05)';
+        ctx.lineWidth = 1;
+        for (let gx = ZONES.rightColLeft + 50; gx < ZONES.rightColRight; gx += 50) {
+          ctx.beginPath();
+          ctx.moveTo(gx, top);
+          ctx.lineTo(gx, top + h);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Right Column Header Badge (y: 515..585px)
+        const rhX = ZONES.rightColLeft + 18;
+        const rhY = 515;
+        const rhW = ZONES.rightColW - 36; // 371px
+        const rhH = 70;
+
+        ctx.fillStyle = PALETTE.rightCardInner;
+        roundRectPath(ctx, rhX, rhY, rhW, rhH, 16);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Status dot
+        ctx.fillStyle = PALETTE.emeraldBright;
+        ctx.beginPath();
+        ctx.arc(rhX + 22, rhY + 26, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        drawFittedText('SOLID-STATE', rhX + 38, rhY + 26, rhW - 54, 21, '900');
+
+        ctx.fillStyle = PALETTE.emeraldBright;
+        drawFittedText('CERAMIC GARNET WAFER', rhX + 38, rhY + 50, rhW - 54, 13, '700', '"JetBrains Mono", monospace');
+        ctx.restore();
+      }
+
+      /**
+       * Helper to draw a 3D projected wireframe/solid cuboid slab inside a column
+       */
+      function draw3DSlab(cx, cy, w, h, d, yaw, pitch, bounds, topColor, frontColor, sideColor, strokeColor) {
+        const hw = w / 2;
+        const hh = h / 2;
+        const hd = d / 2;
+
+        const verts = [
+          { x: -hw, y: -hh, z: -hd }, // 0: top-left-back
+          { x: hw, y: -hh, z: -hd },  // 1: top-right-back
+          { x: hw, y: -hh, z: hd },   // 2: top-right-front
+          { x: -hw, y: -hh, z: hd },  // 3: top-left-front
+          { x: -hw, y: hh, z: -hd },  // 4: bot-left-back
+          { x: hw, y: hh, z: -hd },   // 5: bot-right-back
+          { x: hw, y: hh, z: hd },    // 6: bot-right-front
+          { x: -hw, y: hh, z: hd }    // 7: bot-left-front
+        ];
+
+        const p = verts.map((v) => project3DInColumn(v.x, v.y, v.z, cx, cy, yaw, pitch, bounds, 620));
+
+        // Top face (0, 1, 2, 3)
+        ctx.fillStyle = topColor;
+        ctx.beginPath();
+        ctx.moveTo(p[0].x, p[0].y);
+        ctx.lineTo(p[1].x, p[1].y);
+        ctx.lineTo(p[2].x, p[2].y);
+        ctx.lineTo(p[3].x, p[3].y);
+        ctx.closePath();
+        ctx.fill();
+        if (strokeColor) {
+          ctx.strokeStyle = strokeColor;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        // Front face (3, 2, 6, 7)
+        ctx.fillStyle = frontColor;
+        ctx.beginPath();
+        ctx.moveTo(p[3].x, p[3].y);
+        ctx.lineTo(p[2].x, p[2].y);
+        ctx.lineTo(p[6].x, p[6].y);
+        ctx.lineTo(p[7].x, p[7].y);
+        ctx.closePath();
+        ctx.fill();
+        if (strokeColor) {
+          ctx.strokeStyle = strokeColor;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        // Right or Left visible side face depending on yaw
+        const sideIdx = Math.sin(yaw) >= 0 ? [0, 3, 7, 4] : [2, 1, 5, 6];
+        ctx.fillStyle = sideColor;
+        ctx.beginPath();
+        ctx.moveTo(p[sideIdx[0]].x, p[sideIdx[0]].y);
+        ctx.lineTo(p[sideIdx[1]].x, p[sideIdx[1]].y);
+        ctx.lineTo(p[sideIdx[2]].x, p[sideIdx[2]].y);
+        ctx.lineTo(p[sideIdx[3]].x, p[sideIdx[3]].y);
+        ctx.closePath();
+        ctx.fill();
+        if (strokeColor) {
+          ctx.strokeStyle = strokeColor;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+
+      /**
+       * Top 3D Perspective Cell Cross-Section Showcase Row (y: 600..900px)
+       * Left: Liquid Electrolyte Cell with solvated Li+ ions & dendrite spike hazard
+       * Right: Dense Ceramic Solid-State Wafer with ballistic Li+ ion tunneling
+       */
+      function draw3DCellCrossSections(scene, sceneLocalT, t) {
+        const boxTop = 602;
+        const boxH = 298; // y: 602..900px
+        const yaw = Math.sin(t * 0.85) * 0.34;
+        const pitch = 0.32 + Math.cos(t * 0.65) * 0.06;
+
+        // =====================================================================
+        // LEFT 3D SHOWCASE: LITHIUM-ION LIQUID CELL (x: 133..504, center: 318.5)
+        // =====================================================================
+        {
+          const bx = ZONES.leftColLeft + 18;
+          const bw = ZONES.leftColW - 36; // 371px
+          const cx = ZONES.leftColCenter;
+          const cy = boxTop + boxH * 0.48;
+
+          const bounds = {
+            minX: bx + 16,
+            maxX: bx + bw - 16,
+            minY: boxTop + 14,
+            maxY: boxTop + boxH - 36
+          };
+
+          ctx.save();
+          ctx.fillStyle = PALETTE.leftCardInner;
+          roundRectPath(ctx, bx, boxTop, bw, boxH, 18);
+          ctx.fill();
+          ctx.strokeStyle =
+            scene.id === 2
+              ? 'rgba(245, 158, 11, 0.45)'
+              : 'rgba(56, 189, 248, 0.22)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          // Thermal heat glow in Scene 03
+          if (scene.id === 2) {
+            const heatPulse = 0.25 + 0.15 * Math.sin(t * 8);
+            const hGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, 145);
+            hGrad.addColorStop(0, `rgba(245, 158, 11, ${heatPulse})`);
+            hGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+            ctx.fillStyle = hGrad;
+            ctx.fillRect(bx, boxTop, bw, boxH);
+          }
+
+          // Bottom Anode Slab (Graphite / Copper)
+          draw3DSlab(cx, cy + 54, 185, 18, 130, yaw, pitch, bounds, '#334155', '#1e293b', '#0f172a', '#64748b');
+
+          // Middle Liquid Electrolyte Tank Volume (Translucent Sky-Blue / Amber in Scene 03)
+          const liqTop = scene.id === 2 ? 'rgba(245, 158, 11, 0.26)' : 'rgba(56, 189, 248, 0.24)';
+          const liqFront = scene.id === 2 ? 'rgba(245, 158, 11, 0.18)' : 'rgba(56, 189, 248, 0.16)';
+          const liqSide = scene.id === 2 ? 'rgba(217, 119, 6, 0.22)' : 'rgba(14, 165, 233, 0.22)';
+          const liqStroke = scene.id === 2 ? 'rgba(251, 191, 36, 0.6)' : 'rgba(56, 189, 248, 0.55)';
+          draw3DSlab(cx, cy + 2, 180, 68, 126, yaw, pitch, bounds, liqTop, liqFront, liqSide, liqStroke);
+
+          // Porous Polymer Separator Membrane Plane at cy + 2
+          draw3DSlab(
+            cx,
+            cy + 2,
+            178,
+            4,
+            124,
+            yaw,
+            pitch,
+            bounds,
+            'rgba(248, 250, 252, 0.35)',
+            'rgba(248, 250, 252, 0.25)',
+            'rgba(248, 250, 252, 0.2)',
+            null
+          );
+
+          // Jagged Amber Dendrite Spikes growing upward from Anode during Scene 02 & Scene 03
+          if (scene.id === 1 || scene.id === 2) {
+            const dendriteGrow =
+              scene.id === 1
+                ? easeOutCubic(clamp(sceneLocalT / 3.5, 0, 1))
+                : 1.0;
+            const spikes = [-48, -12, 34];
+            spikes.forEach((sx, sIdx) => {
+              const baseP = project3DInColumn(sx, 44, (sIdx - 1) * 24, cx, cy, yaw, pitch, bounds, 620);
+              const tipP = project3DInColumn(
+                sx + Math.sin(t * 4 + sIdx) * 4,
+                44 - 56 * dendriteGrow,
+                (sIdx - 1) * 24,
+                cx,
+                cy,
+                yaw,
+                pitch,
+                bounds,
+                620
+              );
+
+              ctx.save();
+              ctx.strokeStyle = PALETTE.amberBright;
+              ctx.shadowColor = PALETTE.amber;
+              ctx.shadowBlur = 10;
+              ctx.lineWidth = 3.5;
+              ctx.beginPath();
+              ctx.moveTo(baseP.x, baseP.y);
+              ctx.lineTo(lerp(baseP.x, tipP.x, 0.5) - 6, lerp(baseP.y, tipP.y, 0.5));
+              ctx.lineTo(tipP.x, tipP.y);
+              ctx.stroke();
+              ctx.restore();
+            });
+          }
+
+          // Solvated Li+ Ion Spheres drifting through liquid solvent (sluggish meandering path)
+          const ionCount = 6;
+          const ionSpeed = scene.id === 1 ? 0.55 : 0.35;
+          for (let i = 0; i < ionCount; i++) {
+            const phase = (t * ionSpeed + i / ionCount) % 1;
+            const ix3 = ((i % 3) - 1) * 48 + Math.sin(t * 2.5 + i * 1.7) * 14;
+            const iz3 = (Math.floor(i / 3) - 0.5) * 46;
+            const iy3 = lerp(34, -34, phase);
+            const p = project3DInColumn(ix3, iy3, iz3, cx, cy, yaw, pitch, bounds, 620);
+
+            ctx.save();
+            // Outer solvent shell halo
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 10 * p.scale, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Inner Li+ core
+            ctx.fillStyle = scene.id === 2 ? PALETTE.amberBright : PALETTE.sky;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 5 * p.scale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Top Cathode Slab (NMC Oxide)
+          draw3DSlab(cx, cy - 52, 185, 18, 130, yaw, pitch, bounds, '#0284c7', '#0369a1', '#075985', '#38bdf8');
+
+          // Bottom Caption Tag inside 3D Viewport
+          ctx.font = '700 13px "JetBrains Mono", monospace';
+          ctx.fillStyle = scene.id === 2 ? PALETTE.amberBright : PALETTE.sky;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const leftStatus =
+            scene.id === 1
+              ? '⚠ DENDRITE RISK · SOLVATED IONS'
+              : scene.id === 2
+              ? '⚠ 150°C THERMAL RUNAWAY RISK'
+              : 'POROUS SEPARATOR · BULKY';
+          drawFittedText(leftStatus, cx, boxTop + boxH - 18, bw - 20, 13, '700', '"JetBrains Mono", monospace');
+
+          ctx.restore();
+        }
+
+        // =====================================================================
+        // RIGHT 3D SHOWCASE: SOLID-STATE CERAMIC WAFER (x: 576..947, center: 761.5)
+        // =====================================================================
+        {
+          const bx = ZONES.rightColLeft + 18;
+          const bw = ZONES.rightColW - 36; // 371px
+          const cx = ZONES.rightColCenter;
+          const cy = boxTop + boxH * 0.48;
+
+          const bounds = {
+            minX: bx + 16,
+            maxX: bx + bw - 16,
+            minY: boxTop + 14,
+            maxY: boxTop + boxH - 36
+          };
+
+          ctx.save();
+          ctx.fillStyle = PALETTE.rightCardInner;
+          roundRectPath(ctx, bx, boxTop, bw, boxH, 18);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(16, 185, 129, 0.34)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          // Emerald aura behind dense solid-state wafer
+          const eGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, 145);
+          eGrad.addColorStop(0, 'rgba(16, 185, 129, 0.22)');
+          eGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+          ctx.fillStyle = eGrad;
+          ctx.fillRect(bx, boxTop, bw, boxH);
+
+          // Ultra-thin Pure Lithium-Metal Anode Foil (Bottom)
+          draw3DSlab(cx, cy + 36, 185, 12, 130, yaw, pitch, bounds, '#e879f9', '#c026d3', '#86198f', '#f5d0fe');
+
+          // Dense Crystalline Solid Ceramic-Garnet Electrolyte Wafer (Middle)
+          draw3DSlab(
+            cx,
+            cy + 4,
+            182,
+            40,
+            128,
+            yaw,
+            pitch,
+            bounds,
+            'rgba(52, 211, 153, 0.38)',
+            'rgba(16, 185, 129, 0.30)',
+            'rgba(5, 150, 105, 0.35)',
+            '#34d399'
+          );
+
+          // Ballistic Un-Solvated Li+ Ions tunneling in straight high-speed channels
+          const ionCount = 8;
+          const ionSpeed = scene.id === 1 ? 1.35 : 0.78;
+          for (let i = 0; i < ionCount; i++) {
+            const phase = (t * ionSpeed + i / ionCount) % 1;
+            const ix3 = ((i % 4) - 1.5) * 38;
+            const iz3 = (Math.floor(i / 4) - 0.5) * 44;
+            const iy3 = lerp(24, -24, phase);
+            const p = project3DInColumn(ix3, iy3, iz3, cx, cy + 4, yaw, pitch, bounds, 620);
+
+            ctx.save();
+            ctx.shadowColor = PALETTE.emeraldBright;
+            ctx.shadowBlur = 10;
+            ctx.fillStyle = PALETTE.emeraldBright;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 5.5 * p.scale, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 2.2 * p.scale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Top High-Capacity Cathode Layer
+          draw3DSlab(cx, cy - 30, 185, 18, 130, yaw, pitch, bounds, '#ff4d6d', '#e11d48', '#be123c', '#fda4af');
+
+          // Bottom Caption Tag inside 3D Viewport
+          ctx.fillStyle = PALETTE.emeraldBright;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          const rightStatus =
+            scene.id === 1
+              ? '✓ BALLISTIC LI+ TUNNELING · 3.1X'
+              : scene.id === 2
+              ? '✓ 400°C CERAMIC THERMAL SHIELD'
+              : 'ZERO LIQUID · 50% THINNER STACK';
+          drawFittedText(rightStatus, cx, boxTop + boxH - 18, bw - 20, 13, '700', '"JetBrains Mono", monospace');
+
+          ctx.restore();
+        }
+      }
+
+      // =========================================================================
+      // 6. SYNCHRONIZED FOUR-ROW COMPARISON METRICS & ANIMATED BARS
+      // =========================================================================
+
+      /**
+       * Custom vector icon renderer for each comparison metric row
+       */
+      function drawMetricIcon(type, cx, cy, color, t, isActive) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        const pulse = isActive ? 1 + Math.sin(t * 5) * 0.08 : 1;
+        ctx.scale(pulse, pulse);
+
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        if (type === 'battery') {
+          roundRectPath(ctx, -11, -7, 20, 14, 3);
+          ctx.stroke();
+          ctx.fillRect(10, -3, 3, 6);
+          ctx.fillRect(-8, -4, 14, 8);
+        } else if (type === 'bolt') {
+          ctx.beginPath();
+          ctx.moveTo(2, -11);
+          ctx.lineTo(-7, 1);
+          ctx.lineTo(0, 1);
+          ctx.lineTo(-2, 11);
+          ctx.lineTo(7, -1);
+          ctx.lineTo(0, -1);
+          ctx.closePath();
+          ctx.fill();
+        } else if (type === 'thermal') {
+          // Shield outline with flame/check accent
+          ctx.beginPath();
+          ctx.moveTo(0, -11);
+          ctx.lineTo(9, -7);
+          ctx.lineTo(9, 1);
+          ctx.quadraticCurveTo(9, 8, 0, 12);
+          ctx.quadraticCurveTo(-9, 8, -9, 1);
+          ctx.lineTo(-9, -7);
+          ctx.closePath();
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(0, 0, 3, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Cycle infinity / circular loop arrows
+          ctx.beginPath();
+          ctx.arc(0, 0, 9, -0.4, Math.PI * 1.35);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(7, -6);
+          ctx.lineTo(10, -2);
+          ctx.lineTo(5, -1);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      /**
+       * Renders all 4 synchronized comparison metric rows across both columns
+       * (Row 1: y=920-1085, Row 2: y=1100-1265, Row 3: y=1280-1445, Row 4: y=1460-1625)
+       */
+      function drawComparisonRows(scene, sceneLocalT, t) {
+        METRIC_ROWS.forEach((row) => {
+          const isSpotlight = scene.activeRow === row.id;
+          const isCompleted = scene.id > row.id;
+          const isFinalScene = scene.id === 3;
+
+          // Determine smooth spring-eased progress for this row
+          let progress = 0;
+          if (isCompleted) {
+            progress = 1.0;
+          } else if (isSpotlight) {
+            progress = easeOutCubic(clamp((sceneLocalT - 0.15) / 1.45, 0, 1));
+          } else {
+            progress = 0.15; // Subtle preview baseline before scene reaches this row
+          }
+
+          const rowH = row.yBottom - row.yTop; // 165px
+          const padX = 18;
+          const innerW = ZONES.leftColW - padX * 2; // 371px
+
+          // ===================================================================
+          // LEFT COLUMN METRIC CARD (LITHIUM-ION)
+          // ===================================================================
+          {
+            const rx = ZONES.leftColLeft + padX;
+            const ry = row.yTop;
+            const leftColor =
+              scene.id === 2 && row.id === 2
+                ? PALETTE.amberBright
+                : PALETTE.sky;
+
+            ctx.save();
+            ctx.fillStyle = isSpotlight ? 'rgba(18, 27, 48, 0.96)' : 'rgba(11, 16, 31, 0.84)';
+            roundRectPath(ctx, rx, ry, innerW, rowH, 18);
+            ctx.fill();
+
+            ctx.strokeStyle = isSpotlight
+              ? 'rgba(56, 189, 248, 0.55)'
+              : 'rgba(148, 163, 184, 0.15)';
+            ctx.lineWidth = isSpotlight ? 2.2 : 1.5;
+            ctx.stroke();
+
+            // Row Header: Icon + Metric Label
+            drawMetricIcon(row.iconType, rx + 24, ry + 28, leftColor, t, isSpotlight);
+
+            ctx.fillStyle = isSpotlight ? PALETTE.textPrimary : PALETTE.textMuted;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            drawFittedText(row.label, rx + 44, ry + 28, innerW - 60, 15, '800');
+
+            // Tabular Numeric Value Readout
+            const curVal = row.leftValueNum * progress;
+            ctx.fillStyle = leftColor;
+            drawFittedText(row.leftFormat(curVal), rx + 18, ry + 72, innerW - 36, 28, '900');
+
+            // Horizontal Comparison Bar Track with Tick Marks
+            const barX = rx + 18;
+            const barY = ry + 104;
+            const barW = innerW - 36; // 335px
+            const barH = 16;
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+            roundRectPath(ctx, barX, barY, barW, barH, 8);
+            ctx.fill();
+
+            const fillW = Math.max(12, barW * row.leftFill * progress);
+            const barGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
+            barGrad.addColorStop(0, '#0284c7');
+            barGrad.addColorStop(1, leftColor);
+
+            ctx.fillStyle = barGrad;
+            roundRectPath(ctx, barX, barY, fillW, barH, 8);
+            ctx.fill();
+
+            // Subtle scale tick lines
+            ctx.strokeStyle = 'rgba(8, 10, 20, 0.45)';
+            ctx.lineWidth = 1.5;
+            for (let tk = 1; tk <= 3; tk++) {
+              const tx = barX + (barW * tk) / 4;
+              ctx.beginPath();
+              ctx.moveTo(tx, barY);
+              ctx.lineTo(tx, barY + barH);
+              ctx.stroke();
+            }
+
+            // Concise sub-note
+            ctx.fillStyle = PALETTE.textDim;
+            drawFittedText(row.leftSub, rx + 18, ry + 141, innerW - 36, 14, '600');
+
+            ctx.restore();
+          }
+
+          // ===================================================================
+          // RIGHT COLUMN METRIC CARD (SOLID-STATE)
+          // ===================================================================
+          {
+            const rx = ZONES.rightColLeft + padX;
+            const ry = row.yTop;
+            const showWinnerBadge = (isSpotlight && progress > 0.72) || isCompleted || isFinalScene;
+
+            ctx.save();
+            ctx.fillStyle = isSpotlight ? 'rgba(22, 24, 52, 0.98)' : 'rgba(12, 13, 30, 0.86)';
+            roundRectPath(ctx, rx, ry, innerW, rowH, 18);
+            ctx.fill();
+
+            ctx.strokeStyle = isSpotlight
+              ? 'rgba(16, 185, 129, 0.72)'
+              : isCompleted
+              ? 'rgba(16, 185, 129, 0.32)'
+              : 'rgba(148, 163, 184, 0.15)';
+            ctx.lineWidth = isSpotlight ? 2.5 : 1.5;
+            ctx.stroke();
+
+            // Row Header: Icon + Metric Label + Winner Checkmark Pill
+            drawMetricIcon(row.iconType, rx + 24, ry + 28, PALETTE.emeraldBright, t, isSpotlight);
+
+            const badgeSpace = showWinnerBadge ? 64 : 16;
+            ctx.fillStyle = isSpotlight ? PALETTE.textPrimary : PALETTE.textMuted;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            drawFittedText(row.label, rx + 44, ry + 28, innerW - 44 - badgeSpace, 15, '800');
+
+            if (showWinnerBadge) {
+              const bw = 48;
+              const bh = 22;
+              const bx = rx + innerW - bw - 14;
+              const by = ry + 17;
+              ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+              roundRectPath(ctx, bx, by, bw, bh, 11);
+              ctx.fill();
+              ctx.strokeStyle = PALETTE.emeraldBright;
+              ctx.lineWidth = 1.5;
+              ctx.stroke();
+
+              ctx.fillStyle = PALETTE.emeraldBright;
+              ctx.textAlign = 'center';
+              ctx.font = '800 11px "JetBrains Mono", monospace';
+              ctx.fillText('✓ WIN', bx + bw / 2, by + bh / 2 + 0.5);
+              ctx.textAlign = 'left';
+            }
+
+            // Tabular Numeric Value Readout
+            const curVal = row.rightValueNum * progress;
+            ctx.fillStyle = PALETTE.emeraldBright;
+            drawFittedText(row.rightFormat(curVal), rx + 18, ry + 72, innerW - 36, 28, '900');
+
+            // Horizontal Comparison Bar Track with Gradient Fill
+            const barX = rx + 18;
+            const barY = ry + 104;
+            const barW = innerW - 36; // 335px
+            const barH = 16;
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+            roundRectPath(ctx, barX, barY, barW, barH, 8);
+            ctx.fill();
+
+            const fillW = Math.max(12, barW * row.rightFill * progress);
+            const barGrad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
+            barGrad.addColorStop(0.0, PALETTE.coral);
+            barGrad.addColorStop(0.45, PALETTE.emerald);
+            barGrad.addColorStop(1.0, PALETTE.emeraldBright);
+
+            ctx.save();
+            if (isSpotlight) {
+              ctx.shadowColor = PALETTE.emeraldBright;
+              ctx.shadowBlur = 12;
+            }
+            ctx.fillStyle = barGrad;
+            roundRectPath(ctx, barX, barY, fillW, barH, 8);
+            ctx.fill();
+            ctx.restore();
+
+            // Subtle scale tick lines
+            ctx.strokeStyle = 'rgba(8, 10, 20, 0.45)';
+            ctx.lineWidth = 1.5;
+            for (let tk = 1; tk <= 3; tk++) {
+              const tx = barX + (barW * tk) / 4;
+              ctx.beginPath();
+              ctx.moveTo(tx, barY);
+              ctx.lineTo(tx, barY + barH);
+              ctx.stroke();
+            }
+
+            // Concise sub-note
+            ctx.fillStyle = isSpotlight ? '#a7f3d0' : PALETTE.textMuted;
+            drawFittedText(row.rightSub, rx + 18, ry + 141, innerW - 36, 14, '600');
+
+            ctx.restore();
+          }
+        });
+      }
+
+      // =========================================================================
+      // 7. BOLD CENTER DIVIDER & 3D-TILTING "VS" MEDALLION (x: 540px)
+      // =========================================================================
+      function drawCenterDividerAndVS(scene, sceneLocalT, t) {
+        const cx = ZONES.centerX; // 540px
+        const top = ZONES.stageTop;
+        const bottom = ZONES.stageBottom;
+
+        // Smooth vertical glide of the "VS" medallion to align with the active comparison row
+        const prevScene = SCENES[(scene.id + SCENES.length - 1) % SCENES.length];
+        const glideT = easeInOutCubic(clamp(sceneLocalT / 0.75, 0, 1));
+        const vsY = lerp(prevScene.vsTargetY, scene.vsTargetY, glideT);
+
+        ctx.save();
+
+        // 1. Glowing vertical gradient center seam (x = 540px)
+        const seamGrad = ctx.createLinearGradient(0, top, 0, bottom);
+        seamGrad.addColorStop(0.0, PALETTE.cyan);
+        seamGrad.addColorStop(0.5, PALETTE.coral);
+        seamGrad.addColorStop(1.0, PALETTE.emerald);
+
+        ctx.strokeStyle = seamGrad;
+        ctx.shadowColor = PALETTE.cyan;
+        ctx.shadowBlur = 12;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(cx, top + 8);
+        ctx.lineTo(cx, bottom - 8);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Animated energy pulse nodes traveling along the center divider
+        for (let p = 0; p < 3; p++) {
+          const phase = (t * 0.45 + p / 3) % 1;
+          const py = lerp(top + 24, bottom - 24, phase);
+          ctx.fillStyle = p % 2 === 0 ? PALETTE.cyan : PALETTE.emeraldBright;
+          ctx.beginPath();
+          ctx.arc(cx, py, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 2. 3D-Tilting Central "VS" Medallion at (540, vsY)
+        const tiltScaleX = 0.92 + Math.cos(t * 2.6) * 0.08;
+        const pulseGlow = 14 + Math.sin(t * 4.5) * 6;
+
+        ctx.translate(cx, vsY);
+        ctx.scale(tiltScaleX, 1);
+
+        // Outer neon ring
+        ctx.save();
+        ctx.shadowColor = PALETTE.coral;
+        ctx.shadowBlur = pulseGlow;
+        ctx.fillStyle = '#090c18';
+        ctx.beginPath();
+        ctx.arc(0, 0, 34, 0, Math.PI * 2);
+        ctx.fill();
+
+        const ringGrad = ctx.createLinearGradient(-34, -34, 34, 34);
+        ringGrad.addColorStop(0, PALETTE.cyan);
+        ringGrad.addColorStop(0.5, PALETTE.coral);
+        ringGrad.addColorStop(1, PALETTE.emeraldBright);
+
+        ctx.strokeStyle = ringGrad;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+        ctx.restore();
+
+        // Inner medallion face
+        ctx.fillStyle = '#14182e';
+        ctx.beginPath();
+        ctx.arc(0, 0, 27, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = '900 20px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('VS', 0, 1);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. SLEEK BOTTOM STATUS LEGEND BAR (y: 1675..1730px, x: 115..965px)
+      // =========================================================================
+      function drawBottomLegendBar(scene, sceneLocalT) {
+        const x = ZONES.legendLeft;
+        const y = ZONES.legendTop;
+        const w = ZONES.legendRight - ZONES.legendLeft; // 850px
+        const h = ZONES.legendBottom - ZONES.legendTop; // 55px
+
+        const enter = easeOutCubic(clamp(sceneLocalT / 0.35, 0, 1));
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(16, 23, 42, 0.92)';
+        roundRectPath(ctx, x, y, w, h, 16);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.globalAlpha = enter;
+
+        // Left status indicator dot + text
+        ctx.fillStyle = PALETTE.emeraldBright;
+        ctx.beginPath();
+        ctx.arc(x + 22, y + h / 2, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        drawFittedText(scene.legendStatus, x + 38, y + h / 2, 470, 15, '700', '"JetBrains Mono", monospace');
+
+        // Right advantage pill badge
+        const badgeW = 285;
+        const badgeH = 34;
+        const bx = x + w - badgeW - 12;
+        const by = y + (h - badgeH) / 2;
+
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.18)';
+        roundRectPath(ctx, bx, by, badgeW, badgeH, 12);
+        ctx.fill();
+
+        ctx.strokeStyle = PALETTE.emerald;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = PALETTE.emeraldBright;
+        ctx.textAlign = 'center';
+        drawFittedText(scene.legendBadge, bx + badgeW / 2, by + badgeH / 2, badgeW - 18, 14, '800', '"JetBrains Mono", monospace');
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. SUBTLE PAUSE INDICATOR (CANVAS-DRAWN, ZERO HTML BUTTONS)
+      // =========================================================================
+      function drawPausedOverlay() {
+        if (isPlaying) return;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(8, 10, 20, 0.92)';
+        roundRectPath(ctx, VIRTUAL_W / 2 - 155, 1755, 310, 52, 26);
+        ctx.fill();
+
+        ctx.strokeStyle = PALETTE.cyan;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.font = '800 19px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED · TAP TO RESUME', VIRTUAL_W / 2, 1781);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. MASTER FRAME RENDERER & DETERMINISTIC ANIMATION LOOP
+      // =========================================================================
+      function getCurrentScene(t) {
+        const wrapped = ((t % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
+        const idx = Math.min(SCENES.length - 1, Math.floor(wrapped / SCENE_DURATION));
+        const scene = SCENES[idx];
+        return {
+          scene,
+          localT: wrapped - scene.start,
+          wrapped
+        };
+      }
+
+      function renderFrame(t) {
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const { scene, localT, wrapped } = getCurrentScene(t);
+
+        // 1. Dark slate-indigo studio surround (#080A14)
+        drawStudioBackdrop(wrapped);
+
+        // 2. Top multi-stop progress hairline (y: 0..4px)
+        drawTopProgressBar(wrapped);
+
+        // 3. Top Topic Name & Scene Header (y: 52..146px, x: 96..984px)
+        drawTopHeader(scene, localT);
+
+        // 4. Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px, x: 96..984px)
+        drawKaraokeSubtitles(scene, localT);
+
+        // 5. Split-Screen Two-Column Comparison Stage (y: 495..1650px, x: 115..965px)
+        drawSplitColumnCards(scene, wrapped);
+        draw3DCellCrossSections(scene, localT, wrapped);
+        drawComparisonRows(scene, localT, wrapped);
+        drawCenterDividerAndVS(scene, localT, wrapped);
+
+        // 6. Sleek bottom status legend bar (y: 1675..1730px, x: 115..965px)
+        drawBottomLegendBar(scene, localT);
+
+        // 7. Subtle pause indicator if paused
+        drawPausedOverlay();
+
+        ctx.restore();
+      }
+
+      function animate(timestamp) {
+        try {
+          if (lastTimestamp === null) {
+            lastTimestamp = timestamp;
+          }
+          const dt = Math.min(0.1, Math.max(0, (timestamp - lastTimestamp) / 1000));
+          lastTimestamp = timestamp;
+
+          if (isPlaying) {
+            simTime = (simTime + dt) % LOOP_DURATION;
+          }
+
+          renderFrame(simTime);
+        } catch (err) {
+          console.error('Animation loop error:', err);
+        }
+        requestAnimationFrame(animate);
+      }
+
+      window.onload = function () {
+        resizeCanvas();
+        renderFrame(0);
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>

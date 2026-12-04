@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bioluminescent Ocean Zones — Dark Studio Painterly Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0D0C0B;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    #stage-wrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 42%, #1C1917 0%, #110F0E 58%, #090807 100%);
+      overflow: hidden;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="reel-canvas" aria-label="Bioluminescent Ocean Zones Dark Studio Split-Screen Painterly Motion Graphics Reel"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL 9:16 RESOLUTION & 30-SECOND TIMELINE CONFIGURATION
+      // =========================================================================
+      const LOGICAL_WIDTH = 1080;
+      const LOGICAL_HEIGHT = 1920;
+      const DURATION = 30.0; // 5 scenes x 6.0s each
+
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // Playback state (zero buttons in DOM; click/tap canvas toggles silently)
+      let isPlaying = true;
+      let currentTime = 0.0;
+      let lastTimestamp = null;
+      let pauseToastAlpha = 0.0;
+
+      // Dark warm-charcoal studio palette + vibrant bioluminescent watercolor accents
+      const PALETTE = {
+        bgCenter: '#181615',
+        bgMid: '#12100F',
+        bgEdge: '#0D0C0B',
+        white: '#FFFFFF',
+        warmSilver: '#CBD5E1',
+        mutedSilver: '#94A3B8',
+        dimSilver: '#64748B',
+        teal: '#14B8A6',
+        cyan: '#22D3EE',
+        cerulean: '#0284C7',
+        cobalt: '#1D4ED8',
+        indigo: '#312E81',
+        violet: '#8B5CF6',
+        magenta: '#EC4899',
+        coral: '#FB7185',
+        amber: '#F59E0B',
+        gold: '#FACC15',
+        emerald: '#10B981',
+        karaokeGold: '#FACC15',
+        karaokeCyan: '#38BDF8'
+      };
+
+      // 10 Bioluminescent Ocean Species & Depth Layers (Left Column Index 1) to 10))
+      const SPECIES_INDEX = [
+        { num: '1)', name: 'Comb Jelly Pulse', depth: '200m · Mesopelagic', accent: PALETTE.cyan, scene: 0 },
+        { num: '2)', name: 'Lanternfish Array', depth: '350m · Twilight Zone', accent: PALETTE.teal, scene: 0 },
+        { num: '3)', name: 'Atolla Crown Flash', depth: '600m · Midwater Alarm', accent: PALETTE.coral, scene: 1 },
+        { num: '4)', name: 'Vampire Squid Ink', depth: '800m · Oxygen Minimum', accent: PALETTE.cyan, scene: 1 },
+        { num: '5)', name: 'Anglerfish Lure', depth: '1,200m · Bathypelagic', accent: PALETTE.amber, scene: 2 },
+        { num: '6)', name: 'Siphonophore Chain', depth: '1,600m · Colonial Drift', accent: PALETTE.emerald, scene: 2 },
+        { num: '7)', name: 'Deep Sea Hatchetfish', depth: '1,900m · Photophore Bellies', accent: PALETTE.violet, scene: 3 },
+        { num: '8)', name: 'Midwater Tomopteris', depth: '2,200m · Golden Sparks', accent: PALETTE.gold, scene: 3 },
+        { num: '9)', name: 'Glass Squid Cloaking', depth: '2,800m · Optical Stealth', accent: PALETTE.magenta, scene: 4 },
+        { num: '10)', name: 'Hadal Snailfish', depth: '6,500m · Trench Basin', accent: PALETTE.teal, scene: 4 }
+      ];
+
+      // 5 Timeline-Synchronized Scenes (6.0s each = 30.0s total)
+      const SCENES = [
+        {
+          id: 0,
+          start: 0.0,
+          end: 6.0,
+          headerLabel: 'Scene 01 · Twilight Photons',
+          depthBadge: '200M – 400M · DYSPHOTIC',
+          accent: PALETTE.cyan,
+          secondaryAccent: PALETTE.teal,
+          pillColor: PALETTE.karaokeCyan,
+          items: [0, 1],
+          tiltX: -0.04,
+          tiltY: 0.05,
+          zoom: 1.0,
+          subtitleLines: [
+            'Sunlight fades fast below two hundred meters',
+            'where living light begins.'
+          ]
+        },
+        {
+          id: 1,
+          start: 6.0,
+          end: 12.0,
+          headerLabel: 'Scene 02 · Counter-Illumination',
+          depthBadge: '500M – 900M · COUNTER-GLOW',
+          accent: PALETTE.coral,
+          secondaryAccent: PALETTE.cyan,
+          pillColor: PALETTE.karaokeGold,
+          items: [2, 3],
+          tiltX: 0.05,
+          tiltY: -0.06,
+          zoom: 1.04,
+          subtitleLines: [
+            'Lanternfish match faint ocean glow above',
+            'hiding their silhouette below.'
+          ]
+        },
+        {
+          id: 2,
+          start: 12.0,
+          end: 18.0,
+          headerLabel: 'Scene 03 · Midnight Ambush',
+          depthBadge: '1,000M – 1,800M · BATHYPELAGIC',
+          accent: PALETTE.amber,
+          secondaryAccent: PALETTE.emerald,
+          pillColor: PALETTE.karaokeGold,
+          items: [4, 5],
+          tiltX: -0.05,
+          tiltY: -0.04,
+          zoom: 1.07,
+          subtitleLines: [
+            'At one thousand meters pitch darkness rules',
+            'and glowing lures hunt.'
+          ]
+        },
+        {
+          id: 3,
+          start: 18.0,
+          end: 24.0,
+          headerLabel: 'Scene 04 · Stealth & Decoys',
+          depthBadge: '1,900M – 2,500M · DECOY BURST',
+          accent: PALETTE.violet,
+          secondaryAccent: PALETTE.magenta,
+          pillColor: PALETTE.karaokeCyan,
+          items: [6, 7],
+          tiltX: 0.04,
+          tiltY: 0.06,
+          zoom: 1.05,
+          subtitleLines: [
+            'Sparkling cloud bursts blind predators while',
+            'glass bodies vanish clean.'
+          ]
+        },
+        {
+          id: 4,
+          start: 24.0,
+          end: 30.0,
+          headerLabel: 'Scene 05 · Abyssal Equilibrium',
+          depthBadge: '2,800M – 6,500M · ABYSSAL WEB',
+          accent: PALETTE.emerald,
+          secondaryAccent: PALETTE.gold,
+          pillColor: PALETTE.karaokeGold,
+          items: [8, 9],
+          tiltX: 0.0,
+          tiltY: 0.0,
+          zoom: 1.0,
+          subtitleLines: [
+            'Ninety percent of deep ocean life',
+            'speaks in living light.'
+          ]
+        }
+      ];
+
+      // =========================================================================
+      // 2. MATH, SPRING & COLOR UTILITIES
+      // =========================================================================
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - c, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      }
+
+      function springValue(t, omega = 12, zeta = 0.74) {
+        if (t <= 0) return 0;
+        if (t >= 1) return 1;
+        const dampedFreq = omega * Math.sqrt(Math.max(0.05, 1 - zeta * zeta));
+        const envelope = Math.exp(-zeta * omega * t);
+        const osc = Math.cos(dampedFreq * t) + ((zeta * omega) / dampedFreq) * Math.sin(dampedFreq * t);
+        const settled = Math.exp(-zeta * omega);
+        return clamp((1 - envelope * osc) / (1 - settled * 0.92), 0, 1.08);
+      }
+
+      function hexToRgba(hex, alpha) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        const r = (num >> 16) & 255;
+        const g = (num >> 8) & 255;
+        const b = num & 255;
+        return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
+      }
+
+      // Deterministic PRNG so offscreen watercolor washes & particles are 100% consistent
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // =========================================================================
+      // 3. OFF-SCREEN PROCEDURAL WATERCOLOR PAPER & PIGMENT TEXTURE GENERATOR
+      // =========================================================================
+      const CARD_BOUNDS = {
+        x: 540,
+        y: 515,
+        w: 984 - 540, // 444px
+        h: 1620 - 515, // 1105px
+        radius: 32
+      };
+
+      const offscreenTextures = {
+        paperGrain: null,
+        sceneWashes: []
+      };
+
+      function buildProceduralWatercolorTextures() {
+        try {
+          const w = CARD_BOUNDS.w;
+          const h = CARD_BOUNDS.h;
+
+          // A. Cold-press watercolor paper tooth & studio film grain overlay
+          const grainCanvas = document.createElement('canvas');
+          grainCanvas.width = w;
+          grainCanvas.height = h;
+          const gCtx = grainCanvas.getContext('2d');
+          const imgData = gCtx.createImageData(w, h);
+          const data = imgData.data;
+          const randGrain = mulberry32(90210);
+
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const idx = (y * w + x) * 4;
+              // Multi-frequency organic paper fiber noise
+              const n1 = randGrain();
+              const wave = Math.sin(x * 0.085) * Math.cos(y * 0.085) * 0.5 + 0.5;
+              const fiber = Math.sin((x + y * 0.6) * 0.21) * 0.5 + 0.5;
+              const lum = Math.round(160 + (n1 * 0.55 + wave * 0.25 + fiber * 0.20) * 95);
+              data[idx] = lum;
+              data[idx + 1] = lum;
+              data[idx + 2] = Math.min(255, lum + 8);
+              data[idx + 3] = 28; // Subtle tactile tooth
+            }
+          }
+          gCtx.putImageData(imgData, 0, 0);
+          offscreenTextures.paperGrain = grainCanvas;
+
+          // B. Five rich layered watercolor wash canvases (one tailored per scene)
+          const sceneWashPalettes = [
+            // Scene 01: Cerulean -> Cobalt -> Luminous Cyan-Teal blooms
+            {
+              baseTop: '#082F49',
+              baseMid: '#0C4A6E',
+              baseBot: '#091E3A',
+              pigments: ['#0284C7', '#06B6D4', '#1D4ED8', '#14B8A6', '#38BDF8']
+            },
+            // Scene 02: Deep Indigo -> Midnight Cobalt -> Crimson-Coral & Cyan counter-glow
+            {
+              baseTop: '#0F172A',
+              baseMid: '#1E1B4B',
+              baseBot: '#090D1E',
+              pigments: ['#1E3A8A', '#FB7185', '#06B6D4', '#312E81', '#22D3EE']
+            },
+            // Scene 03: Abyssal Ink -> Emerald & Warm Amber-Gold wet blooms
+            {
+              baseTop: '#071318',
+              baseMid: '#0A1F24',
+              baseBot: '#050A0E',
+              pigments: ['#065F46', '#F59E0B', '#10B981', '#D97706', '#047857']
+            },
+            // Scene 04: Royal Violet -> Magenta & Electric Gold-Cyan cloud washes
+            {
+              baseTop: '#160D2B',
+              baseMid: '#241042',
+              baseBot: '#0B0718',
+              pigments: ['#7C3AED', '#EC4899', '#8B5CF6', '#38BDF8', '#FACC15']
+            },
+            // Scene 05: Full Multi-Hue Abyssal Bioluminescent Watercolor Tapestry
+            {
+              baseTop: '#081826',
+              baseMid: '#131636',
+              baseBot: '#060A14',
+              pigments: ['#06B6D4', '#8B5CF6', '#10B981', '#EC4899', '#F59E0B']
+            }
+          ];
+
+          sceneWashPalettes.forEach((cfg, sIdx) => {
+            const washCanvas = document.createElement('canvas');
+            washCanvas.width = w;
+            washCanvas.height = h;
+            const wCtx = washCanvas.getContext('2d');
+            const rand = mulberry32(4100 + sIdx * 777);
+
+            // Base wet watercolor ground gradient
+            const baseGrad = wCtx.createLinearGradient(0, 0, w * 0.3, h);
+            baseGrad.addColorStop(0, cfg.baseTop);
+            baseGrad.addColorStop(0.52, cfg.baseMid);
+            baseGrad.addColorStop(1, cfg.baseBot);
+            wCtx.fillStyle = baseGrad;
+            wCtx.fillRect(0, 0, w, h);
+
+            // Layered wet-on-wet pigment blooms with feathered edges & pigment granulation rings
+            wCtx.save();
+            wCtx.globalCompositeOperation = 'screen';
+            for (let b = 0; b < 34; b++) {
+              const bx = rand() * w;
+              const by = rand() * h;
+              const rx = 70 + rand() * 190;
+              const ry = 90 + rand() * 240;
+              const rot = rand() * Math.PI * 2;
+              const color = cfg.pigments[b % cfg.pigments.length];
+              const alpha = 0.06 + rand() * 0.11;
+
+              wCtx.save();
+              wCtx.translate(bx, by);
+              wCtx.rotate(rot);
+              wCtx.scale(1, ry / rx);
+
+              const radGrad = wCtx.createRadialGradient(0, 0, rx * 0.08, 0, 0, rx);
+              radGrad.addColorStop(0.0, hexToRgba(color, alpha * 1.15));
+              radGrad.addColorStop(0.62, hexToRgba(color, alpha * 0.72));
+              // Watercolor drying edge ("backrun" pigment rim)
+              radGrad.addColorStop(0.86, hexToRgba(color, alpha * 1.25));
+              radGrad.addColorStop(1.0, hexToRgba(color, 0));
+
+              wCtx.fillStyle = radGrad;
+              wCtx.beginPath();
+              // Organic slightly irregular pigment blob perimeter
+              const lobes = 14;
+              for (let l = 0; l <= lobes; l++) {
+                const ang = (l / lobes) * Math.PI * 2;
+                const wobble = 0.84 + 0.24 * Math.sin(ang * 3 + b) * Math.cos(ang * 2 - sIdx);
+                const px = Math.cos(ang) * rx * wobble;
+                const py = Math.sin(ang) * rx * wobble;
+                if (l === 0) wCtx.moveTo(px, py);
+                else wCtx.lineTo(px, py);
+              }
+              wCtx.closePath();
+              wCtx.fill();
+              wCtx.restore();
+            }
+            wCtx.restore();
+
+            // Soft organic watercolor brush wash strokes across canvas
+            wCtx.save();
+            wCtx.globalCompositeOperation = 'lighter';
+            for (let s = 0; s < 16; s++) {
+              const sx = rand() * w;
+              const sy = rand() * h;
+              const ex = sx + (rand() - 0.5) * 260;
+              const ey = sy + 140 + rand() * 260;
+              const cx1 = (sx + ex) * 0.5 + (rand() - 0.5) * 180;
+              const cy1 = (sy + ey) * 0.5;
+              const col = cfg.pigments[(s + 1) % cfg.pigments.length];
+
+              wCtx.strokeStyle = hexToRgba(col, 0.075);
+              wCtx.lineWidth = 28 + rand() * 52;
+              wCtx.lineCap = 'round';
+              wCtx.beginPath();
+              wCtx.moveTo(sx, sy);
+              wCtx.quadraticCurveTo(cx1, cy1, ex, ey);
+              wCtx.stroke();
+            }
+            wCtx.restore();
+
+            offscreenTextures.sceneWashes.push(washCanvas);
+          });
+        } catch (err) {
+          // Graceful fallback if offscreen creation fails
+        }
+      }
+
+      buildProceduralWatercolorTextures();
+
+      // =========================================================================
+      // 4. RESPONSIVE 9:16 CANVAS SCALING & DPR HANDLING
+      // =========================================================================
+      let viewTransform = { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
+
+      function resizeCanvas() {
+        try {
+          const dpr = clamp(window.devicePixelRatio || 1, 1, 3);
+          const rect = canvas.getBoundingClientRect();
+          const cssW = Math.max(1, rect.width || window.innerWidth);
+          const cssH = Math.max(1, rect.height || window.innerHeight);
+
+          canvas.width = Math.round(cssW * dpr);
+          canvas.height = Math.round(cssH * dpr);
+
+          const scaleX = cssW / LOGICAL_WIDTH;
+          const scaleY = cssH / LOGICAL_HEIGHT;
+          const scale = Math.min(scaleX, scaleY);
+
+          const scaledW = LOGICAL_WIDTH * scale;
+          const scaledH = LOGICAL_HEIGHT * scale;
+
+          viewTransform = {
+            scale: scale * dpr,
+            offsetX: ((cssW - scaledW) * 0.5) * dpr,
+            offsetY: ((cssH - scaledH) * 0.5) * dpr,
+            dpr
+          };
+        } catch (err) {
+          viewTransform = { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas, { passive: true });
+      resizeCanvas();
+
+      // Tap / Click anywhere toggles play/pause silently (zero buttons anywhere)
+      canvas.addEventListener('click', function () {
+        isPlaying = !isPlaying;
+        pauseToastAlpha = 1.0;
+        if (isPlaying) {
+          lastTimestamp = null;
+        }
+      });
+
+      // =========================================================================
+      // 5. VECTOR GEOMETRY & TYPOGRAPHY HELPERS
+      // =========================================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        const radius = Math.max(0, Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5));
+        c.beginPath();
+        c.moveTo(x + radius, y);
+        c.arcTo(x + w, y, x + w, y + h, radius);
+        c.arcTo(x + w, y + h, x, y + h, radius);
+        c.arcTo(x, y + h, x, y, radius);
+        c.arcTo(x, y, x + w, y, radius);
+        c.closePath();
+      }
+
+      function fillRoundRect(c, x, y, w, h, r, fillStyle) {
+        roundRectPath(c, x, y, w, h, r);
+        c.fillStyle = fillStyle;
+        c.fill();
+      }
+
+      function strokeRoundRect(c, x, y, w, h, r, strokeStyle, lineWidth = 2) {
+        roundRectPath(c, x, y, w, h, r);
+        c.strokeStyle = strokeStyle;
+        c.lineWidth = lineWidth;
+        c.stroke();
+      }
+
+      function drawFittedSingleLine(c, text, x, y, maxWidth, startSize, minSize, weight, family = 'Inter, sans-serif', color = PALETTE.white, align = 'left', baseline = 'top') {
+        let size = startSize;
+        c.textAlign = align;
+        c.textBaseline = baseline;
+        while (size > minSize) {
+          c.font = `${weight} ${size}px ${family}`;
+          if (c.measureText(text).width <= maxWidth) break;
+          size -= 1;
+        }
+        c.font = `${weight} ${size}px ${family}`;
+        c.fillStyle = color;
+        c.fillText(text, x, y);
+        return size;
+      }
+
+      // =========================================================================
+      // 6. MASTER TIMELINE STATE ENGINE (5 SCENES x 6.0s = 30.0s)
+      // =========================================================================
+      function getTimelineState(t) {
+        const clampedT = clamp(t, 0, DURATION);
+        let sceneIndex = SCENES.findIndex((s) => clampedT >= s.start && clampedT < s.end);
+        if (sceneIndex === -1) sceneIndex = SCENES.length - 1;
+
+        const scene = SCENES[sceneIndex];
+        const sceneDuration = scene.end - scene.start;
+        const sceneElapsed = clampedT - scene.start;
+        const sceneProgress = clamp(sceneElapsed / sceneDuration, 0, 1);
+
+        // Transition progress for scene entry & previous scene crossfade
+        const transitionBlend = sceneIndex === 0
+          ? easeOutCubic(clamp(sceneElapsed / 0.75, 0, 1))
+          : easeInOutCubic(clamp(sceneElapsed / 0.65, 0, 1));
+
+        // 2 items highlighted sequentially per 6.0s scene (first item: 0..3s, second item: 3..6s)
+        const subSlot = sceneElapsed < 3.0 ? 0 : 1;
+        const activeSpeciesIndex = scene.items[subSlot];
+        const itemLocalT = clamp((sceneElapsed - subSlot * 3.0) / 3.0, 0, 1);
+
+        // Flattened words across the 2 subtitle lines for deterministic karaoke sweep
+        const line0Words = scene.subtitleLines[0].split(/\s+/).filter(Boolean);
+        const line1Words = scene.subtitleLines[1].split(/\s+/).filter(Boolean);
+        const totalWords = line0Words.length + line1Words.length;
+
+        // Sweep across words during [0.15s .. 5.65s] of each 6.0s scene
+        const sweepT = clamp((sceneElapsed - 0.15) / (sceneDuration - 0.45), 0, 0.9999);
+        const globalWordFloat = sweepT * totalWords;
+        const activeWordGlobalIndex = Math.min(totalWords - 1, Math.floor(globalWordFloat));
+        const activeWordLocalT = clamp(globalWordFloat - activeWordGlobalIndex, 0, 1);
+
+        return {
+          time: clampedT,
+          progress: clampedT / DURATION,
+          sceneIndex,
+          scene,
+          sceneElapsed,
+          sceneProgress,
+          transitionBlend,
+          activeSpeciesIndex,
+          itemLocalT,
+          line0Words,
+          line1Words,
+          totalWords,
+          activeWordGlobalIndex,
+          activeWordLocalT
+        };
+      }
+
+      // =========================================================================
+      // 7. DARK WARM-CHARCOAL VIGNETTE STUDIO BACKDROP
+      // =========================================================================
+      function drawDarkStudioBackdrop(c, state) {
+        // Warm-charcoal vignette (#181615 center to #0D0C0B edges)
+        const vig = c.createRadialGradient(540, 980, 90, 540, 980, 1180);
+        vig.addColorStop(0.0, PALETTE.bgCenter);
+        vig.addColorStop(0.55, PALETTE.bgMid);
+        vig.addColorStop(1.0, PALETTE.bgEdge);
+        c.fillStyle = vig;
+        c.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // Soft warm studio rim light behind the split-screen stage (centered around y = 1050)
+        const rimX = 680 + Math.sin(state.time * 0.45) * 36;
+        const rimY = 1050;
+        const rimGrad = c.createRadialGradient(rimX, rimY, 30, rimX, rimY, 540);
+        rimGrad.addColorStop(0.0, hexToRgba(state.scene.accent, 0.15));
+        rimGrad.addColorStop(0.45, hexToRgba(state.scene.secondaryAccent, 0.06));
+        rimGrad.addColorStop(1.0, 'rgba(13, 12, 11, 0)');
+        c.fillStyle = rimGrad;
+        c.fillRect(0, 440, LOGICAL_WIDTH, 1320);
+
+        // Subtle warm charcoal horizontal studio horizon rule
+        c.save();
+        const lineGrad = c.createLinearGradient(96, 462, 984, 462);
+        lineGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+        lineGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.10)');
+        lineGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        c.strokeStyle = lineGrad;
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.moveTo(96, 462);
+        c.lineTo(984, 462);
+        c.stroke();
+        c.restore();
+      }
+
+      // =========================================================================
+      // 8. TOP PROGRESS HAIRLINE (y: 0–4px) & HEADER ZONE (y: 52–146px)
+      // =========================================================================
+      function drawTopProgressHairline(c, state) {
+        c.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        c.fillRect(0, 0, LOGICAL_WIDTH, 4);
+
+        const activeW = Math.max(0, LOGICAL_WIDTH * state.progress);
+        if (activeW > 0) {
+          const grad = c.createLinearGradient(0, 0, LOGICAL_WIDTH, 0);
+          grad.addColorStop(0.00, PALETTE.teal);
+          grad.addColorStop(0.32, PALETTE.cyan);
+          grad.addColorStop(0.65, PALETTE.amber);
+          grad.addColorStop(1.00, PALETTE.coral);
+
+          c.fillStyle = grad;
+          c.fillRect(0, 0, activeW, 4);
+
+          c.save();
+          c.shadowColor = state.scene.accent;
+          c.shadowBlur = 12;
+          c.fillStyle = '#FFFFFF';
+          c.beginPath();
+          c.arc(activeW, 2, 3.2, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+        }
+      }
+
+      // Crisp vector studio icon badges flanking the header (strictly inside x: 96–984)
+      function drawWaveIconBadge(c, cx, cy, accent) {
+        c.save();
+        fillRoundRect(c, cx - 21, cy - 21, 42, 42, 12, 'rgba(255, 255, 255, 0.06)');
+        strokeRoundRect(c, cx - 21, cy - 21, 42, 42, 12, hexToRgba(accent, 0.55), 1.5);
+
+        c.strokeStyle = accent;
+        c.lineWidth = 2.4;
+        c.lineCap = 'round';
+        for (let row = -1; row <= 1; row += 2) {
+          const yOff = row * 4.5;
+          c.beginPath();
+          c.moveTo(cx - 11, cy + yOff);
+          c.bezierCurveTo(cx - 5, cy + yOff - 5, cx - 1, cy + yOff + 5, cx + 4, cy + yOff);
+          c.bezierCurveTo(cx + 7, cy + yOff - 3, cx + 9, cy + yOff + 2, cx + 11, cy + yOff);
+          c.stroke();
+        }
+        c.restore();
+      }
+
+      function drawBiolumJellyIconBadge(c, cx, cy, accent) {
+        c.save();
+        fillRoundRect(c, cx - 21, cy - 21, 42, 42, 12, 'rgba(255, 255, 255, 0.06)');
+        strokeRoundRect(c, cx - 21, cy - 21, 42, 42, 12, hexToRgba(accent, 0.55), 1.5);
+
+        // Glowing medusa bell + tentacles
+        c.fillStyle = hexToRgba(accent, 0.35);
+        c.strokeStyle = accent;
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.arc(cx, cy - 2, 9, Math.PI, 0, false);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        c.lineCap = 'round';
+        [-5, 0, 5].forEach((dx, idx) => {
+          c.beginPath();
+          c.moveTo(cx + dx, cy - 1);
+          c.quadraticCurveTo(cx + dx + (idx === 1 ? 2 : -2), cy + 6, cx + dx, cy + 12);
+          c.stroke();
+        });
+        c.restore();
+      }
+
+      function drawHeaderZone(c, state) {
+        const leftX = 96;
+        const rightX = 984;
+        const centerX = 540;
+        const enterSpring = springValue(state.transitionBlend, 12, 0.78);
+
+        c.save();
+        // Line 1 (y: 52–98px): Bold white centered topic header flanked by crisp vector studio icon badges
+        const titleText = 'BIOLUMINESCENT OCEAN ZONES';
+        // Leave 56px on left & right for the 42x42 icon badges + 14px gap -> maxTitleW = 888 - 112 = 776px
+        const maxTitleW = (rightX - leftX) - 116;
+        const usedSize = drawFittedSingleLine(
+          c,
+          titleText,
+          centerX,
+          54,
+          maxTitleW,
+          36,
+          24,
+          900,
+          'Inter, sans-serif',
+          PALETTE.white,
+          'center',
+          'top'
+        );
+
+        c.font = `900 ${usedSize}px Inter, sans-serif`;
+        const measuredTitleW = c.measureText(titleText).width;
+        const leftBadgeX = Math.max(leftX + 21, centerX - measuredTitleW * 0.5 - 34);
+        const rightBadgeX = Math.min(rightX - 21, centerX + measuredTitleW * 0.5 + 34);
+        const badgeCenterY = 54 + usedSize * 0.54;
+
+        drawWaveIconBadge(c, leftBadgeX, badgeCenterY, state.scene.accent);
+        drawBiolumJellyIconBadge(c, rightBadgeX, badgeCenterY, state.scene.secondaryAccent);
+
+        // Line 2 (y: 106–146px): Clean next-line scene number & name, warm-silver typography, zero extra badge clutter
+        const sceneSlideY = (1 - enterSpring) * 7;
+        c.globalAlpha = clamp(enterSpring * 1.15, 0, 1);
+        drawFittedSingleLine(
+          c,
+          state.scene.headerLabel,
+          centerX,
+          108 + sceneSlideY,
+          rightX - leftX,
+          26,
+          19,
+          600,
+          'Inter, sans-serif',
+          PALETTE.warmSilver,
+          'center',
+          'top'
+        );
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 9. TOP BIG-FONT 2-LINE KINETIC KARAOKE SUBTITLE ZONE (y: 215–415px)
+      // =========================================================================
+      function drawKineticKaraokeSubtitles(c, state) {
+        const zoneX = 96;
+        const zoneMaxW = 984 - 96; // 888px
+        const zoneTop = 215;
+        const zoneBottom = 415; // 200px tall zone
+
+        const linesData = [state.line0Words, state.line1Words].filter((arr) => arr.length > 0);
+        if (linesData.length === 0) return;
+
+        // Auto-fit font size within [42px..54px] (stepping down only if needed so every line <= 888px)
+        let fontSize = 48;
+        while (fontSize > 34) {
+          c.font = `800 ${fontSize}px Inter, sans-serif`;
+          const spaceW = c.measureText(' ').width;
+          let fitsAll = true;
+          for (let l = 0; l < linesData.length; l++) {
+            const words = linesData[l];
+            let lineW = 0;
+            for (let w = 0; w < words.length; w++) {
+              lineW += c.measureText(words[w]).width + (w > 0 ? spaceW : 0);
+            }
+            if (lineW > zoneMaxW - 28) {
+              fitsAll = false;
+              break;
+            }
+          }
+          if (fitsAll) break;
+          fontSize -= 2;
+        }
+
+        const lineHeight = Math.round(fontSize * 1.42);
+        const totalBlockH = linesData.length * lineHeight;
+        const startY = zoneTop + Math.round((zoneBottom - zoneTop - totalBlockH) * 0.5);
+
+        c.save();
+        c.font = `800 ${fontSize}px Inter, sans-serif`;
+        c.textBaseline = 'middle';
+        c.textAlign = 'left';
+        const spaceW = c.measureText(' ').width;
+
+        let globalWordIdx = 0;
+
+        for (let l = 0; l < linesData.length; l++) {
+          const words = linesData[l];
+          const wordWidths = words.map((w) => c.measureText(w).width);
+          const totalLineW = wordWidths.reduce((acc, w, idx) => acc + w + (idx > 0 ? spaceW : 0), 0);
+
+          // Center-align each subtitle line cleanly inside [96..984]
+          let cursorX = 540 - totalLineW * 0.5;
+          const lineCenterY = startY + l * lineHeight + lineHeight * 0.5;
+
+          for (let w = 0; w < words.length; w++) {
+            const word = words[w];
+            const wordW = wordWidths[w];
+            const isActive = globalWordIdx === state.activeWordGlobalIndex;
+            const isPast = globalWordIdx < state.activeWordGlobalIndex;
+
+            const pop = isActive ? springValue(clamp(state.activeWordLocalT * 2.4, 0, 1), 15, 0.65) : 0;
+            const scale = isActive ? 1 + 0.05 * pop : 1;
+
+            if (isActive) {
+              const padX = Math.round(fontSize * 0.25);
+              const padY = Math.round(fontSize * 0.14);
+              const pillW = wordW + padX * 2;
+              const pillH = fontSize + padY * 2;
+              const pillX = cursorX - padX;
+              const pillY = lineCenterY - pillH * 0.5;
+              const pillR = Math.round(pillH * 0.36);
+
+              c.save();
+              c.shadowColor = hexToRgba(state.scene.pillColor, 0.45);
+              c.shadowBlur = 18;
+              fillRoundRect(c, pillX, pillY, pillW, pillH, pillR, state.scene.pillColor);
+              c.restore();
+            }
+
+            c.save();
+            const wordCenterX = cursorX + wordW * 0.5;
+            c.translate(wordCenterX, lineCenterY);
+            c.scale(scale, scale);
+
+            if (isActive) {
+              c.fillStyle = '#090D16'; // Crisp dark contrast ink on bright gold/cyan pill
+            } else if (isPast) {
+              c.fillStyle = PALETTE.white;
+            } else {
+              c.fillStyle = 'rgba(203, 213, 225, 0.58)';
+            }
+
+            c.fillText(word, -wordW * 0.5, 0);
+            c.restore();
+
+            cursorX += wordW + spaceW;
+            globalWordIdx += 1;
+          }
+        }
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 10. LEFT COLUMN: NUMBERED SPECIES INDEX LIST 1) TO 10) (x: 96–515px, y: 515–1620px)
+      // =========================================================================
+      function drawLeftNumberedList(c, state) {
+        const colX = 96;
+        const colW = 515 - 96; // 419px
+        const colTop = 515;
+        const colBottom = 1620; // 1105px total height
+        const count = SPECIES_INDEX.length; // 10 items
+        const gapY = 12;
+        const rowH = Math.floor((colBottom - colTop - gapY * (count - 1)) / count); // ~99px per row
+
+        let activeRowConnector = { x: colX + colW, y: colTop + rowH * 0.5, accent: state.scene.accent };
+
+        for (let i = 0; i < count; i++) {
+          const item = SPECIES_INDEX[i];
+          const rowY = colTop + i * (rowH + gapY);
+
+          const isPrimaryActive = i === state.activeSpeciesIndex;
+          const isScenePartner = state.scene.items.includes(i) && !isPrimaryActive;
+          const itemPulse = isPrimaryActive
+            ? springValue(clamp(state.itemLocalT * 2.2, 0, 1), 13, 0.72)
+            : 0;
+
+          const slideX = isPrimaryActive ? 8 * itemPulse : (isScenePartner ? 3 : 0);
+          const rx = colX + slideX;
+          const rw = colW - slideX;
+
+          c.save();
+
+          // Row glass card background
+          if (isPrimaryActive) {
+            c.save();
+            c.shadowColor = hexToRgba(item.accent, 0.24);
+            c.shadowBlur = 20;
+            fillRoundRect(c, rx, rowY, rw, rowH, 18, 'rgba(255, 255, 255, 0.09)');
+            c.restore();
+            strokeRoundRect(c, rx, rowY, rw, rowH, 18, hexToRgba(item.accent, 0.78), 2.0);
+          } else if (isScenePartner) {
+            fillRoundRect(c, rx, rowY, rw, rowH, 18, 'rgba(255, 255, 255, 0.045)');
+            strokeRoundRect(c, rx, rowY, rw, rowH, 18, hexToRgba(item.accent, 0.32), 1.3);
+          } else {
+            fillRoundRect(c, rx, rowY, rw, rowH, 18, 'rgba(255, 255, 255, 0.022)');
+            strokeRoundRect(c, rx, rowY, rw, rowH, 18, 'rgba(255, 255, 255, 0.07)', 1.0);
+          }
+
+          // Left glowing active indicator bar
+          const barW = isPrimaryActive ? 6 : 3.5;
+          const barH = isPrimaryActive ? rowH - 24 : rowH - 44;
+          const barY = rowY + (rowH - barH) * 0.5;
+          fillRoundRect(
+            c,
+            rx + 10,
+            barY,
+            barW,
+            barH,
+            3,
+            isPrimaryActive ? item.accent : (isScenePartner ? hexToRgba(item.accent, 0.65) : 'rgba(148, 163, 184, 0.25)')
+          );
+
+          // Numbered index "1)" to "10)"
+          const numX = rx + 26;
+          c.font = `800 22px "JetBrains Mono", monospace`;
+          c.textAlign = 'left';
+          c.textBaseline = 'middle';
+          c.fillStyle = isPrimaryActive ? item.accent : (isScenePartner ? PALETTE.warmSilver : PALETTE.dimSilver);
+          c.fillText(item.num, numX, rowY + rowH * 0.38);
+
+          // Species Title
+          const titleX = rx + 74;
+          const maxTitleW = rw - 88;
+          drawFittedSingleLine(
+            c,
+            item.name,
+            titleX,
+            rowY + rowH * 0.37,
+            maxTitleW,
+            23,
+            17,
+            isPrimaryActive ? 800 : 600,
+            'Inter, sans-serif',
+            isPrimaryActive ? PALETTE.white : (isScenePartner ? '#E2E8F0' : '#94A3B8'),
+            'left',
+            'middle'
+          );
+
+          // Subtle Depth Tag underneath species title
+          drawFittedSingleLine(
+            c,
+            item.depth,
+            titleX,
+            rowY + rowH * 0.72,
+            maxTitleW,
+            14,
+            11,
+            600,
+            'JetBrains Mono, monospace',
+            isPrimaryActive ? hexToRgba(item.accent, 0.95) : 'rgba(148, 163, 184, 0.55)',
+            'left',
+            'middle'
+          );
+
+          if (isPrimaryActive) {
+            activeRowConnector = {
+              x: rx + rw,
+              y: rowY + rowH * 0.5,
+              accent: item.accent
+            };
+          }
+
+          c.restore();
+        }
+
+        // Luminous leader bridge connecting the active list row (x=515) to the watercolor glass card (x=540)
+        c.save();
+        const bridgeStartX = activeRowConnector.x;
+        const bridgeEndX = CARD_BOUNDS.x;
+        const bridgeY = activeRowConnector.y;
+
+        c.strokeStyle = activeRowConnector.accent;
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.moveTo(bridgeStartX, bridgeY);
+        c.lineTo(bridgeEndX, bridgeY);
+        c.stroke();
+
+        c.shadowColor = activeRowConnector.accent;
+        c.shadowBlur = 10;
+        c.fillStyle = PALETTE.white;
+        c.beginPath();
+        c.arc(bridgeStartX, bridgeY, 4.5, 0, Math.PI * 2);
+        c.fill();
+        c.beginPath();
+        c.arc(bridgeEndX, bridgeY, 4.5, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+
+      // =========================================================================
+      // 11. RIGHT COLUMN: VERTICAL GLASS-FRAMED WATERCOLOR MOTION ART CARD
+      // =========================================================================
+      function drawRightWatercolorGlassCard(c, state) {
+        const { x, y, w, h, radius } = CARD_BOUNDS;
+        const prevIdx = Math.max(0, state.sceneIndex - 1);
+        const prevScene = SCENES[prevIdx];
+        const currScene = state.scene;
+        const blend = state.transitionBlend;
+
+        // Smooth 3D perspective-inspired tilt & push
+        const tiltX = lerp(prevScene.tiltX, currScene.tiltX, blend) + Math.sin(state.time * 0.85) * 0.015;
+        const tiltY = lerp(prevScene.tiltY, currScene.tiltY, blend) + Math.cos(state.time * 0.72) * 0.015;
+        const zoom = lerp(prevScene.zoom, currScene.zoom, blend) + Math.sin(state.sceneProgress * Math.PI) * 0.025;
+
+        const cx = x + w * 0.5;
+        const cy = y + h * 0.5;
+
+        c.save();
+
+        // Outer ambient bioluminescent glow around glass frame
+        c.save();
+        c.shadowColor = hexToRgba(currScene.accent, 0.32);
+        c.shadowBlur = 42;
+        c.shadowOffsetY = 14;
+        fillRoundRect(c, x, y, w, h, radius, '#0B1320');
+        c.restore();
+
+        // Apply subtle 3D parallax skew/scale transform around card center
+        c.translate(cx, cy);
+        c.transform(
+          1 + tiltY * 0.18,
+          tiltX * 0.14,
+          tiltY * 0.10,
+          1 + tiltX * 0.16,
+          0,
+          0
+        );
+        c.translate(-cx, -cy);
+
+        // Clip inside vertical rounded glass card
+        roundRectPath(c, x, y, w, h, radius);
+        c.clip();
+
+        // Layer A: Offscreen procedural watercolor wash (with crossfade from previous scene)
+        c.save();
+        c.translate(cx, cy);
+        c.scale(zoom, zoom);
+        c.translate(-cx, -cy);
+
+        if (offscreenTextures.sceneWashes[prevIdx] && blend < 1) {
+          c.globalAlpha = 1;
+          c.drawImage(offscreenTextures.sceneWashes[prevIdx], x, y, w, h);
+        }
+        if (offscreenTextures.sceneWashes[state.sceneIndex]) {
+          c.globalAlpha = blend;
+          c.drawImage(offscreenTextures.sceneWashes[state.sceneIndex], x, y, w, h);
+        } else {
+          // Fallback gradient if offscreen wash is unavailable
+          const fb = c.createLinearGradient(x, y, x, y + h);
+          fb.addColorStop(0, '#0C4A6E');
+          fb.addColorStop(1, '#090D16');
+          c.fillStyle = fb;
+          c.fillRect(x, y, w, h);
+        }
+        c.restore();
+
+        // Layer B: Live wet-on-wet animated pigment blooms & drifting watercolor washes
+        drawAnimatedWatercolorBlooms(c, x, y, w, h, state);
+
+        // Layer C: 3D Parallax Bioluminescent Creatures painted in glowing watercolor pigment
+        drawBioluminescentCreatures(c, x, y, w, h, state, tiltX, tiltY);
+
+        // Layer D: Rising luminous micro-bubbles & plankton sparks
+        drawRisingBiolumSparks(c, x, y, w, h, state);
+
+        // Layer E: Tactile cold-press watercolor paper grain overlay
+        if (offscreenTextures.paperGrain) {
+          c.save();
+          c.globalCompositeOperation = 'overlay';
+          c.globalAlpha = 0.65;
+          c.drawImage(offscreenTextures.paperGrain, x, y, w, h);
+          c.restore();
+        }
+
+        // Layer F: Inner glass bezel shadow & top-left floating depth badge
+        const innerShadow = c.createLinearGradient(x, y, x, y + h);
+        innerShadow.addColorStop(0, 'rgba(255, 255, 255, 0.14)');
+        innerShadow.addColorStop(0.14, 'rgba(255, 255, 255, 0.0)');
+        innerShadow.addColorStop(0.84, 'rgba(0, 0, 0, 0.0)');
+        innerShadow.addColorStop(1, 'rgba(0, 0, 0, 0.45)');
+        c.fillStyle = innerShadow;
+        c.fillRect(x, y, w, h);
+
+        // Floating Depth Badge inside top-left of card
+        drawCardFloatingDepthBadge(c, x + 22, y + 22, w - 44, state);
+
+        // Bottom painterly caption strip inside card
+        drawCardBottomSpecCaption(c, x + 22, y + h - 98, w - 44, state);
+
+        // Frosted glass specular rim highlight around rounded card
+        strokeRoundRect(c, x + 1, y + 1, w - 2, h - 2, radius - 1, 'rgba(255, 255, 255, 0.34)', 2.2);
+        strokeRoundRect(c, x + 4, y + 4, w - 8, h - 8, radius - 4, hexToRgba(currScene.accent, 0.38), 1.2);
+
+        c.restore();
+      }
+
+      function drawAnimatedWatercolorBlooms(c, x, y, w, h, state) {
+        const t = state.time;
+        const accent = state.scene.accent;
+        const sec = state.scene.secondaryAccent;
+
+        c.save();
+        c.globalCompositeOperation = 'screen';
+
+        for (let i = 0; i < 6; i++) {
+          const phase = t * (0.28 + i * 0.05) + i * 1.3;
+          const bx = x + w * (0.5 + 0.34 * Math.sin(phase * 0.9 + i));
+          const by = y + h * (0.22 + i * 0.13 + 0.06 * Math.cos(phase));
+          const rad = 115 + 38 * Math.sin(phase * 1.4);
+          const col = i % 2 === 0 ? accent : sec;
+
+          const grad = c.createRadialGradient(bx, by, 8, bx, by, rad);
+          grad.addColorStop(0, hexToRgba(col, 0.18));
+          grad.addColorStop(0.65, hexToRgba(col, 0.08));
+          grad.addColorStop(0.88, hexToRgba(col, 0.15)); // watercolor edge rim
+          grad.addColorStop(1, hexToRgba(col, 0));
+
+          c.fillStyle = grad;
+          c.beginPath();
+          c.arc(bx, by, rad, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.restore();
+      }
+
+      function drawBioluminescentCreatures(c, x, y, w, h, state, tiltX, tiltY) {
+        const t = state.time;
+        const sIdx = state.sceneIndex;
+        const parallaxX = tiltY * 140;
+        const parallaxY = tiltX * 140;
+
+        c.save();
+
+        // 1. Primary Hero Jellyfish / Comb Jelly (always present, morphs color & pulse per scene)
+        const jx = x + w * 0.52 + Math.sin(t * 0.9) * 28 + parallaxX;
+        const jy = y + h * 0.42 + Math.cos(t * 0.75) * 34 + parallaxY;
+        const bellPulse = Math.sin(t * 2.6);
+        const bellW = 92 + bellPulse * 11;
+        const bellH = 74 - bellPulse * 8;
+        const heroCol = state.scene.accent;
+        const subCol = state.scene.secondaryAccent;
+
+        // Soft volumetric watercolor halo behind creature
+        c.save();
+        c.globalCompositeOperation = 'screen';
+        const aura = c.createRadialGradient(jx, jy + 20, 10, jx, jy + 20, 185);
+        aura.addColorStop(0, hexToRgba(heroCol, 0.42));
+        aura.addColorStop(0.55, hexToRgba(subCol, 0.18));
+        aura.addColorStop(1, hexToRgba(heroCol, 0));
+        c.fillStyle = aura;
+        c.beginPath();
+        c.arc(jx, jy + 20, 185, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        // Trailing bioluminescent watercolor tentacles & siphonophore ribbons
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        c.lineCap = 'round';
+        const tentacleCount = 9;
+        for (let k = 0; k < tentacleCount; k++) {
+          const norm = (k / (tentacleCount - 1)) - 0.5;
+          const tx0 = jx + norm * (bellW * 1.35);
+          const ty0 = jy + bellH * 0.12;
+          const len = 185 + (1 - Math.abs(norm)) * 125;
+          const wave1 = Math.sin(t * 2.4 - k * 0.65) * 26;
+          const wave2 = Math.cos(t * 1.9 + k * 0.8) * 34;
+
+          c.strokeStyle = hexToRgba(k % 2 === 0 ? heroCol : subCol, 0.48);
+          c.lineWidth = k === 4 ? 4.5 : 2.8;
+          c.beginPath();
+          c.moveTo(tx0, ty0);
+          c.bezierCurveTo(
+            tx0 + wave1,
+            ty0 + len * 0.35,
+            tx0 - wave2,
+            ty0 + len * 0.70,
+            tx0 + wave1 * 0.7,
+            ty0 + len
+          );
+          c.stroke();
+
+          // Bioluminescent photophore nodes along tentacles
+          const nodeT = (t * 0.6 + k * 0.14) % 1;
+          const ny = ty0 + len * nodeT;
+          const nx = tx0 + Math.sin(nodeT * Math.PI * 2 + t * 2.4 - k * 0.65) * 18;
+          c.fillStyle = '#FFFFFF';
+          c.beginPath();
+          c.arc(nx, ny, 2.6, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.restore();
+
+        // Translucent Watercolor Medusa / Comb-Jelly Bell Dome
+        c.save();
+        const bellGrad = c.createRadialGradient(jx, jy - bellH * 0.35, 8, jx, jy, bellW * 1.15);
+        bellGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.88)');
+        bellGrad.addColorStop(0.35, hexToRgba(heroCol, 0.72));
+        bellGrad.addColorStop(0.78, hexToRgba(subCol, 0.46));
+        bellGrad.addColorStop(1.0, hexToRgba(heroCol, 0.12));
+
+        c.fillStyle = bellGrad;
+        c.beginPath();
+        c.moveTo(jx - bellW, jy + 8);
+        c.bezierCurveTo(
+          jx - bellW * 1.05,
+          jy - bellH * 1.15,
+          jx + bellW * 1.05,
+          jy - bellH * 1.15,
+          jx + bellW,
+          jy + 8
+        );
+        // Scalloped watercolor bell margin
+        const scallops = 6;
+        for (let s = scallops; s >= 0; s--) {
+          const sx = jx - bellW + (s / scallops) * (bellW * 2);
+          const sy = jy + 8 + (s % 2 === 0 ? 7 : -3);
+          c.lineTo(sx, sy);
+        }
+        c.closePath();
+        c.fill();
+
+        // Comb-row cilia meridian lines across the dome
+        c.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        c.lineWidth = 2;
+        for (let m = -2; m <= 2; m++) {
+          c.beginPath();
+          c.moveTo(jx, jy - bellH * 0.82);
+          c.quadraticCurveTo(jx + m * bellW * 0.38, jy - bellH * 0.32, jx + m * bellW * 0.42, jy + 6);
+          c.stroke();
+        }
+        c.restore();
+
+        // 2. Scene-Specific Secondary Bioluminescent Accent Formations
+        if (sIdx === 1 || sIdx === 4) {
+          // Atolla Crown Alarm Ring (concentric pulsing crimson-coral wave rings)
+          const ringX = x + w * 0.28 - parallaxX * 0.6;
+          const ringY = y + h * 0.24 - parallaxY * 0.6;
+          c.save();
+          c.globalCompositeOperation = 'screen';
+          for (let r = 0; r < 4; r++) {
+            const prog = (t * 0.75 + r * 0.25) % 1;
+            const radius = 14 + prog * 78;
+            const alpha = (1 - prog) * 0.65;
+            c.strokeStyle = hexToRgba(PALETTE.coral, alpha);
+            c.lineWidth = 3;
+            c.beginPath();
+            c.arc(ringX, ringY, radius, 0, Math.PI * 2);
+            c.stroke();
+          }
+          c.restore();
+        }
+
+        if (sIdx === 2 || sIdx === 4) {
+          // Anglerfish Esca Lure Arc & Glowing Amber Bulb
+          const lx = x + w * 0.72 - parallaxX * 0.7;
+          const ly = y + h * 0.68 - parallaxY * 0.7;
+          const lurePulse = 0.8 + 0.2 * Math.sin(t * 5.0);
+
+          c.save();
+          c.strokeStyle = hexToRgba(PALETTE.amber, 0.55);
+          c.lineWidth = 2.6;
+          c.beginPath();
+          c.moveTo(lx + 55, ly + 85);
+          c.quadraticCurveTo(lx + 42, ly - 15, lx, ly);
+          c.stroke();
+
+          const lureGlow = c.createRadialGradient(lx, ly, 2, lx, ly, 58 * lurePulse);
+          lureGlow.addColorStop(0, '#FFFFFF');
+          lureGlow.addColorStop(0.28, hexToRgba(PALETTE.gold, 0.9));
+          lureGlow.addColorStop(0.65, hexToRgba(PALETTE.amber, 0.35));
+          lureGlow.addColorStop(1, hexToRgba(PALETTE.amber, 0));
+          c.fillStyle = lureGlow;
+          c.beginPath();
+          c.arc(lx, ly, 58 * lurePulse, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+        }
+
+        if (sIdx === 3 || sIdx === 4) {
+          // Swirling Predator-Blinding Bioluminescent Particle Cloud Burst
+          const cxCloud = x + w * 0.34;
+          const cyCloud = y + h * 0.72;
+          c.save();
+          c.globalCompositeOperation = 'lighter';
+          for (let p = 0; p < 26; p++) {
+            const ang = p * 0.48 + t * 1.4;
+            const dist = 16 + ((p * 7 + t * 24) % 92);
+            const px = cxCloud + Math.cos(ang) * dist;
+            const py = cyCloud + Math.sin(ang) * dist * 0.75;
+            const col = p % 2 === 0 ? PALETTE.violet : PALETTE.gold;
+            c.fillStyle = hexToRgba(col, 0.72);
+            c.beginPath();
+            c.arc(px, py, 2.4 + (p % 3), 0, Math.PI * 2);
+            c.fill();
+          }
+          c.restore();
+        }
+
+        c.restore();
+      }
+
+      function drawRisingBiolumSparks(c, x, y, w, h, state) {
+        const t = state.time;
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+
+        const count = 34;
+        for (let i = 0; i < count; i++) {
+          const seedX = ((i * 73) % 100) / 100;
+          const speed = 0.06 + (i % 5) * 0.018;
+          const prog = (t * speed + i * 0.13) % 1;
+          const px = x + 28 + seedX * (w - 56) + Math.sin(t * 1.4 + i) * 14;
+          const py = y + h - prog * h;
+          const r = 1.6 + (i % 4) * 1.1;
+          const alpha = Math.sin(prog * Math.PI) * 0.75;
+
+          const col = i % 3 === 0
+            ? state.scene.accent
+            : (i % 3 === 1 ? state.scene.secondaryAccent : '#FFFFFF');
+
+          c.fillStyle = hexToRgba(col, alpha);
+          c.beginPath();
+          c.arc(px, py, r, 0, Math.PI * 2);
+          c.fill();
+        }
+
+        c.restore();
+      }
+
+      function drawCardFloatingDepthBadge(c, bx, by, maxW, state) {
+        const badgeH = 38;
+        c.font = '700 13px "JetBrains Mono", monospace';
+        const label = state.scene.depthBadge;
+        const tw = c.measureText(label).width;
+        const badgeW = Math.min(maxW, tw + 38);
+
+        c.save();
+        fillRoundRect(c, bx, by, badgeW, badgeH, 19, 'rgba(13, 18, 28, 0.74)');
+        strokeRoundRect(c, bx, by, badgeW, badgeH, 19, hexToRgba(state.scene.accent, 0.65), 1.4);
+
+        // Pulsing bioluminescent dot
+        const pulse = 0.75 + 0.25 * Math.sin(state.time * 4.5);
+        c.fillStyle = state.scene.accent;
+        c.beginPath();
+        c.arc(bx + 16, by + badgeH * 0.5, 4.5 * pulse, 0, Math.PI * 2);
+        c.fill();
+
+        drawFittedSingleLine(
+          c,
+          label,
+          bx + 28,
+          by + badgeH * 0.5,
+          badgeW - 38,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.white,
+          'left',
+          'middle'
+        );
+        c.restore();
+      }
+
+      function drawCardBottomSpecCaption(c, bx, by, bw, state) {
+        const activeSpecies = SPECIES_INDEX[state.activeSpeciesIndex] || SPECIES_INDEX[0];
+        const bh = 76;
+
+        c.save();
+        fillRoundRect(c, bx, by, bw, bh, 20, 'rgba(10, 14, 22, 0.76)');
+        strokeRoundRect(c, bx, by, bw, bh, 20, 'rgba(255, 255, 255, 0.18)', 1.2);
+
+        // Left vertical accent pill
+        fillRoundRect(c, bx + 12, by + 14, 5, bh - 28, 3, activeSpecies.accent);
+
+        drawFittedSingleLine(
+          c,
+          `${activeSpecies.num} ${activeSpecies.name.toUpperCase()}`,
+          bx + 26,
+          by + 15,
+          bw - 38,
+          15,
+          12,
+          800,
+          'Inter, sans-serif',
+          PALETTE.white,
+          'left',
+          'top'
+        );
+
+        drawFittedSingleLine(
+          c,
+          `${activeSpecies.depth} · LUCIFERIN PHOTON EMISSION`,
+          bx + 26,
+          by + 42,
+          bw - 38,
+          12,
+          10,
+          600,
+          '"JetBrains Mono", monospace',
+          hexToRgba(activeSpecies.accent, 0.95),
+          'left',
+          'top'
+        );
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 12. SUBTLE TAP-TO-PAUSE TOAST (ZERO BUTTONS)
+      // =========================================================================
+      function drawPauseToast(c) {
+        if (!isPlaying || pauseToastAlpha > 0.02) {
+          const alpha = !isPlaying ? Math.max(0.82, pauseToastAlpha) : pauseToastAlpha;
+          c.save();
+          c.globalAlpha = clamp(alpha, 0, 1);
+
+          const w = 172;
+          const h = 42;
+          const x = (LOGICAL_WIDTH - w) * 0.5;
+          const y = 160; // Cleanly inside the y: 146–215 spacing gap
+
+          fillRoundRect(c, x, y, w, h, 21, 'rgba(24, 22, 21, 0.92)');
+          strokeRoundRect(c, x, y, w, h, 21, 'rgba(255, 255, 255, 0.22)', 1.3);
+
+          drawFittedSingleLine(
+            c,
+            isPlaying ? 'PLAYING' : 'PAUSED · TAP',
+            LOGICAL_WIDTH * 0.5,
+            y + h * 0.5,
+            w - 24,
+            14,
+            11,
+            700,
+            '"JetBrains Mono", monospace',
+            PALETTE.white,
+            'center',
+            'middle'
+          );
+
+          c.restore();
+        }
+      }
+
+      // =========================================================================
+      // 13. MASTER RENDER & REQUESTANIMATIONFRAME LOOP
+      // =========================================================================
+      function renderFrame(state) {
+        try {
+          ctx.save();
+
+          // Outer viewport letterbox fill
+          ctx.fillStyle = PALETTE.bgEdge;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          // Scale and center 1080x1920 logical canvas
+          ctx.translate(viewTransform.offsetX, viewTransform.offsetY);
+          ctx.scale(viewTransform.scale, viewTransform.scale);
+
+          // Clip strictly to 9:16 logical stage
+          ctx.beginPath();
+          ctx.rect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+          ctx.clip();
+
+          // 1. Dark warm-charcoal vignette studio backdrop
+          drawDarkStudioBackdrop(ctx, state);
+
+          // 2. Top progress hairline (y: 0–4px)
+          drawTopProgressHairline(ctx, state);
+
+          // 3. Header zone (y: 52–146px)
+          drawHeaderZone(ctx, state);
+
+          // 4. Top big-font 2-line kinetic karaoke subtitle zone (y: 215–415px)
+          drawKineticKaraokeSubtitles(ctx, state);
+
+          // 5. Left column numbered index list 1) to 10) (x: 96–515px, y: 515–1620px)
+          drawLeftNumberedList(ctx, state);
+
+          // 6. Right column vertical glass-framed watercolor preview card (x: 540–984px, y: 515–1620px)
+          drawRightWatercolorGlassCard(ctx, state);
+
+          // 7. Subtle tap-to-pause status toast
+          drawPauseToast(ctx);
+
+          ctx.restore();
+        } catch (err) {
+          ctx.restore();
+        }
+      }
+
+      function tick(timestamp) {
+        if (lastTimestamp === null) {
+          lastTimestamp = timestamp;
+        }
+        const rawDt = (timestamp - lastTimestamp) / 1000;
+        lastTimestamp = timestamp;
+
+        const dt = clamp(rawDt, 0, 0.05);
+
+        if (isPlaying) {
+          currentTime += dt;
+          if (currentTime >= DURATION) {
+            currentTime = currentTime % DURATION;
+          }
+          if (pauseToastAlpha > 0) {
+            pauseToastAlpha = Math.max(0, pauseToastAlpha - dt * 2.2);
+          }
+        }
+
+        const state = getTimelineState(currentTime);
+        renderFrame(state);
+
+        window.requestAnimationFrame(tick);
+      }
+
+      window.requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

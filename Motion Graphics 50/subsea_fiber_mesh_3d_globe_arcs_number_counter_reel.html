@@ -1,0 +1,1595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Subsea Fiber Mesh — 3D Globe Arcs & Number Counter Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #DCE7F5;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    #stage-wrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 40%, #F4F8FD 0%, #E6EFFA 62%, #D4E2F4 100%);
+      overflow: hidden;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="reel-canvas" aria-label="Subsea Fiber Mesh 3D Globe Arcs and Number Counter Motion Graphics Reel"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL 9:16 RESOLUTION & 24-SECOND SEAMLESS TIMELINE CONFIGURATION
+      // =========================================================================
+      const LOGICAL_WIDTH = 1080;
+      const LOGICAL_HEIGHT = 1920;
+      const DURATION = 24.0; // 4 scenes x 6.0s each
+
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // Playback state (zero <button> tags in DOM; tap/click canvas toggles silently)
+      let isPlaying = true;
+      let currentTime = 0.0;
+      let lastTimestamp = null;
+      let pauseToastAlpha = 0.0;
+
+      // Soft Blue-Tinted Architectural Grid + Deep Midnight Globe Palette
+      const PALETTE = {
+        bgTop: '#EEF4FB',
+        bgMid: '#E7F0FA',
+        bgBottom: '#E2ECF8',
+        gridLine: 'rgba(29, 78, 216, 0.065)',
+        gridMajor: 'rgba(29, 78, 216, 0.13)',
+        navyDeep: '#0B1938',
+        navyCore: '#102A63',
+        royalBlue: '#1D4ED8',
+        cobalt: '#2563EB',
+        electricCyan: '#06B6D4',
+        cyanBright: '#22D3EE',
+        iceBlue: '#E0F2FE',
+        amber: '#F59E0B',
+        amberBright: '#FBBF24',
+        emerald: '#10B981',
+        emeraldBright: '#34D399',
+        coral: '#F43F5E',
+        darkCardTop: '#070D19',
+        darkCardMid: '#0A1324',
+        darkCardBottom: '#0C172B',
+        white: '#FFFFFF',
+        slateInk: '#0F172A',
+        slateSecondary: '#334155',
+        slateMuted: '#64748B'
+      };
+
+      // Left-Hand Numbered Index List Items (01 to 06)
+      const FIBER_NODES = [
+        { num: '01', name: 'Atlantic Core', sub: '6,640 KM · NY-LON', accent: PALETTE.cyanBright, scene: 0 },
+        { num: '02', name: 'Pacific Ring', sub: '9,120 KM · TYO-SFO', accent: PALETTE.cobalt, scene: 0 },
+        { num: '03', name: 'Red Sea Hub', sub: '128 TBPS · MRS-SIN', accent: PALETTE.amberBright, scene: 1 },
+        { num: '04', name: 'Nordic Spine', sub: '24-PAIR · ARCTIC', accent: PALETTE.cyanBright, scene: 1 },
+        { num: '05', name: 'Coral Link', sub: '11.4 MS · SYD-SIN', accent: PALETTE.emeraldBright, scene: 2 },
+        { num: '06', name: 'Quantum Sync', sub: '99.999% · QKD MESH', accent: PALETTE.cyanBright, scene: 3 }
+      ];
+
+      // 3D Landing Stations on Globe (lat, lon in degrees)
+      const CITIES = [
+        { id: 'nyc', name: 'NEW YORK', lat: 40.7, lon: -74.0, color: PALETTE.cyanBright },
+        { id: 'lon', name: 'LONDON', lat: 51.5, lon: -0.1, color: PALETTE.cyanBright },
+        { id: 'mrs', name: 'MARSEILLE', lat: 43.3, lon: 5.4, color: PALETTE.amberBright },
+        { id: 'for', name: 'FORTALEZA', lat: -3.7, lon: -38.5, color: PALETTE.emeraldBright },
+        { id: 'sin', name: 'SINGAPORE', lat: 1.3, lon: 103.8, color: PALETTE.amberBright },
+        { id: 'tyo', name: 'TOKYO', lat: 35.7, lon: 139.7, color: PALETTE.cyanBright },
+        { id: 'syd', name: 'SYDNEY', lat: -33.9, lon: 151.2, color: PALETTE.emeraldBright },
+        { id: 'sfo', name: 'SAN FRAN', lat: 37.8, lon: -122.4, color: PALETTE.cobalt }
+      ];
+
+      // Subsea Fiber Route Arcs connecting landing stations
+      const FIBER_ROUTES = [
+        { from: 0, to: 1, color: PALETTE.cyanBright, group: 0 }, // NY -> London (Atlantic Core)
+        { from: 0, to: 3, color: PALETTE.emeraldBright, group: 0 }, // NY -> Fortaleza
+        { from: 1, to: 2, color: PALETTE.amberBright, group: 1 }, // London -> Marseille
+        { from: 2, to: 4, color: PALETTE.amberBright, group: 1 }, // Marseille -> Singapore (Red Sea Hub)
+        { from: 4, to: 5, color: PALETTE.cyanBright, group: 1 }, // Singapore -> Tokyo
+        { from: 5, to: 7, color: PALETTE.cobalt, group: 0 }, // Tokyo -> San Francisco (Pacific Ring)
+        { from: 4, to: 6, color: PALETTE.emeraldBright, group: 2 }, // Singapore -> Sydney (Coral Link)
+        { from: 6, to: 7, color: PALETTE.emeraldBright, group: 2 }, // Sydney -> San Francisco
+        { from: 1, to: 5, color: PALETTE.cyanBright, group: 3 } // London -> Tokyo (Nordic/Polar Spine)
+      ];
+
+      // Pre-computed Stylized Continental Landmass Dot Coordinates (lat, lon)
+      const CONTINENT_DOTS = buildContinentDots();
+
+      function buildContinentDots() {
+        const pts = [];
+        // Simplified geographic bounding boxes & polygons for clean dotted globe continents
+        const regions = [
+          // North America
+          { latMin: 18, latMax: 68, lonMin: -135, lonMax: -62, mask: (la, lo) => lo < -80 - (la - 25) * 0.45 && !(la < 30 && lo > -95) },
+          // South America
+          { latMin: -52, latMax: 10, lonMin: -78, lonMax: -36, mask: (la, lo) => lo > -80 + Math.abs(la + 12) * 0.35 && lo < -35 - Math.max(0, -la - 15) * 0.55 },
+          // Europe
+          { latMin: 36, latMax: 68, lonMin: -9, lonMax: 42, mask: (la, lo) => !(la < 42 && lo < -2) },
+          // Africa
+          { latMin: -34, latMax: 35, lonMin: -16, lonMax: 50, mask: (la, lo) => (la > 5 ? lo > -16 : lo > 10 && lo < 42) },
+          // Asia
+          { latMin: 5, latMax: 70, lonMin: 44, lonMax: 145, mask: (la, lo) => !(la < 20 && lo > 110 && lo < 130) },
+          // Australia
+          { latMin: -38, latMax: -12, lonMin: 114, lonMax: 153, mask: () => true }
+        ];
+
+        for (let lat = -60; lat <= 72; lat += 6) {
+          for (let lon = -168; lon <= 174; lon += 7) {
+            for (let r = 0; r < regions.length; r++) {
+              const reg = regions[r];
+              if (lat >= reg.latMin && lat <= reg.latMax && lon >= reg.lonMin && lon <= reg.lonMax) {
+                if (reg.mask(lat, lon)) {
+                  pts.push({ lat, lon });
+                  break;
+                }
+              }
+            }
+          }
+        }
+        return pts;
+      }
+
+      // Four 6-Second Synchronized Scenes
+      const SCENES = [
+        {
+          id: 0,
+          start: 0.0,
+          end: 6.0,
+          headerLabel: 'Scene 01 · Transoceanic Trunk Grid',
+          accent: PALETTE.royalBlue,
+          secondaryAccent: PALETTE.cyanBright,
+          items: [0, 1],
+          counterKicker: 'ACTIVE SUBSEA OPTICAL FIBER',
+          counterStart: 820400,
+          counterEnd: 1482900,
+          counterDecimals: 0,
+          counterUnit: 'KM',
+          counterSub: '485 INTERCONTINENTAL CABLES',
+          lonTarget: -0.45,
+          latTilt: 0.24,
+          globeZoom: 1.0,
+          subtitleLines: [
+            'OVER ONE MILLION KILOMETERS',
+            'OF GLASS CARRY GLOBAL DATA'
+          ]
+        },
+        {
+          id: 1,
+          start: 6.0,
+          end: 12.0,
+          headerLabel: 'Scene 02 · Dense Wavelength Terabits',
+          accent: PALETTE.cobalt,
+          secondaryAccent: PALETTE.amberBright,
+          items: [2, 3],
+          counterKicker: 'PEAK DWDM TRUNK CAPACITY',
+          counterStart: 140.0,
+          counterEnd: 428.6,
+          counterDecimals: 1,
+          counterUnit: 'TBPS',
+          counterSub: '96-CHANNEL COHERENT LASERS',
+          lonTarget: 0.85,
+          latTilt: 0.30,
+          globeZoom: 1.05,
+          subtitleLines: [
+            'COHERENT LASER WAVELENGTHS',
+            'STREAM FOUR HUNDRED TERABITS'
+          ]
+        },
+        {
+          id: 2,
+          start: 12.0,
+          end: 18.0,
+          headerLabel: 'Scene 03 · Low-Latency Mesh Reroute',
+          accent: PALETTE.emerald,
+          secondaryAccent: PALETTE.cyanBright,
+          items: [4],
+          counterKicker: 'EDGE-TO-EDGE TRANSIT DELAY',
+          counterStart: 48.2,
+          counterEnd: 11.4,
+          counterDecimals: 1,
+          counterUnit: 'MS',
+          counterSub: 'INSTANT OPTICAL MESH REROUTE',
+          lonTarget: 2.15,
+          latTilt: -0.18,
+          globeZoom: 1.06,
+          subtitleLines: [
+            'AUTOMATED OPTICAL SWITCHES',
+            'REROUTE TRAFFIC IN MILLISECONDS'
+          ]
+        },
+        {
+          id: 3,
+          start: 18.0,
+          end: 24.0,
+          headerLabel: 'Scene 04 · Global Photonic Backbone',
+          accent: PALETTE.royalBlue,
+          secondaryAccent: PALETTE.emeraldBright,
+          items: [5],
+          counterKicker: 'BACKBONE MESH AVAILABILITY',
+          counterStart: 99.120,
+          counterEnd: 99.999,
+          counterDecimals: 3,
+          counterUnit: '%',
+          counterSub: 'QUANTUM-SECURED GLOBAL RING',
+          lonTarget: -0.45 + Math.PI * 2,
+          latTilt: 0.24,
+          globeZoom: 1.0,
+          subtitleLines: [
+            'SELF-HEALING PHOTONIC RINGS',
+            'UNITE EVERY CONTINENT LIVE'
+          ]
+        }
+      ];
+
+      // =========================================================================
+      // 2. MATH, SPRING PHYSICS & COLOR UTILITIES
+      // =========================================================================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - c, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      }
+
+      function springValue(t, omega = 12, zeta = 0.70) {
+        if (t <= 0) return 0;
+        if (t >= 1) return 1;
+        const dampedFreq = omega * Math.sqrt(Math.max(0.05, 1 - zeta * zeta));
+        const envelope = Math.exp(-zeta * omega * t);
+        const osc = Math.cos(dampedFreq * t) + ((zeta * omega) / dampedFreq) * Math.sin(dampedFreq * t);
+        const settled = Math.exp(-zeta * omega);
+        return clamp((1 - envelope * osc) / (1 - settled * 0.92), 0, 1.10);
+      }
+
+      function hexToRgba(hex, alpha) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        const r = (num >> 16) & 255;
+        const g = (num >> 8) & 255;
+        const b = num & 255;
+        return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
+      }
+
+      function formatNumberWithCommas(val, decimals) {
+        const fixed = val.toFixed(decimals);
+        const parts = fixed.split('.');
+        parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+        return parts.join('.');
+      }
+
+      // =========================================================================
+      // 3. RESPONSIVE 9:16 CANVAS SCALING & RETINA DPR HANDLING
+      // =========================================================================
+      let viewTransform = { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
+
+      function resizeCanvas() {
+        try {
+          const dpr = clamp(window.devicePixelRatio || 1, 1, 3);
+          const rect = canvas.getBoundingClientRect();
+          const cssW = Math.max(1, rect.width || window.innerWidth);
+          const cssH = Math.max(1, rect.height || window.innerHeight);
+
+          canvas.width = Math.round(cssW * dpr);
+          canvas.height = Math.round(cssH * dpr);
+
+          const scaleX = cssW / LOGICAL_WIDTH;
+          const scaleY = cssH / LOGICAL_HEIGHT;
+          const scale = Math.min(scaleX, scaleY);
+
+          const scaledW = LOGICAL_WIDTH * scale;
+          const scaledH = LOGICAL_HEIGHT * scale;
+
+          viewTransform = {
+            scale: scale * dpr,
+            offsetX: ((cssW - scaledW) * 0.5) * dpr,
+            offsetY: ((cssH - scaledH) * 0.5) * dpr,
+            dpr
+          };
+        } catch (err) {
+          viewTransform = { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas, { passive: true });
+      resizeCanvas();
+
+      // Click/tap anywhere toggles play/pause silently (zero buttons in DOM)
+      canvas.addEventListener('click', function () {
+        isPlaying = !isPlaying;
+        pauseToastAlpha = 1.0;
+        if (isPlaying) {
+          lastTimestamp = null;
+        }
+      });
+
+      // =========================================================================
+      // 4. ROUNDED RECTANGLE & TYPOGRAPHY HELPERS
+      // =========================================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        const radius = Math.max(0, Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5));
+        c.beginPath();
+        c.moveTo(x + radius, y);
+        c.arcTo(x + w, y, x + w, y + h, radius);
+        c.arcTo(x + w, y + h, x, y + h, radius);
+        c.arcTo(x, y + h, x, y, radius);
+        c.arcTo(x, y, x + w, y, radius);
+        c.closePath();
+      }
+
+      function fillRoundRect(c, x, y, w, h, r, fillStyle) {
+        roundRectPath(c, x, y, w, h, r);
+        c.fillStyle = fillStyle;
+        c.fill();
+      }
+
+      function strokeRoundRect(c, x, y, w, h, r, strokeStyle, lineWidth = 1.5) {
+        roundRectPath(c, x, y, w, h, r);
+        c.strokeStyle = strokeStyle;
+        c.lineWidth = lineWidth;
+        c.stroke();
+      }
+
+      function drawFittedSingleLine(c, text, x, y, maxWidth, startSize, minSize, weight, family = 'Inter, sans-serif', color = PALETTE.slateInk, align = 'left', baseline = 'top') {
+        let size = startSize;
+        c.textAlign = align;
+        c.textBaseline = baseline;
+        while (size > minSize) {
+          c.font = `${weight} ${size}px ${family}`;
+          if (c.measureText(text).width <= maxWidth) break;
+          size -= 1;
+        }
+        c.font = `${weight} ${size}px ${family}`;
+        c.fillStyle = color;
+        c.fillText(text, x, y);
+        return size;
+      }
+
+      // =========================================================================
+      // 5. TIMELINE STATE ENGINE (4 SCENES x 6.0s = 24.0s SEAMLESS LOOP)
+      // =========================================================================
+      function getTimelineState(t) {
+        const clampedT = clamp(t, 0, DURATION);
+        let sceneIndex = SCENES.findIndex((s) => clampedT >= s.start && clampedT < s.end);
+        if (sceneIndex === -1) sceneIndex = SCENES.length - 1;
+
+        const scene = SCENES[sceneIndex];
+        const sceneDuration = scene.end - scene.start;
+        const sceneElapsed = clampedT - scene.start;
+        const sceneProgress = clamp(sceneElapsed / sceneDuration, 0, 1);
+
+        const transitionBlend = sceneIndex === 0
+          ? easeOutCubic(clamp(sceneElapsed / 0.72, 0, 1))
+          : easeInOutCubic(clamp(sceneElapsed / 0.62, 0, 1));
+
+        // Active index item (Scenes 01 & 02 step between 2 items; Scenes 03 & 04 lock on 1 item)
+        let activeNodeIndex = scene.items[0];
+        let itemLocalT = sceneProgress;
+        if (scene.items.length > 1) {
+          const slot = sceneElapsed < 3.0 ? 0 : 1;
+          activeNodeIndex = scene.items[slot];
+          itemLocalT = clamp((sceneElapsed - slot * 3.0) / 3.0, 0, 1);
+        }
+
+        // 2-line karaoke word sweep
+        const line0Words = scene.subtitleLines[0].split(/\s+/).filter(Boolean);
+        const line1Words = scene.subtitleLines[1].split(/\s+/).filter(Boolean);
+        const totalWords = line0Words.length + line1Words.length;
+
+        const sweepT = clamp((sceneElapsed - 0.14) / (sceneDuration - 0.44), 0, 0.9999);
+        const globalWordFloat = sweepT * totalWords;
+        const activeWordGlobalIndex = Math.min(totalWords - 1, Math.floor(globalWordFloat));
+        const activeWordLocalT = clamp(globalWordFloat - activeWordGlobalIndex, 0, 1);
+
+        return {
+          time: clampedT,
+          progress: clampedT / DURATION,
+          sceneIndex,
+          scene,
+          sceneElapsed,
+          sceneProgress,
+          transitionBlend,
+          activeNodeIndex,
+          itemLocalT,
+          line0Words,
+          line1Words,
+          totalWords,
+          activeWordGlobalIndex,
+          activeWordLocalT
+        };
+      }
+
+      // =========================================================================
+      // 6. SOFT BLUE-TINTED ARCHITECTURAL GRID BACKDROP
+      // =========================================================================
+      function drawBlueArchitecturalBackdrop(c, state) {
+        const bgGrad = c.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+        bgGrad.addColorStop(0.0, PALETTE.bgTop);
+        bgGrad.addColorStop(0.52, PALETTE.bgMid);
+        bgGrad.addColorStop(1.0, PALETTE.bgBottom);
+        c.fillStyle = bgGrad;
+        c.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // Soft radial cobalt glow behind the central stage (y = 1060)
+        const glowX = 620 + Math.sin(state.time * 0.45) * 32;
+        const glowY = 1060;
+        const aura = c.createRadialGradient(glowX, glowY, 30, glowX, glowY, 560);
+        aura.addColorStop(0.0, hexToRgba(PALETTE.royalBlue, 0.10));
+        aura.addColorStop(0.55, hexToRgba(PALETTE.electricCyan, 0.05));
+        aura.addColorStop(1.0, 'rgba(226, 236, 248, 0)');
+        c.fillStyle = aura;
+        c.fillRect(0, 440, LOGICAL_WIDTH, 1340);
+
+        // Fine 48px blue-tinted architectural grid lines & coordinate cross-ticks
+        c.save();
+        const step = 48;
+        c.strokeStyle = PALETTE.gridLine;
+        c.lineWidth = 1;
+
+        for (let gx = 96; gx <= 984; gx += step) {
+          c.beginPath();
+          c.moveTo(gx, 468);
+          c.lineTo(gx, 1675);
+          c.stroke();
+        }
+        for (let gy = 480; gy <= 1670; gy += step) {
+          c.beginPath();
+          c.moveTo(96, gy);
+          c.lineTo(984, gy);
+          c.stroke();
+        }
+
+        // Major intersection coordinate ticks
+        c.strokeStyle = PALETTE.gridMajor;
+        c.lineWidth = 1.4;
+        for (let gx = 96; gx <= 984; gx += step * 3) {
+          for (let gy = 480; gy <= 1670; gy += step * 3) {
+            c.beginPath();
+            c.moveTo(gx - 5, gy);
+            c.lineTo(gx + 5, gy);
+            c.moveTo(gx, gy - 5);
+            c.lineTo(gx, gy + 5);
+            c.stroke();
+          }
+        }
+        c.restore();
+      }
+
+      // =========================================================================
+      // 7. TOP PROGRESS HAIRLINE (y: 0–4px) & HEADER ZONE (y: 52–146px)
+      // =========================================================================
+      function drawTopProgressBar(c, state) {
+        c.fillStyle = 'rgba(11, 25, 56, 0.08)';
+        c.fillRect(0, 0, LOGICAL_WIDTH, 4);
+
+        const activeW = Math.max(0, LOGICAL_WIDTH * state.progress);
+        if (activeW > 0) {
+          const grad = c.createLinearGradient(0, 0, LOGICAL_WIDTH, 0);
+          grad.addColorStop(0.00, PALETTE.navyCore);
+          grad.addColorStop(0.45, PALETTE.royalBlue);
+          grad.addColorStop(0.80, PALETTE.electricCyan);
+          grad.addColorStop(1.00, PALETTE.emeraldBright);
+
+          c.fillStyle = grad;
+          c.fillRect(0, 0, activeW, 4);
+
+          c.save();
+          c.shadowColor = PALETTE.electricCyan;
+          c.shadowBlur = 10;
+          c.fillStyle = PALETTE.white;
+          c.beginPath();
+          c.arc(activeW, 2, 3.2, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+        }
+      }
+
+      function drawHeaderZone(c, state) {
+        const leftX = 96;
+        const maxTextW = 984 - 96; // 888px safe width
+        const enterSpring = springValue(state.transitionBlend, 12, 0.78);
+
+        c.save();
+
+        // Line 1 (y: 52–98px): Bold navy-to-blue gradient sans-serif typography "SUBSEA FIBER MESH"
+        const titleGrad = c.createLinearGradient(leftX, 52, leftX + 620, 98);
+        titleGrad.addColorStop(0.0, PALETTE.navyDeep);
+        titleGrad.addColorStop(0.55, PALETTE.navyCore);
+        titleGrad.addColorStop(1.0, PALETTE.royalBlue);
+
+        drawFittedSingleLine(
+          c,
+          'SUBSEA FIBER MESH',
+          leftX,
+          52,
+          maxTextW,
+          44,
+          28,
+          900,
+          'Inter, sans-serif',
+          titleGrad,
+          'left',
+          'top'
+        );
+
+        // Line 2 (y: 106–146px): Next line — Simple Scene Number & Name
+        const slideY = (1 - enterSpring) * 7;
+        c.globalAlpha = clamp(enterSpring * 1.15, 0, 1);
+
+        fillRoundRect(c, leftX, 113 + slideY, 8, 22, 4, PALETTE.royalBlue);
+
+        drawFittedSingleLine(
+          c,
+          state.scene.headerLabel,
+          leftX + 18,
+          106 + slideY,
+          maxTextW - 18,
+          28,
+          20,
+          600,
+          'Inter, sans-serif',
+          PALETTE.slateSecondary,
+          'left',
+          'top'
+        );
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 8. TOP BIG-FONT 2-LINE KINETIC KARAOKE SUBTITLE ZONE (y: 215–415px)
+      // =========================================================================
+      function drawKineticKaraokeSubtitles(c, state) {
+        const zoneX = 96;
+        const zoneMaxW = 984 - 96; // 888px
+        const zoneTop = 215;
+        const zoneBottom = 415; // 200px tall zone; strictly <= 2 lines
+
+        const linesData = [state.line0Words, state.line1Words].filter((arr) => arr.length > 0);
+        if (linesData.length === 0) return;
+
+        // Auto-fit font size inside [44px..54px] (stepping down only if needed so every line <= 888px)
+        let fontSize = 48;
+        while (fontSize > 36) {
+          c.font = `900 ${fontSize}px Inter, sans-serif`;
+          const spaceW = c.measureText(' ').width;
+          let fitsAll = true;
+          for (let l = 0; l < linesData.length; l++) {
+            const words = linesData[l];
+            let lineW = 0;
+            for (let w = 0; w < words.length; w++) {
+              lineW += c.measureText(words[w]).width + (w > 0 ? spaceW : 0);
+            }
+            if (lineW > zoneMaxW - 32) {
+              fitsAll = false;
+              break;
+            }
+          }
+          if (fitsAll) break;
+          fontSize -= 2;
+        }
+
+        const lineHeight = Math.round(fontSize * 1.40);
+        const totalBlockH = linesData.length * lineHeight;
+        const startY = zoneTop + Math.round((zoneBottom - zoneTop - totalBlockH) * 0.5);
+
+        c.save();
+        c.font = `900 ${fontSize}px Inter, sans-serif`;
+        c.textBaseline = 'middle';
+        c.textAlign = 'left';
+        const spaceW = c.measureText(' ').width;
+
+        let globalWordIdx = 0;
+
+        for (let l = 0; l < linesData.length; l++) {
+          const words = linesData[l];
+          const wordWidths = words.map((w) => c.measureText(w).width);
+          let cursorX = zoneX;
+          const lineCenterY = startY + l * lineHeight + lineHeight * 0.5;
+
+          for (let w = 0; w < words.length; w++) {
+            const word = words[w];
+            const wordW = wordWidths[w];
+            const isActive = globalWordIdx === state.activeWordGlobalIndex;
+            const isPast = globalWordIdx < state.activeWordGlobalIndex;
+
+            const pop = isActive ? springValue(clamp(state.activeWordLocalT * 2.5, 0, 1), 15, 0.65) : 0;
+            const scale = isActive ? 1 + 0.05 * pop : 1;
+
+            if (isActive) {
+              const padX = Math.round(fontSize * 0.24);
+              const padY = Math.round(fontSize * 0.14);
+              const pillW = wordW + padX * 2;
+              const pillH = fontSize + padY * 2;
+              const pillX = cursorX - padX;
+              const pillY = lineCenterY - pillH * 0.5;
+              const pillR = Math.round(pillH * 0.34);
+
+              c.save();
+              c.shadowColor = 'rgba(29, 78, 216, 0.32)';
+              c.shadowBlur = 18;
+              c.shadowOffsetY = 5;
+
+              const pillGrad = c.createLinearGradient(pillX, pillY, pillX + pillW, pillY + pillH);
+              pillGrad.addColorStop(0.0, PALETTE.royalBlue);
+              pillGrad.addColorStop(1.0, PALETTE.electricCyan);
+              fillRoundRect(c, pillX, pillY, pillW, pillH, pillR, pillGrad);
+              c.restore();
+            }
+
+            c.save();
+            const wordCenterX = cursorX + wordW * 0.5;
+            c.translate(wordCenterX, lineCenterY);
+            c.scale(scale, scale);
+
+            if (isActive) {
+              c.fillStyle = PALETTE.white; // Crisp white active text on cobalt-cyan pill
+            } else if (isPast) {
+              c.fillStyle = PALETTE.navyDeep;
+            } else {
+              c.fillStyle = 'rgba(51, 65, 85, 0.48)';
+            }
+
+            c.fillText(word, -wordW * 0.5, 1);
+            c.restore();
+
+            cursorX += wordW + spaceW;
+            globalWordIdx += 1;
+          }
+        }
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 9. LEFT-HAND NUMBERED INDEX LIST WITH CORNER BRACKETS (x: 115–405px, y: 535–1610px)
+      // =========================================================================
+      function drawCornerBrackets(c, x, y, w, h, armLen, color, lineWidth = 2.6) {
+        c.save();
+        c.strokeStyle = color;
+        c.lineWidth = lineWidth;
+        c.lineCap = 'square';
+
+        // Top-Left
+        c.beginPath();
+        c.moveTo(x, y + armLen);
+        c.lineTo(x, y);
+        c.lineTo(x + armLen, y);
+        c.stroke();
+
+        // Top-Right
+        c.beginPath();
+        c.moveTo(x + w - armLen, y);
+        c.lineTo(x + w, y);
+        c.lineTo(x + w, y + armLen);
+        c.stroke();
+
+        // Bottom-Left
+        c.beginPath();
+        c.moveTo(x, y + h - armLen);
+        c.lineTo(x, y + h);
+        c.lineTo(x + armLen, y + h);
+        c.stroke();
+
+        // Bottom-Right
+        c.beginPath();
+        c.moveTo(x + w - armLen, y + h);
+        c.lineTo(x + w, y + h);
+        c.lineTo(x + w, y + h - armLen);
+        c.stroke();
+
+        c.restore();
+      }
+
+      function drawLeftIndexList(c, state) {
+        const colX = 115;
+        const colW = 405 - 115; // 290px
+        const colTop = 535;
+        const colBottom = 1610; // 1075px total height
+        const count = FIBER_NODES.length; // 6 rows
+        const gapY = 18;
+        const rowH = Math.floor((colBottom - colTop - gapY * (count - 1)) / count); // ~164px per card
+
+        let activeConnector = { x: colX + colW, y: colTop + rowH * 0.5, accent: PALETTE.cyanBright };
+
+        for (let i = 0; i < count; i++) {
+          const item = FIBER_NODES[i];
+          const rowY = colTop + i * (rowH + gapY);
+
+          const isActive = i === state.activeNodeIndex;
+          const isScenePartner = state.scene.items.includes(i) && !isActive;
+          const snapSpring = isActive
+            ? springValue(clamp(state.itemLocalT * 2.4, 0, 1), 14, 0.68)
+            : 0;
+
+          const shiftX = isActive ? 6 * snapSpring : 0;
+          const rx = colX + shiftX;
+          const rw = colW - shiftX;
+
+          c.save();
+
+          if (isActive) {
+            // Vibrant Royal-Blue / Navy Highlight Card with subtle elevation shadow
+            c.save();
+            c.shadowColor = 'rgba(29, 78, 216, 0.28)';
+            c.shadowBlur = 24;
+            c.shadowOffsetY = 10;
+
+            const activeGrad = c.createLinearGradient(rx, rowY, rx + rw, rowY + rowH);
+            activeGrad.addColorStop(0.0, PALETTE.navyDeep);
+            activeGrad.addColorStop(0.55, PALETTE.navyCore);
+            activeGrad.addColorStop(1.0, PALETTE.royalBlue);
+            fillRoundRect(c, rx, rowY, rw, rowH, 22, activeGrad);
+            c.restore();
+
+            strokeRoundRect(c, rx, rowY, rw, rowH, 22, PALETTE.cyanBright, 1.8);
+
+            // Animated L-shaped Corner Brackets `[ ]` snapping & breathing around the active item
+            const bracketPad = 6 - 3 * Math.sin(state.time * 4.2);
+            drawCornerBrackets(
+              c,
+              rx - bracketPad,
+              rowY - bracketPad,
+              rw + bracketPad * 2,
+              rowH + bracketPad * 2,
+              15,
+              PALETTE.royalBlue,
+              2.8
+            );
+          } else {
+            // Clean architectural frost card for inactive rows
+            fillRoundRect(
+              c,
+              rx,
+              rowY,
+              rw,
+              rowH,
+              22,
+              isScenePartner ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.68)'
+            );
+            strokeRoundRect(
+              c,
+              rx,
+              rowY,
+              rw,
+              rowH,
+              22,
+              isScenePartner ? 'rgba(29, 78, 216, 0.35)' : 'rgba(15, 23, 42, 0.10)',
+              1.3
+            );
+          }
+
+          // Top Row inside Card: Monospace Index Number ("01".."06") + Pulsing Status Dot
+          const padX = 22;
+          drawFittedSingleLine(
+            c,
+            item.num,
+            rx + padX,
+            rowY + 20,
+            80,
+            24,
+            18,
+            800,
+            '"JetBrains Mono", monospace',
+            isActive ? PALETTE.cyanBright : (isScenePartner ? PALETTE.royalBlue : PALETTE.slateMuted),
+            'left',
+            'top'
+          );
+
+          // Glowing status dot on top-right of card
+          const dotX = rx + rw - padX - 4;
+          const dotY = rowY + 32;
+          if (isActive) {
+            const pulse = 0.75 + 0.25 * Math.sin(state.time * 5.5);
+            c.fillStyle = hexToRgba(item.accent, 0.30);
+            c.beginPath();
+            c.arc(dotX, dotY, 10 * pulse, 0, Math.PI * 2);
+            c.fill();
+          }
+          c.fillStyle = isActive ? item.accent : (isScenePartner ? PALETTE.royalBlue : 'rgba(100, 116, 139, 0.35)');
+          c.beginPath();
+          c.arc(dotX, dotY, 4.5, 0, Math.PI * 2);
+          c.fill();
+
+          // Middle Row: Crisp Node Name ("Atlantic Core", etc.)
+          drawFittedSingleLine(
+            c,
+            item.name,
+            rx + padX,
+            rowY + 62,
+            rw - padX * 2,
+            25,
+            18,
+            800,
+            'Inter, sans-serif',
+            isActive ? PALETTE.white : PALETTE.slateInk,
+            'left',
+            'top'
+          );
+
+          // Bottom Row: Monospace Route & Spec Sub-Label
+          drawFittedSingleLine(
+            c,
+            item.sub,
+            rx + padX,
+            rowY + 106,
+            rw - padX * 2,
+            14,
+            11,
+            700,
+            '"JetBrains Mono", monospace',
+            isActive ? PALETTE.iceBlue : PALETTE.slateMuted,
+            'left',
+            'top'
+          );
+
+          // Thin accent progress bar at bottom of active card
+          if (isActive) {
+            const barY = rowY + rowH - 18;
+            const barW = rw - padX * 2;
+            fillRoundRect(c, rx + padX, barY, barW, 4, 2, 'rgba(255, 255, 255, 0.16)');
+            fillRoundRect(c, rx + padX, barY, barW * state.itemLocalT, 4, 2, PALETTE.cyanBright);
+
+            activeConnector = {
+              x: rx + rw,
+              y: rowY + rowH * 0.5,
+              accent: item.accent
+            };
+          }
+
+          c.restore();
+        }
+
+        // Crisp optical bridge line connecting the active left index item (x=405) to the dark globe card (x=425)
+        c.save();
+        c.strokeStyle = PALETTE.royalBlue;
+        c.lineWidth = 2.6;
+        c.beginPath();
+        c.moveTo(activeConnector.x, activeConnector.y);
+        c.lineTo(425, activeConnector.y);
+        c.stroke();
+
+        c.fillStyle = PALETTE.cyanBright;
+        c.beginPath();
+        c.arc(activeConnector.x, activeConnector.y, 4.5, 0, Math.PI * 2);
+        c.arc(425, activeConnector.y, 4.5, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+
+      // =========================================================================
+      // 10. RIGHT-HAND DARK ROUNDED PREVIEW FRAME: NUMBER COUNTER + 3D GLOBE ARCS
+      // =========================================================================
+      const DARK_FRAME = {
+        x: 425,
+        y: 535,
+        w: 965 - 425, // 540px
+        h: 1610 - 535, // 1075px
+        radius: 34,
+        globeCx: 695,
+        globeCy: 1140,
+        globeR: 235
+      };
+
+      function drawRightDarkGlobeFrame(c, state) {
+        const { x, y, w, h, radius } = DARK_FRAME;
+
+        c.save();
+
+        // Outer ambient elevation shadow
+        c.save();
+        c.shadowColor = 'rgba(11, 25, 56, 0.24)';
+        c.shadowBlur = 38;
+        c.shadowOffsetY = 18;
+        fillRoundRect(c, x, y, w, h, radius, PALETTE.darkCardTop);
+        c.restore();
+
+        // Clip strictly inside the dark rounded preview frame (radius 34px)
+        roundRectPath(c, x, y, w, h, radius);
+        c.clip();
+
+        // Deep obsidian-midnight gradient fill (#070D19 to #0C172B)
+        const cardGrad = c.createLinearGradient(x, y, x, y + h);
+        cardGrad.addColorStop(0.0, PALETTE.darkCardTop);
+        cardGrad.addColorStop(0.45, PALETTE.darkCardMid);
+        cardGrad.addColorStop(1.0, PALETTE.darkCardBottom);
+        c.fillStyle = cardGrad;
+        c.fillRect(x, y, w, h);
+
+        // Subtle atmospheric cyan/royal-blue glow behind the 3D globe center (695, 1140)
+        const globeAura = c.createRadialGradient(
+          DARK_FRAME.globeCx,
+          DARK_FRAME.globeCy,
+          40,
+          DARK_FRAME.globeCx,
+          DARK_FRAME.globeCy,
+          310
+        );
+        globeAura.addColorStop(0.0, 'rgba(37, 99, 235, 0.26)');
+        globeAura.addColorStop(0.62, 'rgba(6, 182, 212, 0.10)');
+        globeAura.addColorStop(1.0, 'rgba(7, 13, 25, 0)');
+        c.fillStyle = globeAura;
+        c.fillRect(x, y + 220, w, h - 220);
+
+        // 1. Top Section of Dark Frame (y: 575–790px): Animated Counting Statistic & Sparkline
+        drawAnimatedCounterHeader(c, state);
+
+        // Horizontal divider hairline between counter deck and 3D globe viewport
+        c.strokeStyle = 'rgba(34, 211, 238, 0.16)';
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.moveTo(x + 28, 796);
+        c.lineTo(x + w - 28, 796);
+        c.stroke();
+
+        // 2. Lower/Center Section of Dark Frame (y: 800–1560px): True 3D Globe with Glowing Route Arcs
+        drawInteractive3DGlobeAndArcs(c, state);
+
+        // Crisp inner rim glow & corner telemetry registration ticks
+        strokeRoundRect(c, x + 1, y + 1, w - 2, h - 2, radius - 1, 'rgba(34, 211, 238, 0.28)', 1.8);
+        drawCornerBrackets(c, x + 22, y + 22, w - 44, h - 44, 14, 'rgba(34, 211, 238, 0.45)', 1.6);
+
+        c.restore();
+      }
+
+      // A. Top Section of Dark Frame (y: 575–790px): Animated Tabular Number Counter + Live Sparkline
+      function drawAnimatedCounterHeader(c, state) {
+        const { x, w } = DARK_FRAME;
+        const padX = 34;
+        const innerW = w - padX * 2; // 472px
+        const s = state.scene;
+
+        // Smooth cubic ease-out roll-up over first 68% of scene so final figure holds crisply
+        const rollT = easeOutCubic(clamp(state.sceneProgress / 0.68, 0, 1));
+        const currentVal = lerp(s.counterStart, s.counterEnd, rollT);
+        const formattedNum = formatNumberWithCommas(currentVal, s.counterDecimals);
+
+        c.save();
+
+        // Kicker row with pulsing live beacon
+        const pulse = 0.75 + 0.25 * Math.sin(state.time * 5.0);
+        c.fillStyle = s.secondaryAccent;
+        c.beginPath();
+        c.arc(x + padX + 5, 586, 4.5 * pulse, 0, Math.PI * 2);
+        c.fill();
+
+        drawFittedSingleLine(
+          c,
+          s.counterKicker,
+          x + padX + 18,
+          578,
+          innerW - 20,
+          14,
+          11,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.cyanBright,
+          'left',
+          'top'
+        );
+
+        // Oversized Tabular Roll-Up Number + Unit Suffix (y: 608–678px)
+        c.font = '900 58px Inter, sans-serif';
+        const numW = c.measureText(formattedNum).width;
+        const maxNumW = innerW - 118;
+        const actualNumSize = drawFittedSingleLine(
+          c,
+          formattedNum,
+          x + padX,
+          610,
+          maxNumW,
+          58,
+          36,
+          900,
+          'Inter, sans-serif',
+          PALETTE.white,
+          'left',
+          'top'
+        );
+
+        c.font = `900 ${actualNumSize}px Inter, sans-serif`;
+        const finalNumW = c.measureText(formattedNum).width;
+
+        // Unit pill badge right beside the rolling number
+        const unitX = x + padX + finalNumW + 14;
+        const unitY = 622;
+        const unitW = Math.min(104, innerW - finalNumW - 14);
+        const unitH = 36;
+        if (unitW > 46) {
+          fillRoundRect(c, unitX, unitY, unitW, unitH, 10, hexToRgba(s.secondaryAccent, 0.18));
+          strokeRoundRect(c, unitX, unitY, unitW, unitH, 10, hexToRgba(s.secondaryAccent, 0.55), 1.3);
+          drawFittedSingleLine(
+            c,
+            s.counterUnit,
+            unitX + unitW * 0.5,
+            unitY + unitH * 0.5 + 0.5,
+            unitW - 12,
+            15,
+            11,
+            800,
+            '"JetBrains Mono", monospace',
+            s.secondaryAccent,
+            'center',
+            'middle'
+          );
+        }
+
+        // Sub-metric caption (y: 682px)
+        drawFittedSingleLine(
+          c,
+          s.counterSub,
+          x + padX,
+          684,
+          innerW,
+          14,
+          11,
+          600,
+          '"JetBrains Mono", monospace',
+          '#94A3B8',
+          'left',
+          'top'
+        );
+
+        // Animated Real-Time Optical Throughput Sparkline & Progress Bar (y: 718–774px)
+        const sparkX = x + padX;
+        const sparkY = 720;
+        const sparkW = innerW;
+        const sparkH = 48;
+
+        fillRoundRect(c, sparkX, sparkY, sparkW, sparkH, 12, 'rgba(255, 255, 255, 0.04)');
+        strokeRoundRect(c, sparkX, sparkY, sparkW, sparkH, 12, 'rgba(34, 211, 238, 0.16)', 1.1);
+
+        // Live multi-frequency optical wave inside sparkline box
+        c.save();
+        roundRectPath(c, sparkX, sparkY, sparkW, sparkH, 12);
+        c.clip();
+
+        const waveSteps = 44;
+        c.beginPath();
+        for (let i = 0; i <= waveSteps; i++) {
+          const norm = i / waveSteps;
+          const wx = sparkX + norm * sparkW;
+          const amp = (8 + rollT * 8) * Math.sin(norm * Math.PI);
+          const wy = sparkY + sparkH * 0.55 + Math.sin(norm * 14 - state.time * 5.2) * amp * 0.55 + Math.cos(norm * 7 + state.time * 3.1) * amp * 0.35;
+          if (i === 0) c.moveTo(wx, wy);
+          else c.lineTo(wx, wy);
+        }
+        c.strokeStyle = s.secondaryAccent;
+        c.lineWidth = 2.4;
+        c.stroke();
+
+        // Soft gradient fill under sparkline curve
+        c.lineTo(sparkX + sparkW, sparkY + sparkH);
+        c.lineTo(sparkX, sparkY + sparkH);
+        c.closePath();
+        const areaGrad = c.createLinearGradient(0, sparkY, 0, sparkY + sparkH);
+        areaGrad.addColorStop(0, hexToRgba(s.secondaryAccent, 0.28));
+        areaGrad.addColorStop(1, hexToRgba(s.secondaryAccent, 0.0));
+        c.fillStyle = areaGrad;
+        c.fill();
+        c.restore();
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 11. TRUE 3D ORTHOGRAPHIC/PERSPECTIVE GLOBE & GLOWING SUBSEA ROUTE ARCS
+      // =========================================================================
+      function latLonToUnitVec(latDeg, lonDeg) {
+        const lat = (latDeg * Math.PI) / 180;
+        const lon = (lonDeg * Math.PI) / 180;
+        const cosLat = Math.cos(lat);
+        return {
+          x: cosLat * Math.sin(lon),
+          y: Math.sin(lat),
+          z: cosLat * Math.cos(lon)
+        };
+      }
+
+      function rotateUnitVec(v, rotY, rotX) {
+        // Yaw around Y (longitude rotation)
+        const cosY = Math.cos(rotY);
+        const sinY = Math.sin(rotY);
+        const x1 = v.x * cosY + v.z * sinY;
+        const z1 = -v.x * sinY + v.z * cosY;
+
+        // Pitch around X (latitude tilt)
+        const cosX = Math.cos(rotX);
+        const sinX = Math.sin(rotX);
+        const y2 = v.y * cosX - z1 * sinX;
+        const z2 = v.y * sinX + z1 * cosX;
+
+        return { x: x1, y: y2, z: z2 };
+      }
+
+      function projectGlobePoint(vec3, cx, cy, radius) {
+        return {
+          x: cx + vec3.x * radius,
+          y: cy - vec3.y * radius,
+          z: vec3.z // +1 = front pole facing camera, -1 = back pole
+        };
+      }
+
+      function drawInteractive3DGlobeAndArcs(c, state) {
+        const prevIdx = Math.max(0, state.sceneIndex - 1);
+        const prevScene = SCENES[prevIdx];
+        const currScene = state.scene;
+        const blend = state.transitionBlend;
+
+        // Smooth camera longitude rotation + continuous ambient drift
+        const baseLon = lerp(prevScene.lonTarget, currScene.lonTarget, blend);
+        const rotY = baseLon + state.sceneProgress * 0.42;
+        const rotX = lerp(prevScene.latTilt, currScene.latTilt, blend) + Math.sin(state.time * 0.6) * 0.03;
+
+        // Strict radius clamp (R <= 235px) so globe & high-altitude arcs stay 100% inside dark frame [425..965]
+        const zoomPop = lerp(prevScene.globeZoom, currScene.globeZoom, blend);
+        const R = Math.min(235, DARK_FRAME.globeR * zoomPop);
+        const cx = DARK_FRAME.globeCx; // 695
+        const cy = DARK_FRAME.globeCy; // 1140
+
+        c.save();
+
+        // 1. Outer Atmospheric Fresnel Rim Glow
+        const atmoGrad = c.createRadialGradient(cx, cy, R * 0.82, cx, cy, R * 1.16);
+        atmoGrad.addColorStop(0.0, 'rgba(6, 182, 212, 0.0)');
+        atmoGrad.addColorStop(0.65, 'rgba(34, 211, 238, 0.22)');
+        atmoGrad.addColorStop(0.88, 'rgba(37, 99, 235, 0.14)');
+        atmoGrad.addColorStop(1.0, 'rgba(7, 13, 25, 0.0)');
+        c.fillStyle = atmoGrad;
+        c.beginPath();
+        c.arc(cx, cy, R * 1.16, 0, Math.PI * 2);
+        c.fill();
+
+        // 2. Dark 3D Sphere Base with Directional Specular Rim Lighting
+        const sphereGrad = c.createRadialGradient(cx - R * 0.32, cy - R * 0.34, R * 0.08, cx, cy, R);
+        sphereGrad.addColorStop(0.0, '#132852');
+        sphereGrad.addColorStop(0.55, '#09152E');
+        sphereGrad.addColorStop(0.88, '#050B18');
+        sphereGrad.addColorStop(1.0, '#0C244A');
+
+        c.fillStyle = sphereGrad;
+        c.beginPath();
+        c.arc(cx, cy, R, 0, Math.PI * 2);
+        c.fill();
+
+        // Clip wireframe graticules & continent dots cleanly to the sphere disk
+        c.save();
+        c.beginPath();
+        c.arc(cx, cy, R, 0, Math.PI * 2);
+        c.clip();
+
+        // 3. Latitude & Longitude 3D Wireframe Graticule Lines
+        c.strokeStyle = 'rgba(34, 211, 238, 0.14)';
+        c.lineWidth = 1.1;
+
+        // Parallels of latitude
+        for (let lat = -60; lat <= 60; lat += 30) {
+          c.beginPath();
+          let started = false;
+          for (let lon = -180; lon <= 180; lon += 10) {
+            const rv = rotateUnitVec(latLonToUnitVec(lat, lon), rotY, rotX);
+            if (rv.z >= -0.05) {
+              const p = projectGlobePoint(rv, cx, cy, R);
+              if (!started) {
+                c.moveTo(p.x, p.y);
+                started = true;
+              } else {
+                c.lineTo(p.x, p.y);
+              }
+            } else {
+              started = false;
+            }
+          }
+          c.stroke();
+        }
+
+        // Meridians of longitude
+        for (let lon = -180; lon < 180; lon += 30) {
+          c.beginPath();
+          let started = false;
+          for (let lat = -90; lat <= 90; lat += 10) {
+            const rv = rotateUnitVec(latLonToUnitVec(lat, lon), rotY, rotX);
+            if (rv.z >= -0.05) {
+              const p = projectGlobePoint(rv, cx, cy, R);
+              if (!started) {
+                c.moveTo(p.x, p.y);
+                started = true;
+              } else {
+                c.lineTo(p.x, p.y);
+              }
+            } else {
+              started = false;
+            }
+          }
+          c.stroke();
+        }
+
+        // 4. Dotted Continental Landmass Coordinates (front-hemisphere depth-culled)
+        CONTINENT_DOTS.forEach((pt) => {
+          const rv = rotateUnitVec(latLonToUnitVec(pt.lat, pt.lon), rotY, rotX);
+          if (rv.z > 0.04) {
+            const p = projectGlobePoint(rv, cx, cy, R);
+            const alpha = clamp(rv.z * 0.65, 0.12, 0.62);
+            c.fillStyle = `rgba(96, 165, 250, ${alpha})`;
+            c.beginPath();
+            c.arc(p.x, p.y, 1.4 + rv.z * 1.1, 0, Math.PI * 2);
+            c.fill();
+          }
+        });
+
+        // Inner Fresnel rim highlight inside sphere edge
+        c.strokeStyle = 'rgba(34, 211, 238, 0.42)';
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.arc(cx, cy, R - 1, 0, Math.PI * 2);
+        c.stroke();
+
+        c.restore(); // End sphere disk clip (allows high-altitude route arcs to arch gracefully above horizon)
+
+        // 5. Project All 8 Subsea Landing Hub Cities
+        const projectedCities = CITIES.map((city) => {
+          const u = latLonToUnitVec(city.lat, city.lon);
+          const rv = rotateUnitVec(u, rotY, rotX);
+          const p = projectGlobePoint(rv, cx, cy, R);
+          return { ...city, u, rv, p };
+        });
+
+        // 6. Glowing Spherical Bezier Route Arcs & Traveling Light Packets
+        FIBER_ROUTES.forEach((route, rIdx) => {
+          const cA = projectedCities[route.from];
+          const cB = projectedCities[route.to];
+
+          // Skip arcs completely behind the far side of the globe
+          if (cA.rv.z < -0.25 && cB.rv.z < -0.25) return;
+
+          const isHighlighted =
+            state.sceneIndex === 3 ||
+            route.group === state.sceneIndex ||
+            (state.sceneIndex === 2 && route.group === 2);
+
+          // Sample true great-circle spherical interpolation elevated above sphere surface
+          const steps = 32;
+          const arcPoints = [];
+          const chordDist = Math.hypot(cA.u.x - cB.u.x, cA.u.y - cB.u.y, cA.u.z - cB.u.z);
+          const peakAltitude = 1.0 + clamp(chordDist * 0.14, 0.06, 0.22);
+
+          for (let s = 0; s <= steps; s++) {
+            const t = s / steps;
+            // Normalized linear interpolation (NLERP) on unit sphere + parabolic altitude lift
+            let ix = lerp(cA.u.x, cB.u.x, t);
+            let iy = lerp(cA.u.y, cB.u.y, t);
+            let iz = lerp(cA.u.z, cB.u.z, t);
+            const len = Math.max(0.0001, Math.hypot(ix, iy, iz));
+            const alt = lerp(1.0, peakAltitude, Math.sin(t * Math.PI));
+            ix = (ix / len) * alt;
+            iy = (iy / len) * alt;
+            iz = (iz / len) * alt;
+
+            const rv = rotateUnitVec({ x: ix, y: iy, z: iz }, rotY, rotX);
+            const p = projectGlobePoint(rv, cx, cy, R);
+            arcPoints.push(p);
+          }
+
+          // Draw visible front-hemisphere portions of the route arc
+          c.save();
+          c.lineCap = 'round';
+          const arcAlpha = isHighlighted ? 0.88 : 0.34;
+          c.strokeStyle = hexToRgba(route.color, arcAlpha);
+          c.lineWidth = isHighlighted ? 3.0 : 1.7;
+
+          if (isHighlighted) {
+            c.shadowColor = route.color;
+            c.shadowBlur = 12;
+          }
+
+          c.beginPath();
+          let drawing = false;
+          for (let s = 0; s < arcPoints.length; s++) {
+            const pt = arcPoints[s];
+            if (pt.z > -0.08) {
+              if (!drawing) {
+                c.moveTo(pt.x, pt.y);
+                drawing = true;
+              } else {
+                c.lineTo(pt.x, pt.y);
+              }
+            } else {
+              drawing = false;
+            }
+          }
+          c.stroke();
+          c.restore();
+
+          // Traveling optical data pulse packet racing along front-facing route arc
+          const speed = state.sceneIndex === 1 ? 0.95 : 0.68;
+          const pktT = (state.time * speed + rIdx * 0.17) % 1;
+          const floatIdx = pktT * steps;
+          const idx0 = Math.min(steps - 1, Math.floor(floatIdx));
+          const frac = floatIdx - idx0;
+          const p0 = arcPoints[idx0];
+          const p1 = arcPoints[idx0 + 1];
+          const pktZ = lerp(p0.z, p1.z, frac);
+
+          if (pktZ > 0.0) {
+            const px = lerp(p0.x, p1.x, frac);
+            const py = lerp(p0.y, p1.y, frac);
+
+            c.save();
+            c.shadowColor = route.color;
+            c.shadowBlur = 14;
+            c.fillStyle = PALETTE.white;
+            c.beginPath();
+            c.arc(px, py, isHighlighted ? 4.4 : 3.2, 0, Math.PI * 2);
+            c.fill();
+            c.restore();
+          }
+        });
+
+        // 7. Front-Facing City Landing Station Nodes & Crisp Labels
+        projectedCities.forEach((city, idx) => {
+          if (city.rv.z <= 0.08) return; // Cull cities on back of globe
+
+          const visAlpha = clamp((city.rv.z - 0.08) * 2.2, 0, 1);
+          const pulse = (state.time * 1.4 + idx * 0.25) % 1;
+
+          c.save();
+          c.globalAlpha = visAlpha;
+
+          // Expanding sonar ring at landing station
+          c.strokeStyle = hexToRgba(city.color, (1 - pulse) * 0.72);
+          c.lineWidth = 1.6;
+          c.beginPath();
+          c.arc(city.p.x, city.p.y, 5 + pulse * 14, 0, Math.PI * 2);
+          c.stroke();
+
+          // Core landing station node
+          c.fillStyle = city.color;
+          c.beginPath();
+          c.arc(city.p.x, city.p.y, 4.5, 0, Math.PI * 2);
+          c.fill();
+
+          c.fillStyle = PALETTE.white;
+          c.beginPath();
+          c.arc(city.p.x, city.p.y, 2.0, 0, Math.PI * 2);
+          c.fill();
+
+          // Crisp city micro-label when strongly facing viewer
+          if (city.rv.z > 0.42) {
+            drawFittedSingleLine(
+              c,
+              city.name,
+              city.p.x + 9,
+              city.p.y - 1,
+              96,
+              11,
+              9,
+              700,
+              '"JetBrains Mono", monospace',
+              PALETTE.iceBlue,
+              'left',
+              'middle'
+            );
+          }
+
+          c.restore();
+        });
+
+        // 8. Bottom Telemetry Footer Bar inside Dark Globe Card (y: 1475–1575px)
+        drawDarkCardBottomFooter(c, state);
+
+        c.restore();
+      }
+
+      function drawDarkCardBottomFooter(c, state) {
+        const { x, w } = DARK_FRAME;
+        const boxX = x + 28;
+        const boxY = 1480;
+        const boxW = w - 56; // 484px
+        const boxH = 92;
+
+        c.save();
+        fillRoundRect(c, boxX, boxY, boxW, boxH, 18, 'rgba(255, 255, 255, 0.04)');
+        strokeRoundRect(c, boxX, boxY, boxW, boxH, 18, 'rgba(34, 211, 238, 0.22)', 1.2);
+
+        const activeItem = FIBER_NODES[state.activeNodeIndex] || FIBER_NODES[0];
+
+        // Left vertical accent stripe
+        fillRoundRect(c, boxX + 14, boxY + 16, 5, boxH - 32, 2.5, activeItem.accent);
+
+        drawFittedSingleLine(
+          c,
+          `ACTIVE TRUNK // ${activeItem.num} ${activeItem.name.toUpperCase()}`,
+          boxX + 28,
+          boxY + 18,
+          boxW - 44,
+          14,
+          11,
+          800,
+          '"JetBrains Mono", monospace',
+          PALETTE.white,
+          'left',
+          'top'
+        );
+
+        const statusDetail = state.sceneIndex === 2
+          ? 'FAULT ISOLATED · AUTOMATIC MESH REROUTE ACTIVE'
+          : `${activeItem.sub} · COHERENT DWDM LOCKED`;
+
+        drawFittedSingleLine(
+          c,
+          statusDetail,
+          boxX + 28,
+          boxY + 48,
+          boxW - 44,
+          13,
+          10,
+          600,
+          '"JetBrains Mono", monospace',
+          activeItem.accent,
+          'left',
+          'top'
+        );
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 12. SUBTLE TAP-TO-PAUSE TOAST (ZERO BUTTONS IN DOM)
+      // =========================================================================
+      function drawPauseToast(c) {
+        if (!isPlaying || pauseToastAlpha > 0.02) {
+          const alpha = !isPlaying ? Math.max(0.86, pauseToastAlpha) : pauseToastAlpha;
+          c.save();
+          c.globalAlpha = clamp(alpha, 0, 1);
+
+          const w = 176;
+          const h = 42;
+          const x = (LOGICAL_WIDTH - w) * 0.5;
+          const y = 160; // Cleanly inside the y: 146–215 spacing gap
+
+          fillRoundRect(c, x, y, w, h, 21, 'rgba(11, 25, 56, 0.94)');
+          strokeRoundRect(c, x, y, w, h, 21, hexToRgba(PALETTE.cyanBright, 0.72), 1.4);
+
+          drawFittedSingleLine(
+            c,
+            isPlaying ? 'PLAYING' : 'PAUSED · TAP',
+            LOGICAL_WIDTH * 0.5,
+            y + h * 0.5,
+            w - 24,
+            14,
+            11,
+            700,
+            '"JetBrains Mono", monospace',
+            PALETTE.white,
+            'center',
+            'middle'
+          );
+          c.restore();
+        }
+      }
+
+      // =========================================================================
+      // 13. MASTER RENDER & REQUESTANIMATIONFRAME LOOP
+      // =========================================================================
+      function renderFrame(state) {
+        try {
+          ctx.save();
+
+          // Outer viewport letterbox fill
+          ctx.fillStyle = '#DCE7F5';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          // Scale and center 1080x1920 logical canvas
+          ctx.translate(viewTransform.offsetX, viewTransform.offsetY);
+          ctx.scale(viewTransform.scale, viewTransform.scale);
+
+          // Clip strictly to 9:16 logical stage
+          ctx.beginPath();
+          ctx.rect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+          ctx.clip();
+
+          // 1. Soft blue-tinted architectural grid layout
+          drawBlueArchitecturalBackdrop(ctx, state);
+
+          // 2. Top progress hairline (y: 0–4px)
+          drawTopProgressBar(ctx, state);
+
+          // 3. Top topic header & next-line scene indicator (y: 52–146px)
+          drawHeaderZone(ctx, state);
+
+          // 4. Top big-font 2-line kinetic karaoke subtitle zone (y: 215–415px)
+          drawKineticKaraokeSubtitles(ctx, state);
+
+          // 5. Left-hand numbered index list with active highlight & corner brackets (x: 115–405px, y: 535–1610px)
+          drawLeftIndexList(ctx, state);
+
+          // 6. Right-hand dark rounded preview frame with animated number counter & 3D globe arcs (x: 425–965px, y: 535–1610px)
+          drawRightDarkGlobeFrame(ctx, state);
+
+          // 7. Subtle tap-to-pause toast
+          drawPauseToast(ctx);
+
+          ctx.restore();
+        } catch (err) {
+          ctx.restore();
+        }
+      }
+
+      function tick(timestamp) {
+        if (lastTimestamp === null) {
+          lastTimestamp = timestamp;
+        }
+        const rawDt = (timestamp - lastTimestamp) / 1000;
+        lastTimestamp = timestamp;
+
+        const dt = clamp(rawDt, 0, 0.05);
+
+        if (isPlaying) {
+          currentTime += dt;
+          if (currentTime >= DURATION) {
+            currentTime = currentTime % DURATION;
+          }
+          if (pauseToastAlpha > 0) {
+            pauseToastAlpha = Math.max(0, pauseToastAlpha - dt * 2.2);
+          }
+        }
+
+        const state = getTimelineState(currentTime);
+        renderFrame(state);
+
+        window.requestAnimationFrame(tick);
+      }
+
+      window.requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

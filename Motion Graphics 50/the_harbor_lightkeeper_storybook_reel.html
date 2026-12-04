@@ -1,0 +1,1500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>The Harbor Lightkeeper · 2026 — 2D Paper-Cutout Storybook Reel (9:16)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=JetBrains+Mono:wght@500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #040814;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Playfair Display', Georgia, serif;
+    }
+    #stage-wrap {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    canvas#storybookReel {
+      display: block;
+      background: #0A1128;
+      box-shadow: 0 36px 96px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(244, 236, 216, 0.14);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="storybookReel"></canvas>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL DIMENSIONS & DETERMINISTIC TIMELINE CONSTANTS
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+      const SCENE_DURATION = 6.0; // 6.0s per chapter
+      const TOTAL_SCENES = 4;
+      const TOTAL_DURATION = SCENE_DURATION * TOTAL_SCENES; // 24.0s seamless loop
+
+      // 2D Layered Paper-Cutout Storybook Palette
+      const COLORS = {
+        navyTop: '#0A1128',
+        navyMid: '#0F1B3D',
+        navyBot: '#070C1D',
+        skyCobalt: '#13244C',
+        skyDeep: '#0D1936',
+        creamPaper: '#F4ECD8',
+        creamBright: '#FAF5E8',
+        creamDim: 'rgba(244, 236, 216, 0.72)',
+        goldWarm: '#F6C453',
+        amberGlow: '#FFD166',
+        amberSoft: 'rgba(255, 209, 102, 0.28)',
+        cloudFar: '#1E3A6E',
+        cloudMid: '#2B508E',
+        cloudNear: '#3D6CB3',
+        cloudRim: 'rgba(186, 214, 255, 0.45)',
+        cliffBack: '#17294A',
+        cliffFront: '#223A66',
+        cliffRim: 'rgba(148, 182, 235, 0.32)',
+        lighthouseRed: '#D63A3A',
+        lighthouseWhite: '#F8F4EA',
+        ironDark: '#101828',
+        wave1: '#122649',
+        wave2: '#1A3666',
+        wave3: '#244A85',
+        wave4: '#2F5FA6',
+        stitchWhite: 'rgba(248, 244, 234, 0.78)',
+        stitchSky: 'rgba(166, 211, 255, 0.72)',
+        paperShadow: 'rgba(4, 9, 24, 0.48)'
+      };
+
+      const FONTS = {
+        titleSerif: '"Fraunces", "Playfair Display", Georgia, serif',
+        storyItalic: '"Playfair Display", Georgia, "Times New Roman", serif',
+        mono: '"JetBrains Mono", Menlo, Monaco, Consolas, monospace'
+      };
+
+      const canvas = document.getElementById('storybookReel');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // =========================================================================
+      // 2. PROCEDURAL FIBROUS CARDSTOCK PAPER GRAIN PATTERN (ZERO EXTERNAL FILES)
+      // =========================================================================
+      let cardstockPattern = null;
+      function buildCardstockGrain() {
+        const tile = document.createElement('canvas');
+        tile.width = 180;
+        tile.height = 180;
+        const tctx = tile.getContext('2d');
+        const img = tctx.createImageData(tile.width, tile.height);
+        const data = img.data;
+
+        let seed = 739153;
+        const rand = () => {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+
+        for (let i = 0; i < data.length; i += 4) {
+          const v = rand();
+          if (v > 0.64) {
+            data[i] = 244;
+            data[i + 1] = 236;
+            data[i + 2] = 216;
+            data[i + 3] = Math.floor((v - 0.64) * 20);
+          } else if (v < 0.22) {
+            data[i] = 4;
+            data[i + 1] = 8;
+            data[i + 2] = 22;
+            data[i + 3] = Math.floor((0.22 - v) * 42);
+          } else {
+            data[i + 3] = 0;
+          }
+        }
+        tctx.putImageData(img, 0, 0);
+
+        // Subtle fine paper fibers
+        tctx.strokeStyle = 'rgba(244, 236, 216, 0.035)';
+        tctx.lineWidth = 0.8;
+        for (let f = 0; f < 26; f++) {
+          const fx = rand() * 180;
+          const fy = rand() * 180;
+          const ang = rand() * Math.PI * 2;
+          const len = 6 + rand() * 12;
+          tctx.beginPath();
+          tctx.moveTo(fx, fy);
+          tctx.quadraticCurveTo(
+            fx + Math.cos(ang + 0.3) * len * 0.5,
+            fy + Math.sin(ang + 0.3) * len * 0.5,
+            fx + Math.cos(ang) * len,
+            fy + Math.sin(ang) * len
+          );
+          tctx.stroke();
+        }
+
+        cardstockPattern = ctx.createPattern(tile, 'repeat');
+      }
+      buildCardstockGrain();
+
+      // =========================================================================
+      // 3. EASING & HARMONIC PENDULUM HELPERS
+      // =========================================================================
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const invLerp = (a, b, v) => clamp((v - a) / (b - a));
+
+      function easeOutCubic(t) {
+        t = clamp(t);
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeInOutCubic(t) {
+        t = clamp(t);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function easeOutBack(t, overshoot = 1.4) {
+        t = clamp(t);
+        const c3 = overshoot + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2);
+      }
+
+      // =========================================================================
+      // 4. FOUR-SCENE STORYBOOK SCRIPT (24.0s SEAMLESS LOOP)
+      // =========================================================================
+      const SCENES = [
+        {
+          id: 0,
+          topicHeader: 'THE HARBOR LIGHTKEEPER · 2026',
+          sceneSubtitle: 'Scene 01 · Dusk Watch',
+          // Centered classic white serif title (1-2 lines max, auto-scaled inside 888px)
+          titleLines: [
+            [
+              { text: 'When ', highlight: false, start: 0.04, end: 0.22 },
+              { text: 'Twilight', highlight: true, start: 0.22, end: 0.48 },
+              { text: ' Folds', highlight: false, start: 0.48, end: 0.62 }
+            ],
+            [
+              { text: 'Across the ', highlight: false, start: 0.62, end: 0.78 },
+              { text: 'Paper Sea.', highlight: true, start: 0.78, end: 1.0 }
+            ]
+          ],
+          // Bottom italic white serif captions (max 2 lines, warm gold active phrase emphasis)
+          captionLines: [
+            [
+              { text: 'Paper stars descend on ', highlight: false, start: 0.05, end: 0.32 },
+              { text: 'silver threads,', highlight: true, start: 0.32, end: 0.56 }
+            ],
+            [
+              { text: 'and the ', highlight: false, start: 0.56, end: 0.68 },
+              { text: 'lantern lantern-glass', highlight: false, start: 0.68, end: 0.80 },
+              { text: ' sparks alive.', highlight: true, start: 0.80, end: 1.0 }
+            ]
+          ],
+          // Clean fix for double word in caption line 2:
+          cleanCaptionLines: [
+            [
+              { text: 'Paper stars descend on ', highlight: false, start: 0.05, end: 0.32 },
+              { text: 'silver threads,', highlight: true, start: 0.32, end: 0.56 }
+            ],
+            [
+              { text: 'and the ', highlight: false, start: 0.56, end: 0.68 },
+              { text: 'harbor lantern', highlight: true, start: 0.68, end: 1.0 }
+            ]
+          ],
+          beamIntensity: 0.68,
+          waveHeightMult: 0.85,
+          cloudSpeedMult: 0.85,
+          boatXStart: 0.82,
+          boatXEnd: 0.74
+        },
+        {
+          id: 1,
+          topicHeader: 'THE HARBOR LIGHTKEEPER · 2026',
+          sceneSubtitle: 'Scene 02 · Golden Beam',
+          titleLines: [
+            [
+              { text: 'A ', highlight: false, start: 0.04, end: 0.14 },
+              { text: 'Golden Lens', highlight: true, start: 0.14, end: 0.44 },
+              { text: ' Sweeps', highlight: false, start: 0.44, end: 0.58 }
+            ],
+            [
+              { text: 'Over ', highlight: false, start: 0.58, end: 0.72 },
+              { text: 'Stitched Waves.', highlight: true, start: 0.72, end: 1.0 }
+            ]
+          ],
+          cleanCaptionLines: [
+            [
+              { text: 'Warm light sweeps across the ', highlight: false, start: 0.05, end: 0.38 },
+              { text: 'dashed tide,', highlight: true, start: 0.38, end: 0.60 }
+            ],
+            [
+              { text: 'revealing a ', highlight: false, start: 0.60, end: 0.74 },
+              { text: 'red-sailed paper skiff.', highlight: true, start: 0.74, end: 1.0 }
+            ]
+          ],
+          beamIntensity: 0.96,
+          waveHeightMult: 1.0,
+          cloudSpeedMult: 1.0,
+          boatXStart: 0.74,
+          boatXEnd: 0.58
+        },
+        {
+          id: 2,
+          topicHeader: 'THE HARBOR LIGHTKEEPER · 2026',
+          sceneSubtitle: 'Scene 03 · Midnight Squall',
+          titleLines: [
+            [
+              { text: 'Through ', highlight: false, start: 0.04, end: 0.22 },
+              { text: 'Cobalt Clouds', highlight: true, start: 0.22, end: 0.52 }
+            ],
+            [
+              { text: 'The ', highlight: false, start: 0.52, end: 0.64 },
+              { text: 'Guiding Ray', highlight: true, start: 0.64, end: 0.88 },
+              { text: ' Holds.', highlight: false, start: 0.88, end: 1.0 }
+            ]
+          ],
+          cleanCaptionLines: [
+            [
+              { text: 'Deep blue clouds drift in ', highlight: false, start: 0.05, end: 0.36 },
+              { text: 'layered rows,', highlight: true, start: 0.36, end: 0.58 }
+            ],
+            [
+              { text: 'while steady ', highlight: false, start: 0.58, end: 0.74 },
+              { text: 'Fresnel rays', highlight: true, start: 0.74, end: 1.0 }
+            ]
+          ],
+          beamIntensity: 1.15,
+          waveHeightMult: 1.32,
+          cloudSpeedMult: 1.35,
+          boatXStart: 0.58,
+          boatXEnd: 0.44
+        },
+        {
+          id: 3,
+          topicHeader: 'THE HARBOR LIGHTKEEPER · 2026',
+          sceneSubtitle: 'Scene 04 · Safe Harbor',
+          titleLines: [
+            [
+              { text: 'Homeward ', highlight: false, start: 0.04, end: 0.26 },
+              { text: 'Into Calm', highlight: true, start: 0.26, end: 0.54 }
+            ],
+            [
+              { text: 'Beneath ', highlight: false, start: 0.54, end: 0.72 },
+              { text: 'Starlit Strings.', highlight: true, start: 0.72, end: 1.0 }
+            ]
+          ],
+          cleanCaptionLines: [
+            [
+              { text: 'The origami boat glides into ', highlight: false, start: 0.05, end: 0.38 },
+              { text: 'sheltered waters,', highlight: true, start: 0.38, end: 0.62 }
+            ],
+            [
+              { text: 'guarded until ', highlight: false, start: 0.62, end: 0.78 },
+              { text: 'morning light.', highlight: true, start: 0.78, end: 1.0 }
+            ]
+          ],
+          beamIntensity: 0.78,
+          waveHeightMult: 0.82,
+          cloudSpeedMult: 0.85,
+          boatXStart: 0.44,
+          boatXEnd: 0.36
+        }
+      ];
+
+      // =========================================================================
+      // 5. RESPONSIVE HIGH-DPI SCALING (EXACT 1080x1920 ASPECT PRESERVED)
+      // =========================================================================
+      let dpr = 1;
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const aspect = LOGICAL_W / LOGICAL_H; // 9 / 16
+        let displayW, displayH;
+
+        if (vw / vh < aspect) {
+          displayW = vw;
+          displayH = vw / aspect;
+        } else {
+          displayH = vh;
+          displayW = vh * aspect;
+        }
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.style.width = `${Math.floor(displayW)}px`;
+        canvas.style.height = `${Math.floor(displayH)}px`;
+        canvas.width = Math.round(LOGICAL_W * dpr);
+        canvas.height = Math.round(LOGICAL_H * dpr);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 6. SILENT AUTO-PLAY & TAP-TO-PAUSE STATE (ZERO BUTTONS, ZERO AUDIO)
+      // =========================================================================
+      let isPlaying = true;
+      let elapsedTime = 0;
+      let lastFrameTs = null;
+      let pauseOverlayAlpha = 0;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastFrameTs = performance.now();
+        }
+      }, { passive: false });
+
+      // =========================================================================
+      // 7. VECTOR PATH HELPERS (ROUNDED RECTS, DIE-CUT STARS, CRESCENT MOON)
+      // =========================================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        c.beginPath();
+        c.moveTo(x + rad, y);
+        c.lineTo(x + w - rad, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + rad);
+        c.lineTo(x + w, y + h - rad);
+        c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        c.lineTo(x + rad, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - rad);
+        c.lineTo(x, y + rad);
+        c.quadraticCurveTo(x, y, x + rad, y);
+        c.closePath();
+      }
+
+      function starPath(c, cx, cy, points, outerR, innerR) {
+        c.beginPath();
+        for (let i = 0; i < points * 2; i++) {
+          const r = i % 2 === 0 ? outerR : innerR;
+          const a = (i * Math.PI) / points - Math.PI * 0.5;
+          const x = cx + Math.cos(a) * r;
+          const y = cy + Math.sin(a) * r;
+          if (i === 0) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+        c.closePath();
+      }
+
+      // =========================================================================
+      // 8. DEEP MIDNIGHT-NAVY PAPER BACKDROP & HAIRLINE TOP PROGRESS BAR
+      // =========================================================================
+      function drawMidnightBackdrop(globalProgress) {
+        // Deep midnight-navy gradient (#0A1128 -> #0F1B3D -> #070C1D)
+        const grad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+        grad.addColorStop(0.0, COLORS.navyTop);
+        grad.addColorStop(0.5, COLORS.navyMid);
+        grad.addColorStop(1.0, COLORS.navyBot);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Soft warm ambient glow behind the widescreen diorama stage
+        const stageGlow = ctx.createRadialGradient(540, 998, 80, 540, 998, 640);
+        stageGlow.addColorStop(0, 'rgba(246, 196, 83, 0.08)');
+        stageGlow.addColorStop(0.55, 'rgba(36, 74, 133, 0.14)');
+        stageGlow.addColorStop(1, 'rgba(7, 12, 29, 0)');
+        ctx.fillStyle = stageGlow;
+        ctx.fillRect(0, 440, LOGICAL_W, 1150);
+
+        // Procedural fibrous cardstock paper grain across entire frame
+        if (cardstockPattern) {
+          ctx.fillStyle = cardstockPattern;
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        }
+
+        // Subtle storybook corner brass/cream filigree ticks inside outer margins
+        ctx.save();
+        ctx.strokeStyle = 'rgba(244, 236, 216, 0.18)';
+        ctx.lineWidth = 1.4;
+        const m = 44;
+        const len = 18;
+        // Top-left
+        ctx.beginPath();
+        ctx.moveTo(m, m + len); ctx.lineTo(m, m); ctx.lineTo(m + len, m);
+        // Top-right
+        ctx.moveTo(LOGICAL_W - m - len, m); ctx.lineTo(LOGICAL_W - m, m); ctx.lineTo(LOGICAL_W - m, m + len);
+        // Bottom-left
+        ctx.moveTo(m, LOGICAL_H - m - len); ctx.lineTo(m, LOGICAL_H - m); ctx.lineTo(m + len, LOGICAL_H - m);
+        // Bottom-right
+        ctx.moveTo(LOGICAL_W - m - len, LOGICAL_H - m); ctx.lineTo(LOGICAL_W - m, LOGICAL_H - m); ctx.lineTo(LOGICAL_W - m, LOGICAL_H - m - len);
+        ctx.stroke();
+        ctx.restore();
+
+        // Top Hairline Progress Bar (y: 0..4px) in warm gold-to-amber
+        ctx.fillStyle = 'rgba(244, 236, 216, 0.09)';
+        ctx.fillRect(0, 0, LOGICAL_W, 4);
+
+        const barGrad = ctx.createLinearGradient(0, 0, LOGICAL_W, 0);
+        barGrad.addColorStop(0, COLORS.goldWarm);
+        barGrad.addColorStop(1, COLORS.amberGlow);
+        ctx.fillStyle = barGrad;
+        ctx.fillRect(0, 0, LOGICAL_W * clamp(globalProgress, 0, 1), 4);
+      }
+
+      // =========================================================================
+      // 9. TOP CENTERED HEADER & SCENE SUBTITLE (y: 52..146px, x: 96..984px)
+      // =========================================================================
+      function drawTopHeader(scene, sceneT) {
+        const centerX = LOGICAL_W * 0.5;
+        const maxW = 888; // x: 96..984px
+
+        const enterT = easeOutCubic(invLerp(0.0, 0.35, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Line 1 (y: 52..98px): Centered uppercase warm-gold/cream header
+        let headerSize = 23;
+        ctx.font = `700 ${headerSize}px ${FONTS.mono}`;
+        const measured = ctx.measureText(scene.topicHeader).width;
+        if (measured > maxW) {
+          headerSize = Math.floor(headerSize * (maxW / measured));
+          ctx.font = `700 ${headerSize}px ${FONTS.mono}`;
+        }
+        ctx.fillStyle = COLORS.goldWarm;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(scene.topicHeader, centerX, 86);
+
+        // Line 2 (y: 106..146px): Clean scene indicator with tiny golden diamond ornaments
+        const slideOffset = (1 - enterT) * 8;
+        ctx.font = `italic 600 24px ${FONTS.storyItalic}`;
+        ctx.fillStyle = COLORS.creamDim;
+        const subText = `✦  ${scene.sceneSubtitle}  ✦`;
+        ctx.fillText(subText, centerX, 128 + slideOffset);
+
+        // Thin centered warm-cream hairline rule with golden chapter progress
+        const ruleW = 420;
+        const ruleX = centerX - ruleW * 0.5;
+        ctx.fillStyle = 'rgba(244, 236, 216, 0.16)';
+        ctx.fillRect(ruleX, 146, ruleW, 1.2);
+
+        const sceneProg = clamp(sceneT / SCENE_DURATION, 0, 1);
+        ctx.fillStyle = COLORS.goldWarm;
+        ctx.fillRect(ruleX, 145.5, ruleW * sceneProg, 2);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. CENTERED CLASSIC WHITE SERIF STORY TITLE (y: 215..415px, maxWidth 888px)
+      // =========================================================================
+      function drawStoryTitle(scene, sceneT) {
+        const centerX = LOGICAL_W * 0.5;
+        const maxW = 888; // Strictly inside x: 96..984px
+        const firstLineY = 285;
+        const lineHeight = 76;
+
+        const revealProg = clamp((sceneT - 0.12) / 2.85, 0, 1);
+        const exitAlpha = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+
+        ctx.save();
+        ctx.globalAlpha = exitAlpha;
+
+        scene.titleLines.forEach((segments, lineIdx) => {
+          let fontSize = 62;
+          const plainLine = segments.map(s => s.text).join('');
+          ctx.font = `700 ${fontSize}px ${FONTS.titleSerif}`;
+          let totalW = ctx.measureText(plainLine).width;
+          if (totalW > maxW) {
+            fontSize = Math.floor(fontSize * (maxW / totalW));
+            ctx.font = `700 ${fontSize}px ${FONTS.titleSerif}`;
+            totalW = ctx.measureText(plainLine).width;
+          }
+
+          const lineEnter = easeOutCubic(invLerp(lineIdx * 0.15, lineIdx * 0.15 + 0.45, sceneT));
+          const yOff = (1 - lineEnter) * 18;
+          const baseY = firstLineY + lineIdx * lineHeight + yOff;
+
+          let cursorX = centerX - totalW * 0.5;
+
+          segments.forEach((seg) => {
+            const segW = ctx.measureText(seg.text).width;
+            const segT = invLerp(seg.start, seg.end, revealProg);
+
+            if (seg.highlight) {
+              // Subtle warm golden-amber underline beneath highlighted story word
+              if (segT > 0.01) {
+                const easeP = easeOutCubic(segT);
+                ctx.fillStyle = 'rgba(246, 196, 83, 0.12)';
+                roundRectPath(ctx, cursorX - 4, baseY - fontSize * 0.84, segW * easeP + 8, fontSize * 1.06, 8);
+                ctx.fill();
+
+                ctx.fillStyle = COLORS.goldWarm;
+                roundRectPath(ctx, cursorX, baseY + 12, segW * easeP, 3.5, 2);
+                ctx.fill();
+              }
+
+              // Base cream-white text
+              ctx.fillStyle = `rgba(244, 236, 216, ${0.42 + 0.58 * lineEnter})`;
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'alphabetic';
+              ctx.fillText(seg.text, cursorX, baseY);
+
+              // Clipped warm golden-amber karaoke sweep
+              if (segT > 0) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(cursorX - 2, baseY - fontSize - 8, (segW + 4) * easeOutCubic(segT), fontSize + 24);
+                ctx.clip();
+                ctx.fillStyle = COLORS.amberGlow;
+                ctx.fillText(seg.text, cursorX, baseY);
+                ctx.restore();
+              }
+            } else {
+              const alpha = (0.45 + 0.55 * easeOutCubic(segT)) * lineEnter;
+              ctx.fillStyle = `rgba(250, 245, 232, ${alpha})`;
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'alphabetic';
+              ctx.fillText(seg.text, cursorX, baseY);
+            }
+
+            cursorX += segW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 11. WIDESCREEN 2D LAYERED PAPER-CUTOUT STORYBOOK VIEWPORT (x: 115..965, y: 515..1480)
+      // =========================================================================
+      function drawStorybookStage(scene, sceneT, elapsed) {
+        const stageX = 115;
+        const stageY = 515;
+        const stageW = 850; // 115..965px
+        const stageH = 965; // 515..1480px (centered at y: 997.5px)
+        const radius = 28;
+
+        const enterT = easeOutCubic(invLerp(0.0, 0.42, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.58, 6.0, sceneT));
+        const stageAlpha = clamp(enterT * exitT);
+        if (stageAlpha <= 0.005) return;
+
+        ctx.save();
+        ctx.globalAlpha = stageAlpha;
+
+        // Outer shadowbox cast shadow on midnight backdrop
+        ctx.save();
+        ctx.shadowColor = 'rgba(2, 5, 16, 0.72)';
+        ctx.shadowBlur = 46;
+        ctx.shadowOffsetY = 22;
+        ctx.fillStyle = COLORS.skyCobalt;
+        roundRectPath(ctx, stageX, stageY, stageW, stageH, radius);
+        ctx.fill();
+        ctx.restore();
+
+        // Clip ALL internal diorama paper layers strictly inside the rounded widescreen viewport
+        ctx.save();
+        roundRectPath(ctx, stageX, stageY, stageW, stageH, radius);
+        ctx.clip();
+
+        // -----------------------------------------------------------------------
+        // LAYER 1: BACK SKY (Deep Twilight Cobalt-Indigo Cardstock + Crescent Moon + Stars)
+        // -----------------------------------------------------------------------
+        drawLayer1SkyAndMoon(ctx, stageX, stageY, stageW, stageH, elapsed);
+
+        // -----------------------------------------------------------------------
+        // LAYER 2: HANGING STRING STARS & CRESCENT CHARM (Damped Pendulum Physics)
+        // -----------------------------------------------------------------------
+        drawLayer2HangingStringStars(ctx, stageX, stageY, stageW, sceneT, elapsed);
+
+        // -----------------------------------------------------------------------
+        // LAYER 3: LAYERED BLUE PAPER-CUTOUT CLOUDS (3 Depth-Separated Banks)
+        // -----------------------------------------------------------------------
+        drawLayer3PaperClouds(ctx, stageX, stageY, stageW, scene, elapsed);
+
+        // -----------------------------------------------------------------------
+        // LAYER 4: ROCKY HEADLAND, RED-AND-WHITE LIGHTHOUSE & GOLDEN FRESNEL BEAM
+        // -----------------------------------------------------------------------
+        drawLayer4LighthouseAndBeam(ctx, stageX, stageY, stageW, stageH, scene, sceneT, elapsed);
+
+        // -----------------------------------------------------------------------
+        // LAYER 5: DASHED-LINE PAPER OCEAN WAVES (4 Tiers) & ORIGAMI PAPER BOAT
+        // -----------------------------------------------------------------------
+        drawLayer5DashedOceanAndBoats(ctx, stageX, stageY, stageW, stageH, scene, sceneT, elapsed);
+
+        // Subtle paper grain inside diorama
+        if (cardstockPattern) {
+          ctx.globalAlpha = 0.55;
+          ctx.fillStyle = cardstockPattern;
+          ctx.fillRect(stageX, stageY, stageW, stageH);
+          ctx.globalAlpha = 1;
+        }
+
+        // Inner Shadowbox Bevel Vignette (gives physical depth to the cut paper frame)
+        const bevelGrad = ctx.createLinearGradient(stageX, stageY, stageX, stageY + 34);
+        bevelGrad.addColorStop(0, 'rgba(4, 9, 24, 0.52)');
+        bevelGrad.addColorStop(1, 'rgba(4, 9, 24, 0)');
+        ctx.fillStyle = bevelGrad;
+        ctx.fillRect(stageX, stageY, stageW, 34);
+
+        ctx.restore(); // End viewport clip
+
+        // Crisp Warm-Cream Paper Mat Frame Border (`#F4ECD8`) around widescreen stage
+        ctx.strokeStyle = COLORS.creamPaper;
+        ctx.lineWidth = 5;
+        roundRectPath(ctx, stageX, stageY, stageW, stageH, radius);
+        ctx.stroke();
+
+        // Secondary delicate inner gold rule inside cream frame
+        ctx.strokeStyle = 'rgba(246, 196, 83, 0.35)';
+        ctx.lineWidth = 1.5;
+        roundRectPath(ctx, stageX + 7, stageY + 7, stageW - 14, stageH - 14, radius - 5);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // LAYER 1: COBALT TWILIGHT SKY, DIE-CUT STARS & LAYERED PAPER CRESCENT MOON
+      // -------------------------------------------------------------------------
+      function drawLayer1SkyAndMoon(c, sx, sy, sw, sh, elapsed) {
+        const skyGrad = c.createLinearGradient(sx, sy, sx, sy + sh * 0.78);
+        skyGrad.addColorStop(0, COLORS.skyDeep);
+        skyGrad.addColorStop(0.55, COLORS.skyCobalt);
+        skyGrad.addColorStop(1, '#1B356B');
+        c.fillStyle = skyGrad;
+        c.fillRect(sx, sy, sw, sh);
+
+        // Die-cut background stars twinkling gently
+        const bgStars = [
+          { x: sx + 120, y: sy + 115, r: 4.5, ph: 0.2 },
+          { x: sx + 235, y: sy + 185, r: 3.5, ph: 1.4 },
+          { x: sx + 380, y: sy + 95, r: 5.0, ph: 2.6 },
+          { x: sx + 510, y: sy + 165, r: 3.8, ph: 3.8 },
+          { x: sx + 640, y: sy + 108, r: 4.2, ph: 0.9 },
+          { x: sx + 765, y: sy + 215, r: 4.8, ph: 2.1 },
+          { x: sx + 455, y: sy + 255, r: 3.4, ph: 4.5 }
+        ];
+
+        bgStars.forEach((st) => {
+          const twinkle = 0.45 + 0.55 * Math.sin(elapsed * 3.1 + st.ph);
+          c.save();
+          c.globalAlpha = twinkle;
+          c.fillStyle = COLORS.creamBright;
+          starPath(c, st.x, st.y, 4, st.r * 1.6, st.r * 0.45);
+          c.fill();
+          c.restore();
+        });
+
+        // Layered Paper-Cutout Crescent Moon in Upper-Right Sky
+        const moonX = sx + sw - 155;
+        const moonY = sy + 148 + Math.sin(elapsed * 0.9) * 5;
+        c.save();
+        // Soft warm aura behind paper moon
+        const aura = c.createRadialGradient(moonX, moonY, 18, moonX, moonY, 96);
+        aura.addColorStop(0, 'rgba(255, 209, 102, 0.24)');
+        aura.addColorStop(1, 'rgba(255, 209, 102, 0)');
+        c.fillStyle = aura;
+        c.beginPath();
+        c.arc(moonX, moonY, 96, 0, Math.PI * 2);
+        c.fill();
+
+        // Offscreen mini-stamp for crisp paper crescent cutout with cast shadow
+        c.shadowColor = COLORS.paperShadow;
+        c.shadowBlur = 16;
+        c.shadowOffsetX = -6;
+        c.shadowOffsetY = 8;
+
+        c.fillStyle = COLORS.creamPaper;
+        c.beginPath();
+        c.arc(moonX, moonY, 44, -Math.PI * 0.42, Math.PI * 0.62, false);
+        c.quadraticCurveTo(moonX - 6, moonY + 6, moonX + 10, moonY - 42);
+        c.closePath();
+        c.fill();
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // LAYER 2: HANGING STRING STARS & CHARM (PENDULUM PHYSICS)
+      // -------------------------------------------------------------------------
+      function drawLayer2HangingStringStars(c, sx, sy, sw, sceneT, elapsed) {
+        const dropEase = easeOutBack(invLerp(0.0, 0.85, sceneT), 1.25);
+
+        const pendulums = [
+          { x: sx + 96, len: 138, size: 17, freq: 1.55, amp: 0.065, phase: 0.2, isMoon: false },
+          { x: sx + 215, len: 215, size: 22, freq: 1.32, amp: 0.055, phase: 1.6, isMoon: false },
+          { x: sx + 345, len: 118, size: 14, freq: 1.72, amp: 0.072, phase: 2.9, isMoon: false },
+          { x: sx + 545, len: 178, size: 19, freq: 1.44, amp: 0.058, phase: 0.9, isMoon: true },
+          { x: sx + 685, len: 124, size: 15, freq: 1.68, amp: 0.068, phase: 2.2, isMoon: false }
+        ];
+
+        pendulums.forEach((p) => {
+          const currentLen = p.len * (0.65 + 0.35 * dropEase);
+          // Subtle damped harmonic pendulum sway + entrance impulse
+          const entranceSwing = Math.exp(-sceneT * 1.4) * Math.sin(sceneT * 6.5 + p.phase) * 0.08;
+          const theta = Math.sin(elapsed * p.freq + p.phase) * p.amp + entranceSwing;
+
+          c.save();
+          c.translate(p.x, sy);
+          c.rotate(theta);
+
+          // Delicate vertical cream/gold string thread
+          c.strokeStyle = 'rgba(244, 236, 216, 0.62)';
+          c.lineWidth = 1.4;
+          c.beginPath();
+          c.moveTo(0, 0);
+          c.lineTo(0, currentLen);
+          c.stroke();
+
+          // Tiny eyelet knot above star
+          c.beginPath();
+          c.arc(0, currentLen, 2.8, 0, Math.PI * 2);
+          c.fillStyle = COLORS.goldWarm;
+          c.fill();
+
+          // Cast paper shadow behind dangling star cutout
+          c.shadowColor = COLORS.paperShadow;
+          c.shadowBlur = 12;
+          c.shadowOffsetX = 4;
+          c.shadowOffsetY = 7;
+
+          if (p.isMoon) {
+            // Hanging golden-cream crescent charm
+            c.fillStyle = COLORS.amberGlow;
+            c.beginPath();
+            c.arc(0, currentLen + p.size, p.size, -Math.PI * 0.45, Math.PI * 0.65, false);
+            c.quadraticCurveTo(-4, currentLen + p.size + 4, 4, currentLen + 1);
+            c.closePath();
+            c.fill();
+          } else {
+            // 5-point paper-cutout star with warm gold/cream finish
+            c.fillStyle = p.size >= 19 ? COLORS.amberGlow : COLORS.creamPaper;
+            starPath(c, 0, currentLen + p.size * 0.85, 5, p.size, p.size * 0.44);
+            c.fill();
+
+            // Crisp paper-edge highlight
+            c.shadowColor = 'transparent';
+            c.strokeStyle = '#FFFFFF';
+            c.lineWidth = 1;
+            c.stroke();
+          }
+
+          c.restore();
+        });
+      }
+
+      // -------------------------------------------------------------------------
+      // LAYER 3: LAYERED BLUE PAPER-CUTOUT CLOUDS (3 DEPTH-SEPARATED BANKS)
+      // -------------------------------------------------------------------------
+      function drawPaperCloudCluster(c, cx, cy, scale, fillColor) {
+        c.save();
+        c.translate(cx, cy);
+        c.scale(scale, scale);
+
+        // Soft paper drop shadow onto sky/clouds behind
+        c.shadowColor = COLORS.paperShadow;
+        c.shadowBlur = 18;
+        c.shadowOffsetY = 9;
+
+        c.fillStyle = fillColor;
+        c.beginPath();
+        c.moveTo(-135, 32);
+        c.arc(-88, 8, 44, Math.PI * 0.85, Math.PI * 1.92, false);
+        c.arc(-28, -14, 54, Math.PI * 1.12, Math.PI * 1.95, false);
+        c.arc(42, -6, 48, Math.PI * 1.15, Math.PI * 1.96, false);
+        c.arc(98, 12, 36, Math.PI * 1.2, Math.PI * 0.15, false);
+        c.lineTo(135, 32);
+        c.closePath();
+        c.fill();
+
+        // Crisp 1.5px paper-edge rim highlight along top scalloped edge
+        c.shadowColor = 'transparent';
+        c.strokeStyle = COLORS.cloudRim;
+        c.lineWidth = 1.6;
+        c.stroke();
+
+        c.restore();
+      }
+
+      function drawLayer3PaperClouds(c, sx, sy, sw, scene, elapsed) {
+        const loopPhase = (elapsed % TOTAL_DURATION) / TOTAL_DURATION;
+
+        // Bank 1 (Far depth - #1E3A6E)
+        const farClouds = [
+          { base: 0.16, y: sy + 275, scale: 1.05 },
+          { base: 0.58, y: sy + 245, scale: 0.92 },
+          { base: 0.92, y: sy + 290, scale: 1.0 }
+        ];
+        farClouds.forEach((cl) => {
+          const u = (cl.base + loopPhase * 1.0) % 1.2 - 0.1;
+          drawPaperCloudCluster(c, sx + u * sw, cl.y, cl.scale, COLORS.cloudFar);
+        });
+
+        // Bank 2 (Mid depth - #2B508E)
+        const midClouds = [
+          { base: 0.34, y: sy + 335, scale: 1.15 },
+          { base: 0.78, y: sy + 318, scale: 1.08 }
+        ];
+        midClouds.forEach((cl) => {
+          const u = (cl.base + loopPhase * 2.0) % 1.25 - 0.12;
+          drawPaperCloudCluster(c, sx + u * sw, cl.y, cl.scale, COLORS.cloudMid);
+        });
+
+        // Bank 3 (Near foreground upper corners - #3D6CB3)
+        const nearClouds = [
+          { base: 0.10, y: sy + 382, scale: 1.18 },
+          { base: 0.86, y: sy + 368, scale: 1.12 }
+        ];
+        nearClouds.forEach((cl) => {
+          const u = (cl.base + loopPhase * 3.0) % 1.3 - 0.15;
+          drawPaperCloudCluster(c, sx + u * sw, cl.y, cl.scale, COLORS.cloudNear);
+        });
+      }
+
+      // -------------------------------------------------------------------------
+      // LAYER 4: ROCKY HEADLAND, RED-AND-WHITE LIGHTHOUSE & GOLDEN FRESNEL BEAM
+      // -------------------------------------------------------------------------
+      function drawLayer4LighthouseAndBeam(c, sx, sy, sw, sh, scene, sceneT, elapsed) {
+        const lhX = sx + 225; // Lighthouse horizontal center on left-center headland
+        const cliffBaseY = sy + 725;
+        const towerBaseY = sy + 648;
+        const lanternY = sy + 418;
+
+        // 1. VOLUMETRIC GOLDEN-AMBER FRESNEL LIGHT BEAM (Rendered behind lantern glass, over sky/clouds)
+        // Smooth horizontal sweep back and forth across the harbor sea
+        const sweepOsc = Math.sin(elapsed * 0.95 - 0.4); // -1..+1
+        const beamAimAngle = lerp(-0.08, 0.36, (sweepOsc + 1) * 0.5); // radians right-downward across sea
+        const beamLen = 780;
+        const spreadHalf = 0.19; // half-angle of cone
+        const pulse = 0.88 + 0.12 * Math.sin(elapsed * 4.2);
+        const alphaScale = scene.beamIntensity * pulse;
+
+        c.save();
+        c.translate(lhX, lanternY);
+
+        // Main wide golden light cone
+        const coneGrad = c.createLinearGradient(0, 0, Math.cos(beamAimAngle) * beamLen, Math.sin(beamAimAngle) * beamLen);
+        coneGrad.addColorStop(0.0, `rgba(255, 224, 130, ${clamp(0.46 * alphaScale, 0, 0.65).toFixed(3)})`);
+        coneGrad.addColorStop(0.45, `rgba(255, 209, 102, ${clamp(0.22 * alphaScale, 0, 0.38).toFixed(3)})`);
+        coneGrad.addColorStop(1.0, 'rgba(255, 209, 102, 0)');
+
+        c.fillStyle = coneGrad;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(Math.cos(beamAimAngle - spreadHalf) * beamLen, Math.sin(beamAimAngle - spreadHalf) * beamLen);
+        c.lineTo(Math.cos(beamAimAngle + spreadHalf) * beamLen, Math.sin(beamAimAngle + spreadHalf) * beamLen);
+        c.closePath();
+        c.fill();
+
+        // Crisp inner Fresnel core rays for storybook illustration charm
+        const coreGrad = c.createLinearGradient(0, 0, Math.cos(beamAimAngle) * (beamLen * 0.82), Math.sin(beamAimAngle) * (beamLen * 0.82));
+        coreGrad.addColorStop(0.0, `rgba(255, 248, 214, ${clamp(0.55 * alphaScale, 0, 0.75).toFixed(3)})`);
+        coreGrad.addColorStop(1.0, 'rgba(255, 248, 214, 0)');
+
+        c.fillStyle = coreGrad;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(Math.cos(beamAimAngle - 0.055) * beamLen * 0.82, Math.sin(beamAimAngle - 0.055) * beamLen * 0.82);
+        c.lineTo(Math.cos(beamAimAngle + 0.055) * beamLen * 0.82, Math.sin(beamAimAngle + 0.055) * beamLen * 0.82);
+        c.closePath();
+        c.fill();
+
+        // Opposite subtle back-beam scatter so Fresnel lens looks symmetric
+        const backAngle = beamAimAngle + Math.PI;
+        const backGrad = c.createLinearGradient(0, 0, Math.cos(backAngle) * 280, Math.sin(backAngle) * 280);
+        backGrad.addColorStop(0, `rgba(255, 209, 102, ${clamp(0.26 * alphaScale, 0, 0.4).toFixed(3)})`);
+        backGrad.addColorStop(1, 'rgba(255, 209, 102, 0)');
+        c.fillStyle = backGrad;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(Math.cos(backAngle - 0.14) * 280, Math.sin(backAngle - 0.14) * 280);
+        c.lineTo(Math.cos(backAngle + 0.14) * 280, Math.sin(backAngle + 0.14) * 280);
+        c.closePath();
+        c.fill();
+
+        c.restore();
+
+        // 2. LAYERED SLATE-BLUE PAPER ROCKY HEADLAND (Back & Front Cutouts)
+        c.save();
+        c.shadowColor = COLORS.paperShadow;
+        c.shadowBlur = 20;
+        c.shadowOffsetX = 6;
+        c.shadowOffsetY = 8;
+
+        // Back cliff ridge (#17294A)
+        c.fillStyle = COLORS.cliffBack;
+        c.beginPath();
+        c.moveTo(sx, cliffBaseY + 60);
+        c.lineTo(sx, sy + 575);
+        c.lineTo(sx + 92, sy + 562);
+        c.lineTo(sx + 165, sy + 610);
+        c.lineTo(sx + 295, sy + 618);
+        c.lineTo(sx + 388, sy + 678);
+        c.lineTo(sx + 435, cliffBaseY + 60);
+        c.closePath();
+        c.fill();
+
+        // Foreground cliff crag supporting lighthouse (#223A66)
+        c.fillStyle = COLORS.cliffFront;
+        c.beginPath();
+        c.moveTo(sx, cliffBaseY + 75);
+        c.lineTo(sx, sy + 622);
+        c.lineTo(sx + 115, sy + 634);
+        c.lineTo(sx + 185, towerBaseY - 4);
+        c.lineTo(sx + 275, towerBaseY - 4);
+        c.lineTo(sx + 345, sy + 668);
+        c.lineTo(sx + 402, cliffBaseY + 75);
+        c.closePath();
+        c.fill();
+
+        c.shadowColor = 'transparent';
+        c.strokeStyle = COLORS.cliffRim;
+        c.lineWidth = 1.6;
+        c.stroke();
+
+        // Cozy Keeper's Cottage Paper Cutout beside Lighthouse Base
+        const cotX = sx + 86;
+        const cotY = sy + 614;
+        c.fillStyle = COLORS.lighthouseWhite;
+        roundRectPath(c, cotX, cotY, 76, 44, 3);
+        c.fill();
+
+        // Red pitched roof
+        c.fillStyle = COLORS.lighthouseRed;
+        c.beginPath();
+        c.moveTo(cotX - 8, cotY + 2);
+        c.lineTo(cotX + 38, cotY - 24);
+        c.lineTo(cotX + 84, cotY + 2);
+        c.closePath();
+        c.fill();
+
+        // Warm glowing cottage window
+        c.fillStyle = COLORS.amberGlow;
+        roundRectPath(c, cotX + 26, cotY + 14, 18, 16, 2);
+        c.fill();
+        c.restore();
+
+        // 3. RED-AND-WHITE STRIPED PAPER-CUTOUT LIGHTHOUSE TOWER
+        c.save();
+        c.shadowColor = COLORS.paperShadow;
+        c.shadowBlur = 22;
+        c.shadowOffsetX = 8;
+        c.shadowOffsetY = 6;
+
+        const botW = 78;
+        const topW = 48;
+        const towerTopY = lanternY + 28;
+        const towerH = towerBaseY - towerTopY;
+
+        // Clip tapered tower silhouette for crisp horizontal red-and-white paper stripes
+        c.save();
+        c.beginPath();
+        c.moveTo(lhX - botW * 0.5, towerBaseY);
+        c.lineTo(lhX - topW * 0.5, towerTopY);
+        c.lineTo(lhX + topW * 0.5, towerTopY);
+        c.lineTo(lhX + botW * 0.5, towerBaseY);
+        c.closePath();
+        c.clip();
+
+        // 5 alternating red & cream-white bands
+        const bands = 5;
+        const bandH = towerH / bands;
+        for (let b = 0; b < bands; b++) {
+          c.fillStyle = b % 2 === 0 ? COLORS.lighthouseRed : COLORS.lighthouseWhite;
+          c.fillRect(lhX - 60, towerTopY + b * bandH, 120, bandH + 1);
+        }
+
+        // Subtle cylindrical paper shading on right edge of tower
+        const cylShade = c.createLinearGradient(lhX - botW * 0.5, 0, lhX + botW * 0.5, 0);
+        cylShade.addColorStop(0, 'rgba(255, 255, 255, 0.16)');
+        cylShade.addColorStop(0.65, 'rgba(10, 17, 40, 0)');
+        cylShade.addColorStop(1, 'rgba(10, 17, 40, 0.28)');
+        c.fillStyle = cylShade;
+        c.fillRect(lhX - 60, towerTopY, 120, towerH);
+
+        // Small dark arched lighthouse window
+        c.fillStyle = COLORS.ironDark;
+        roundRectPath(c, lhX - 6, towerTopY + bandH * 1.35, 12, 20, 6);
+        c.fill();
+        c.restore();
+
+        // Crisp paper rim outline on tower
+        c.shadowColor = 'transparent';
+        c.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.moveTo(lhX - botW * 0.5, towerBaseY);
+        c.lineTo(lhX - topW * 0.5, towerTopY);
+        c.lineTo(lhX + topW * 0.5, towerTopY);
+        c.lineTo(lhX + botW * 0.5, towerBaseY);
+        c.closePath();
+        c.stroke();
+
+        // Black Iron Gallery Deck & Railing
+        c.fillStyle = COLORS.ironDark;
+        roundRectPath(c, lhX - 36, towerTopY - 6, 72, 9, 3);
+        c.fill();
+        // Railing posts
+        c.strokeStyle = COLORS.ironDark;
+        c.lineWidth = 2;
+        c.strokeRect(lhX - 32, towerTopY - 17, 64, 11);
+
+        // Glowing Amber Lantern Room Glass
+        const glassW = 36;
+        const glassH = 32;
+        const glassY = lanternY - 12;
+
+        // Warm radial lantern glow
+        const lanternHalo = c.createRadialGradient(lhX, lanternY + 2, 4, lhX, lanternY + 2, 54);
+        lanternHalo.addColorStop(0, 'rgba(255, 246, 195, 0.95)');
+        lanternHalo.addColorStop(0.45, 'rgba(255, 209, 102, 0.55)');
+        lanternHalo.addColorStop(1, 'rgba(255, 209, 102, 0)');
+        c.fillStyle = lanternHalo;
+        c.beginPath();
+        c.arc(lhX, lanternY + 2, 54, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = COLORS.amberGlow;
+        roundRectPath(c, lhX - glassW * 0.5, glassY, glassW, glassH, 4);
+        c.fill();
+
+        // Lantern window mullions
+        c.strokeStyle = COLORS.ironDark;
+        c.lineWidth = 2;
+        c.strokeRect(lhX - glassW * 0.5, glassY, glassW, glassH);
+        c.beginPath();
+        c.moveTo(lhX, glassY);
+        c.lineTo(lhX, glassY + glassH);
+        c.stroke();
+
+        // Red Dome Cupola Roof & Brass Spire
+        c.fillStyle = COLORS.lighthouseRed;
+        c.beginPath();
+        c.arc(lhX, glassY, 21, Math.PI, 0, false);
+        c.closePath();
+        c.fill();
+
+        c.strokeStyle = COLORS.goldWarm;
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.moveTo(lhX, glassY - 21);
+        c.lineTo(lhX, glassY - 34);
+        c.stroke();
+
+        c.beginPath();
+        c.arc(lhX, glassY - 36, 3.5, 0, Math.PI * 2);
+        c.fillStyle = COLORS.goldWarm;
+        c.fill();
+
+        c.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // LAYER 5: DASHED-LINE PAPER OCEAN WAVES (4 TIERS) & ORIGAMI SAILBOAT
+      // -------------------------------------------------------------------------
+      function evalWaveY(x, baseY, amp, freq, phase) {
+        return (
+          baseY +
+          Math.sin(x * freq + phase) * amp +
+          Math.cos(x * freq * 1.9 - phase * 0.7) * (amp * 0.28)
+        );
+      }
+
+      function drawLayer5DashedOceanAndBoats(c, sx, sy, sw, sh, scene, sceneT, elapsed) {
+        const bottomY = sy + sh;
+        const norm = sceneT / SCENE_DURATION;
+        const hMult = scene.waveHeightMult;
+
+        // 4 overlapping foreground scalloped/undulating paper wave tiers
+        const waveTiers = [
+          {
+            baseY: sy + 695,
+            amp: 13 * hMult,
+            freq: 0.015,
+            speed: 1.35,
+            fill: COLORS.wave1,
+            stitch: COLORS.stitchSky,
+            dashOffset: elapsed * 38
+          },
+          {
+            baseY: sy + 755,
+            amp: 16 * hMult,
+            freq: 0.013,
+            speed: -1.65,
+            fill: COLORS.wave2,
+            stitch: COLORS.stitchWhite,
+            dashOffset: -elapsed * 46
+          },
+          {
+            baseY: sy + 820,
+            amp: 18 * hMult,
+            freq: 0.016,
+            speed: 1.95,
+            fill: COLORS.wave3,
+            stitch: COLORS.stitchSky,
+            dashOffset: elapsed * 54
+          },
+          {
+            baseY: sy + 888,
+            amp: 15 * hMult,
+            freq: 0.014,
+            speed: -1.45,
+            fill: COLORS.wave4,
+            stitch: COLORS.stitchWhite,
+            dashOffset: -elapsed * 42
+          }
+        ];
+
+        // Draw Tier 0 & Tier 1 behind the paper boat
+        for (let t = 0; t < 2; t++) {
+          drawSinglePaperWaveTier(c, sx, sw, bottomY, waveTiers[t], elapsed);
+        }
+
+        // Bobbing Red-Sailed Paper Origami Boat nestled between Wave Tier 1 & Wave Tier 2
+        const boatU = lerp(scene.boatXStart, scene.boatXEnd, easeInOutCubic(norm));
+        const boatX = sx + sw * boatU;
+        const carrierWave = waveTiers[1];
+        const boatBaseY = evalWaveY(boatX, carrierWave.baseY + 26, carrierWave.amp, carrierWave.freq, elapsed * carrierWave.speed);
+        // Compute wave slope for natural rocking pitch
+        const slope =
+          (evalWaveY(boatX + 14, carrierWave.baseY + 26, carrierWave.amp, carrierWave.freq, elapsed * carrierWave.speed) -
+            evalWaveY(boatX - 14, carrierWave.baseY + 26, carrierWave.amp, carrierWave.freq, elapsed * carrierWave.speed)) /
+          28;
+        const boatTilt = Math.atan(slope) * 0.85 + Math.sin(elapsed * 2.6) * 0.04;
+
+        drawPaperOrigamiBoat(c, boatX, boatBaseY, boatTilt, 1.0);
+
+        // Harbor Marker Buoy bobbing on the left-center cove (in Scene 04 or subtly visible)
+        const buoyX = sx + 430;
+        const buoyY = evalWaveY(buoyX, waveTiers[2].baseY - 6, waveTiers[2].amp, waveTiers[2].freq, elapsed * waveTiers[2].speed);
+        drawPaperHarborBuoy(c, buoyX, buoyY, Math.sin(elapsed * 3.1) * 0.09, elapsed);
+
+        // Draw Foreground Wave Tier 2 & Tier 3 overlapping the lower hull of the boat
+        for (let t = 2; t < 4; t++) {
+          drawSinglePaperWaveTier(c, sx, sw, bottomY, waveTiers[t], elapsed);
+        }
+      }
+
+      function drawSinglePaperWaveTier(c, sx, sw, bottomY, tier, elapsed) {
+        const phase = elapsed * tier.speed;
+
+        c.save();
+        // Paper cutout cast shadow onto the wave layer behind it
+        c.shadowColor = COLORS.paperShadow;
+        c.shadowBlur = 18;
+        c.shadowOffsetY = -6;
+
+        c.fillStyle = tier.fill;
+        c.beginPath();
+        c.moveTo(sx, bottomY);
+        for (let x = sx; x <= sx + sw; x += 14) {
+          const y = evalWaveY(x, tier.baseY, tier.amp, tier.freq, phase);
+          c.lineTo(x, y);
+        }
+        c.lineTo(sx + sw, bottomY);
+        c.closePath();
+        c.fill();
+
+        // Crisp Stitched Dashed-Line Wave Crest (`setLineDash([14, 10])`) just below top paper rim
+        c.shadowColor = 'transparent';
+        c.strokeStyle = tier.stitch;
+        c.lineWidth = 2.6;
+        c.lineCap = 'round';
+        c.setLineDash([14, 10]);
+        c.lineDashOffset = tier.dashOffset;
+
+        c.beginPath();
+        for (let x = sx; x <= sx + sw; x += 14) {
+          const y = evalWaveY(x, tier.baseY + 11, tier.amp, tier.freq, phase);
+          if (x === sx) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+        c.stroke();
+
+        // Second subtle dashed stitch row lower down on the paper wave
+        c.lineWidth = 1.6;
+        c.globalAlpha = 0.45;
+        c.lineDashOffset = -tier.dashOffset * 0.7;
+        c.beginPath();
+        for (let x = sx; x <= sx + sw; x += 14) {
+          const y = evalWaveY(x, tier.baseY + 34, tier.amp * 0.85, tier.freq, phase + 0.8);
+          if (x === sx) c.moveTo(x, y);
+          else c.lineTo(x, y);
+        }
+        c.stroke();
+
+        c.restore();
+      }
+
+      function drawPaperOrigamiBoat(c, x, y, tilt, scale) {
+        c.save();
+        c.translate(x, y);
+        c.rotate(tilt);
+        c.scale(scale, scale);
+
+        c.shadowColor = COLORS.paperShadow;
+        c.shadowBlur = 14;
+        c.shadowOffsetY = 6;
+
+        // Main Crimson-Red Paper Triangle Sail
+        c.fillStyle = COLORS.lighthouseRed;
+        c.beginPath();
+        c.moveTo(0, -68);
+        c.lineTo(36, -12);
+        c.lineTo(0, -12);
+        c.closePath();
+        c.fill();
+
+        // Cream-White Foresail Triangle
+        c.fillStyle = COLORS.creamPaper;
+        c.beginPath();
+        c.moveTo(-4, -58);
+        c.lineTo(-32, -12);
+        c.lineTo(-4, -12);
+        c.closePath();
+        c.fill();
+
+        // Folded Cream-White Origami Paper Hull
+        c.fillStyle = COLORS.lighthouseWhite;
+        c.beginPath();
+        c.moveTo(-48, -10);
+        c.lineTo(48, -10);
+        c.lineTo(30, 14);
+        c.lineTo(-30, 14);
+        c.closePath();
+        c.fill();
+
+        // Origami center crease facet
+        c.shadowColor = 'transparent';
+        c.fillStyle = 'rgba(20, 38, 73, 0.14)';
+        c.beginPath();
+        c.moveTo(0, -10);
+        c.lineTo(48, -10);
+        c.lineTo(30, 14);
+        c.lineTo(0, 14);
+        c.closePath();
+        c.fill();
+
+        c.restore();
+      }
+
+      function drawPaperHarborBuoy(c, x, y, tilt, elapsed) {
+        c.save();
+        c.translate(x, y);
+        c.rotate(tilt);
+
+        // Buoy float base
+        c.fillStyle = COLORS.lighthouseRed;
+        roundRectPath(c, -16, -8, 32, 16, 6);
+        c.fill();
+
+        // White striped cage tower
+        c.strokeStyle = COLORS.lighthouseWhite;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(-10, -8);
+        c.lineTo(-4, -30);
+        c.lineTo(4, -30);
+        c.lineTo(10, -8);
+        c.stroke();
+
+        // Blinking amber beacon on top
+        const blink = 0.45 + 0.55 * Math.sin(elapsed * 5.5);
+        c.beginPath();
+        c.arc(0, -34, 4.5, 0, Math.PI * 2);
+        c.fillStyle = `rgba(255, 209, 102, ${blink.toFixed(3)})`;
+        c.fill();
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 12. BOTTOM ITALIC WHITE SERIF STORY CAPTIONS (y: 1545..1710px, x: 96..984px)
+      // =========================================================================
+      function drawBottomStoryCaptions(scene, sceneT) {
+        const centerX = LOGICAL_W * 0.5;
+        const maxW = 888; // Strictly inside x: 96..984px
+        const firstLineY = 1606;
+        const lineStep = 58;
+
+        const revealProg = clamp((sceneT - 0.18) / 4.2, 0, 1);
+        const enterT = easeOutCubic(invLerp(0.12, 0.45, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+        if (alpha <= 0.01) return;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Subtle delicate storybook ornament divider above italic captions (y: 1548)
+        ctx.strokeStyle = 'rgba(244, 236, 216, 0.24)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(centerX - 110, 1546);
+        ctx.lineTo(centerX - 18, 1546);
+        ctx.moveTo(centerX + 18, 1546);
+        ctx.lineTo(centerX + 110, 1546);
+        ctx.stroke();
+
+        // Center 4-point star ornament
+        ctx.fillStyle = COLORS.goldWarm;
+        starPath(ctx, centerX, 1546, 4, 7, 2.2);
+        ctx.fill();
+
+        scene.cleanCaptionLines.forEach((segments, lineIdx) => {
+          let fontSize = 40;
+          const fullText = segments.map(s => s.text).join('');
+          ctx.font = `italic 600 ${fontSize}px ${FONTS.storyItalic}`;
+          let totalW = ctx.measureText(fullText).width;
+          if (totalW > maxW) {
+            fontSize = Math.floor(fontSize * (maxW / totalW));
+            ctx.font = `italic 600 ${fontSize}px ${FONTS.storyItalic}`;
+            totalW = ctx.measureText(fullText).width;
+          }
+
+          const baseY = firstLineY + lineIdx * lineStep + (1 - enterT) * 14;
+          let cursorX = centerX - totalW * 0.5;
+
+          segments.forEach((seg) => {
+            const segW = ctx.measureText(seg.text).width;
+            const segT = invLerp(seg.start, seg.end, revealProg);
+
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'alphabetic';
+
+            if (seg.highlight) {
+              // Base cream-white italic serif
+              ctx.fillStyle = 'rgba(250, 245, 232, 0.45)';
+              ctx.fillText(seg.text, cursorX, baseY);
+
+              // Warm golden-amber sweep for active story phrase
+              if (segT > 0) {
+                const sweepW = (segW + 6) * easeOutCubic(segT);
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(cursorX - 2, baseY - fontSize - 8, sweepW, fontSize + 22);
+                ctx.clip();
+                ctx.fillStyle = COLORS.amberGlow;
+                ctx.fillText(seg.text, cursorX, baseY);
+                ctx.restore();
+
+                // Delicate golden underline
+                ctx.fillStyle = 'rgba(246, 196, 83, 0.65)';
+                roundRectPath(ctx, cursorX, baseY + 9, segW * easeOutCubic(segT), 2.5, 1.2);
+                ctx.fill();
+              }
+            } else {
+              const wAlpha = 0.48 + 0.52 * easeOutCubic(segT);
+              ctx.fillStyle = `rgba(250, 245, 232, ${wAlpha})`;
+              ctx.fillText(seg.text, cursorX, baseY);
+            }
+
+            cursorX += segW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 13. SUBTLE PAUSE INDICATOR (ONLY SHOWN WHEN USER TAPS CANVAS TO PAUSE)
+      // =========================================================================
+      function drawPauseToast(alpha) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const cx = LOGICAL_W * 0.5;
+        const cy = LOGICAL_H * 0.5;
+
+        ctx.fillStyle = 'rgba(10, 17, 40, 0.88)';
+        roundRectPath(ctx, cx - 125, cy - 34, 250, 68, 999);
+        ctx.fill();
+
+        ctx.strokeStyle = COLORS.goldWarm;
+        ctx.lineWidth = 1.5;
+        roundRectPath(ctx, cx - 125, cy - 34, 250, 68, 999);
+        ctx.stroke();
+
+        ctx.fillStyle = COLORS.goldWarm;
+        ctx.fillRect(cx - 84, cy - 11, 6, 22);
+        ctx.fillRect(cx - 72, cy - 11, 6, 22);
+
+        ctx.font = `700 20px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.creamPaper;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED · TAP', cx - 50, cy + 1);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 14. MAIN 60FPS+ DETERMINISTIC REQUESTANIMATIONFRAME LOOP
+      // =========================================================================
+      function animateLoop(now) {
+        if (lastFrameTs === null) {
+          lastFrameTs = now;
+        }
+        const dt = Math.min((now - lastFrameTs) / 1000, 0.1);
+        lastFrameTs = now;
+
+        if (isPlaying) {
+          elapsedTime = (elapsedTime + dt) % TOTAL_DURATION;
+          pauseOverlayAlpha = Math.max(0, pauseOverlayAlpha - dt * 5);
+        } else {
+          pauseOverlayAlpha = Math.min(1, pauseOverlayAlpha + dt * 6);
+        }
+
+        const sceneIndex = Math.floor(elapsedTime / SCENE_DURATION) % TOTAL_SCENES;
+        const sceneT = elapsedTime - sceneIndex * SCENE_DURATION;
+        const globalProgress = elapsedTime / TOTAL_DURATION;
+        const activeScene = SCENES[sceneIndex];
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1. Deep Midnight-Navy Cardstock Backdrop & Gold Hairline Top Progress Bar
+        drawMidnightBackdrop(globalProgress);
+
+        // 2. Top Centered Header & Scene Indicator (y: 52..146px)
+        drawTopHeader(activeScene, sceneT);
+
+        // 3. Centered Classic White Serif Story Title with Golden Karaoke Sweep (y: 215..415px)
+        drawStoryTitle(activeScene, sceneT);
+
+        // 4. Downward-Shifted Widescreen 2D Paper-Cutout Storybook Viewport (x: 115..965, y: 515..1480)
+        drawStorybookStage(activeScene, sceneT, elapsedTime);
+
+        // 5. Bottom Italic White Serif Story Captions (y: 1545..1710px)
+        drawBottomStoryCaptions(activeScene, sceneT);
+
+        // 6. Subtle Pause Badge when user taps canvas
+        drawPauseToast(pauseOverlayAlpha);
+
+        ctx.restore();
+        requestAnimationFrame(animateLoop);
+      }
+
+      requestAnimationFrame(animateLoop);
+    })();
+  </script>
+</body>
+</html>

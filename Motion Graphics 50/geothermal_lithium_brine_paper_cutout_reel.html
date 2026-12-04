@@ -1,0 +1,1463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Geothermal Lithium Brine · 2026 — Paper Cutout World Reel (9:16)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #141413;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    #stage-container {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    canvas#paperReel {
+      display: block;
+      background: #F7F3EA;
+      box-shadow: 0 32px 92px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.10);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-container">
+    <canvas id="paperReel"></canvas>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL DIMENSIONS & DETERMINISTIC TIMELINE CONSTANTS
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+      const SCENE_DURATION = 6.0; // 6.0 seconds per scene
+      const TOTAL_SCENES = 4;
+      const TOTAL_DURATION = SCENE_DURATION * TOTAL_SCENES; // 24.0s seamless loop
+
+      // Paper Cutout World Color System
+      const COLORS = {
+        creamBase: '#F7F3EA',
+        creamWarm: '#EFE9DC',
+        gridMajor: '#E2DACB',
+        gridMinor: '#EBE4D6',
+        paperIvory: '#FFFDF9',
+        paperSand: '#F4ECE0',
+        paperMint: '#E6F2EE',
+        paperCoral: '#FDECE7',
+        paperMist: '#E7EEF6',
+        charcoalCard: '#24343D',
+        charcoalDeep: '#1A262D',
+        ink: '#1E272C',
+        inkMuted: '#5C6970',
+        inkLight: '#879399',
+        coral: '#E05A47',
+        coralSoft: 'rgba(224, 90, 71, 0.14)',
+        amber: '#F0A53A',
+        amberSoft: 'rgba(240, 165, 58, 0.18)',
+        jade: '#2A9D8F',
+        jadeDeep: '#1E7E72',
+        jadeSoft: 'rgba(42, 157, 143, 0.15)',
+        borderPaper: '#DDD3C2',
+        edgeHighlight: 'rgba(255, 255, 255, 0.85)',
+        white: '#FFFFFF'
+      };
+
+      const FONTS = {
+        display: '"Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif',
+        sans: '"Inter", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
+        mono: '"JetBrains Mono", Menlo, Monaco, Consolas, monospace'
+      };
+
+      const canvas = document.getElementById('paperReel');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // =========================================================================
+      // 2. PROCEDURAL OFFSCREEN CARDSTOCK FIBER GRAIN PATTERN (ZERO EXTERNAL ASSETS)
+      // =========================================================================
+      let paperGrainPattern = null;
+      function buildCardstockPattern() {
+        const tile = document.createElement('canvas');
+        tile.width = 180;
+        tile.height = 180;
+        const tctx = tile.getContext('2d');
+        const img = tctx.createImageData(tile.width, tile.height);
+        const d = img.data;
+
+        let seed = 612947;
+        const rand = () => {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+
+        for (let i = 0; i < d.length; i += 4) {
+          const v = rand();
+          if (v > 0.64) {
+            d[i] = 36;
+            d[i + 1] = 32;
+            d[i + 2] = 26;
+            d[i + 3] = Math.floor((v - 0.64) * 22);
+          } else if (v < 0.18) {
+            d[i] = 255;
+            d[i + 1] = 254;
+            d[i + 2] = 250;
+            d[i + 3] = 24;
+          } else {
+            d[i + 3] = 0;
+          }
+        }
+        tctx.putImageData(img, 0, 0);
+
+        // Subtle organic paper pulp fibers
+        tctx.strokeStyle = 'rgba(130, 118, 98, 0.05)';
+        tctx.lineWidth = 0.85;
+        for (let f = 0; f < 24; f++) {
+          const fx = rand() * 180;
+          const fy = rand() * 180;
+          const ang = rand() * Math.PI * 2;
+          const len = 6 + rand() * 11;
+          tctx.beginPath();
+          tctx.moveTo(fx, fy);
+          tctx.quadraticCurveTo(
+            fx + Math.cos(ang + 0.35) * len * 0.5,
+            fy + Math.sin(ang + 0.35) * len * 0.5,
+            fx + Math.cos(ang) * len,
+            fy + Math.sin(ang) * len
+          );
+          tctx.stroke();
+        }
+
+        paperGrainPattern = ctx.createPattern(tile, 'repeat');
+      }
+      buildCardstockPattern();
+
+      // =========================================================================
+      // 3. EASING & TACTILE SPRING PHYSICS HELPERS
+      // =========================================================================
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const invLerp = (a, b, v) => clamp((v - a) / (b - a));
+
+      function easeOutCubic(t) {
+        t = clamp(t);
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeInOutCubic(t) {
+        t = clamp(t);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function easeOutBack(t, overshoot = 1.45) {
+        t = clamp(t);
+        const c3 = overshoot + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2);
+      }
+
+      function springOut(t, freq = 10.5, damp = 6.2) {
+        if (t <= 0) return 0;
+        const val = 1 - Math.exp(-damp * t) * Math.cos(freq * t);
+        return clamp(val, -0.25, 1.32);
+      }
+
+      // =========================================================================
+      // 4. FOUR-SCENE EDITORIAL SCRIPT (24.0s SEAMLESS LOOP)
+      // =========================================================================
+      const SCENES = [
+        {
+          id: 0,
+          topicHeader: 'GEOTHERMAL LITHIUM BRINE · 2026',
+          sceneIndicator: 'Scene 01 · Deep Brine Reservoir',
+          subtitleLines: [
+            [
+              { text: 'Superheated ', highlight: false, start: 0.04, end: 0.24 },
+              { text: 'subterranean brine', highlight: true, color: '#E05A47', start: 0.24, end: 0.52 },
+              { text: ' carries', highlight: false, start: 0.52, end: 0.62 }
+            ],
+            [
+              { text: 'dissolved ', highlight: false, start: 0.62, end: 0.74 },
+              { text: 'lithium up from basalt rock', highlight: true, color: '#1E7E72', start: 0.74, end: 1.0 }
+            ]
+          ]
+        },
+        {
+          id: 1,
+          topicHeader: 'GEOTHERMAL LITHIUM BRINE · 2026',
+          sceneIndicator: 'Scene 02 · Direct Adsorption Cards',
+          subtitleLines: [
+            [
+              { text: 'Porous ', highlight: false, start: 0.04, end: 0.18 },
+              { text: 'aluminum-oxide beads', highlight: true, color: '#1E7E72', start: 0.18, end: 0.50 },
+              { text: ' trap', highlight: false, start: 0.50, end: 0.60 }
+            ],
+            [
+              { text: 'lithium ions ', highlight: true, color: '#E05A47', start: 0.60, end: 0.80 },
+              { text: 'in under two hours', highlight: false, start: 0.80, end: 1.0 }
+            ]
+          ]
+        },
+        {
+          id: 2,
+          topicHeader: 'GEOTHERMAL LITHIUM BRINE · 2026',
+          sceneIndicator: 'Scene 03 · Zero-Pond Reinjection',
+          subtitleLines: [
+            [
+              { text: 'Spent brine ', highlight: false, start: 0.04, end: 0.22 },
+              { text: 'returns underground', highlight: true, color: '#1E7E72', start: 0.22, end: 0.52 }
+            ],
+            [
+              { text: 'eliminating ', highlight: false, start: 0.52, end: 0.70 },
+              { text: 'giant evaporation ponds', highlight: true, color: '#E05A47', start: 0.70, end: 1.0 }
+            ]
+          ]
+        },
+        {
+          id: 3,
+          topicHeader: 'GEOTHERMAL LITHIUM BRINE · 2026',
+          sceneIndicator: 'Scene 04 · Closed-Loop Grid Power',
+          subtitleLines: [
+            [
+              { text: 'Geothermal steam ', highlight: true, color: '#E05A47', start: 0.04, end: 0.34 },
+              { text: 'powers extraction', highlight: false, start: 0.34, end: 0.56 }
+            ],
+            [
+              { text: 'delivering ', highlight: false, start: 0.56, end: 0.70 },
+              { text: 'carbon-free battery grade', highlight: true, color: '#1E7E72', start: 0.70, end: 1.0 }
+            ]
+          ]
+        }
+      ];
+
+      // =========================================================================
+      // 5. RESPONSIVE HIGH-DPI SCALING (EXACT 1080x1920 ASPECT PRESERVED)
+      // =========================================================================
+      let dpr = 1;
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const aspect = LOGICAL_W / LOGICAL_H; // 9 / 16
+        let displayW, displayH;
+
+        if (vw / vh < aspect) {
+          displayW = vw;
+          displayH = vw / aspect;
+        } else {
+          displayH = vh;
+          displayW = vh * aspect;
+        }
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.style.width = `${Math.floor(displayW)}px`;
+        canvas.style.height = `${Math.floor(displayH)}px`;
+        canvas.width = Math.round(LOGICAL_W * dpr);
+        canvas.height = Math.round(LOGICAL_H * dpr);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 6. SILENT AUTO-PLAY & FULL-CANVAS TAP-TO-PAUSE (ZERO BUTTONS, ZERO AUDIO)
+      // =========================================================================
+      let isPlaying = true;
+      let elapsedMs = 0;
+      let lastFrameTs = null;
+      let pauseBadgeAlpha = 0;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastFrameTs = performance.now();
+        }
+      }, { passive: false });
+
+      // =========================================================================
+      // 7. PAPER CUTOUT VECTOR HELPERS (ROUNDED SHEETS, FOLDS, SEALS, SHADOWS)
+      // =========================================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        c.beginPath();
+        c.moveTo(x + rad, y);
+        c.lineTo(x + w - rad, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + rad);
+        c.lineTo(x + w, y + h - rad);
+        c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        c.lineTo(x + rad, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - rad);
+        c.lineTo(x, y + rad);
+        c.quadraticCurveTo(x, y, x + rad, y);
+        c.closePath();
+      }
+
+      /**
+       * Draws a tactile rounded cardstock sheet with elevation-scaled soft directional drop shadows,
+       * subtle 1.5px bright top-left paper rim highlight, and optional fiber grain.
+       */
+      function drawPaperCard(c, x, y, w, h, r, fillColor, zElevation = 1, borderColor = COLORS.borderPaper) {
+        c.save();
+
+        // Elevation-scaled directional drop shadow
+        const blur = 12 + zElevation * 14;
+        const offY = 5 + zElevation * 7;
+        const offX = zElevation * 1.5;
+        const shadowAlpha = clamp(0.08 + zElevation * 0.04, 0.08, 0.24);
+
+        c.shadowColor = `rgba(26, 34, 38, ${shadowAlpha.toFixed(3)})`;
+        c.shadowBlur = blur;
+        c.shadowOffsetX = offX;
+        c.shadowOffsetY = offY;
+
+        c.fillStyle = fillColor;
+        roundRectPath(c, x, y, w, h, r);
+        c.fill();
+
+        c.shadowColor = 'transparent';
+        c.shadowBlur = 0;
+        c.shadowOffsetX = 0;
+        c.shadowOffsetY = 0;
+
+        // Subtle cardstock grain inside sheet
+        if (paperGrainPattern) {
+          c.save();
+          roundRectPath(c, x, y, w, h, r);
+          c.clip();
+          c.globalAlpha = 0.55;
+          c.fillStyle = paperGrainPattern;
+          c.fillRect(x, y, w, h);
+          c.restore();
+        }
+
+        // Crisp paper cut-edge border
+        c.strokeStyle = borderColor;
+        c.lineWidth = 1.4;
+        roundRectPath(c, x, y, w, h, r);
+        c.stroke();
+
+        // Tactile 1.5px white rim highlight along upper cut edge
+        c.save();
+        roundRectPath(c, x + 1, y + 1, w - 2, h - 2, Math.max(4, r - 1));
+        c.clip();
+        c.strokeStyle = COLORS.edgeHighlight;
+        c.lineWidth = 2.0;
+        c.beginPath();
+        c.moveTo(x, y + 1.5);
+        c.lineTo(x + w, y + 1.5);
+        c.stroke();
+        c.restore();
+
+        c.restore();
+      }
+
+      /**
+       * Draws a scored paper fold crease line with soft valley/ridge shading
+       */
+      function drawScoredCrease(c, x1, y1, x2, y2, foldStrength = 1) {
+        c.save();
+        // Soft crease shadow trough
+        c.strokeStyle = `rgba(30, 39, 44, ${(0.11 * foldStrength).toFixed(3)})`;
+        c.lineWidth = 4;
+        c.beginPath();
+        c.moveTo(x1, y1 + 2);
+        c.lineTo(x2, y2 + 2);
+        c.stroke();
+
+        // Scored dashed fold line
+        c.strokeStyle = `rgba(92, 105, 112, ${(0.45 * foldStrength).toFixed(3)})`;
+        c.lineWidth = 1.6;
+        c.setLineDash([8, 6]);
+        c.beginPath();
+        c.moveTo(x1, y1);
+        c.lineTo(x2, y2);
+        c.stroke();
+        c.setLineDash([]);
+        c.restore();
+      }
+
+      /**
+       * Draws a floating rounded paper telemetry pill clamped strictly inside stage bounds (x: 115..965, y: 495..1650)
+       */
+      function drawPaperTelemetryPill(c, cx, cy, label, value, accentColor, alpha = 1) {
+        if (alpha <= 0.01) return;
+        c.save();
+        c.globalAlpha = alpha;
+        c.font = `700 18px ${FONTS.mono}`;
+        const full = `${label} · ${value}`;
+        const textW = c.measureText(full).width;
+        const padX = 24;
+        const pillW = textW + padX * 2 + 16;
+        const pillH = 44;
+
+        const px = clamp(cx - pillW * 0.5, 118, 962 - pillW);
+        const py = clamp(cy - pillH * 0.5, 498, 1646 - pillH);
+
+        drawPaperCard(c, px, py, pillW, pillH, 999, COLORS.paperIvory, 1.4, accentColor);
+
+        // Colored paper punch-dot
+        c.beginPath();
+        c.arc(px + 20, py + pillH * 0.5, 5, 0, Math.PI * 2);
+        c.fillStyle = accentColor;
+        c.fill();
+
+        c.textAlign = 'left';
+        c.textBaseline = 'middle';
+        c.fillStyle = COLORS.inkMuted;
+        c.fillText(label, px + 34, py + pillH * 0.5 + 1);
+
+        const labelW = c.measureText(`${label} `).width;
+        c.fillStyle = COLORS.ink;
+        c.fillText(`· ${value}`, px + 34 + labelW, py + pillH * 0.5 + 1);
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 8. SUBTLE CREAM GRID BACKGROUND & TOP HAIRLINE PROGRESS BAR
+      // =========================================================================
+      function drawCreamGridBackdrop(globalProgress) {
+        // Warm cream cardstock base gradient (#F7F3EA -> #EFE9DC)
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+        bgGrad.addColorStop(0.0, COLORS.creamBase);
+        bgGrad.addColorStop(0.55, '#F4EFE4');
+        bgGrad.addColorStop(1.0, COLORS.creamWarm);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Procedural cardstock fiber grain texture
+        if (paperGrainPattern) {
+          ctx.fillStyle = paperGrainPattern;
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        }
+
+        // Crisp architectural drafting grid lines: 12px minor subdivisions & 48px major grid
+        ctx.save();
+        // Minor 12px grid (#EBE4D6)
+        ctx.strokeStyle = COLORS.gridMinor;
+        ctx.lineWidth = 0.85;
+        ctx.beginPath();
+        for (let x = 24; x < LOGICAL_W; x += 12) {
+          if ((x - 24) % 48 === 0) continue;
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, LOGICAL_H);
+        }
+        for (let y = 24; y < LOGICAL_H; y += 12) {
+          if ((y - 24) % 48 === 0) continue;
+          ctx.moveTo(0, y);
+          ctx.lineTo(LOGICAL_W, y);
+        }
+        ctx.stroke();
+
+        // Major 48px grid (#E2DACB)
+        ctx.strokeStyle = COLORS.gridMajor;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        for (let x = 24; x <= LOGICAL_W; x += 48) {
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, LOGICAL_H);
+        }
+        for (let y = 24; y <= LOGICAL_H; y += 48) {
+          ctx.moveTo(0, y);
+          ctx.lineTo(LOGICAL_W, y);
+        }
+        ctx.stroke();
+
+        // Subtle registration crosshairs at every 192px (4x major grid) intersection
+        ctx.strokeStyle = 'rgba(135, 147, 153, 0.36)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let x = 24 + 192; x < LOGICAL_W - 48; x += 192) {
+          for (let y = 24 + 192; y < LOGICAL_H - 48; y += 192) {
+            ctx.moveTo(x - 5, y);
+            ctx.lineTo(x + 5, y);
+            ctx.moveTo(x, y - 5);
+            ctx.lineTo(x, y + 5);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Top Hairline Progress Bar (y: 0..4px): #E05A47 coral -> #F0A53A amber -> #2A9D8F jade
+        ctx.fillStyle = 'rgba(30, 39, 44, 0.08)';
+        ctx.fillRect(0, 0, LOGICAL_W, 4);
+
+        const barGrad = ctx.createLinearGradient(0, 0, LOGICAL_W, 0);
+        barGrad.addColorStop(0.0, COLORS.coral);
+        barGrad.addColorStop(0.5, COLORS.amber);
+        barGrad.addColorStop(1.0, COLORS.jade);
+        ctx.fillStyle = barGrad;
+        ctx.fillRect(0, 0, LOGICAL_W * clamp(globalProgress, 0, 1), 4);
+      }
+
+      // =========================================================================
+      // 9. TOP TOPIC HEADER & NEXT-LINE SCENE INDICATOR (y: 52..146px, x: 96..984px)
+      // =========================================================================
+      function drawTopHeader(scene, sceneT) {
+        const leftX = 96;
+        const rightX = 984;
+        const maxW = rightX - leftX; // 888px
+
+        const enterT = easeOutCubic(invLerp(0.0, 0.35, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Line 1 (y: 52..98px): GEOTHERMAL LITHIUM BRINE · 2026 (auto-scaled <= 888px)
+        let headerSize = 26;
+        ctx.font = `800 ${headerSize}px ${FONTS.display}`;
+        const measured = ctx.measureText(scene.topicHeader).width;
+        if (measured > maxW) {
+          headerSize = Math.floor(headerSize * (maxW / measured));
+          ctx.font = `800 ${headerSize}px ${FONTS.display}`;
+        }
+        ctx.fillStyle = COLORS.ink;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(scene.topicHeader, leftX, 86);
+
+        // Line 2 (y: 106..146px): Next-Line Scene Indicator (`Scene 01 · Deep Brine Reservoir`)
+        let subSize = 23;
+        ctx.font = `600 ${subSize}px ${FONTS.sans}`;
+        const subW = ctx.measureText(scene.sceneIndicator).width;
+        if (subW > maxW - 110) {
+          subSize = Math.floor(subSize * ((maxW - 110) / subW));
+          ctx.font = `600 ${subSize}px ${FONTS.sans}`;
+        }
+        const slideOffset = (1 - enterT) * 10;
+        ctx.fillStyle = COLORS.jadeDeep;
+        ctx.fillText(scene.sceneIndicator, leftX, 132 + slideOffset);
+
+        // Clean right-aligned chapter counter (`01 / 04`)
+        ctx.font = `700 20px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.inkMuted;
+        ctx.textAlign = 'right';
+        ctx.fillText(`0${scene.id + 1} / 0${TOTAL_SCENES}`, rightX, 132);
+
+        // Hairline drafting rule under header at y: 146px
+        ctx.fillStyle = COLORS.gridMajor;
+        ctx.fillRect(leftX, 146, maxW, 1.5);
+
+        const sceneProg = clamp(sceneT / SCENE_DURATION, 0, 1);
+        ctx.fillStyle = COLORS.coral;
+        ctx.fillRect(leftX, 145.5, maxW * sceneProg, 2.5);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. TOP BIG-FONT 2-LINE MAX KINETIC KARAOKE TYPOGRAPHY (y: 215..415px)
+      // =========================================================================
+      function drawKineticSubtitle(scene, sceneT) {
+        const leftX = 96;
+        const maxW = 888; // Strictly inside x: 96..984px
+        const firstLineY = 282;
+        const lineStep = 76;
+
+        // Deterministic left-to-right karaoke sweep across first 3.1s of scene
+        const karaokeProg = clamp((sceneT - 0.12) / 3.05, 0, 1);
+        const exitAlpha = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+
+        ctx.save();
+        ctx.globalAlpha = exitAlpha;
+
+        scene.subtitleLines.forEach((segments, lineIdx) => {
+          // Font strictly auto-fitted within [42px..58px] so maxWidth <= 888px
+          let fontSize = 54;
+          const plainLine = segments.map(s => s.text).join('');
+          ctx.font = `800 ${fontSize}px ${FONTS.display}`;
+          let totalW = ctx.measureText(plainLine).width;
+          if (totalW > maxW) {
+            fontSize = Math.max(42, Math.floor(fontSize * (maxW / totalW)));
+            ctx.font = `800 ${fontSize}px ${FONTS.display}`;
+          }
+
+          const lineEnter = easeOutCubic(invLerp(lineIdx * 0.14, lineIdx * 0.14 + 0.44, sceneT));
+          const yOff = (1 - lineEnter) * 18;
+          const baseY = firstLineY + lineIdx * lineStep + yOff;
+
+          let cursorX = leftX;
+
+          segments.forEach((seg) => {
+            const segW = ctx.measureText(seg.text).width;
+            const segT = invLerp(seg.start, seg.end, karaokeProg);
+
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'alphabetic';
+
+            if (seg.highlight) {
+              const activeCol = seg.color || COLORS.coral;
+
+              // Subtle paper-cutout highlighter strip behind highlighted keyword
+              if (segT > 0.01) {
+                const easeP = easeOutCubic(segT);
+                ctx.fillStyle = activeCol === COLORS.coral ? COLORS.coralSoft : COLORS.jadeSoft;
+                roundRectPath(ctx, cursorX - 5, baseY - fontSize * 0.84, segW * easeP + 10, fontSize * 1.06, 10);
+                ctx.fill();
+
+                ctx.fillStyle = activeCol;
+                roundRectPath(ctx, cursorX, baseY + 12, segW * easeP, 4.5, 2.2);
+                ctx.fill();
+              }
+
+              // Unswept ink text
+              ctx.fillStyle = `rgba(30, 39, 44, ${0.34 + 0.66 * lineEnter})`;
+              ctx.fillText(seg.text, cursorX, baseY);
+
+              // Left-to-right clipped color sweep fill
+              if (segT > 0) {
+                const sweepW = (segW + 6) * easeOutCubic(segT);
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(cursorX - 2, baseY - fontSize - 8, sweepW, fontSize + 24);
+                ctx.clip();
+                ctx.fillStyle = activeCol;
+                ctx.fillText(seg.text, cursorX, baseY);
+                ctx.restore();
+              }
+            } else {
+              const inkAlpha = (0.38 + 0.62 * easeOutCubic(segT)) * lineEnter;
+              ctx.fillStyle = `rgba(30, 39, 44, ${inkAlpha})`;
+              ctx.fillText(seg.text, cursorX, baseY);
+            }
+
+            cursorX += segW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 11. DOWNWARD-SHIFTED PAPER CUTOUT WORLD FOCAL STAGE (x: 115..965, y: 495..1650)
+      // =========================================================================
+      function drawStage(scene, sceneT, elapsed) {
+        const enterT = easeOutCubic(invLerp(0.0, 0.42, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.58, 6.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+        if (alpha <= 0.005) return;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Strictly enforce safe stage bounding box (x: 115..965, y: 495..1650)
+        ctx.beginPath();
+        ctx.rect(115, 495, 850, 1155);
+        ctx.clip();
+
+        if (scene.id === 0) {
+          renderScene01DeepBrineReservoir(ctx, sceneT, elapsed);
+        } else if (scene.id === 1) {
+          renderScene02DirectAdsorptionCards(ctx, sceneT, elapsed);
+        } else if (scene.id === 2) {
+          renderScene03ZeroPondReinjection(ctx, sceneT, elapsed);
+        } else {
+          renderScene04ClosedLoopGridPower(ctx, sceneT, elapsed);
+        }
+
+        ctx.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 01 (00:00–00:06): DEEP BRINE RESERVOIR — STRATA SHIFT & FOLDING WELLHEAD
+      // -------------------------------------------------------------------------
+      function renderScene01DeepBrineReservoir(c, sceneT, elapsed) {
+        const spring = springOut(Math.max(0, sceneT - 0.08), 9.6, 6.0);
+        const foldT = easeInOutCubic(invLerp(0.45, 1.55, sceneT));
+
+        // 4 Stacked Rounded Paper Cards shifting apart in Z-depth like geological strata
+        // Card 4 (Deepest Basalt Stratum - Charcoal Cardstock #24343D)
+        const c4Y = lerp(890, 1185, spring);
+        drawPaperCard(c, 155, c4Y, 770, 355, 32, COLORS.charcoalCard, 0.7, '#1B2830');
+
+        // Fractured basalt paper-cutout strata ridges inside Charcoal Card
+        c.save();
+        roundRectPath(c, 155, c4Y, 770, 355, 32);
+        c.clip();
+
+        // Deep coral-amber geothermal magma pocket glow at bottom of basalt card
+        const heatGrad = c.createLinearGradient(0, c4Y + 120, 0, c4Y + 355);
+        heatGrad.addColorStop(0, 'rgba(224, 90, 71, 0.08)');
+        heatGrad.addColorStop(1, 'rgba(224, 90, 71, 0.42)');
+        c.fillStyle = heatGrad;
+        c.fillRect(155, c4Y + 120, 770, 235);
+
+        // Stepped paper-cutout basalt rock ledges
+        c.fillStyle = '#2E414C';
+        c.beginPath();
+        c.moveTo(155, c4Y + 355);
+        c.lineTo(155, c4Y + 185);
+        c.lineTo(310, c4Y + 165);
+        c.lineTo(445, c4Y + 215);
+        c.lineTo(635, c4Y + 170);
+        c.lineTo(790, c4Y + 195);
+        c.lineTo(925, c4Y + 165);
+        c.lineTo(925, c4Y + 355);
+        c.closePath();
+        c.fill();
+
+        // Glowing coral-amber fracture veins inside basalt
+        c.strokeStyle = COLORS.coral;
+        c.lineWidth = 3.5;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(275, c4Y + 335);
+        c.lineTo(335, c4Y + 260);
+        c.lineTo(415, c4Y + 280);
+        c.lineTo(540, c4Y + 215);
+        c.lineTo(680, c4Y + 275);
+        c.lineTo(765, c4Y + 235);
+        c.stroke();
+
+        c.font = `700 17px ${FONTS.mono}`;
+        c.fillStyle = 'rgba(255, 253, 249, 0.65)';
+        c.textAlign = 'left';
+        c.fillText('STRATUM 04 · FRACTURED BASALT AQUIFER (-2,800M)', 195, c4Y + 324);
+        c.restore();
+
+        // Card 3 (Blush-Coral Mineral Brine Layer #FDECE7)
+        const c3Y = lerp(845, 1020, spring);
+        drawPaperCard(c, 165, c3Y, 750, 255, 30, COLORS.paperCoral, 1.15);
+        c.font = `700 17px ${FONTS.mono}`;
+        c.fillStyle = COLORS.coral;
+        c.textAlign = 'left';
+        c.fillText('STRATUM 03 · SUPERHEATED LITHIUM BRINE', 202, c3Y + 42);
+
+        // Card 2 (Warm Sand Sedimentary Caprock #F4ECE0)
+        const c2Y = lerp(805, 860, spring);
+        drawPaperCard(c, 175, c2Y, 730, 235, 30, COLORS.paperSand, 1.55);
+        c.font = `700 17px ${FONTS.mono}`;
+        c.fillStyle = COLORS.inkMuted;
+        c.textAlign = 'left';
+        c.fillText('STRATUM 02 · IMPERMEABLE CAPROCK SEAL', 210, c2Y + 42);
+
+        // Card 1 (Top Ivory Card #FFFDF9 with Hinged Folding Upper Flap!)
+        const c1X = 185;
+        const c1Y = lerp(755, 595, spring);
+        const c1W = 710;
+        const c1H = 320;
+        const hingeY = c1Y + 125;
+
+        // Lower stationary half of Top Ivory Card
+        drawPaperCard(c, c1X, hingeY - 12, c1W, c1H - 113, 28, COLORS.paperIvory, 2.1);
+
+        // Hinged Upper Flap folding open with 3D perspective trapezoid & dynamic shadow
+        const flapH = 125;
+        const flapScaleY = lerp(1.0, 0.36, foldT);
+        const currentFlapH = flapH * flapScaleY;
+        const topInset = foldT * 28;
+
+        c.save();
+        // Cast shadow under folding paper flap onto lower card
+        c.fillStyle = `rgba(26, 34, 38, ${(0.06 + foldT * 0.12).toFixed(3)})`;
+        roundRectPath(c, c1X + 14, hingeY - 4, c1W - 28, 22 + foldT * 18, 12);
+        c.fill();
+
+        // Perspective-foreshortened upper flap paper polygon
+        c.shadowColor = 'rgba(26, 34, 38, 0.16)';
+        c.shadowBlur = 18;
+        c.shadowOffsetY = -4;
+        c.fillStyle = foldT > 0.5 ? '#F5EFE3' : COLORS.paperIvory;
+        c.beginPath();
+        c.moveTo(c1X + topInset, hingeY - currentFlapH);
+        c.lineTo(c1X + c1W - topInset, hingeY - currentFlapH);
+        c.lineTo(c1X + c1W, hingeY);
+        c.lineTo(c1X, hingeY);
+        c.closePath();
+        c.fill();
+        c.strokeStyle = COLORS.borderPaper;
+        c.lineWidth = 1.4;
+        c.stroke();
+        c.restore();
+
+        // Scored dashed paper fold crease along hingeY
+        drawScoredCrease(c, c1X + 18, hingeY, c1X + c1W - 18, hingeY, 1.0);
+
+        // Paper-Cutout Geothermal Wellhead & Vertical Production Riser Pipe piercing all strata!
+        const pipeX = 540;
+        const pipeTop = hingeY + 24;
+        const pipeBot = c4Y + 235;
+
+        // Outer casing pipe (charcoal paper strip)
+        c.fillStyle = COLORS.charcoalCard;
+        roundRectPath(c, pipeX - 24, pipeTop, 48, pipeBot - pipeTop, 8);
+        c.fill();
+
+        // Inner brine flow channel (ivory slot)
+        c.fillStyle = COLORS.paperCoral;
+        roundRectPath(c, pipeX - 12, pipeTop + 8, 24, pipeBot - pipeTop - 16, 4);
+        c.fill();
+
+        // Die-cut Wellhead Valve Manifold on Top Ivory Card
+        drawPaperCard(c, pipeX - 68, hingeY + 14, 136, 48, 14, COLORS.jade, 1.8, COLORS.jadeDeep);
+        c.font = `700 16px ${FONTS.mono}`;
+        c.fillStyle = COLORS.white;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('WELLHEAD 01', pipeX, hingeY + 39);
+
+        // Rising Mineral-Rich Brine & Lithium Bubbles ascending through the vertical riser
+        for (let b = 0; b < 9; b++) {
+          const prog = (elapsed * 0.42 + b / 9) % 1;
+          const by = lerp(pipeBot - 16, pipeTop + 56, prog);
+          const bx = pipeX + Math.sin(prog * 12 + b) * 5;
+          const isLi = b % 2 === 0;
+          c.beginPath();
+          c.arc(bx, by, isLi ? 6.5 : 4.5, 0, Math.PI * 2);
+          c.fillStyle = isLi ? COLORS.coral : COLORS.jade;
+          c.fill();
+        }
+
+        // Floating Rounded Paper Telemetry Tag (`320°C BRINE · 240 PPM Li`)
+        const floatY = Math.sin(elapsed * 2.2) * 7;
+        drawPaperTelemetryPill(c, 540, 1592 + floatY, '320°C BRINE', '240 PPM Li', COLORS.coral, 0.98);
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 02 (00:06–00:12): DIRECT ADSORPTION CARDS — FANNING DECK & SIEVE BEADS
+      // -------------------------------------------------------------------------
+      function renderScene02DirectAdsorptionCards(c, sceneT, elapsed) {
+        const fanSpring = springOut(Math.max(0, sceneT - 0.1), 10.2, 6.2);
+        const flapFold = easeInOutCubic(invLerp(0.4, 1.4, sceneT));
+
+        // 3 Overlapping Rounded Paper Cards Fanning Out in Depth (-6°, 0°, +6°)
+        const fanCards = [
+          {
+            role: 'left',
+            cx: 335,
+            cy: 1030,
+            w: 440,
+            h: 720,
+            deg: -6.0 * fanSpring,
+            fill: COLORS.paperMist,
+            z: 1.0,
+            title: 'RAW BRINE INFLOW',
+            sub: 'NaCl · KCl · Li⁺ MIX'
+          },
+          {
+            role: 'right',
+            cx: 745,
+            cy: 1030,
+            w: 440,
+            h: 720,
+            deg: 6.0 * fanSpring,
+            fill: COLORS.paperSand,
+            z: 1.2,
+            title: 'CHLORIDE ELUATE',
+            sub: '99.4% PURIFIED SALTS'
+          },
+          {
+            role: 'center',
+            cx: 540,
+            cy: 1015,
+            w: 500,
+            h: 775,
+            deg: 0,
+            fill: COLORS.paperIvory,
+            z: 2.3,
+            title: 'DLE ADSORPTION COLUMN',
+            sub: 'ALUMINUM-OXIDE SIEVE'
+          }
+        ];
+
+        fanCards.forEach((fc) => {
+          c.save();
+          c.translate(fc.cx, fc.cy);
+          c.rotate((fc.deg * Math.PI) / 180);
+
+          const x = -fc.w * 0.5;
+          const y = -fc.h * 0.5;
+          drawPaperCard(c, x, y, fc.w, fc.h, 34, fc.fill, fc.z);
+
+          // Folding upper header flap on each fanned card
+          const flapH = 116;
+          const hingeY = y + flapH;
+          const foldedH = flapH * lerp(0.55, 1.0, flapFold);
+
+          c.fillStyle = fc.role === 'center' ? COLORS.paperMint : 'rgba(255, 253, 249, 0.72)';
+          roundRectPath(c, x + 12, hingeY - foldedH + 10, fc.w - 24, foldedH - 10, 22);
+          c.fill();
+
+          drawScoredCrease(c, x + 20, hingeY, x + fc.w - 20, hingeY, 0.9);
+
+          c.font = `700 17px ${FONTS.mono}`;
+          c.fillStyle = fc.role === 'center' ? COLORS.jadeDeep : COLORS.inkMuted;
+          c.textAlign = 'center';
+          c.fillText(fc.title, 0, y + 48);
+
+          c.font = `600 15px ${FONTS.mono}`;
+          c.fillStyle = COLORS.inkLight;
+          c.fillText(fc.sub, 0, y + 76);
+
+          // Inside Center Hero Card: Die-Cut Circular Sieve Holes & Selective Lithium Capture
+          if (fc.role === 'center') {
+            const gridTop = hingeY + 42;
+            const rows = 4;
+            const cols = 3;
+            const spacingX = 132;
+            const spacingY = 122;
+
+            // Multi-hue paper microbead spheres (#E05A47 coral, #2A9D8F jade, #F0A53A amber)
+            const beadColors = [COLORS.jade, COLORS.coral, COLORS.amber];
+
+            for (let r = 0; r < rows; r++) {
+              for (let col = 0; col < cols; col++) {
+                const bx = (col - 1) * spacingX;
+                const by = gridTop + 44 + r * spacingY;
+                const beadCol = beadColors[(r + col) % beadColors.length];
+
+                // Recessed die-cut circular sieve pocket with inner rim shadow
+                c.save();
+                c.beginPath();
+                c.arc(bx, by, 44, 0, Math.PI * 2);
+                c.fillStyle = COLORS.creamWarm;
+                c.fill();
+                c.strokeStyle = COLORS.borderPaper;
+                c.lineWidth = 1.5;
+                c.stroke();
+
+                // Inner top crescent shadow inside die-cut hole
+                c.clip();
+                c.strokeStyle = 'rgba(30, 39, 44, 0.16)';
+                c.lineWidth = 5;
+                c.beginPath();
+                c.arc(bx, by + 3, 44, Math.PI, Math.PI * 2);
+                c.stroke();
+                c.restore();
+
+                // Porous Aluminum-Oxide Paper Microbead Sphere
+                const pulse = 1 + 0.04 * Math.sin(elapsed * 3.5 + r + col);
+                c.save();
+                c.translate(bx, by);
+                c.scale(pulse, pulse);
+
+                c.shadowColor = 'rgba(26, 34, 38, 0.18)';
+                c.shadowBlur = 10;
+                c.shadowOffsetY = 5;
+
+                c.beginPath();
+                c.arc(0, 0, 29, 0, Math.PI * 2);
+                c.fillStyle = beadCol;
+                c.fill();
+
+                c.shadowColor = 'transparent';
+                // Crisp white paper highlight crescent on microbead
+                c.beginPath();
+                c.arc(-8, -8, 8, 0, Math.PI * 2);
+                c.fillStyle = 'rgba(255, 255, 255, 0.42)';
+                c.fill();
+
+                // Captured Lithium Ion ("Li+") badge locked onto bead
+                const capT = easeOutBack(invLerp(0.35 + (r * 0.15 + col * 0.08), 0.95 + (r * 0.15 + col * 0.08), sceneT), 1.4);
+                if (capT > 0.01) {
+                  c.scale(capT, capT);
+                  c.font = `800 16px ${FONTS.mono}`;
+                  c.fillStyle = COLORS.white;
+                  c.textAlign = 'center';
+                  c.textBaseline = 'middle';
+                  c.fillText('Li⁺', 0, 1);
+                }
+                c.restore();
+              }
+            }
+
+            // Animated Chloride Brine Tokens (`Cl⁻`) passing smoothly through channels between beads
+            for (let k = 0; k < 6; k++) {
+              const flowT = (elapsed * 0.48 + k / 6) % 1;
+              const laneX = k % 2 === 0 ? -66 : 66;
+              const fy = lerp(hingeY + 18, y + fc.h - 84, flowT);
+              c.save();
+              c.globalAlpha = Math.sin(flowT * Math.PI) * 0.85;
+              c.fillStyle = COLORS.charcoalCard;
+              roundRectPath(c, laneX - 18, fy - 11, 36, 22, 999);
+              c.fill();
+              c.font = `700 11px ${FONTS.mono}`;
+              c.fillStyle = COLORS.white;
+              c.textAlign = 'center';
+              c.textBaseline = 'middle';
+              c.fillText('Cl⁻', laneX, fy + 1);
+              c.restore();
+            }
+
+            // Bottom selectivity badge inside center card
+            drawPaperCard(c, -185, y + fc.h - 74, 370, 48, 999, COLORS.paperMint, 0.8, COLORS.jade);
+            c.font = `700 17px ${FONTS.mono}`;
+            c.fillStyle = COLORS.jadeDeep;
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.fillText('99.1% Li⁺ SELECTIVITY · 1.8 HRS', 0, y + fc.h - 49);
+          }
+
+          c.restore();
+        });
+
+        drawPaperTelemetryPill(c, 540, 1592 + Math.sin(elapsed * 2.1) * 6, 'ADSORPTION CYCLE', '110 MIN · ZERO ACID', COLORS.jade, 0.98);
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 03 (00:12–00:18): ZERO-POND REINJECTION — HORIZONTAL HINGE SPLIT
+      // -------------------------------------------------------------------------
+      function renderScene03ZeroPondReinjection(c, sceneT, elapsed) {
+        const spring = springOut(Math.max(0, sceneT - 0.08), 9.8, 6.2);
+        const foldFlapT = easeInOutCubic(invLerp(0.55, 1.65, sceneT));
+
+        const cardX = 165;
+        const cardW = 750;
+        const hingeY = 1045;
+
+        // 1. UPPER ELEVATED IVORY CARD (`98% WATER RETURNED` Closed-Loop Reinjection)
+        const upperH = 445;
+        const upperY = hingeY - upperH - lerp(0, 18, spring);
+        drawPaperCard(c, cardX, upperY, cardW, upperH, 34, COLORS.paperIvory, 2.2);
+
+        // Header inside Upper Ivory Card
+        c.font = `700 18px ${FONTS.mono}`;
+        c.fillStyle = COLORS.jadeDeep;
+        c.textAlign = 'left';
+        c.fillText('CLOSED-LOOP REINJECTION', cardX + 42, upperY + 48);
+
+        drawPaperCard(c, cardX + cardW - 285, upperY + 24, 245, 42, 999, COLORS.paperMint, 0.6, COLORS.jade);
+        c.font = `700 16px ${FONTS.mono}`;
+        c.fillStyle = COLORS.jadeDeep;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('98% WATER RETURNED', cardX + cardW - 162, upperY + 46);
+
+        // Paper-Cutout Closed-Loop Pipeline Diagram
+        const loopX = cardX + 75;
+        const loopY = upperY + 95;
+        const loopW = cardW - 150;
+        const loopH = 225;
+
+        // Sub-card cutout frame
+        drawPaperCard(c, loopX, loopY, loopW, loopH, 22, COLORS.paperMint, 0.8);
+
+        // Continuous U-loop pipeline tube
+        c.save();
+        c.strokeStyle = COLORS.charcoalCard;
+        c.lineWidth = 22;
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+        c.beginPath();
+        c.moveTo(loopX + 115, loopY + 48);
+        c.lineTo(loopX + 115, loopY + 165);
+        c.lineTo(loopX + loopW - 115, loopY + 165);
+        c.lineTo(loopX + loopW - 115, loopY + 48);
+        c.stroke();
+
+        // Inner ivory pipe bore
+        c.strokeStyle = COLORS.paperIvory;
+        c.lineWidth = 10;
+        c.stroke();
+
+        // Animated Jade Water Droplet Tokens flowing down & returning underground
+        for (let i = 0; i < 8; i++) {
+          const p = (elapsed * 0.42 + i / 8) % 1;
+          let px, py;
+          if (p < 0.3) {
+            const u = p / 0.3;
+            px = loopX + 115;
+            py = lerp(loopY + 48, loopY + 165, u);
+          } else if (p < 0.7) {
+            const u = (p - 0.3) / 0.4;
+            px = lerp(loopX + 115, loopX + loopW - 115, u);
+            py = loopY + 165;
+          } else {
+            const u = (p - 0.7) / 0.3;
+            px = loopX + loopW - 115;
+            py = lerp(loopY + 165, loopY + 48, u);
+          }
+
+          c.beginPath();
+          c.arc(px, py, 6, 0, Math.PI * 2);
+          c.fillStyle = COLORS.jade;
+          c.fill();
+        }
+
+        // Surface Extraction & Reinjection Wellhead Caps
+        drawPaperCard(c, loopX + 45, loopY + 22, 140, 42, 12, COLORS.coral, 1.2, COLORS.coral);
+        c.font = `700 15px ${FONTS.mono}`;
+        c.fillStyle = COLORS.white;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('EXTRACT Li⁺', loopX + 115, loopY + 44);
+
+        drawPaperCard(c, loopX + loopW - 185, loopY + 22, 140, 42, 12, COLORS.jade, 1.2, COLORS.jadeDeep);
+        c.fillStyle = COLORS.white;
+        c.fillText('REINJECT H₂O', loopX + loopW - 115, loopY + 44);
+
+        c.font = `600 16px ${FONTS.mono}`;
+        c.fillStyle = COLORS.jadeDeep;
+        c.fillText('RESERVOIR PRESSURE BALANCED · ZERO AQUIFER LOSS', loopX + loopW * 0.5, loopY + 202);
+        c.restore();
+
+        // Bottom metric callout inside Upper Ivory Card
+        c.font = `800 32px ${FONTS.display}`;
+        c.fillStyle = COLORS.ink;
+        c.textAlign = 'left';
+        c.textBaseline = 'alphabetic';
+        c.fillText('Closed-Loop Aquifer Replenishment', cardX + 42, upperY + upperH - 36);
+
+        // 2. CENTRAL SCORED PAPER HINGE CREASE
+        drawScoredCrease(c, cardX + 24, hingeY, cardX + cardW - 24, hingeY, 1.0);
+
+        // 3. LOWER RECESSED WARM SAND CARD (`-95% LAND FOOTPRINT` Folding Flat)
+        const lowerFullH = 420;
+        const lowerY = hingeY + lerp(0, 18, spring);
+        const foldScale = lerp(1.0, 0.78, foldFlapT);
+        const currentLowerH = lowerFullH * foldScale;
+        const insetBottom = foldFlapT * 26;
+
+        c.save();
+        // Perspective-folded recessed sand cardstock trapezoid
+        c.shadowColor = 'rgba(26, 34, 38, 0.14)';
+        c.shadowBlur = 22;
+        c.shadowOffsetY = 10;
+        c.fillStyle = COLORS.paperSand;
+        c.beginPath();
+        c.moveTo(cardX, lowerY);
+        c.lineTo(cardX + cardW, lowerY);
+        c.lineTo(cardX + cardW - insetBottom, lowerY + currentLowerH);
+        c.lineTo(cardX + insetBottom, lowerY + currentLowerH);
+        c.closePath();
+        c.fill();
+
+        c.shadowColor = 'transparent';
+        c.strokeStyle = COLORS.borderPaper;
+        c.lineWidth = 1.5;
+        c.stroke();
+
+        // Clip interior of Lower Sand Card
+        c.clip();
+
+        c.font = `700 18px ${FONTS.mono}`;
+        c.fillStyle = COLORS.coral;
+        c.textAlign = 'left';
+        c.fillText('LEGACY EVAPORATION PONDS', cardX + 42, lowerY + 46);
+
+        drawPaperCard(c, cardX + cardW - 295, lowerY + 22, 250, 42, 999, COLORS.paperCoral, 0.5, COLORS.coral);
+        c.font = `700 16px ${FONTS.mono}`;
+        c.fillStyle = COLORS.coral;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('-95% LAND FOOTPRINT', cardX + cardW - 170, lowerY + 44);
+
+        // Slashed-Out Evaporation Pond Cutout Icon
+        const pondW = 460;
+        const pondH = 140;
+        const pondX = 540 - pondW * 0.5;
+        const pondY = lowerY + 86;
+
+        drawPaperCard(c, pondX, pondY, pondW, pondH, 20, COLORS.paperMist, 0.4);
+        // Wavy legacy brine pond lines
+        c.strokeStyle = 'rgba(92, 105, 112, 0.35)';
+        c.lineWidth = 2.5;
+        for (let r = 0; r < 3; r++) {
+          const wy = pondY + 42 + r * 28;
+          c.beginPath();
+          for (let wx = pondX + 36; wx <= pondX + pondW - 36; wx += 18) {
+            const off = Math.sin(wx * 0.05 + r) * 4;
+            if (wx === pondX + 36) c.moveTo(wx, wy + off);
+            else c.lineTo(wx, wy + off);
+          }
+          c.stroke();
+        }
+
+        // Bold Coral Diagonal Slash Across Legacy Pond
+        const slashT = easeOutCubic(invLerp(0.7, 1.5, sceneT));
+        if (slashT > 0.01) {
+          c.strokeStyle = COLORS.coral;
+          c.lineWidth = 7;
+          c.lineCap = 'round';
+          c.beginPath();
+          c.moveTo(pondX + 34, pondY + pondH - 22);
+          c.lineTo(lerp(pondX + 34, pondX + pondW - 34, slashT), lerp(pondY + pondH - 22, pondY + 22, slashT));
+          c.stroke();
+        }
+
+        c.font = `700 22px ${FONTS.display}`;
+        c.fillStyle = COLORS.inkMuted;
+        c.textAlign = 'center';
+        c.fillText('18-Month Solar Evaporation Eliminated', 540, lowerY + currentLowerH - 32);
+
+        c.restore();
+
+        drawPaperTelemetryPill(c, 540, 1592 + Math.sin(elapsed * 2.1) * 6, 'SURFACE FOOTPRINT', '0.05 KM² COMPACT PLANT', COLORS.jade, 0.98);
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 04 (00:18–00:24): CLOSED-LOOP GRID POWER — STEPPED CASCADE & TURBINE
+      // -------------------------------------------------------------------------
+      function renderScene04ClosedLoopGridPower(c, sceneT, elapsed) {
+        const norm = sceneT / SCENE_DURATION;
+        // Smoothly cascade out at start, then fold back into Scene 01's starting stack near t = 5.2..6.0s for invisible loop!
+        const enterSpring = springOut(Math.max(0, sceneT - 0.08), 10.0, 6.2);
+        const loopResetT = easeInOutCubic(invLerp(5.15, 6.0, sceneT));
+        const cascadeFactor = enterSpring * (1 - loopResetT);
+
+        // Stepped Isometric-Depth Card Stack (4 Cards cascading diagonally)
+        const baseStackX = 185;
+        const baseStackY = 755;
+
+        // Card 4 (Back Sand Card)
+        const c4x = lerp(baseStackX - 30, 145, cascadeFactor);
+        const c4y = lerp(baseStackY + 135, 1110, cascadeFactor);
+        drawPaperCard(c, c4x, c4y, 710, 385, 32, COLORS.paperSand, 0.8);
+
+        // Card 3 (Mint Card)
+        const c3x = lerp(baseStackX - 20, 165, cascadeFactor);
+        const c3y = lerp(baseStackY + 90, 965, cascadeFactor);
+        drawPaperCard(c, c3x, c3y, 710, 385, 32, COLORS.paperMint, 1.3);
+
+        // Card 2 (Coral Card)
+        const c2x = lerp(baseStackX - 10, 185, cascadeFactor);
+        const c2y = lerp(baseStackY + 45, 820, cascadeFactor);
+        drawPaperCard(c, c2x, c2y, 710, 385, 32, COLORS.paperCoral, 1.8);
+
+        // Card 1 (Front Elevated Ivory Hero Card: Turbine + Golden Energy Ribbons + Battery-Grade Li₂CO₃)
+        const c1x = lerp(baseStackX, 205, cascadeFactor);
+        const c1y = lerp(baseStackY, 565, cascadeFactor);
+        const c1w = 710;
+        const c1h = 540;
+        drawPaperCard(c, c1x, c1y, c1w, c1h, 34, COLORS.paperIvory, 2.4);
+
+        c.save();
+        roundRectPath(c, c1x, c1y, c1w, c1h, 34);
+        c.clip();
+
+        // Card 1 Top Header
+        c.font = `700 18px ${FONTS.mono}`;
+        c.fillStyle = COLORS.inkMuted;
+        c.textAlign = 'left';
+        c.fillText('ZERO-CARBON CO-GENERATION', c1x + 40, c1y + 46);
+
+        drawPaperCard(c, c1x + c1w - 225, c1y + 22, 185, 42, 999, COLORS.paperCoral, 0.5, COLORS.coral);
+        c.font = `700 16px ${FONTS.mono}`;
+        c.fillStyle = COLORS.coral;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText('50 MW BASLOAD', c1x + c1w - 132, c1y + 44);
+
+        // Left: Die-Cut Paper Steam Turbine Rotor spinning smoothly
+        const turbX = c1x + 175;
+        const turbY = c1y + 235;
+        const rotorAngle = elapsed * 2.8;
+
+        // Outer circular paper turbine housing ring
+        c.beginPath();
+        c.arc(turbX, turbY, 106, 0, Math.PI * 2);
+        c.fillStyle = COLORS.creamWarm;
+        c.fill();
+        c.strokeStyle = COLORS.borderPaper;
+        c.lineWidth = 2;
+        c.stroke();
+
+        // Spinning 8-blade paper-cutout turbine rotor
+        c.save();
+        c.translate(turbX, turbY);
+        c.rotate(rotorAngle);
+        const bladeCount = 8;
+        for (let b = 0; b < bladeCount; b++) {
+          c.save();
+          c.rotate((b * Math.PI * 2) / bladeCount);
+          c.fillStyle = b % 2 === 0 ? COLORS.coral : COLORS.amber;
+          c.beginPath();
+          c.moveTo(0, -14);
+          c.quadraticCurveTo(38, -42, 86, -24);
+          c.lineTo(74, 8);
+          c.quadraticCurveTo(32, -4, 0, 14);
+          c.closePath();
+          c.fill();
+          c.restore();
+        }
+        // Center hub cap
+        c.beginPath();
+        c.arc(0, 0, 24, 0, Math.PI * 2);
+        c.fillStyle = COLORS.charcoalCard;
+        c.fill();
+        c.beginPath();
+        c.arc(0, 0, 9, 0, Math.PI * 2);
+        c.fillStyle = COLORS.paperIvory;
+        c.fill();
+        c.restore();
+
+        c.font = `700 15px ${FONTS.mono}`;
+        c.fillStyle = COLORS.inkMuted;
+        c.textAlign = 'center';
+        c.fillText('STEAM TURBINE', turbX, turbY + 132);
+
+        // Center: Animated Golden Paper Energy Ribbons flowing from Turbine to Li₂CO₃ Ingot Card
+        const ribStartX = turbX + 116;
+        const ribEndX = c1x + 430;
+        for (let r = 0; r < 3; r++) {
+          const ry = turbY - 28 + r * 28;
+          c.strokeStyle = 'rgba(240, 165, 58, 0.25)';
+          c.lineWidth = 5;
+          c.beginPath();
+          c.moveTo(ribStartX, ry);
+          c.lineTo(ribEndX, ry);
+          c.stroke();
+
+          // Moving amber-gold energy pulse
+          const p = (elapsed * 0.85 + r * 0.28) % 1;
+          const px = lerp(ribStartX, ribEndX, p);
+          c.fillStyle = COLORS.amber;
+          roundRectPath(c, px - 16, ry - 4.5, 32, 9, 4.5);
+          c.fill();
+        }
+
+        // Right: Battery-Grade Lithium Carbonate Ingot Paper Card (`99.9% Li₂CO₃ · NET ZERO`)
+        const ingotX = c1x + 440;
+        const ingotY = turbY - 102;
+        const ingotW = 228;
+        const ingotH = 204;
+        drawPaperCard(c, ingotX, ingotY, ingotW, ingotH, 24, COLORS.charcoalCard, 1.5, COLORS.jade);
+
+        // Stylized stacked hexagonal/trapezoid lithium ingot paper-cutout icon
+        c.fillStyle = COLORS.jade;
+        c.beginPath();
+        c.moveTo(ingotX + 54, ingotY + 86);
+        c.lineTo(ingotX + 82, ingotY + 44);
+        c.lineTo(ingotX + 146, ingotY + 44);
+        c.lineTo(ingotX + 174, ingotY + 86);
+        c.closePath();
+        c.fill();
+
+        c.fillStyle = COLORS.amber;
+        c.beginPath();
+        c.moveTo(ingotX + 68, ingotY + 44);
+        c.lineTo(ingotX + 90, ingotY + 24);
+        c.lineTo(ingotX + 138, ingotY + 24);
+        c.lineTo(ingotX + 160, ingotY + 44);
+        c.closePath();
+        c.fill();
+
+        c.font = `800 26px ${FONTS.display}`;
+        c.fillStyle = COLORS.white;
+        c.textAlign = 'center';
+        c.fillText('99.9% Li₂CO₃', ingotX + ingotW * 0.5, ingotY + 134);
+
+        c.font = `700 15px ${FONTS.mono}`;
+        c.fillStyle = COLORS.jade;
+        c.fillText('BATTERY GRADE', ingotX + ingotW * 0.5, ingotY + 162);
+
+        c.font = `600 13px ${FONTS.mono}`;
+        c.fillStyle = 'rgba(255, 253, 249, 0.72)';
+        c.fillText('NET-ZERO CARBON', ingotX + ingotW * 0.5, ingotY + 184);
+
+        // Bottom scored fold summary strip inside Card 1
+        drawScoredCrease(c, c1x + 36, c1y + 412, c1x + c1w - 36, c1y + 412, 0.9);
+
+        c.font = `800 28px ${FONTS.display}`;
+        c.fillStyle = COLORS.ink;
+        c.textAlign = 'left';
+        c.fillText('100% Self-Powered Clean Lithium', c1x + 40, c1y + 462);
+
+        c.font = `600 17px ${FONTS.mono}`;
+        c.fillStyle = COLORS.jadeDeep;
+        c.fillText('SURPLUS CLEAN ELECTRICITY EXPORTED TO REGIONAL GRID', c1x + 40, c1y + 496);
+
+        c.restore();
+
+        drawPaperTelemetryPill(c, 540, 1592 + Math.sin(elapsed * 2.1) * 6, 'CARBON INTENSITY', '0.0 KG CO₂ / TON Li', COLORS.jade, 0.98);
+      }
+
+      // =========================================================================
+      // 12. SUBTLE PAUSE TOAST (ONLY VISIBLE WHEN USER TAPS CANVAS TO PAUSE)
+      // =========================================================================
+      function drawPauseBadge(alpha) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const cx = LOGICAL_W * 0.5;
+        const cy = LOGICAL_H * 0.5;
+
+        drawPaperCard(ctx, cx - 125, cy - 34, 250, 68, 999, COLORS.charcoalCard, 2.5, COLORS.amber);
+
+        ctx.fillStyle = COLORS.amber;
+        ctx.fillRect(cx - 84, cy - 11, 6, 22);
+        ctx.fillRect(cx - 72, cy - 11, 6, 22);
+
+        ctx.font = `700 20px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.paperIvory;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED · TAP', cx - 50, cy + 1);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 13. MAIN 60FPS+ DETERMINISTIC ANIMATION LOOP
+      // =========================================================================
+      function animate(now) {
+        if (lastFrameTs === null) {
+          lastFrameTs = now;
+        }
+        const dtMs = Math.min(now - lastFrameTs, 100);
+        lastFrameTs = now;
+
+        if (isPlaying) {
+          elapsedMs = (elapsedMs + dtMs) % (TOTAL_DURATION * 1000);
+          pauseBadgeAlpha = Math.max(0, pauseBadgeAlpha - (dtMs / 1000) * 5);
+        } else {
+          pauseBadgeAlpha = Math.min(1, pauseBadgeAlpha + (dtMs / 1000) * 6);
+        }
+
+        const t = elapsedMs / 1000;
+        const sceneIndex = Math.floor(t / SCENE_DURATION) % TOTAL_SCENES;
+        const sceneT = t - sceneIndex * SCENE_DURATION;
+        const globalProgress = t / TOTAL_DURATION;
+        const activeScene = SCENES[sceneIndex];
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1. Subtle Cream Grid Background (`48px` major / `12px` minor) + Top Progress Hairline
+        drawCreamGridBackdrop(globalProgress);
+
+        // 2. Top Topic Header + Next-Line Scene Indicator (y: 52..146px)
+        drawTopHeader(activeScene, sceneT);
+
+        // 3. Top Big-Font 2-Line Max Kinetic Karaoke Typography (y: 215..415px)
+        drawKineticSubtitle(activeScene, sceneT);
+
+        // 4. Downward-Shifted Layered Paper Cutout World Stage (x: 115..965, y: 495..1650)
+        drawStage(activeScene, sceneT, t);
+
+        // 5. Subtle Tap-to-Pause Indicator
+        drawPauseBadge(pauseBadgeAlpha);
+
+        ctx.restore();
+        requestAnimationFrame(animate);
+      }
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

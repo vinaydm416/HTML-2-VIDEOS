@@ -1,0 +1,1699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Momentum Transfer — Stickman Shockwave Physics Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #06080F;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    #stage-wrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 42%, #131829 0%, #0B0E17 58%, #05070D 100%);
+      overflow: hidden;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="reel-canvas" aria-label="Momentum Transfer Stickman Animation Motion Graphics Reel"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL 9:16 RESOLUTION & 24-SECOND SEAMLESS TIMELINE CONFIGURATION
+      // =========================================================================
+      const LOGICAL_WIDTH = 1080;
+      const LOGICAL_HEIGHT = 1920;
+      const DURATION = 24.0; // 4 scenes x 6.0s each
+
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // Playback state (zero <button> tags in DOM; tap/click canvas toggles silently)
+      let isPlaying = true;
+      let currentTime = 0.0;
+      let lastTimestamp = null;
+      let pauseToastAlpha = 0.0;
+
+      // High-Contrast Stickman & Sakuga Shockwave Palette
+      const PALETTE = {
+        bgTop: '#080B14',
+        bgMid: '#0B0E17',
+        bgBottom: '#0F1424',
+        stageBg: '#0D111E',
+        stageBorder: 'rgba(148, 163, 184, 0.22)',
+        cyan: '#00E5FF',
+        cyanSoft: 'rgba(0, 229, 255, 0.24)',
+        coral: '#FF2A6D',
+        coralSoft: 'rgba(255, 42, 109, 0.24)',
+        gold: '#FFD60A',
+        goldBright: '#FFF380',
+        emerald: '#10B981',
+        violet: '#A78BFA',
+        ivory: '#F8FAFC',
+        silver: '#CBD5E1',
+        mutedSlate: '#64748B',
+        inkDark: '#070910'
+      };
+
+      // Stage Safe-Zone Bounds (strictly y: 495–1650, x: 115–965)
+      const STAGE = {
+        x: 115,
+        y: 495,
+        w: 965 - 115, // 850px
+        h: 1650 - 495, // 1155px
+        radius: 28,
+        floorY: 1210
+      };
+
+      // Four 6-Second Synchronized Physics Scenes
+      const SCENES = [
+        {
+          id: 0,
+          start: 0.0,
+          end: 6.0,
+          headerLabel: 'Scene 01 · Elastic Windup',
+          accent: PALETTE.cyan,
+          secondaryAccent: PALETTE.gold,
+          pillColor: PALETTE.gold,
+          callout: {
+            label: 'POTENTIAL ENERGY',
+            sub: 'Elastic coil compression · 94%',
+            accent: PALETTE.cyan
+          },
+          metricLabel: 'STORED TENSION',
+          metricValue: '1,280 J',
+          metricSub: 'REAR KINETIC COIL LOCKED',
+          subtitleLines: [
+            'Coiling backward stores elastic tension',
+            'inside every joint.'
+          ]
+        },
+        {
+          id: 1,
+          start: 6.0,
+          end: 12.0,
+          headerLabel: 'Scene 02 · Arc Acceleration',
+          accent: PALETTE.cyan,
+          secondaryAccent: PALETTE.ivory,
+          pillColor: PALETTE.cyan,
+          callout: {
+            label: 'PEAK VELOCITY',
+            sub: 'Tangential arc · 28.4 m/s',
+            accent: PALETTE.cyan
+          },
+          metricLabel: 'STRIKE VELOCITY',
+          metricValue: '28.4 m/s',
+          metricSub: 'AFTERIMAGE TRAIL VECTOR',
+          subtitleLines: [
+            'Explosive forward drive converts tension',
+            'into pure linear speed.'
+          ]
+        },
+        {
+          id: 2,
+          start: 12.0,
+          end: 18.0,
+          headerLabel: 'Scene 03 · Impact Frame',
+          accent: PALETTE.gold,
+          secondaryAccent: PALETTE.coral,
+          pillColor: PALETTE.gold,
+          callout: {
+            label: 'IMPULSE Δp',
+            sub: 'Peak contact transfer · 4.2 kN',
+            accent: PALETTE.gold
+          },
+          metricLabel: 'PEAK IMPULSE',
+          metricValue: '4,210 N',
+          metricSub: 'ELASTIC SHOCKWAVE COUPLING',
+          subtitleLines: [
+            'At contact peak, kinetic impulse transfers',
+            'instantly across bodies.'
+          ]
+        },
+        {
+          id: 3,
+          start: 18.0,
+          end: 24.0,
+          headerLabel: 'Scene 04 · Recoil Cascade',
+          accent: PALETTE.coral,
+          secondaryAccent: PALETTE.emerald,
+          pillColor: PALETTE.coral,
+          callout: {
+            label: 'ELASTIC RECOIL',
+            sub: 'Parabolic launch & friction decay',
+            accent: PALETTE.coral
+          },
+          metricLabel: 'RECOIL VELOCITY',
+          metricValue: '19.6 m/s',
+          metricSub: 'CONSERVATION EQUILIBRIUM',
+          subtitleLines: [
+            'Momentum launches the defender backward',
+            'until ground friction restores balance.'
+          ]
+        }
+      ];
+
+      // =========================================================================
+      // 2. MATH, SPRING PHYSICS & COLOR UTILITIES
+      // =========================================================================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - c, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      }
+
+      function easeOutBack(t) {
+        const c = clamp(t, 0, 1);
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(c - 1, 3) + c1 * Math.pow(c - 1, 2);
+      }
+
+      function springValue(t, omega = 12, zeta = 0.72) {
+        if (t <= 0) return 0;
+        if (t >= 1) return 1;
+        const dampedFreq = omega * Math.sqrt(Math.max(0.05, 1 - zeta * zeta));
+        const envelope = Math.exp(-zeta * omega * t);
+        const osc = Math.cos(dampedFreq * t) + ((zeta * omega) / dampedFreq) * Math.sin(dampedFreq * t);
+        const settled = Math.exp(-zeta * omega);
+        return clamp((1 - envelope * osc) / (1 - settled * 0.92), 0, 1.08);
+      }
+
+      function hexToRgba(hex, alpha) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        const r = (num >> 16) & 255;
+        const g = (num >> 8) & 255;
+        const b = num & 255;
+        return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
+      }
+
+      // =========================================================================
+      // 3. RESPONSIVE 9:16 CANVAS SCALING & RETINA DPR HANDLING
+      // =========================================================================
+      let viewTransform = { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
+
+      function resizeCanvas() {
+        try {
+          const dpr = clamp(window.devicePixelRatio || 1, 1, 3);
+          const rect = canvas.getBoundingClientRect();
+          const cssW = Math.max(1, rect.width || window.innerWidth);
+          const cssH = Math.max(1, rect.height || window.innerHeight);
+
+          canvas.width = Math.round(cssW * dpr);
+          canvas.height = Math.round(cssH * dpr);
+
+          const scaleX = cssW / LOGICAL_WIDTH;
+          const scaleY = cssH / LOGICAL_HEIGHT;
+          const scale = Math.min(scaleX, scaleY);
+
+          const scaledW = LOGICAL_WIDTH * scale;
+          const scaledH = LOGICAL_HEIGHT * scale;
+
+          viewTransform = {
+            scale: scale * dpr,
+            offsetX: ((cssW - scaledW) * 0.5) * dpr,
+            offsetY: ((cssH - scaledH) * 0.5) * dpr,
+            dpr
+          };
+        } catch (err) {
+          viewTransform = { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas, { passive: true });
+      resizeCanvas();
+
+      // Click/tap anywhere toggles play/pause silently (zero buttons in DOM)
+      canvas.addEventListener('click', function () {
+        isPlaying = !isPlaying;
+        pauseToastAlpha = 1.0;
+        if (isPlaying) {
+          lastTimestamp = null;
+        }
+      });
+
+      // =========================================================================
+      // 4. ROUNDED RECTANGLE & TYPOGRAPHY HELPERS
+      // =========================================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        const radius = Math.max(0, Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5));
+        c.beginPath();
+        c.moveTo(x + radius, y);
+        c.arcTo(x + w, y, x + w, y + h, radius);
+        c.arcTo(x + w, y + h, x, y + h, radius);
+        c.arcTo(x, y + h, x, y, radius);
+        c.arcTo(x, y, x + w, y, radius);
+        c.closePath();
+      }
+
+      function fillRoundRect(c, x, y, w, h, r, fillStyle) {
+        roundRectPath(c, x, y, w, h, r);
+        c.fillStyle = fillStyle;
+        c.fill();
+      }
+
+      function strokeRoundRect(c, x, y, w, h, r, strokeStyle, lineWidth = 1.5) {
+        roundRectPath(c, x, y, w, h, r);
+        c.strokeStyle = strokeStyle;
+        c.lineWidth = lineWidth;
+        c.stroke();
+      }
+
+      function drawFittedSingleLine(c, text, x, y, maxWidth, startSize, minSize, weight, family = 'Inter, sans-serif', color = PALETTE.ivory, align = 'left', baseline = 'top') {
+        let size = startSize;
+        c.textAlign = align;
+        c.textBaseline = baseline;
+        while (size > minSize) {
+          c.font = `${weight} ${size}px ${family}`;
+          if (c.measureText(text).width <= maxWidth) break;
+          size -= 1;
+        }
+        c.font = `${weight} ${size}px ${family}`;
+        c.fillStyle = color;
+        c.fillText(text, x, y);
+        return size;
+      }
+
+      // =========================================================================
+      // 5. TIMELINE STATE ENGINE (4 SCENES x 6.0s = 24.0s SEAMLESS LOOP)
+      // =========================================================================
+      function getTimelineState(t) {
+        const clampedT = clamp(t, 0, DURATION);
+        let sceneIndex = SCENES.findIndex((s) => clampedT >= s.start && clampedT < s.end);
+        if (sceneIndex === -1) sceneIndex = SCENES.length - 1;
+
+        const scene = SCENES[sceneIndex];
+        const sceneDuration = scene.end - scene.start;
+        const sceneElapsed = clampedT - scene.start;
+        const sceneProgress = clamp(sceneElapsed / sceneDuration, 0, 1);
+
+        const transitionBlend = sceneIndex === 0
+          ? easeOutCubic(clamp(sceneElapsed / 0.72, 0, 1))
+          : easeInOutCubic(clamp(sceneElapsed / 0.60, 0, 1));
+
+        // 2-line karaoke word timing
+        const line0Words = scene.subtitleLines[0].split(/\s+/).filter(Boolean);
+        const line1Words = scene.subtitleLines[1].split(/\s+/).filter(Boolean);
+        const totalWords = line0Words.length + line1Words.length;
+
+        const sweepT = clamp((sceneElapsed - 0.14) / (sceneDuration - 0.44), 0, 0.9999);
+        const globalWordFloat = sweepT * totalWords;
+        const activeWordGlobalIndex = Math.min(totalWords - 1, Math.floor(globalWordFloat));
+        const activeWordLocalT = clamp(globalWordFloat - activeWordGlobalIndex, 0, 1);
+
+        // Sakuga impact frame window right at Scene 03 onset (12.00s to 12.16s)
+        const isImpactFlash = sceneIndex === 2 && sceneElapsed >= 0.0 && sceneElapsed <= 0.16;
+
+        return {
+          time: clampedT,
+          progress: clampedT / DURATION,
+          sceneIndex,
+          scene,
+          sceneElapsed,
+          sceneProgress,
+          transitionBlend,
+          line0Words,
+          line1Words,
+          totalWords,
+          activeWordGlobalIndex,
+          activeWordLocalT,
+          isImpactFlash
+        };
+      }
+
+      // =========================================================================
+      // 6. DEEP OBSIDIAN-SLATE BACKDROP & TOP PROGRESS HAIRLINE
+      // =========================================================================
+      function drawBackdrop(c, state) {
+        const bgGrad = c.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+        bgGrad.addColorStop(0.0, PALETTE.bgTop);
+        bgGrad.addColorStop(0.5, PALETTE.bgMid);
+        bgGrad.addColorStop(1.0, PALETTE.bgBottom);
+        c.fillStyle = bgGrad;
+        c.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // Multi-hue ambient stage aura behind y = 1060
+        const glowX = 540 + Math.sin(state.time * 0.55) * 42;
+        const glowY = 1060;
+        const radial = c.createRadialGradient(glowX, glowY, 30, glowX, glowY, 560);
+        radial.addColorStop(0.0, hexToRgba(state.scene.accent, 0.15));
+        radial.addColorStop(0.55, hexToRgba(state.scene.secondaryAccent, 0.06));
+        radial.addColorStop(1.0, 'rgba(11, 14, 23, 0)');
+        c.fillStyle = radial;
+        c.fillRect(0, 440, LOGICAL_WIDTH, 1340);
+      }
+
+      function drawTopProgressBar(c, state) {
+        // y = 0 to 4px full width
+        c.fillStyle = 'rgba(248, 250, 252, 0.08)';
+        c.fillRect(0, 0, LOGICAL_WIDTH, 4);
+
+        const activeW = Math.max(0, LOGICAL_WIDTH * state.progress);
+        if (activeW > 0) {
+          const grad = c.createLinearGradient(0, 0, LOGICAL_WIDTH, 0);
+          grad.addColorStop(0.00, PALETTE.cyan);
+          grad.addColorStop(0.50, PALETTE.coral);
+          grad.addColorStop(1.00, PALETTE.gold);
+
+          c.fillStyle = grad;
+          c.fillRect(0, 0, activeW, 4);
+
+          c.save();
+          c.shadowColor = state.scene.accent;
+          c.shadowBlur = 12;
+          c.fillStyle = PALETTE.ivory;
+          c.beginPath();
+          c.arc(activeW, 2, 3.2, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+        }
+      }
+
+      // =========================================================================
+      // 7. TOP TOPIC HEADER (y: 52–98px) & SCENE LINE (y: 106–146px)
+      // =========================================================================
+      function drawHeaderZone(c, state) {
+        const leftX = 96;
+        const maxTextW = 984 - 96; // 888px safe width
+        const enterSpring = springValue(state.transitionBlend, 12, 0.78);
+
+        c.save();
+
+        // Line 1 (y: 52–98px): Bold geometric display text "MOMENTUM TRANSFER"
+        drawFittedSingleLine(
+          c,
+          'MOMENTUM TRANSFER',
+          leftX,
+          52,
+          maxTextW,
+          42,
+          28,
+          900,
+          'Inter, sans-serif',
+          PALETTE.ivory,
+          'left',
+          'top'
+        );
+
+        // Line 2 (y: 106–146px): Crisp secondary scene line
+        const slideY = (1 - enterSpring) * 7;
+        c.globalAlpha = clamp(enterSpring * 1.15, 0, 1);
+
+        fillRoundRect(c, leftX, 113 + slideY, 8, 22, 4, state.scene.accent);
+
+        drawFittedSingleLine(
+          c,
+          state.scene.headerLabel,
+          leftX + 18,
+          106 + slideY,
+          maxTextW - 18,
+          28,
+          20,
+          600,
+          'Inter, sans-serif',
+          PALETTE.silver,
+          'left',
+          'top'
+        );
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 8. TOP BIG-FONT 2-LINE KINETIC KARAOKE SUBTITLE ZONE (y: 215–415px)
+      // =========================================================================
+      function drawKineticKaraokeSubtitles(c, state) {
+        const zoneX = 96;
+        const zoneMaxW = 984 - 96; // 888px
+        const zoneTop = 215;
+        const zoneBottom = 415; // 200px tall zone; strictly <= 2 lines
+
+        const linesData = [state.line0Words, state.line1Words].filter((arr) => arr.length > 0);
+        if (linesData.length === 0) return;
+
+        // Auto-fit font size inside [42px..56px] so every line fits comfortably inside x: 96..984px
+        let fontSize = 48;
+        while (fontSize > 36) {
+          c.font = `800 ${fontSize}px Inter, sans-serif`;
+          const spaceW = c.measureText(' ').width;
+          let fitsAll = true;
+          for (let l = 0; l < linesData.length; l++) {
+            const words = linesData[l];
+            let lineW = 0;
+            for (let w = 0; w < words.length; w++) {
+              lineW += c.measureText(words[w]).width + (w > 0 ? spaceW : 0);
+            }
+            if (lineW > zoneMaxW - 28) {
+              fitsAll = false;
+              break;
+            }
+          }
+          if (fitsAll) break;
+          fontSize -= 2;
+        }
+
+        const lineHeight = Math.round(fontSize * 1.40);
+        const totalBlockH = linesData.length * lineHeight;
+        const startY = zoneTop + Math.round((zoneBottom - zoneTop - totalBlockH) * 0.5);
+
+        c.save();
+        c.font = `800 ${fontSize}px Inter, sans-serif`;
+        c.textBaseline = 'middle';
+        c.textAlign = 'left';
+        const spaceW = c.measureText(' ').width;
+
+        let globalWordIdx = 0;
+
+        for (let l = 0; l < linesData.length; l++) {
+          const words = linesData[l];
+          const wordWidths = words.map((w) => c.measureText(w).width);
+          let cursorX = zoneX;
+          const lineCenterY = startY + l * lineHeight + lineHeight * 0.5;
+
+          for (let w = 0; w < words.length; w++) {
+            const word = words[w];
+            const wordW = wordWidths[w];
+            const isActive = globalWordIdx === state.activeWordGlobalIndex;
+            const isPast = globalWordIdx < state.activeWordGlobalIndex;
+
+            const pop = isActive ? springValue(clamp(state.activeWordLocalT * 2.5, 0, 1), 15, 0.65) : 0;
+            const scale = isActive ? 1 + 0.05 * pop : 1;
+
+            if (isActive) {
+              const padX = Math.round(fontSize * 0.24);
+              const padY = Math.round(fontSize * 0.14);
+              const pillW = wordW + padX * 2;
+              const pillH = fontSize + padY * 2;
+              const pillX = cursorX - padX;
+              const pillY = lineCenterY - pillH * 0.5;
+              const pillR = Math.round(pillH * 0.34);
+
+              c.save();
+              c.shadowColor = hexToRgba(state.scene.pillColor, 0.44);
+              c.shadowBlur = 18;
+              fillRoundRect(c, pillX, pillY, pillW, pillH, pillR, state.scene.pillColor);
+              c.restore();
+            }
+
+            c.save();
+            const wordCenterX = cursorX + wordW * 0.5;
+            c.translate(wordCenterX, lineCenterY);
+            c.scale(scale, scale);
+
+            if (isActive) {
+              c.fillStyle = state.scene.pillColor === PALETTE.coral ? PALETTE.ivory : PALETTE.inkDark;
+            } else if (isPast) {
+              c.fillStyle = PALETTE.ivory;
+            } else {
+              c.fillStyle = 'rgba(203, 213, 225, 0.48)';
+            }
+
+            c.fillText(word, -wordW * 0.5, 0);
+            c.restore();
+
+            cursorX += wordW + spaceW;
+            globalWordIdx += 1;
+          }
+        }
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 9. ARTICULATED 2-BONE INVERSE KINEMATICS & STICK FIGHTER RIG
+      // =========================================================================
+      // Solves 2-link IK in 2D stage space so wrists and ankles hit exact target coordinates
+      function solveTwoBoneIK(rootX, rootY, targetX, targetY, len1, len2, bendDir = 1) {
+        const dx = targetX - rootX;
+        const dy = targetY - rootY;
+        const rawDist = Math.hypot(dx, dy);
+        const maxReach = (len1 + len2) * 0.992;
+        const minReach = Math.abs(len1 - len2) + 2;
+        const d = clamp(rawDist, minReach, maxReach);
+
+        const baseAngle = Math.atan2(dy, dx);
+        const cosAngle1 = clamp((len1 * len1 + d * d - len2 * len2) / (2 * len1 * d), -1, 1);
+        const angle1 = baseAngle + bendDir * Math.acos(cosAngle1);
+
+        const midX = rootX + Math.cos(angle1) * len1;
+        const midY = rootY + Math.sin(angle1) * len1;
+
+        const endX = rootX + Math.cos(baseAngle) * d;
+        const endY = rootY + Math.sin(baseAngle) * d;
+
+        return {
+          mid: { x: midX, y: midY },
+          end: { x: endX, y: endY }
+        };
+      }
+
+      // Computes complete articulated pose for Cyan Striker & Coral Defender at time t
+      function evaluateChoreography(state) {
+        const sIdx = state.sceneIndex;
+        const sp = state.sceneProgress;
+        const t = state.time;
+
+        // Default balanced fighting stance (matches start of Scene 01 and end of Scene 04 for seamless loop)
+        const baseCyan = {
+          hipX: 355,
+          hipY: 1055,
+          torsoAngle: 0.14, // Slight forward lean (radians from vertical up)
+          headTilt: 0.08,
+          frontFoot: { x: 425, y: STAGE.floorY },
+          backFoot: { x: 285, y: STAGE.floorY },
+          leadHand: { x: 455, y: 950 },
+          rearHand: { x: 315, y: 965 },
+          kneeBend: 1, // +1 bends forward (right)
+          elbowBend: -1, // -1 bends downward/back
+          squashX: 1.0,
+          squashY: 1.0,
+          bodyRotation: 0
+        };
+
+        const baseCoral = {
+          hipX: 715,
+          hipY: 1055,
+          torsoAngle: -0.14, // Leaning left toward striker
+          headTilt: -0.08,
+          frontFoot: { x: 645, y: STAGE.floorY },
+          backFoot: { x: 785, y: STAGE.floorY },
+          leadHand: { x: 615, y: 945 },
+          rearHand: { x: 745, y: 965 },
+          kneeBend: -1, // -1 bends left (toward striker)
+          elbowBend: 1,
+          squashX: 1.0,
+          squashY: 1.0,
+          bodyRotation: 0
+        };
+
+        const cyan = JSON.parse(JSON.stringify(baseCyan));
+        const coral = JSON.parse(JSON.stringify(baseCoral));
+
+        let strikeArcProgress = 0;
+        let showTensionCoils = 0;
+        let shockwaveProgress = 0;
+        let contactPoint = { x: 560, y: 935 };
+        let cameraShakeX = 0;
+        let cameraShakeY = 0;
+
+        if (sIdx === 0) {
+          // SCENE 01 (0–6s): Elastic Windup — Cyan Striker coils backward with spring anticipation
+          const coilEase = easeInOutCubic(clamp(sp / 0.78, 0, 1));
+          const breathe = Math.sin(t * 5.0) * 4;
+
+          cyan.hipX = lerp(355, 290, coilEase);
+          cyan.hipY = lerp(1055, 1086, coilEase) + breathe;
+          cyan.torsoAngle = lerp(0.14, -0.34, coilEase); // Deep backward torso twist & coil
+          cyan.headTilt = lerp(0.08, 0.22, coilEase);
+          cyan.frontFoot = { x: lerp(425, 395, coilEase), y: STAGE.floorY };
+          cyan.backFoot = { x: lerp(285, 210, coilEase), y: STAGE.floorY };
+          cyan.rearHand = { x: lerp(315, 198, coilEase), y: lerp(965, 975, coilEase) + breathe };
+          cyan.leadHand = { x: lerp(455, 385, coilEase), y: lerp(950, 920, coilEase) + breathe };
+          cyan.squashX = 1 + 0.08 * coilEase;
+          cyan.squashY = 1 - 0.06 * coilEase;
+
+          // Coral Defender shifts into low defensive brace
+          coral.hipX = lerp(715, 725, coilEase);
+          coral.hipY = lerp(1055, 1068, coilEase) - breathe * 0.7;
+          coral.torsoAngle = lerp(-0.14, -0.22, coilEase);
+          coral.leadHand = { x: lerp(615, 600, coilEase), y: lerp(945, 925, coilEase) };
+          coral.rearHand = { x: lerp(745, 685, coilEase), y: lerp(965, 935, coilEase) };
+
+          showTensionCoils = coilEase;
+          contactPoint = { x: cyan.rearHand.x, y: cyan.rearHand.y };
+        } else if (sIdx === 1) {
+          // SCENE 02 (6–12s): Arc Acceleration — Explosive forward dash + wide sweeping cyan slash arc
+          const dashEase = easeOutCubic(clamp(sp / 0.85, 0, 1));
+          const swingEase = easeInOutCubic(clamp((sp - 0.12) / 0.88, 0, 1));
+
+          cyan.hipX = lerp(290, 475, dashEase);
+          cyan.hipY = lerp(1086, 1042, dashEase) - Math.sin(dashEase * Math.PI) * 28;
+          cyan.torsoAngle = lerp(-0.34, 0.44, swingEase); // Explosive forward lunge
+          cyan.headTilt = 0.12;
+          cyan.frontFoot = {
+            x: lerp(395, 555, dashEase),
+            y: STAGE.floorY - Math.sin(dashEase * Math.PI) * 18
+          };
+          cyan.backFoot = {
+            x: lerp(210, 355, dashEase),
+            y: STAGE.floorY - Math.sin(clamp(dashEase * 1.2, 0, 1) * Math.PI) * 24
+          };
+
+          // Rear fist sweeps through a wide high-velocity semicircular arc toward contactPoint
+          const arcAngle = lerp(-2.65, -0.18, swingEase);
+          const arcRadius = 175;
+          const shoulderApproxX = cyan.hipX + Math.sin(cyan.torsoAngle) * 112;
+          const shoulderApproxY = cyan.hipY - Math.cos(cyan.torsoAngle) * 112;
+          cyan.rearHand = {
+            x: clamp(shoulderApproxX + Math.cos(arcAngle) * arcRadius, 160, 585),
+            y: clamp(shoulderApproxY + Math.sin(arcAngle) * arcRadius, 780, 1040)
+          };
+          cyan.leadHand = { x: cyan.hipX - 45, y: cyan.hipY - 60 };
+          cyan.squashX = 1 + 0.10 * Math.sin(dashEase * Math.PI);
+          cyan.squashY = 1 - 0.06 * Math.sin(dashEase * Math.PI);
+
+          // Coral Defender raises double-forearm cross guard in anticipation of impact
+          coral.hipX = lerp(725, 690, dashEase);
+          coral.hipY = lerp(1068, 1062, dashEase);
+          coral.torsoAngle = -0.24;
+          coral.leadHand = { x: 590, y: 910 };
+          coral.rearHand = { x: 615, y: 945 };
+
+          strikeArcProgress = swingEase;
+          contactPoint = { x: cyan.rearHand.x, y: cyan.rearHand.y };
+        } else if (sIdx === 2) {
+          // SCENE 03 (12–18s): Impact Frame — Peak contact strike + radial shockwaves + micro-shake
+          const impactDecay = easeOutCubic(clamp(sp / 0.75, 0, 1));
+          const hitPulse = Math.exp(-sp * 5.5);
+
+          // Micro-camera shake decaying cleanly right after impact
+          cameraShakeX = Math.sin(t * 68) * 16 * hitPulse;
+          cameraShakeY = Math.cos(t * 54) * 12 * hitPulse;
+
+          cyan.hipX = lerp(475, 495, impactDecay);
+          cyan.hipY = 1042 + hitPulse * 10;
+          cyan.torsoAngle = 0.48;
+          cyan.headTilt = 0.14;
+          cyan.frontFoot = { x: 565, y: STAGE.floorY };
+          cyan.backFoot = { x: 365, y: STAGE.floorY };
+          cyan.rearHand = { x: 585, y: 925 };
+          cyan.leadHand = { x: 430, y: 985 };
+
+          // Coral Defender absorbs massive kinetic impulse & begins backward flexion
+          coral.hipX = lerp(690, 745, impactDecay);
+          coral.hipY = lerp(1062, 1035, impactDecay);
+          coral.torsoAngle = lerp(-0.24, 0.42, impactDecay); // Snaps backward from impact
+          coral.headTilt = 0.34 * impactDecay;
+          coral.frontFoot = { x: lerp(645, 680, impactDecay), y: STAGE.floorY - impactDecay * 22 };
+          coral.backFoot = { x: lerp(785, 815, impactDecay), y: STAGE.floorY };
+          coral.leadHand = { x: lerp(590, 625, impactDecay), y: lerp(910, 895, impactDecay) };
+          coral.rearHand = { x: lerp(615, 675, impactDecay), y: lerp(945, 920, impactDecay) };
+          coral.squashX = 1 - 0.12 * hitPulse;
+          coral.squashY = 1 + 0.10 * hitPulse;
+
+          shockwaveProgress = clamp(sp / 0.92, 0, 1);
+          contactPoint = { x: 588, y: 922 };
+        } else {
+          // SCENE 04 (18–24s): Recoil Cascade — Parabolic backward launch, skid & smooth return to stance
+          if (sp < 0.48) {
+            // Phase A (0.0 .. 0.48): Parabolic mid-air launch & acrobatic flip
+            const airT = sp / 0.48;
+            const arcHeight = Math.sin(airT * Math.PI) * 145;
+            coral.hipX = lerp(745, 835, easeOutCubic(airT));
+            coral.hipY = lerp(1035, 1068, airT) - arcHeight;
+            coral.bodyRotation = airT * Math.PI * 2; // Full 360-degree airborne recovery flip
+            coral.torsoAngle = 0.25;
+            coral.frontFoot = { x: coral.hipX - 42, y: coral.hipY + 86 };
+            coral.backFoot = { x: coral.hipX + 48, y: coral.hipY + 72 };
+            coral.leadHand = { x: coral.hipX - 58, y: coral.hipY - 52 };
+            coral.rearHand = { x: coral.hipX + 54, y: coral.hipY - 46 };
+          } else if (sp < 0.74) {
+            // Phase B (0.48 .. 0.74): Ground touchdown skid with friction deceleration
+            const skidT = (sp - 0.48) / 0.26;
+            const skidEase = easeOutCubic(skidT);
+            coral.hipX = lerp(835, 765, skidEase);
+            coral.hipY = lerp(1078, 1062, skidEase);
+            coral.torsoAngle = lerp(-0.36, -0.18, skidEase);
+            coral.frontFoot = { x: coral.hipX - 75, y: STAGE.floorY };
+            coral.backFoot = { x: coral.hipX + 68, y: STAGE.floorY };
+            coral.leadHand = { x: coral.hipX - 95, y: 950 };
+            coral.rearHand = { x: coral.hipX + 40, y: 970 };
+          } else {
+            // Phase C (0.74 .. 1.00): Seamless settle back into initial balanced stance
+            const settleT = easeInOutCubic((sp - 0.74) / 0.26);
+            coral.hipX = lerp(765, baseCoral.hipX, settleT);
+            coral.hipY = lerp(1062, baseCoral.hipY, settleT);
+            coral.torsoAngle = lerp(-0.18, baseCoral.torsoAngle, settleT);
+            coral.headTilt = lerp(-0.12, baseCoral.headTilt, settleT);
+            coral.frontFoot = {
+              x: lerp(690, baseCoral.frontFoot.x, settleT),
+              y: STAGE.floorY
+            };
+            coral.backFoot = {
+              x: lerp(833, baseCoral.backFoot.x, settleT),
+              y: STAGE.floorY
+            };
+            coral.leadHand = {
+              x: lerp(670, baseCoral.leadHand.x, settleT),
+              y: lerp(950, baseCoral.leadHand.y, settleT)
+            };
+            coral.rearHand = {
+              x: lerp(805, baseCoral.rearHand.x, settleT),
+              y: lerp(970, baseCoral.rearHand.y, settleT)
+            };
+          }
+
+          // Cyan Striker follows through cleanly then glides back to opening stance
+          const returnT = easeInOutCubic(clamp((sp - 0.25) / 0.75, 0, 1));
+          cyan.hipX = lerp(495, baseCyan.hipX, returnT);
+          cyan.hipY = lerp(1042, baseCyan.hipY, returnT);
+          cyan.torsoAngle = lerp(0.48, baseCyan.torsoAngle, returnT);
+          cyan.headTilt = lerp(0.14, baseCyan.headTilt, returnT);
+          cyan.frontFoot = { x: lerp(565, baseCyan.frontFoot.x, returnT), y: STAGE.floorY };
+          cyan.backFoot = { x: lerp(365, baseCyan.backFoot.x, returnT), y: STAGE.floorY };
+          cyan.rearHand = { x: lerp(585, baseCyan.rearHand.x, returnT), y: lerp(925, baseCyan.rearHand.y, returnT) };
+          cyan.leadHand = { x: lerp(430, baseCyan.leadHand.x, returnT), y: lerp(985, baseCyan.leadHand.y, returnT) };
+
+          contactPoint = { x: coral.hipX, y: coral.hipY };
+        }
+
+        return {
+          cyan,
+          coral,
+          strikeArcProgress,
+          showTensionCoils,
+          shockwaveProgress,
+          contactPoint,
+          cameraShakeX,
+          cameraShakeY
+        };
+      }
+
+      // Renders an articulated stick fighter with 2-bone IK limbs, squash/stretch, & neon aura
+      function drawArticulatedStickman(c, pose, primaryColor, secondaryColor, opts = {}) {
+        const torsoLen = 114 * pose.squashY;
+        const neckLen = 22;
+        const headR = 25;
+        const thighLen = 78;
+        const shinLen = 78;
+        const upperArmLen = 64;
+        const foreArmLen = 62;
+
+        c.save();
+        if (opts.alpha !== undefined) {
+          c.globalAlpha = opts.alpha;
+        }
+
+        // Apply optional airborne flip rotation around hip center
+        if (pose.bodyRotation && Math.abs(pose.bodyRotation) > 0.001) {
+          c.translate(pose.hipX, pose.hipY);
+          c.rotate(pose.bodyRotation);
+          c.translate(-pose.hipX, -pose.hipY);
+        }
+
+        const hip = { x: pose.hipX, y: pose.hipY };
+        const shoulder = {
+          x: hip.x + Math.sin(pose.torsoAngle) * torsoLen,
+          y: hip.y - Math.cos(pose.torsoAngle) * torsoLen
+        };
+        const headCenter = {
+          x: shoulder.x + Math.sin(pose.torsoAngle + pose.headTilt) * (neckLen + headR * 0.85),
+          y: shoulder.y - Math.cos(pose.torsoAngle + pose.headTilt) * (neckLen + headR * 0.85)
+        };
+
+        // Solve IK for both legs (when airborne in Scene 04, offset foot targets by rotation)
+        let frontFootTarget = pose.frontFoot;
+        let backFootTarget = pose.backFoot;
+        let leadHandTarget = pose.leadHand;
+        let rearHandTarget = pose.rearHand;
+
+        const backLeg = solveTwoBoneIK(hip.x, hip.y, backFootTarget.x, backFootTarget.y, thighLen, shinLen, pose.kneeBend);
+        const frontLeg = solveTwoBoneIK(hip.x, hip.y, frontFootTarget.x, frontFootTarget.y, thighLen, shinLen, pose.kneeBend);
+
+        const rearArm = solveTwoBoneIK(shoulder.x, shoulder.y, rearHandTarget.x, rearHandTarget.y, upperArmLen, foreArmLen, pose.elbowBend);
+        const leadArm = solveTwoBoneIK(shoulder.x, shoulder.y, leadHandTarget.x, leadHandTarget.y, upperArmLen, foreArmLen, pose.elbowBend);
+
+        // Soft floor contact shadow when feet are near floor
+        if (!opts.isGhost) {
+          const floorDist = Math.max(0, STAGE.floorY - Math.max(frontLeg.end.y, backLeg.end.y));
+          const shadowScale = clamp(1 - floorDist / 180, 0.35, 1.0);
+          c.save();
+          const shGrad = c.createRadialGradient(hip.x, STAGE.floorY + 4, 6, hip.x, STAGE.floorY + 4, 86 * shadowScale);
+          shGrad.addColorStop(0, hexToRgba(primaryColor, 0.28 * shadowScale));
+          shGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          c.fillStyle = shGrad;
+          c.beginPath();
+          c.ellipse(hip.x, STAGE.floorY + 4, 86 * shadowScale, 16 * shadowScale, 0, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+        }
+
+        // Helper to draw a sleek tapered articulated limb segment
+        function strokeLimb(pA, pB, width, color, glow = true) {
+          c.save();
+          c.lineCap = 'round';
+          c.lineJoin = 'round';
+          if (glow && !opts.isGhost) {
+            c.shadowColor = color;
+            c.shadowBlur = 16;
+          }
+          c.strokeStyle = color;
+          c.lineWidth = width;
+          c.beginPath();
+          c.moveTo(pA.x, pA.y);
+          c.lineTo(pB.x, pB.y);
+          c.stroke();
+
+          // Crisp inner core highlight
+          if (!opts.isGhost) {
+            c.shadowBlur = 0;
+            c.strokeStyle = PALETTE.ivory;
+            c.lineWidth = Math.max(2, width * 0.28);
+            c.beginPath();
+            c.moveTo(pA.x, pA.y);
+            c.lineTo(pB.x, pB.y);
+            c.stroke();
+          }
+          c.restore();
+        }
+
+        // Draw Back Arm & Back Leg slightly dimmed for 3D depth separation
+        const backLimbColor = opts.isGhost ? primaryColor : hexToRgba(primaryColor, 0.62);
+        strokeLimb(shoulder, rearArm.mid, 11, backLimbColor, false);
+        strokeLimb(rearArm.mid, rearArm.end, 10, backLimbColor, false);
+
+        strokeLimb(hip, backLeg.mid, 13, backLimbColor, false);
+        strokeLimb(backLeg.mid, backLeg.end, 11, backLimbColor, false);
+
+        // Draw Torso Spine
+        strokeLimb(hip, shoulder, 16, primaryColor, true);
+
+        // Draw Front Leg
+        strokeLimb(hip, frontLeg.mid, 14, primaryColor, true);
+        strokeLimb(frontLeg.mid, frontLeg.end, 12, primaryColor, true);
+
+        // Draw Lead Arm
+        strokeLimb(shoulder, leadArm.mid, 12, primaryColor, true);
+        strokeLimb(leadArm.mid, leadArm.end, 11, primaryColor, true);
+
+        // Draw Head (high-contrast filled dark core + glowing neon rim + expressive visor slit)
+        c.save();
+        if (!opts.isGhost) {
+          c.shadowColor = primaryColor;
+          c.shadowBlur = 20;
+        }
+        c.fillStyle = PALETTE.inkDark;
+        c.beginPath();
+        c.arc(headCenter.x, headCenter.y, headR, 0, Math.PI * 2);
+        c.fill();
+
+        c.strokeStyle = primaryColor;
+        c.lineWidth = 6.5;
+        c.beginPath();
+        c.arc(headCenter.x, headCenter.y, headR, 0, Math.PI * 2);
+        c.stroke();
+
+        // Expressive directional eye-visor streak indicating fighter gaze
+        if (!opts.isGhost) {
+          const facing = opts.facing || 1;
+          c.shadowBlur = 8;
+          c.strokeStyle = secondaryColor;
+          c.lineWidth = 4.5;
+          c.lineCap = 'round';
+          c.beginPath();
+          c.moveTo(headCenter.x + facing * 3, headCenter.y - 3);
+          c.lineTo(headCenter.x + facing * 17, headCenter.y - 1);
+          c.stroke();
+        }
+        c.restore();
+
+        // Glowing Fist & Joint Energy Nodes
+        if (!opts.isGhost) {
+          [rearArm.end, leadArm.end].forEach((fist, idx) => {
+            c.save();
+            c.shadowColor = idx === 0 ? secondaryColor : primaryColor;
+            c.shadowBlur = 14;
+            c.fillStyle = PALETTE.ivory;
+            c.beginPath();
+            c.arc(fist.x, fist.y, idx === 0 ? 8.5 : 7, 0, Math.PI * 2);
+            c.fill();
+            c.restore();
+          });
+        }
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 10. 3D PERSPECTIVE DOJO STAGE, MOTION ARCS, SHOCKWAVES & TELEMETRY
+      // =========================================================================
+      function drawPerspectiveDojoFloor(c, sx, sy, sw, sh, state) {
+        const horizonY = sy + 490;
+        const bottomY = sy + sh - 175;
+        const vanishX = sx + sw * 0.5;
+
+        c.save();
+        // Subtle horizon glow band
+        const horGrad = c.createLinearGradient(0, horizonY - 40, 0, bottomY);
+        horGrad.addColorStop(0.0, 'rgba(0, 229, 255, 0.0)');
+        horGrad.addColorStop(0.35, hexToRgba(state.scene.accent, 0.08));
+        horGrad.addColorStop(1.0, 'rgba(13, 17, 30, 0.0)');
+        c.fillStyle = horGrad;
+        c.fillRect(sx, horizonY - 40, sw, bottomY - horizonY + 40);
+
+        // Perspective receding grid lines on dojo floor
+        c.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+        c.lineWidth = 1.2;
+
+        // Converging depth rays
+        const rayCount = 11;
+        for (let i = 0; i < rayCount; i++) {
+          const norm = (i / (rayCount - 1)) - 0.5; // -0.5 .. +0.5
+          const topX = vanishX + norm * 280;
+          const botX = vanishX + norm * 1160;
+          c.beginPath();
+          c.moveTo(topX, horizonY);
+          c.lineTo(botX, bottomY);
+          c.stroke();
+        }
+
+        // Horizontal perspective depth rungs
+        const rungs = 7;
+        for (let r = 0; r < rungs; r++) {
+          const t = Math.pow((r + 1) / rungs, 1.55);
+          const ry = lerp(horizonY, bottomY, t);
+          c.strokeStyle = `rgba(148, 163, 184, ${0.06 + t * 0.16})`;
+          c.beginPath();
+          c.moveTo(sx, ry);
+          c.lineTo(sx + sw, ry);
+          c.stroke();
+        }
+
+        // Crisp illuminated fighting baseline at STAGE.floorY (y = 1210)
+        const lineGrad = c.createLinearGradient(sx + 40, STAGE.floorY, sx + sw - 40, STAGE.floorY);
+        lineGrad.addColorStop(0.0, 'rgba(0, 229, 255, 0.0)');
+        lineGrad.addColorStop(0.25, PALETTE.cyan);
+        lineGrad.addColorStop(0.50, PALETTE.ivory);
+        lineGrad.addColorStop(0.75, PALETTE.coral);
+        lineGrad.addColorStop(1.0, 'rgba(255, 42, 109, 0.0)');
+
+        c.strokeStyle = lineGrad;
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.moveTo(sx + 40, STAGE.floorY);
+        c.lineTo(sx + sw - 40, STAGE.floorY);
+        c.stroke();
+
+        c.restore();
+      }
+
+      // Scene-specific physics VFX: tension coils, slash arcs, sakuga impact frames, shockwaves, debris
+      function drawPhysicsEffects(c, choreo, state) {
+        const sIdx = state.sceneIndex;
+        const sp = state.sceneProgress;
+        const t = state.time;
+
+        // 1. Scene 01: Compressing Elastic Energy Rings around Cyan Striker's coiled rear fist
+        if (choreo.showTensionCoils > 0.05) {
+          const fx = choreo.cyan.rearHand.x;
+          const fy = choreo.cyan.rearHand.y;
+          c.save();
+          for (let r = 0; r < 3; r++) {
+            const pulse = ((t * 1.6 + r * 0.33) % 1);
+            const radius = lerp(74, 14, pulse) * choreo.showTensionCoils;
+            c.strokeStyle = hexToRgba(r === 0 ? PALETTE.gold : PALETTE.cyan, pulse * 0.78);
+            c.lineWidth = 2.5;
+            c.beginPath();
+            c.arc(fx, fy, radius, 0, Math.PI * 2);
+            c.stroke();
+          }
+
+          // Potential energy gauge arc beside coiled striker
+          const gaugeR = 84;
+          c.strokeStyle = 'rgba(248, 250, 252, 0.14)';
+          c.lineWidth = 5;
+          c.beginPath();
+          c.arc(choreo.cyan.hipX, choreo.cyan.hipY - 40, gaugeR, Math.PI * 0.85, Math.PI * 1.45);
+          c.stroke();
+
+          c.strokeStyle = PALETTE.gold;
+          c.lineWidth = 5;
+          c.beginPath();
+          c.arc(
+            choreo.cyan.hipX,
+            choreo.cyan.hipY - 40,
+            gaugeR,
+            Math.PI * 0.85,
+            lerp(Math.PI * 0.85, Math.PI * 1.45, choreo.showTensionCoils)
+          );
+          c.stroke();
+          c.restore();
+        }
+
+        // 2. Scene 02: Horizontal Speed Lines + Wide Sweeping Cyan Motion Slash Arc
+        if (sIdx === 1) {
+          c.save();
+          // Horizontal parallax speed streaks across stage
+          for (let i = 0; i < 14; i++) {
+            const sy = STAGE.y + 110 + ((i * 63) % 620);
+            const speed = 950 + (i % 4) * 260;
+            const len = 90 + (i % 3) * 65;
+            const sxPos = STAGE.x + STAGE.w - ((t * speed + i * 170) % (STAGE.w + len));
+
+            c.strokeStyle = hexToRgba(i % 2 === 0 ? PALETTE.cyan : PALETTE.ivory, 0.24);
+            c.lineWidth = 2.2;
+            c.lineCap = 'round';
+            c.beginPath();
+            c.moveTo(sxPos, sy);
+            c.lineTo(sxPos + len, sy);
+            c.stroke();
+          }
+
+          // Wide sweeping cyan kinetic slash ribbon behind Cyan Striker's fist
+          if (choreo.strikeArcProgress > 0.05) {
+            const cx = choreo.cyan.hipX + 20;
+            const cy = choreo.cyan.hipY - 95;
+            const rOuter = 195;
+            const rInner = 128;
+            const endAng = lerp(-2.5, -0.1, choreo.strikeArcProgress);
+            const startAng = Math.max(-2.75, endAng - 1.45);
+
+            const arcGrad = c.createLinearGradient(cx - 120, cy - 160, cx + 190, cy + 20);
+            arcGrad.addColorStop(0.0, 'rgba(0, 229, 255, 0.0)');
+            arcGrad.addColorStop(0.55, hexToRgba(PALETTE.cyan, 0.48));
+            arcGrad.addColorStop(1.0, 'rgba(248, 250, 252, 0.92)');
+
+            c.fillStyle = arcGrad;
+            c.beginPath();
+            c.arc(cx, cy, rOuter, startAng, endAng, false);
+            c.arc(cx, cy, rInner, endAng, startAng, true);
+            c.closePath();
+            c.fill();
+          }
+          c.restore();
+        }
+
+        // 3. Scene 03: Radial Shockwave Rings, Force Transfer Vector & Shattered Debris Shards
+        if (sIdx === 2 && choreo.shockwaveProgress > 0) {
+          const ix = choreo.contactPoint.x;
+          const iy = choreo.contactPoint.y;
+          const p = choreo.shockwaveProgress;
+
+          c.save();
+
+          // Expanding concentric shockwave rings
+          for (let ring = 0; ring < 3; ring++) {
+            const rp = clamp((p - ring * 0.12) / 0.88, 0, 1);
+            if (rp <= 0) continue;
+            const rad = 24 + easeOutCubic(rp) * 280;
+            const alpha = (1 - rp) * 0.88;
+            const col = ring === 0 ? PALETTE.gold : (ring === 1 ? PALETTE.ivory : PALETTE.coral);
+
+            c.strokeStyle = hexToRgba(col, alpha);
+            c.lineWidth = (1 - rp) * 7 + 1.5;
+            c.beginPath();
+            c.arc(ix, iy, rad, 0, Math.PI * 2);
+            c.stroke();
+          }
+
+          // Directional Momentum Transfer Force Arrow (Cyan -> Coral)
+          const arrowLen = 190 * easeOutCubic(clamp(sp / 0.35, 0, 1));
+          const arrowAlpha = 1 - easeInOutCubic(clamp((sp - 0.65) / 0.35, 0, 1));
+          if (arrowLen > 10 && arrowAlpha > 0.02) {
+            c.save();
+            c.globalAlpha = arrowAlpha;
+            c.shadowColor = PALETTE.gold;
+            c.shadowBlur = 18;
+            c.strokeStyle = PALETTE.gold;
+            c.fillStyle = PALETTE.gold;
+            c.lineWidth = 6;
+            c.lineCap = 'round';
+
+            const ay = iy - 78;
+            const axStart = ix - 45;
+            const axEnd = axStart + arrowLen;
+
+            c.beginPath();
+            c.moveTo(axStart, ay);
+            c.lineTo(axEnd, ay);
+            c.stroke();
+
+            // Crisp arrowhead
+            c.beginPath();
+            c.moveTo(axEnd + 16, ay);
+            c.lineTo(axEnd - 8, ay - 12);
+            c.lineTo(axEnd - 8, ay + 12);
+            c.closePath();
+            c.fill();
+
+            drawFittedSingleLine(
+              c,
+              'Δp = m·Δv',
+              (axStart + axEnd) * 0.5,
+              ay - 22,
+              160,
+              15,
+              12,
+              800,
+              '"JetBrains Mono", monospace',
+              PALETTE.goldBright,
+              'center',
+              'middle'
+            );
+            c.restore();
+          }
+
+          // Shattered geometric kinetic debris shards flying outward
+          const shardCount = 16;
+          for (let s = 0; s < shardCount; s++) {
+            const ang = -1.35 + (s / (shardCount - 1)) * 2.7; // Fan forward to the right
+            const speed = 160 + (s % 5) * 65;
+            const dist = easeOutCubic(p) * speed;
+            const sxPos = clamp(ix + Math.cos(ang) * dist, STAGE.x + 24, STAGE.x + STAGE.w - 24);
+            const syPos = clamp(iy + Math.sin(ang) * dist + p * p * 65, STAGE.y + 70, STAGE.floorY - 6);
+            const shardAlpha = (1 - p) * 0.92;
+            const size = (1 - p * 0.5) * (7 + (s % 4) * 3);
+
+            c.save();
+            c.translate(sxPos, syPos);
+            c.rotate(ang + p * 6);
+            c.fillStyle = hexToRgba(s % 3 === 0 ? PALETTE.gold : (s % 3 === 1 ? PALETTE.cyan : PALETTE.coral), shardAlpha);
+            c.beginPath();
+            c.moveTo(size, 0);
+            c.lineTo(-size * 0.6, -size * 0.45);
+            c.lineTo(-size * 0.3, size * 0.5);
+            c.closePath();
+            c.fill();
+            c.restore();
+          }
+
+          c.restore();
+        }
+
+        // 4. Scene 04: Parabolic Trajectory Arc & Touchdown Friction Dust Puffs
+        if (sIdx === 3) {
+          c.save();
+          // Faint parabolic trajectory dotted arc showing defender's recoil flight path
+          const arcAlpha = 1 - easeInOutCubic(clamp((sp - 0.55) / 0.35, 0, 1));
+          if (arcAlpha > 0.02) {
+            c.strokeStyle = hexToRgba(PALETTE.coral, 0.45 * arcAlpha);
+            c.lineWidth = 3;
+            c.setLineDash([8, 8]);
+            c.beginPath();
+            c.moveTo(745, 1035);
+            c.quadraticCurveTo(795, 885, 835, 1068);
+            c.stroke();
+            c.setLineDash([]);
+          }
+
+          // Ground skid dust puffs during landing phase (sp: 0.46 .. 0.85)
+          if (sp >= 0.46 && sp <= 0.86) {
+            const dustT = (sp - 0.46) / 0.40;
+            for (let d = 0; d < 6; d++) {
+              const dx = choreo.coral.hipX - 40 + d * 26 - dustT * 35;
+              const dy = STAGE.floorY - 8 - easeOutCubic(dustT) * (18 + (d % 3) * 14);
+              const dr = 8 + easeOutCubic(dustT) * 16;
+              c.fillStyle = hexToRgba(PALETTE.silver, (1 - dustT) * 0.35);
+              c.beginPath();
+              c.arc(dx, dy, dr, 0, Math.PI * 2);
+              c.fill();
+            }
+          }
+          c.restore();
+        }
+      }
+
+      // Renders the downward-shifted Stickman Choreography Stage (y: 495–1650px, x: 115–965px)
+      function drawStickmanStage(c, state) {
+        const choreo = evaluateChoreography(state);
+
+        c.save();
+
+        // Outer dark glass stage enclosure
+        fillRoundRect(c, STAGE.x, STAGE.y, STAGE.w, STAGE.h, STAGE.radius, PALETTE.stageBg);
+        strokeRoundRect(c, STAGE.x, STAGE.y, STAGE.w, STAGE.h, STAGE.radius, PALETTE.stageBorder, 1.5);
+
+        // Clip strictly inside stage container
+        roundRectPath(c, STAGE.x, STAGE.y, STAGE.w, STAGE.h, STAGE.radius);
+        c.clip();
+
+        // Top technical status header bar inside stage
+        drawStageTopHeader(c, state);
+
+        // Apply micro-camera shake inside stage during Scene 03 impact peak
+        c.save();
+        c.translate(choreo.cameraShakeX, choreo.cameraShakeY);
+
+        // 1. 3D Perspective Dojo Grid Floor
+        drawPerspectiveDojoFloor(c, STAGE.x, STAGE.y, STAGE.w, STAGE.h, state);
+
+        // 2. Scene 02 Multi-Frame Afterimage Ghost Trail behind Cyan Striker
+        if (state.sceneIndex === 1 && state.sceneProgress > 0.08) {
+          for (let g = 2; g >= 1; g--) {
+            const ghostPose = JSON.parse(JSON.stringify(choreo.cyan));
+            ghostPose.hipX -= g * 46;
+            ghostPose.frontFoot.x -= g * 42;
+            ghostPose.backFoot.x -= g * 42;
+            ghostPose.rearHand.x -= g * 52;
+            ghostPose.leadHand.x -= g * 44;
+            drawArticulatedStickman(c, ghostPose, PALETTE.cyan, PALETTE.ivory, {
+              isGhost: true,
+              alpha: 0.16 / g,
+              facing: 1
+            });
+          }
+        }
+
+        // 3. Draw Coral Defender & Cyan Striker
+        drawArticulatedStickman(c, choreo.coral, PALETTE.coral, PALETTE.gold, { facing: -1 });
+        drawArticulatedStickman(c, choreo.cyan, PALETTE.cyan, PALETTE.gold, { facing: 1 });
+
+        // 4. Draw Physics Motion Arcs, Shockwave Rings & Shattered Debris
+        drawPhysicsEffects(c, choreo, state);
+
+        c.restore(); // End micro-camera shake transform
+
+        // 5. Sakuga High-Contrast Impact Frame Flash Overlay (first 0.16s of Scene 03)
+        if (state.isImpactFlash) {
+          const flashFade = 1 - (state.sceneElapsed / 0.16);
+          c.save();
+          c.fillStyle = hexToRgba(PALETTE.ivory, 0.85 * flashFade);
+          c.fillRect(STAGE.x, STAGE.y, STAGE.w, STAGE.h);
+
+          // High-contrast black & gold starburst rays radiating from contactPoint
+          const ix = choreo.contactPoint.x;
+          const iy = choreo.contactPoint.y;
+          c.strokeStyle = PALETTE.inkDark;
+          c.lineWidth = 6;
+          for (let ray = 0; ray < 16; ray++) {
+            const ang = (ray / 16) * Math.PI * 2;
+            c.beginPath();
+            c.moveTo(ix + Math.cos(ang) * 35, iy + Math.sin(ang) * 35);
+            c.lineTo(ix + Math.cos(ang) * 420, iy + Math.sin(ang) * 420);
+            c.stroke();
+          }
+          c.restore();
+        }
+
+        // 6. Floating Callout Pointer & Bottom Live Physics Telemetry Deck (clamped inside stage)
+        drawStageCalloutAndTelemetry(c, choreo, state);
+
+        c.restore();
+      }
+
+      function drawStageTopHeader(c, state) {
+        const barH = 54;
+        c.fillStyle = 'rgba(255, 255, 255, 0.03)';
+        c.fillRect(STAGE.x, STAGE.y, STAGE.w, barH);
+
+        c.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(STAGE.x, STAGE.y + barH);
+        c.lineTo(STAGE.x + STAGE.w, STAGE.y + barH);
+        c.stroke();
+
+        // Left: Cyan Striker vs Coral Defender live legend
+        c.fillStyle = PALETTE.cyan;
+        c.beginPath();
+        c.arc(STAGE.x + 28, STAGE.y + barH * 0.5, 5, 0, Math.PI * 2);
+        c.fill();
+
+        drawFittedSingleLine(
+          c,
+          'STRIKER [m1]',
+          STAGE.x + 42,
+          STAGE.y + barH * 0.5 + 0.5,
+          150,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.cyan,
+          'left',
+          'middle'
+        );
+
+        c.fillStyle = PALETTE.coral;
+        c.beginPath();
+        c.arc(STAGE.x + 185, STAGE.y + barH * 0.5, 5, 0, Math.PI * 2);
+        c.fill();
+
+        drawFittedSingleLine(
+          c,
+          'DEFENDER [m2]',
+          STAGE.x + 199,
+          STAGE.y + barH * 0.5 + 0.5,
+          160,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.coral,
+          'left',
+          'middle'
+        );
+
+        // Right: Conservation law tag
+        drawFittedSingleLine(
+          c,
+          'Σp = m1·v1 + m2·v2',
+          STAGE.x + STAGE.w - 26,
+          STAGE.y + barH * 0.5 + 0.5,
+          240,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.gold,
+          'right',
+          'middle'
+        );
+      }
+
+      function drawStageCalloutAndTelemetry(c, choreo, state) {
+        const reveal = easeOutCubic(clamp(state.sceneElapsed / 0.55, 0, 1));
+        const callout = state.scene.callout;
+
+        // A. Top-Left Floating Callout Card inside Stage (y: 575–655px, safely above fighters)
+        const cCardX = STAGE.x + 26;
+        const cCardY = STAGE.y + 78;
+        const cCardW = 345;
+        const cCardH = 78;
+
+        c.save();
+        c.globalAlpha = reveal;
+
+        // Leader line from callout card down toward active action point
+        const anchorX = clamp(choreo.contactPoint.x, STAGE.x + 80, STAGE.x + STAGE.w - 80);
+        const anchorY = clamp(choreo.contactPoint.y - 35, STAGE.y + 190, STAGE.floorY - 40);
+
+        c.strokeStyle = hexToRgba(callout.accent, 0.72);
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.moveTo(cCardX + cCardW * 0.5, cCardY + cCardH);
+        c.lineTo(anchorX, anchorY);
+        c.stroke();
+
+        c.fillStyle = callout.accent;
+        c.beginPath();
+        c.arc(anchorX, anchorY, 4.5, 0, Math.PI * 2);
+        c.fill();
+
+        fillRoundRect(c, cCardX, cCardY, cCardW, cCardH, 16, 'rgba(11, 15, 28, 0.90)');
+        strokeRoundRect(c, cCardX, cCardY, cCardW, cCardH, 16, hexToRgba(callout.accent, 0.58), 1.5);
+        fillRoundRect(c, cCardX + 12, cCardY + 14, 5, cCardH - 28, 2.5, callout.accent);
+
+        drawFittedSingleLine(
+          c,
+          callout.label,
+          cCardX + 26,
+          cCardY + 16,
+          cCardW - 40,
+          15,
+          12,
+          800,
+          'Inter, sans-serif',
+          PALETTE.ivory,
+          'left',
+          'top'
+        );
+
+        drawFittedSingleLine(
+          c,
+          callout.sub,
+          cCardX + 26,
+          cCardY + 42,
+          cCardW - 40,
+          14,
+          11,
+          600,
+          '"JetBrains Mono", monospace',
+          PALETTE.silver,
+          'left',
+          'top'
+        );
+
+        // B. Bottom Live Momentum Transfer Bar & Metric Deck (y: 1475–1624px)
+        const deckY = STAGE.y + STAGE.h - 165;
+        const deckH = 140;
+        const pad = 26;
+        const gap = 18;
+        const leftW = Math.round((STAGE.w - pad * 2 - gap) * 0.58);
+        const rightW = STAGE.w - pad * 2 - gap - leftW;
+
+        // Left Card: Live Momentum Distribution Bar (Striker m1 vs Defender m2)
+        const lx = STAGE.x + pad;
+        fillRoundRect(c, lx, deckY, leftW, deckH, 18, 'rgba(255, 255, 255, 0.04)');
+        strokeRoundRect(c, lx, deckY, leftW, deckH, 18, 'rgba(255, 255, 255, 0.14)', 1.4);
+
+        drawFittedSingleLine(
+          c,
+          'MOMENTUM DISTRIBUTION (p1 vs p2)',
+          lx + 22,
+          deckY + 18,
+          leftW - 44,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.mutedSlate,
+          'left',
+          'top'
+        );
+
+        // Compute dynamic momentum split ratio across scenes
+        let transferRatio = 0.08;
+        if (state.sceneIndex === 0) transferRatio = 0.08;
+        else if (state.sceneIndex === 1) transferRatio = lerp(0.08, 0.25, state.sceneProgress);
+        else if (state.sceneIndex === 2) transferRatio = lerp(0.25, 0.88, easeOutCubic(clamp(state.sceneProgress * 1.6, 0, 1)));
+        else transferRatio = lerp(0.88, 0.50, easeInOutCubic(state.sceneProgress));
+
+        const barX = lx + 22;
+        const barY = deckY + 52;
+        const barW = leftW - 44;
+        const barH = 22;
+        const cyanW = Math.max(18, barW * (1 - transferRatio));
+        const coralW = Math.max(18, barW - cyanW - 6);
+
+        fillRoundRect(c, barX, barY, cyanW, barH, 8, PALETTE.cyan);
+        fillRoundRect(c, barX + cyanW + 6, barY, coralW, barH, 8, PALETTE.coral);
+
+        drawFittedSingleLine(
+          c,
+          `STRIKER ${Math.round((1 - transferRatio) * 100)}%`,
+          barX,
+          deckY + 90,
+          barW * 0.5,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.cyan,
+          'left',
+          'top'
+        );
+
+        drawFittedSingleLine(
+          c,
+          `DEFENDER ${Math.round(transferRatio * 100)}%`,
+          barX + barW,
+          deckY + 90,
+          barW * 0.5,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.coral,
+          'right',
+          'top'
+        );
+
+        // Right Card: Scene Primary Telemetry Readout
+        const rx = lx + leftW + gap;
+        fillRoundRect(c, rx, deckY, rightW, deckH, 18, 'rgba(255, 255, 255, 0.04)');
+        strokeRoundRect(c, rx, deckY, rightW, deckH, 18, hexToRgba(state.scene.accent, 0.45), 1.4);
+
+        drawFittedSingleLine(
+          c,
+          state.scene.metricLabel,
+          rx + 22,
+          deckY + 18,
+          rightW - 44,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.mutedSlate,
+          'left',
+          'top'
+        );
+
+        drawFittedSingleLine(
+          c,
+          state.scene.metricValue,
+          rx + 22,
+          deckY + 44,
+          rightW - 44,
+          36,
+          24,
+          900,
+          'Inter, sans-serif',
+          state.scene.accent,
+          'left',
+          'top'
+        );
+
+        drawFittedSingleLine(
+          c,
+          state.scene.metricSub,
+          rx + 22,
+          deckY + 96,
+          rightW - 44,
+          12,
+          10,
+          600,
+          '"JetBrains Mono", monospace',
+          PALETTE.silver,
+          'left',
+          'top'
+        );
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 11. SUBTLE TAP-TO-PAUSE TOAST (ZERO BUTTONS IN DOM)
+      // =========================================================================
+      function drawPauseToast(c) {
+        if (!isPlaying || pauseToastAlpha > 0.02) {
+          const alpha = !isPlaying ? Math.max(0.86, pauseToastAlpha) : pauseToastAlpha;
+          c.save();
+          c.globalAlpha = clamp(alpha, 0, 1);
+
+          const w = 176;
+          const h = 42;
+          const x = (LOGICAL_WIDTH - w) * 0.5;
+          const y = 160; // Cleanly inside the y: 146–215 spacing gap
+
+          fillRoundRect(c, x, y, w, h, 21, 'rgba(13, 17, 30, 0.94)');
+          strokeRoundRect(c, x, y, w, h, 21, hexToRgba(PALETTE.gold, 0.72), 1.4);
+
+          drawFittedSingleLine(
+            c,
+            isPlaying ? 'PLAYING' : 'PAUSED · TAP',
+            LOGICAL_WIDTH * 0.5,
+            y + h * 0.5,
+            w - 24,
+            14,
+            11,
+            700,
+            '"JetBrains Mono", monospace',
+            PALETTE.gold,
+            'center',
+            'middle'
+          );
+          c.restore();
+        }
+      }
+
+      // =========================================================================
+      // 12. MASTER RENDER & REQUESTANIMATIONFRAME LOOP
+      // =========================================================================
+      function renderFrame(state) {
+        try {
+          ctx.save();
+
+          // Outer viewport letterbox fill
+          ctx.fillStyle = '#06080F';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          // Scale and center 1080x1920 logical canvas
+          ctx.translate(viewTransform.offsetX, viewTransform.offsetY);
+          ctx.scale(viewTransform.scale, viewTransform.scale);
+
+          // Clip strictly to 9:16 logical stage
+          ctx.beginPath();
+          ctx.rect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+          ctx.clip();
+
+          // 1. Deep obsidian-slate studio backdrop
+          drawBackdrop(ctx, state);
+
+          // 2. Top progress hairline (y: 0–4px)
+          drawTopProgressBar(ctx, state);
+
+          // 3. Top topic header & next-line scene indicator (y: 52–146px)
+          drawHeaderZone(ctx, state);
+
+          // 4. Top big-font 2-line kinetic karaoke subtitle zone (y: 215–415px)
+          drawKineticKaraokeSubtitles(ctx, state);
+
+          // 5. Downward-shifted 3D Stickman Choreography Stage (y: 495–1650px)
+          drawStickmanStage(ctx, state);
+
+          // 6. Subtle tap-to-pause toast
+          drawPauseToast(ctx);
+
+          ctx.restore();
+        } catch (err) {
+          ctx.restore();
+        }
+      }
+
+      function tick(timestamp) {
+        if (lastTimestamp === null) {
+          lastTimestamp = timestamp;
+        }
+        const rawDt = (timestamp - lastTimestamp) / 1000;
+        lastTimestamp = timestamp;
+
+        const dt = clamp(rawDt, 0, 0.05);
+
+        if (isPlaying) {
+          currentTime += dt;
+          if (currentTime >= DURATION) {
+            currentTime = currentTime % DURATION;
+          }
+          if (pauseToastAlpha > 0) {
+            pauseToastAlpha = Math.max(0, pauseToastAlpha - dt * 2.2);
+          }
+        }
+
+        const state = getTimelineState(currentTime);
+        renderFrame(state);
+
+        window.requestAnimationFrame(tick);
+      }
+
+      window.requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

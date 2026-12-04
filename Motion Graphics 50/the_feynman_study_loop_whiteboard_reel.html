@@ -1,0 +1,1828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>The Feynman Study Loop · 2026 — Whiteboard Sketch Explainer Reel (9:16)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Caveat:wght@600;700&family=Patrick+Hand&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #1A1D24;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Patrick Hand', 'Architects Daughter', cursive, sans-serif;
+    }
+    #stage-container {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    canvas#whiteboardReel {
+      display: block;
+      background: #FFFFFF;
+      box-shadow: 0 32px 96px rgba(0, 0, 0, 0.58), 0 0 0 1px rgba(255, 255, 255, 0.14);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-container">
+    <canvas id="whiteboardReel"></canvas>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL DIMENSIONS & DETERMINISTIC MASTER TIMELINE
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+      const SCENE_DURATION = 6.0; // 6.0s per scene
+      const TOTAL_SCENES = 4;
+      const TOTAL_DURATION = SCENE_DURATION * TOTAL_SCENES; // 24.0s seamless loop
+
+      // Whiteboard Dry-Erase Palette
+      const COLORS = {
+        boardWhite: '#FFFFFF',
+        boardEdge: '#F3F5F8',
+        inkBlack: '#1A1D24',
+        inkSoft: 'rgba(26, 29, 36, 0.72)',
+        inkGhost: 'rgba(26, 29, 36, 0.24)',
+        cobaltBlue: '#1D63DC',
+        cobaltSoft: 'rgba(29, 99, 220, 0.14)',
+        iceBlueTint: '#F2F7FF',
+        highlighterYellow: '#FFE600',
+        highlighterBright: '#FFF04D',
+        coralRed: '#E84855',
+        coralSoft: 'rgba(232, 72, 85, 0.12)',
+        emeraldGreen: '#199E63',
+        emeraldSoft: 'rgba(25, 158, 99, 0.13)',
+        screwMetal: '#D5DBE3',
+        screwSlot: '#9AA4B2',
+        white: '#FFFFFF'
+      };
+
+      const FONTS = {
+        handTitle: '"Architects Daughter", "Patrick Hand", cursive, sans-serif',
+        handBody: '"Patrick Hand", "Architects Daughter", cursive, sans-serif',
+        handScript: '"Caveat", "Patrick Hand", cursive, sans-serif'
+      };
+
+      const canvas = document.getElementById('whiteboardReel');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // =========================================================================
+      // 2. EASING, DETERMINISTIC HASH & JITTER HELPERS
+      // =========================================================================
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const invLerp = (a, b, v) => clamp((v - a) / (b - a));
+
+      function easeOutCubic(t) {
+        t = clamp(t);
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeInOutCubic(t) {
+        t = clamp(t);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function easeOutBack(t, overshoot = 1.4) {
+        t = clamp(t);
+        const c3 = overshoot + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2);
+      }
+
+      // Deterministic hash so hand-drawn ink wobble stays organic yet rock-solid frame-to-frame
+      function hash1(n) {
+        const s = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+        return (s - Math.floor(s)) * 2 - 1; // [-1, 1]
+      }
+
+      // =========================================================================
+      // 3. FOUR-SCENE WHITEBOARD SCRIPT (24.0s SEAMLESS LOOP)
+      // =========================================================================
+      const SCENES = [
+        {
+          id: 0,
+          topicHeader: 'THE FEYNMAN STUDY LOOP · 2026',
+          sceneIndicator: 'Scene 01 · Pick & Map It',
+          subtitleLines: [
+            [
+              { text: 'Write the ', highlight: false, start: 0.04, end: 0.20 },
+              { text: 'core concept fresh', highlight: true, start: 0.20, end: 0.50 }
+            ],
+            [
+              { text: 'on a ', highlight: false, start: 0.50, end: 0.62 },
+              { text: 'blank white sheet.', highlight: true, start: 0.62, end: 1.0 }
+            ]
+          ],
+          calloutTitle: 'RULE 01 · NO JARGON ALLOWED',
+          calloutHighlightWord: 'NO JARGON',
+          calloutBody: 'If you hide behind fancy terms, you do not own the idea yet.'
+        },
+        {
+          id: 1,
+          topicHeader: 'THE FEYNMAN STUDY LOOP · 2026',
+          sceneIndicator: 'Scene 02 · Teach Simply',
+          subtitleLines: [
+            [
+              { text: 'Explain ', highlight: false, start: 0.04, end: 0.20 },
+              { text: 'every step aloud', highlight: true, start: 0.20, end: 0.50 }
+            ],
+            [
+              { text: 'in ', highlight: false, start: 0.50, end: 0.60 },
+              { text: 'plain everyday words.', highlight: true, start: 0.60, end: 1.0 }
+            ]
+          ],
+          calloutTitle: 'TEST · WOULD A 12-YEAR-OLD GET IT?',
+          calloutHighlightWord: '12-YEAR-OLD',
+          calloutBody: 'Short sentences and concrete examples expose real clarity.'
+        },
+        {
+          id: 2,
+          topicHeader: 'THE FEYNMAN STUDY LOOP · 2026',
+          sceneIndicator: 'Scene 03 · Spot The Gaps',
+          subtitleLines: [
+            [
+              { text: 'Circle ', highlight: false, start: 0.04, end: 0.18 },
+              { text: 'where you stumble', highlight: true, start: 0.18, end: 0.50 }
+            ],
+            [
+              { text: 'and ', highlight: false, start: 0.50, end: 0.60 },
+              { text: 'revisit the source.', highlight: true, start: 0.60, end: 1.0 }
+            ]
+          ],
+          calloutTitle: 'GAP = YOUR EXACT STUDY TARGET',
+          calloutHighlightWord: 'EXACT STUDY TARGET',
+          calloutBody: 'Friction points show precisely where to re-read and rebuild.'
+        },
+        {
+          id: 3,
+          topicHeader: 'THE FEYNMAN STUDY LOOP · 2026',
+          sceneIndicator: 'Scene 04 · Lock It In',
+          subtitleLines: [
+            [
+              { text: 'Refine your ', highlight: false, start: 0.04, end: 0.24 },
+              { text: 'mental model', highlight: true, start: 0.24, end: 0.52 }
+            ],
+            [
+              { text: 'until ', highlight: false, start: 0.52, end: 0.64 },
+              { text: 'mastery clicks.', highlight: true, start: 0.64, end: 1.0 }
+            ]
+          ],
+          calloutTitle: 'RESULT · 3X DEEPER RECALL',
+          calloutHighlightWord: '3X DEEPER RECALL',
+          calloutBody: 'Active simplification turns fragile notes into lasting intuition.'
+        }
+      ];
+
+      // =========================================================================
+      // 4. RESPONSIVE HIGH-DPI SCALING (EXACT 1080x1920 ASPECT PRESERVED)
+      // =========================================================================
+      let dpr = 1;
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const aspect = LOGICAL_W / LOGICAL_H; // 9 / 16 = 0.5625
+        let displayW, displayH;
+
+        if (vw / vh < aspect) {
+          displayW = vw;
+          displayH = vw / aspect;
+        } else {
+          displayH = vh;
+          displayW = vh * aspect;
+        }
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.style.width = `${Math.floor(displayW)}px`;
+        canvas.style.height = `${Math.floor(displayH)}px`;
+        canvas.width = Math.round(LOGICAL_W * dpr);
+        canvas.height = Math.round(LOGICAL_H * dpr);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 5. SILENT AUTO-PLAY & TAP-TO-PAUSE STATE (ZERO BUTTONS, ZERO AUDIO)
+      // =========================================================================
+      let isPlaying = true;
+      let elapsedTime = 0;
+      let lastFrameTs = null;
+      let pauseOverlayAlpha = 0;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastFrameTs = performance.now();
+        }
+      }, { passive: false });
+
+      // =========================================================================
+      // 6. PROCEDURAL HAND-DRAWN WHITEBOARD INK & HIGHLIGHTER PRIMITIVES
+      // =========================================================================
+
+      /**
+       * Draws a rough chisel-tip yellow highlighter marker stroke behind text or around focal areas.
+       * Features slanted marker chisel end-caps and layered organic marker pass.
+       */
+      function drawHighlighterStroke(c, x, y, w, h, progress = 1, color = COLORS.highlighterYellow, seed = 1) {
+        const p = clamp(progress, 0, 1);
+        if (p <= 0.005 || w <= 2) return;
+
+        const drawW = w * easeOutCubic(p);
+        const slant = Math.min(10, h * 0.24);
+        const wobbleY = hash1(seed * 13.7) * 1.5;
+
+        c.save();
+        c.globalAlpha = 0.88;
+        c.fillStyle = color;
+
+        // Primary broad chisel marker pass
+        c.beginPath();
+        c.moveTo(x + slant * 0.5, y + wobbleY);
+        c.lineTo(x + drawW + slant * 0.5, y - wobbleY * 0.6);
+        c.lineTo(x + drawW - slant * 0.5, y + h + wobbleY * 0.5);
+        c.lineTo(x - slant * 0.5, y + h - wobbleY);
+        c.closePath();
+        c.fill();
+
+        // Secondary slightly narrower ink-rich core band for authentic marker overlap texture
+        c.globalAlpha = 0.42;
+        c.fillStyle = COLORS.highlighterBright;
+        c.beginPath();
+        c.moveTo(x + 3 + slant * 0.3, y + h * 0.18);
+        c.lineTo(x + Math.max(4, drawW - 3) + slant * 0.3, y + h * 0.22);
+        c.lineTo(x + Math.max(4, drawW - 3) - slant * 0.3, y + h * 0.82);
+        c.lineTo(x + 3 - slant * 0.3, y + h * 0.78);
+        c.closePath();
+        c.fill();
+
+        c.restore();
+      }
+
+      /**
+       * Draws a single hand-sketched line segment with organic jitter and progressive reveal.
+       * Returns the active tip coordinate { x, y } so a dry-erase marker nib can track it!
+       */
+      function drawSketchLine(c, x1, y1, x2, y2, progress = 1, color = COLORS.inkBlack, lineWidth = 3.5, seed = 1, doublePass = true) {
+        const p = clamp(progress, 0, 1);
+        if (p <= 0.002) return { x: x1, y: y1 };
+
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const dist = Math.hypot(dx, dy);
+        const steps = Math.max(4, Math.ceil(dist / 22));
+        const perpX = dist > 0.001 ? -dy / dist : 0;
+        const perpY = dist > 0.001 ? dx / dist : 0;
+
+        let tipX = x1;
+        let tipY = y1;
+
+        const passes = doublePass ? 2 : 1;
+        for (let pass = 0; pass < passes; pass++) {
+          c.save();
+          c.strokeStyle = color;
+          c.lineWidth = pass === 0 ? lineWidth : lineWidth * 0.58;
+          c.globalAlpha = pass === 0 ? 1.0 : 0.48;
+          c.lineCap = 'round';
+          c.lineJoin = 'round';
+
+          c.beginPath();
+          for (let i = 0; i <= steps; i++) {
+            const rawU = i / steps;
+            if (rawU > p) {
+              // Exact interpolated tip point
+              const prevU = Math.max(0, (i - 1) / steps);
+              const segFrac = (p - prevU) / Math.max(0.0001, rawU - prevU);
+              const jPrev = hash1(seed * 31 + pass * 97 + (i - 1)) * 1.45 * Math.sin(prevU * Math.PI);
+              const jCurr = hash1(seed * 31 + pass * 97 + i) * 1.45 * Math.sin(rawU * Math.PI);
+              const j = lerp(jPrev, jCurr, segFrac);
+              const px = lerp(x1, x2, p) + perpX * j;
+              const py = lerp(y1, y2, p) + perpY * j;
+              c.lineTo(px, py);
+              if (pass === 0) {
+                tipX = px;
+                tipY = py;
+              }
+              break;
+            }
+            const jitter = hash1(seed * 31 + pass * 97 + i) * 1.45 * Math.sin(rawU * Math.PI);
+            const px = lerp(x1, x2, rawU) + perpX * jitter;
+            const py = lerp(y1, y2, rawU) + perpY * jitter;
+            if (i === 0) c.moveTo(px, py);
+            else c.lineTo(px, py);
+            if (pass === 0) {
+              tipX = px;
+              tipY = py;
+            }
+          }
+          c.stroke();
+          c.restore();
+        }
+
+        return { x: tipX, y: tipY };
+      }
+
+      /**
+       * Draws a hand-sketched rounded rectangle with double-pass dry-erase ink outlines
+       * and optional tint fill + progressive perimeter drawing.
+       */
+      function drawSketchBox(c, x, y, w, h, opts = {}) {
+        const {
+          r = 18,
+          progress = 1,
+          strokeColor = COLORS.inkBlack,
+          fillColor = null,
+          lineWidth = 3.5,
+          seed = 1,
+          doublePass = true
+        } = opts;
+
+        const p = clamp(progress, 0, 1);
+        if (p <= 0.002) return { x, y };
+
+        // Optional interior tint wash (fades in smoothly as box finishes sketching)
+        if (fillColor) {
+          const fillAlpha = clamp(invLerp(0.15, 0.85, p));
+          c.save();
+          c.globalAlpha = fillAlpha;
+          c.fillStyle = fillColor;
+          c.beginPath();
+          c.roundRect(x + 2, y + 2, w - 4, h - 4, r);
+          c.fill();
+          c.restore();
+        }
+
+        // Sample perimeter points around rounded rect
+        const pts = [];
+        const cornerSegs = 6;
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+
+        // Top edge
+        for (let i = 0; i <= 8; i++) pts.push({ x: lerp(x + rad, x + w - rad, i / 8), y });
+        // Top-right corner
+        for (let i = 1; i <= cornerSegs; i++) {
+          const a = -Math.PI * 0.5 + (i / cornerSegs) * (Math.PI * 0.5);
+          pts.push({ x: x + w - rad + Math.cos(a) * rad, y: y + rad + Math.sin(a) * rad });
+        }
+        // Right edge
+        for (let i = 1; i <= 8; i++) pts.push({ x: x + w, y: lerp(y + rad, y + h - rad, i / 8) });
+        // Bottom-right corner
+        for (let i = 1; i <= cornerSegs; i++) {
+          const a = (i / cornerSegs) * (Math.PI * 0.5);
+          pts.push({ x: x + w - rad + Math.cos(a) * rad, y: y + h - rad + Math.sin(a) * rad });
+        }
+        // Bottom edge
+        for (let i = 1; i <= 8; i++) pts.push({ x: lerp(x + w - rad, x + rad, i / 8), y: y + h });
+        // Bottom-left corner
+        for (let i = 1; i <= cornerSegs; i++) {
+          const a = Math.PI * 0.5 + (i / cornerSegs) * (Math.PI * 0.5);
+          pts.push({ x: x + rad + Math.cos(a) * rad, y: y + h - rad + Math.sin(a) * rad });
+        }
+        // Left edge
+        for (let i = 1; i <= 8; i++) pts.push({ x, y: lerp(y + h - rad, y + rad, i / 8) });
+        // Top-left corner
+        for (let i = 1; i <= cornerSegs; i++) {
+          const a = Math.PI + (i / cornerSegs) * (Math.PI * 0.5);
+          pts.push({ x: x + rad + Math.cos(a) * rad, y: y + rad + Math.sin(a) * rad });
+        }
+
+        const totalPts = pts.length;
+        const maxIdx = p * (totalPts - 1);
+        let tip = pts[0];
+
+        const passes = doublePass ? 2 : 1;
+        for (let pass = 0; pass < passes; pass++) {
+          c.save();
+          c.strokeStyle = strokeColor;
+          c.lineWidth = pass === 0 ? lineWidth : lineWidth * 0.55;
+          c.globalAlpha = pass === 0 ? 1.0 : 0.45;
+          c.lineCap = 'round';
+          c.lineJoin = 'round';
+
+          c.beginPath();
+          for (let i = 0; i < totalPts; i++) {
+            const jx = hash1(seed * 53 + pass * 101 + i) * 1.4;
+            const jy = hash1(seed * 71 + pass * 113 + i) * 1.4;
+            if (i > maxIdx) {
+              const prev = pts[Math.max(0, i - 1)];
+              const curr = pts[i];
+              const frac = maxIdx - (i - 1);
+              const px = lerp(prev.x, curr.x, frac) + jx;
+              const py = lerp(prev.y, curr.y, frac) + jy;
+              c.lineTo(px, py);
+              if (pass === 0) tip = { x: px, y: py };
+              break;
+            }
+            const px = pts[i].x + jx;
+            const py = pts[i].y + jy;
+            if (i === 0) c.moveTo(px, py);
+            else c.lineTo(px, py);
+            if (pass === 0) tip = { x: px, y: py };
+          }
+          c.stroke();
+          c.restore();
+        }
+
+        return tip;
+      }
+
+      /**
+       * Draws a hand-drawn circle / oval loop with double-pass ink overlap and progressive drawing.
+       */
+      function drawSketchEllipse(c, cx, cy, rx, ry, opts = {}) {
+        const {
+          progress = 1,
+          strokeColor = COLORS.inkBlack,
+          fillColor = null,
+          lineWidth = 3.5,
+          seed = 1,
+          overwrap = 0.14
+        } = opts;
+
+        const p = clamp(progress, 0, 1);
+        if (p <= 0.002) return { x: cx + rx, y: cy };
+
+        if (fillColor) {
+          c.save();
+          c.globalAlpha = clamp(invLerp(0.15, 0.85, p));
+          c.fillStyle = fillColor;
+          c.beginPath();
+          c.ellipse(cx, cy, rx - 2, ry - 2, 0, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+        }
+
+        const totalAngle = Math.PI * 2 * (1 + overwrap) * p;
+        const steps = 42;
+        let tip = { x: cx + rx, y: cy };
+
+        c.save();
+        c.strokeStyle = strokeColor;
+        c.lineWidth = lineWidth;
+        c.lineCap = 'round';
+        c.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const ang = -Math.PI * 0.42 + u * totalAngle;
+          const jx = hash1(seed * 19 + i) * 1.8;
+          const jy = hash1(seed * 29 + i) * 1.8;
+          const px = cx + Math.cos(ang) * rx + jx;
+          const py = cy + Math.sin(ang) * ry + jy;
+          if (i === 0) c.moveTo(px, py);
+          else c.lineTo(px, py);
+          tip = { x: px, y: py };
+        }
+        c.stroke();
+        c.restore();
+
+        return tip;
+      }
+
+      /**
+       * Draws a hand-sketched quadratic Bezier flow arrow with progressive draw,
+       * hand-drawn V arrowhead, and an animated traveling dry-erase ink pulse dot!
+       */
+      function drawSketchFlowArrow(c, x1, y1, cx, cy, x2, y2, opts = {}) {
+        const {
+          progress = 1,
+          pulsePhase = 0,
+          color = COLORS.inkBlack,
+          pulseColor = COLORS.cobaltBlue,
+          lineWidth = 3.5,
+          seed = 1,
+          dashed = false
+        } = opts;
+
+        const p = clamp(progress, 0, 1);
+        if (p <= 0.005) return { x: x1, y: y1 };
+
+        const evalQuad = (t) => {
+          const u = 1 - t;
+          return {
+            x: u * u * x1 + 2 * u * t * cx + t * t * x2,
+            y: u * u * y1 + 2 * u * t * cy + t * t * y2
+          };
+        };
+
+        const steps = 28;
+        let tip = { x: x1, y: y1 };
+
+        c.save();
+        c.strokeStyle = color;
+        c.lineWidth = lineWidth;
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+        if (dashed) c.setLineDash([12, 10]);
+
+        c.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const u = (i / steps) * p;
+          const pt = evalQuad(u);
+          const jx = hash1(seed * 41 + i) * 1.3 * Math.sin(u * Math.PI);
+          const jy = hash1(seed * 47 + i) * 1.3 * Math.sin(u * Math.PI);
+          const px = pt.x + jx;
+          const py = pt.y + jy;
+          if (i === 0) c.moveTo(px, py);
+          else c.lineTo(px, py);
+          tip = { x: px, y: py };
+        }
+        c.stroke();
+        c.setLineDash([]);
+
+        // Hand-drawn V-shaped arrowhead appears as stroke nears completion
+        if (p > 0.72) {
+          const headT = invLerp(0.72, 1.0, p);
+          const tailPt = evalQuad(Math.max(0, p - 0.08));
+          const angle = Math.atan2(tip.y - tailPt.y, tip.x - tailPt.x);
+          const wingLen = 18 * easeOutBack(headT, 1.3);
+
+          c.beginPath();
+          c.moveTo(tip.x - Math.cos(angle - 0.46) * wingLen, tip.y - Math.sin(angle - 0.46) * wingLen);
+          c.lineTo(tip.x, tip.y);
+          c.lineTo(tip.x - Math.cos(angle + 0.46) * wingLen, tip.y - Math.sin(angle + 0.46) * wingLen);
+          c.stroke();
+        }
+
+        // Animated traveling ink pulse dot along flow curve once drawn
+        if (p >= 0.95) {
+          const dotPt = evalQuad(pulsePhase % 1);
+          c.beginPath();
+          c.arc(dotPt.x, dotPt.y, 6, 0, Math.PI * 2);
+          c.fillStyle = pulseColor;
+          c.fill();
+        }
+
+        c.restore();
+        return tip;
+      }
+
+      /**
+       * Renders an authentic tilted dry-erase marker pen nib actively sketching at (nibX, nibY)!
+       */
+      function drawDryEraseMarkerNib(c, nibX, nibY, markerColor = COLORS.inkBlack, visibleAlpha = 1) {
+        if (visibleAlpha <= 0.02) return;
+        c.save();
+        c.globalAlpha = visibleAlpha;
+        c.translate(nibX, nibY);
+        c.rotate(-0.58); // Natural right-handed 33-degree sketching angle
+
+        // Chisel felt tip
+        c.fillStyle = markerColor;
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(-7, -18);
+        c.lineTo(7, -18);
+        c.closePath();
+        c.fill();
+
+        // Conical marker nose cone
+        c.fillStyle = '#E6E9EF';
+        c.strokeStyle = COLORS.inkBlack;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(-8, -18);
+        c.lineTo(8, -18);
+        c.lineTo(13, -44);
+        c.lineTo(-13, -44);
+        c.closePath();
+        c.fill();
+        c.stroke();
+
+        // Color-coded collar ring
+        c.fillStyle = markerColor;
+        c.fillRect(-13, -54, 26, 10);
+        c.strokeRect(-13, -54, 26, 10);
+
+        // White dry-erase barrel body
+        c.fillStyle = '#FAFBFD';
+        c.beginPath();
+        c.roundRect(-14, -148, 28, 94, [6, 6, 0, 0]);
+        c.fill();
+        c.stroke();
+
+        // Barrel label stripe
+        c.fillStyle = markerColor;
+        c.fillRect(-14, -120, 28, 24);
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 7. PURE WHITE DRY-ERASE BOARD BACKDROP & TOP DUAL-TONE PROGRESS BAR
+      // =========================================================================
+      function drawWhiteboardBackdrop(globalProgress) {
+        // Pure crisp white dry-erase board (#FFFFFF)
+        ctx.fillStyle = COLORS.boardWhite;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Subtle dry-erase specular sheen across upper-left to lower-right
+        const sheen = ctx.createLinearGradient(0, 0, LOGICAL_W, LOGICAL_H);
+        sheen.addColorStop(0.0, 'rgba(242, 247, 255, 0.35)');
+        sheen.addColorStop(0.45, 'rgba(255, 255, 255, 0.0)');
+        sheen.addColorStop(1.0, 'rgba(243, 245, 248, 0.42)');
+        ctx.fillStyle = sheen;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Faint dry-erase board inner aluminum trim rail hint & 4 corner mounting screws inside safe edges
+        ctx.save();
+        ctx.strokeStyle = 'rgba(26, 29, 36, 0.07)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(26, 26, LOGICAL_W - 52, LOGICAL_H - 52, 24);
+        ctx.stroke();
+
+        const screws = [
+          { x: 46, y: 46, ang: 0.4 },
+          { x: LOGICAL_W - 46, y: 46, ang: 1.9 },
+          { x: 46, y: LOGICAL_H - 46, ang: 2.5 },
+          { x: LOGICAL_W - 46, y: LOGICAL_H - 46, ang: 0.9 }
+        ];
+        screws.forEach((s) => {
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, 7.5, 0, Math.PI * 2);
+          ctx.fillStyle = COLORS.screwMetal;
+          ctx.fill();
+          ctx.strokeStyle = COLORS.screwSlot;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(s.x - Math.cos(s.ang) * 4.5, s.y - Math.sin(s.ang) * 4.5);
+          ctx.lineTo(s.x + Math.cos(s.ang) * 4.5, s.y + Math.sin(s.ang) * 4.5);
+          ctx.stroke();
+        });
+        ctx.restore();
+
+        // Top Hairline Progress Bar (y: 0..4px) styled like a dual-tone blue & yellow marker stroke
+        ctx.fillStyle = 'rgba(26, 29, 36, 0.06)';
+        ctx.fillRect(0, 0, LOGICAL_W, 4);
+
+        const progGrad = ctx.createLinearGradient(0, 0, LOGICAL_W, 0);
+        progGrad.addColorStop(0.0, COLORS.cobaltBlue);
+        progGrad.addColorStop(0.65, COLORS.cobaltBlue);
+        progGrad.addColorStop(1.0, COLORS.highlighterYellow);
+        ctx.fillStyle = progGrad;
+        ctx.fillRect(0, 0, LOGICAL_W * clamp(globalProgress, 0, 1), 4);
+      }
+
+      // =========================================================================
+      // 8. TOP HEADER & NEXT-LINE SCENE INDICATOR (y: 52..146px, x: 96..984px)
+      // =========================================================================
+      function drawTopHeader(scene, sceneT) {
+        const leftX = 96;
+        const rightX = 984;
+        const maxW = rightX - leftX; // 888px
+
+        const enterT = easeOutCubic(invLerp(0.0, 0.35, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Line 1 (y: 52..98px): THE FEYNMAN STUDY LOOP · 2026 in bold hand-lettered marker style
+        let titleSize = 30;
+        ctx.font = `700 ${titleSize}px ${FONTS.handTitle}`;
+        const measured = ctx.measureText(scene.topicHeader).width;
+        if (measured > maxW) {
+          titleSize = Math.floor(titleSize * (maxW / measured));
+          ctx.font = `700 ${titleSize}px ${FONTS.handTitle}`;
+        }
+        ctx.fillStyle = COLORS.inkBlack;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(scene.topicHeader, leftX, 86);
+
+        // Line 2 (y: 106..146px): Next-line scene indicator in cobalt blue marker lettering
+        const slideOffset = (1 - enterT) * 8;
+        ctx.font = `700 26px ${FONTS.handBody}`;
+        ctx.fillStyle = COLORS.cobaltBlue;
+        ctx.fillText(scene.sceneIndicator, leftX, 132 + slideOffset);
+
+        // Clean right-aligned chapter counter (`01 / 04`) in handwritten marker style
+        ctx.font = `700 24px ${FONTS.handBody}`;
+        ctx.fillStyle = COLORS.inkSoft;
+        ctx.textAlign = 'right';
+        ctx.fillText(`0${scene.id + 1} / 0${TOTAL_SCENES}`, rightX, 132);
+
+        // Subtle hand-drawn underline rule at y: 146px with active cobalt marker progress
+        drawSketchLine(ctx, leftX, 146, rightX, 146, 1.0, 'rgba(26, 29, 36, 0.22)', 2.0, 99, false);
+        const sceneProg = clamp(sceneT / SCENE_DURATION, 0, 1);
+        if (sceneProg > 0.01) {
+          drawSketchLine(ctx, leftX, 146, leftX + maxW * sceneProg, 146, 1.0, COLORS.cobaltBlue, 3.2, 100, false);
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. TOP BIG-FONT 2-LINE KINETIC KARAOKE SUBTITLES WITH YELLOW MARKER HIGHLIGHT
+      //    (y: 215..415px, x: 96..984px, width <= 888px)
+      // =========================================================================
+      function drawYellowMarkerKaraokeSubtitles(scene, sceneT) {
+        const leftX = 96;
+        const maxW = 888; // Strictly inside x: 96..984px
+        const firstLineY = 285;
+        const lineStep = 78;
+
+        // Deterministic left-to-right karaoke sweep across first 3.1s of scene
+        const karaokeProg = clamp((sceneT - 0.12) / 3.05, 0, 1);
+        const exitAlpha = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+
+        ctx.save();
+        ctx.globalAlpha = exitAlpha;
+
+        scene.subtitleLines.forEach((segments, lineIdx) => {
+          // Auto-scaled handwritten display typography strictly within [44px..56px]
+          let fontSize = 55;
+          const plainLine = segments.map(s => s.text).join('');
+          ctx.font = `700 ${fontSize}px ${FONTS.handTitle}`;
+          let totalW = ctx.measureText(plainLine).width;
+          if (totalW > maxW) {
+            fontSize = Math.max(44, Math.floor(fontSize * (maxW / totalW)));
+            ctx.font = `700 ${fontSize}px ${FONTS.handTitle}`;
+          }
+
+          const lineEnter = easeOutCubic(invLerp(lineIdx * 0.14, lineIdx * 0.14 + 0.42, sceneT));
+          const yOff = (1 - lineEnter) * 16;
+          const baseY = firstLineY + lineIdx * lineStep + yOff;
+
+          let cursorX = leftX;
+
+          segments.forEach((seg, segIdx) => {
+            const segW = ctx.measureText(seg.text).width;
+            const segT = invLerp(seg.start, seg.end, karaokeProg);
+
+            // 1. Animated translucent YELLOW MARKER HIGHLIGHT STROKE (#FFE600) sweeping behind active karaoke words
+            if (seg.highlight && segT > 0.005) {
+              drawHighlighterStroke(
+                ctx,
+                cursorX - 6,
+                baseY - fontSize * 0.78,
+                segW + 14,
+                fontSize * 0.94,
+                segT,
+                COLORS.highlighterYellow,
+                scene.id * 10 + lineIdx * 3 + segIdx + 1
+              );
+            }
+
+            // 2. Crisp hand-drawn charcoal-black dry-erase ink lettering on top
+            const inkAlpha = seg.highlight
+              ? (0.48 + 0.52 * easeOutCubic(segT)) * lineEnter
+              : (0.42 + 0.58 * easeOutCubic(segT)) * lineEnter;
+
+            ctx.fillStyle = `rgba(26, 29, 36, ${inkAlpha})`;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'alphabetic';
+            ctx.fillText(seg.text, cursorX, baseY);
+
+            cursorX += segW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. BLUE-BORDERED CALLOUT BOX (Anchored in Lower Stage: y: 1360..1620px, x: 135..945px)
+      // =========================================================================
+      function drawBlueBorderedCalloutBox(scene, sceneT) {
+        const boxX = 135;
+        const boxY = 1365; // Strictly within y: 1360..1620px
+        const boxW = 810;  // Strictly within x: 135..945px
+        const boxH = 248;
+
+        const drawProg = easeOutCubic(invLerp(0.35, 1.35, sceneT));
+        const exitAlpha = 1 - easeInOutCubic(invLerp(5.60, 6.0, sceneT));
+        if (drawProg <= 0.01 || exitAlpha <= 0.01) return;
+
+        ctx.save();
+        ctx.globalAlpha = exitAlpha;
+
+        // 1. Hand-sketched BLUE-BORDERED CALLOUT BOX (#1D63DC double-pass ink border + #F2F7FF tint)
+        drawSketchBox(ctx, boxX, boxY, boxW, boxH, {
+          r: 20,
+          progress: drawProg,
+          strokeColor: COLORS.cobaltBlue,
+          fillColor: COLORS.iceBlueTint,
+          lineWidth: 4.2,
+          seed: 300 + scene.id,
+          doublePass: true
+        });
+
+        // 2. Hand-drawn masking-tape / magnet pin accents on top-left & top-right corners
+        const tapeAlpha = clamp(invLerp(0.55, 1.0, drawProg));
+        if (tapeAlpha > 0.02) {
+          ctx.save();
+          ctx.globalAlpha = tapeAlpha * exitAlpha;
+
+          // Left yellow dry-erase tape strip
+          ctx.save();
+          ctx.translate(boxX + 34, boxY + 2);
+          ctx.rotate(-0.28);
+          drawHighlighterStroke(ctx, -32, -10, 64, 20, 1.0, COLORS.highlighterYellow, 41 + scene.id);
+          drawSketchLine(ctx, -32, -10, 32, -10, 1.0, COLORS.cobaltBlue, 1.8, 42, false);
+          ctx.restore();
+
+          // Right cobalt magnet circle pin
+          drawSketchEllipse(ctx, boxX + boxW - 36, boxY + 26, 12, 12, {
+            progress: 1.0,
+            strokeColor: COLORS.cobaltBlue,
+            fillColor: COLORS.white,
+            lineWidth: 2.8,
+            seed: 55 + scene.id
+          });
+          ctx.beginPath();
+          ctx.arc(boxX + boxW - 36, boxY + 26, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = COLORS.cobaltBlue;
+          ctx.fill();
+
+          ctx.restore();
+        }
+
+        // 3. Callout Header with Yellow Marker Highlight on Key Term
+        const textAlpha = clamp(invLerp(0.45, 0.95, drawProg));
+        if (textAlpha > 0.02) {
+          ctx.save();
+          ctx.globalAlpha = textAlpha * exitAlpha;
+
+          const padX = 36;
+          const maxInnerW = boxW - padX * 2;
+          let titleFont = 31;
+          ctx.font = `700 ${titleFont}px ${FONTS.handTitle}`;
+          const fullTitleW = ctx.measureText(scene.calloutTitle).width;
+          if (fullTitleW > maxInnerW - 36) {
+            titleFont = Math.floor(titleFont * ((maxInnerW - 36) / fullTitleW));
+            ctx.font = `700 ${titleFont}px ${FONTS.handTitle}`;
+          }
+
+          const titleY = boxY + 58;
+          const hlWord = scene.calloutHighlightWord;
+          const idx = scene.calloutTitle.indexOf(hlWord);
+
+          if (idx !== -1) {
+            const prefix = scene.calloutTitle.slice(0, idx);
+            const prefixW = ctx.measureText(prefix).width;
+            const hlW = ctx.measureText(hlWord).width;
+            const hlAnim = invLerp(0.85, 1.75, sceneT);
+
+            // Yellow marker highlight stroke behind key callout term
+            drawHighlighterStroke(
+              ctx,
+              boxX + padX + prefixW - 4,
+              titleY - titleFont * 0.78,
+              hlW + 8,
+              titleFont * 0.94,
+              hlAnim,
+              COLORS.highlighterYellow,
+              88 + scene.id
+            );
+          }
+
+          ctx.fillStyle = COLORS.cobaltBlue;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillText(scene.calloutTitle, boxX + padX, titleY);
+
+          // Hand-drawn divider line inside callout box
+          drawSketchLine(
+            ctx,
+            boxX + padX,
+            boxY + 78,
+            boxX + boxW - padX,
+            boxY + 78,
+            clamp(invLerp(0.5, 1.0, drawProg)),
+            'rgba(29, 99, 220, 0.35)',
+            2.2,
+            77 + scene.id,
+            false
+          );
+
+          // Handwritten takeaway note inside callout box (wrapped safely within maxInnerW)
+          ctx.font = `600 32px ${FONTS.handBody}`;
+          ctx.fillStyle = COLORS.inkBlack;
+          wrapHandwrittenText(ctx, scene.calloutBody, boxX + padX, boxY + 124, maxInnerW, 42);
+
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      function wrapHandwrittenText(c, text, x, startY, maxWidth, lineHeight) {
+        const words = text.split(' ');
+        let line = '';
+        let y = startY;
+        for (let n = 0; n < words.length; n++) {
+          const testLine = line + words[n] + ' ';
+          const metrics = c.measureText(testLine);
+          if (metrics.width > maxWidth && n > 0) {
+            c.fillText(line.trim(), x, y);
+            line = words[n] + ' ';
+            y += lineHeight;
+          } else {
+            line = testLine;
+          }
+        }
+        c.fillText(line.trim(), x, y);
+      }
+
+      // =========================================================================
+      // 11. MAIN WHITEBOARD SKETCH STAGE (y: 495..1650px, x: 115..965px)
+      // =========================================================================
+      function drawWhiteboardStage(scene, sceneT, elapsed) {
+        // Clean whiteboard wipe/erase transition at the very end of each 6s scene (5.55..6.0s)
+        const wipeT = easeInOutCubic(invLerp(5.58, 6.0, sceneT));
+        const stageAlpha = 1 - wipeT;
+
+        ctx.save();
+        ctx.globalAlpha = stageAlpha;
+
+        // Clip all stage drawings strictly inside safe stage zone x: 115..965, y: 495..1650
+        ctx.beginPath();
+        ctx.rect(115, 495, 850, 1155);
+        ctx.clip();
+
+        if (scene.id === 0) {
+          renderScene01PickAndMap(ctx, sceneT, elapsed);
+        } else if (scene.id === 1) {
+          renderScene02TeachSimply(ctx, sceneT, elapsed);
+        } else if (scene.id === 2) {
+          renderScene03SpotTheGaps(ctx, sceneT, elapsed);
+        } else {
+          renderScene04LockItIn(ctx, sceneT, elapsed);
+        }
+
+        // Prominent Blue-Bordered Callout Box in lower stage (y: 1365..1613px)
+        drawBlueBorderedCalloutBox(scene, sceneT);
+
+        ctx.restore();
+
+        // Dry-Erase Felt Eraser sweep effect during final 0.42s transition for seamless loop reset
+        if (wipeT > 0.01 && wipeT < 0.99) {
+          const eraserX = lerp(90, 990, wipeT);
+          const eraserY = 920 + Math.sin(wipeT * Math.PI * 3) * 140;
+          ctx.save();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+          ctx.fillRect(115, 495, eraserX - 115, 1155);
+
+          // Hand-drawn dry-erase felt eraser block
+          drawSketchBox(ctx, eraserX - 35, eraserY - 75, 70, 150, {
+            r: 12,
+            progress: 1,
+            strokeColor: COLORS.inkBlack,
+            fillColor: COLORS.cobaltSoft,
+            lineWidth: 3.2,
+            seed: 901
+          });
+          ctx.fillStyle = COLORS.cobaltBlue;
+          ctx.fillRect(eraserX - 28, eraserY - 65, 22, 130);
+          ctx.restore();
+        }
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 01 (00:00–00:06): PICK & MAP IT — CONCEPT SHEET + 3 BRANCHING STICKIES
+      // -------------------------------------------------------------------------
+      function renderScene01PickAndMap(c, sceneT, elapsed) {
+        const pulse = (elapsed * 0.65) % 1;
+        let markerTip = null;
+        let markerColor = COLORS.inkBlack;
+
+        // 1. Central Concept Page Node ("CONCEPT") at (540, 665)
+        const boxProg = easeOutCubic(invLerp(0.05, 0.75, sceneT));
+        const cx = 540;
+        const topBoxY = 555;
+        const topBoxW = 340;
+        const topBoxH = 148;
+
+        const tip1 = drawSketchBox(c, cx - topBoxW * 0.5, topBoxY, topBoxW, topBoxH, {
+          r: 16,
+          progress: boxProg,
+          strokeColor: COLORS.inkBlack,
+          fillColor: COLORS.white,
+          lineWidth: 4.0,
+          seed: 11
+        });
+        if (boxProg < 0.98) {
+          markerTip = tip1;
+          markerColor = COLORS.inkBlack;
+        }
+
+        // Ruled notebook lines inside central Concept sheet
+        if (boxProg > 0.35) {
+          const lineP = invLerp(0.35, 0.85, boxProg);
+          drawSketchLine(c, cx - 135, topBoxY + 96, cx + 135, topBoxY + 96, lineP, 'rgba(29, 99, 220, 0.35)', 2.0, 12, false);
+          drawSketchLine(c, cx - 135, topBoxY + 122, cx + 95, topBoxY + 122, lineP, 'rgba(29, 99, 220, 0.35)', 2.0, 13, false);
+
+          // Yellow marker highlight + "CONCEPT" title
+          const hlP = invLerp(0.55, 1.15, sceneT);
+          drawHighlighterStroke(c, cx - 118, topBoxY + 26, 236, 42, hlP, COLORS.highlighterYellow, 14);
+
+          c.save();
+          c.globalAlpha = clamp(invLerp(0.45, 0.85, boxProg));
+          c.font = `700 42px ${FONTS.handTitle}`;
+          c.fillStyle = COLORS.inkBlack;
+          c.textAlign = 'center';
+          c.textBaseline = 'alphabetic';
+          c.fillText('CONCEPT', cx, topBoxY + 60);
+          c.restore();
+        }
+
+        // 2. Three Curved Hand-Drawn Flow Arrows branching to Sticky Sub-Nodes
+        const branches = [
+          {
+            label: 'WHY?',
+            sub: 'Core purpose',
+            tx: 255,
+            ty: 970,
+            ctrlX: 310,
+            ctrlY: 800,
+            startT: 0.72,
+            color: COLORS.cobaltBlue,
+            tint: COLORS.iceBlueTint,
+            seed: 21
+          },
+          {
+            label: 'HOW?',
+            sub: 'Step by step',
+            tx: 540,
+            ty: 1015,
+            ctrlX: 540,
+            ctrlY: 845,
+            startT: 0.95,
+            color: COLORS.emeraldGreen,
+            tint: COLORS.emeraldSoft,
+            seed: 22
+          },
+          {
+            label: 'EXAMPLE',
+            sub: 'Real analogy',
+            tx: 825,
+            ty: 970,
+            ctrlX: 770,
+            ctrlY: 800,
+            startT: 1.18,
+            color: COLORS.coralRed,
+            tint: COLORS.coralSoft,
+            seed: 23
+          }
+        ];
+
+        branches.forEach((b, idx) => {
+          const arrowP = easeOutCubic(invLerp(b.startT, b.startT + 0.65, sceneT));
+          const startX = cx + (idx - 1) * 85;
+          const startY = topBoxY + topBoxH + 4;
+
+          const aTip = drawSketchFlowArrow(c, startX, startY, b.ctrlX, b.ctrlY, b.tx, b.ty - 6, {
+            progress: arrowP,
+            pulsePhase: (pulse + idx * 0.25) % 1,
+            color: COLORS.inkBlack,
+            pulseColor: b.color,
+            lineWidth: 3.4,
+            seed: b.seed
+          });
+          if (arrowP > 0.02 && arrowP < 0.98) {
+            markerTip = aTip;
+            markerColor = COLORS.inkBlack;
+          }
+
+          // Sticky-Note Sub-Node Box
+          const nodeP = easeOutCubic(invLerp(b.startT + 0.45, b.startT + 1.1, sceneT));
+          const nw = 216;
+          const nh = 165;
+          const nx = b.tx - nw * 0.5;
+          const ny = b.ty;
+
+          const nTip = drawSketchBox(c, nx, ny, nw, nh, {
+            r: 14,
+            progress: nodeP,
+            strokeColor: b.color,
+            fillColor: b.tint,
+            lineWidth: 3.6,
+            seed: b.seed + 50
+          });
+          if (nodeP > 0.02 && nodeP < 0.98) {
+            markerTip = nTip;
+            markerColor = b.color;
+          }
+
+          if (nodeP > 0.45) {
+            const txtA = clamp(invLerp(0.45, 0.9, nodeP));
+            const hlP = invLerp(b.startT + 0.95, b.startT + 1.45, sceneT);
+
+            c.save();
+            c.globalAlpha = txtA;
+            drawHighlighterStroke(c, b.tx - 78, ny + 26, 156, 36, hlP, COLORS.highlighterYellow, b.seed + 70);
+
+            c.font = `700 34px ${FONTS.handTitle}`;
+            c.fillStyle = COLORS.inkBlack;
+            c.textAlign = 'center';
+            c.fillText(b.label, b.tx, ny + 56);
+
+            c.font = `600 26px ${FONTS.handBody}`;
+            c.fillStyle = COLORS.inkSoft;
+            c.fillText(b.sub, b.tx, ny + 112);
+            c.restore();
+          }
+        });
+
+        // 3. Hand-drawn lightbulb doodle beside Concept box
+        const bulbP = easeOutCubic(invLerp(2.1, 2.8, sceneT));
+        if (bulbP > 0.02) {
+          const bx = 815;
+          const by = 625;
+          const bTip = drawSketchEllipse(c, bx, by, 34, 38, {
+            progress: bulbP,
+            strokeColor: COLORS.inkBlack,
+            fillColor: COLORS.highlighterYellow,
+            lineWidth: 3.0,
+            seed: 61
+          });
+          drawSketchLine(c, bx - 14, by + 40, bx + 14, by + 40, bulbP, COLORS.inkBlack, 3.0, 62, false);
+          drawSketchLine(c, bx - 10, by + 48, bx + 10, by + 48, bulbP, COLORS.inkBlack, 3.0, 63, false);
+          if (bulbP < 0.98) {
+            markerTip = bTip;
+            markerColor = COLORS.inkBlack;
+          }
+        }
+
+        if (markerTip) {
+          drawDryEraseMarkerNib(c, markerTip.x, markerTip.y, markerColor, 0.95);
+        }
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 02 (00:06–00:12): TEACH SIMPLY — MENTOR + MINI BOARD + BUILDING BLOCKS
+      // -------------------------------------------------------------------------
+      function renderScene02TeachSimply(c, sceneT, elapsed) {
+        const pulse = (elapsed * 0.65) % 1;
+        let markerTip = null;
+        let markerColor = COLORS.inkBlack;
+
+        // 1. Hand-drawn Stick-Figure Mentor on Left (x: 245, y: 760)
+        const figP = easeOutCubic(invLerp(0.05, 0.85, sceneT));
+        const mx = 235;
+        const my = 710;
+
+        // Head
+        const hTip = drawSketchEllipse(c, mx, my, 36, 38, {
+          progress: clamp(figP * 2.2),
+          strokeColor: COLORS.inkBlack,
+          fillColor: COLORS.white,
+          lineWidth: 3.8,
+          seed: 101
+        });
+        if (figP < 0.45) markerTip = hTip;
+
+        // Smiling face details
+        if (figP > 0.35) {
+          c.fillStyle = COLORS.inkBlack;
+          c.beginPath();
+          c.arc(mx - 11, my - 6, 3.5, 0, Math.PI * 2);
+          c.arc(mx + 13, my - 6, 3.5, 0, Math.PI * 2);
+          c.fill();
+          c.strokeStyle = COLORS.inkBlack;
+          c.lineWidth = 2.6;
+          c.beginPath();
+          c.arc(mx + 2, my + 4, 14, 0.2, Math.PI - 0.2);
+          c.stroke();
+        }
+
+        // Torso, pointing arm & legs
+        if (figP > 0.25) {
+          const bodyP = invLerp(0.25, 1.0, figP);
+          drawSketchLine(c, mx, my + 38, mx, my + 165, bodyP, COLORS.inkBlack, 3.8, 102);
+          // Pointing arm toward mini whiteboard
+          const armTip = drawSketchLine(c, mx, my + 78, mx + 105, my + 42, bodyP, COLORS.cobaltBlue, 3.8, 103);
+          // Left arm
+          drawSketchLine(c, mx, my + 78, mx - 48, my + 135, bodyP, COLORS.inkBlack, 3.6, 104);
+          // Legs
+          drawSketchLine(c, mx, my + 165, mx - 42, my + 265, bodyP, COLORS.inkBlack, 3.8, 105);
+          drawSketchLine(c, mx, my + 165, mx + 44, my + 265, bodyP, COLORS.inkBlack, 3.8, 106);
+
+          if (bodyP < 0.98) {
+            markerTip = armTip;
+            markerColor = COLORS.cobaltBlue;
+          }
+        }
+
+        // 2. Mini Easel Sketch Board at Center (x: 375..645, y: 635..895)
+        const boardP = easeOutCubic(invLerp(0.45, 1.25, sceneT));
+        const bx = 375;
+        const by = 635;
+        const bw = 265;
+        const bh = 230;
+
+        const bTip = drawSketchBox(c, bx, by, bw, bh, {
+          r: 14,
+          progress: boardP,
+          strokeColor: COLORS.inkBlack,
+          fillColor: COLORS.white,
+          lineWidth: 3.6,
+          seed: 110
+        });
+        if (boardP > 0.02 && boardP < 0.98) {
+          markerTip = bTip;
+          markerColor = COLORS.inkBlack;
+        }
+
+        // Simplified stacked building-block icons inside mini board ("A -> B -> C")
+        if (boardP > 0.45) {
+          const blkP = invLerp(0.45, 1.0, boardP);
+          // Block 1 (Bottom wide)
+          drawSketchBox(c, bx + 38, by + 152, 190, 46, {
+            r: 8,
+            progress: blkP,
+            strokeColor: COLORS.cobaltBlue,
+            fillColor: COLORS.iceBlueTint,
+            lineWidth: 2.8,
+            seed: 111
+          });
+          // Block 2 (Middle)
+          drawSketchBox(c, bx + 62, by + 96, 142, 46, {
+            r: 8,
+            progress: blkP,
+            strokeColor: COLORS.emeraldGreen,
+            fillColor: COLORS.emeraldSoft,
+            lineWidth: 2.8,
+            seed: 112
+          });
+          // Block 3 (Top capstone with yellow highlight)
+          drawSketchBox(c, bx + 86, by + 40, 94, 46, {
+            r: 8,
+            progress: blkP,
+            strokeColor: COLORS.inkBlack,
+            fillColor: COLORS.highlighterYellow,
+            lineWidth: 2.8,
+            seed: 113
+          });
+
+          c.save();
+          c.globalAlpha = blkP;
+          c.font = `700 22px ${FONTS.handTitle}`;
+          c.fillStyle = COLORS.inkBlack;
+          c.textAlign = 'center';
+          c.fillText('IDEA', bx + bw * 0.5, by + 70);
+          c.fillText('LOGIC', bx + bw * 0.5, by + 126);
+          c.fillText('FOUNDATION', bx + bw * 0.5, by + 182);
+          c.restore();
+        }
+
+        // 3. Speech-Wave Arcs & Connecting Flow Arrow to Listener Node on Right (x: 825, y: 760)
+        const flowP = easeOutCubic(invLerp(1.15, 1.95, sceneT));
+        const fTip = drawSketchFlowArrow(c, 650, 745, 705, 705, 758, 745, {
+          progress: flowP,
+          pulsePhase: pulse,
+          color: COLORS.cobaltBlue,
+          pulseColor: COLORS.emeraldGreen,
+          lineWidth: 3.6,
+          seed: 120
+        });
+        if (flowP > 0.02 && flowP < 0.98) {
+          markerTip = fTip;
+          markerColor = COLORS.cobaltBlue;
+        }
+
+        // Animated acoustic speech arcs above arrow
+        if (flowP > 0.5) {
+          for (let w = 0; w < 3; w++) {
+            const waveAlpha = 0.35 + 0.55 * Math.sin(elapsed * 5.0 - w * 0.9);
+            c.save();
+            c.globalAlpha = clamp(waveAlpha);
+            c.strokeStyle = COLORS.cobaltBlue;
+            c.lineWidth = 2.6;
+            c.lineCap = 'round';
+            c.beginPath();
+            c.arc(675, 675, 16 + w * 14, -0.7, 0.7);
+            c.stroke();
+            c.restore();
+          }
+        }
+
+        // Smiling Listener Node on Right
+        const lx = 835;
+        const ly = 745;
+        const lP = easeOutCubic(invLerp(1.55, 2.25, sceneT));
+        const lTip = drawSketchEllipse(c, lx, ly, 58, 58, {
+          progress: lP,
+          strokeColor: COLORS.emeraldGreen,
+          fillColor: COLORS.emeraldSoft,
+          lineWidth: 3.8,
+          seed: 125
+        });
+        if (lP > 0.02 && lP < 0.98) {
+          markerTip = lTip;
+          markerColor = COLORS.emeraldGreen;
+        }
+
+        if (lP > 0.5) {
+          c.save();
+          c.globalAlpha = invLerp(0.5, 1.0, lP);
+          // Happy eyes & smile
+          c.fillStyle = COLORS.inkBlack;
+          c.beginPath();
+          c.arc(lx - 16, ly - 10, 4, 0, Math.PI * 2);
+          c.arc(lx + 16, ly - 10, 4, 0, Math.PI * 2);
+          c.fill();
+          c.strokeStyle = COLORS.inkBlack;
+          c.lineWidth = 3;
+          c.beginPath();
+          c.arc(lx, ly + 4, 20, 0.15, Math.PI - 0.15);
+          c.stroke();
+
+          // "AHA!" yellow highlighted speech bubble above listener
+          const ahaP = invLerp(2.1, 2.75, sceneT);
+          drawHighlighterStroke(c, lx - 54, ly - 115, 108, 38, ahaP, COLORS.highlighterYellow, 130);
+          c.font = `700 32px ${FONTS.handTitle}`;
+          c.fillStyle = COLORS.inkBlack;
+          c.textAlign = 'center';
+          c.fillText('CLEAR!', lx, ly - 86);
+          c.restore();
+        }
+
+        // 4. Lower Flow Strip: "PLAIN WORDS" -> "ZERO FLUFF" -> "TRUE UNDERSTANDING"
+        const stripP = easeOutCubic(invLerp(1.8, 2.6, sceneT));
+        if (stripP > 0.02) {
+          const pills = [
+            { x: 245, text: 'PLAIN WORDS', color: COLORS.inkBlack },
+            { x: 540, text: 'ANALOGIES', color: COLORS.cobaltBlue },
+            { x: 830, text: '100% CLARITY', color: COLORS.emeraldGreen }
+          ];
+          pills.forEach((pl, idx) => {
+            const pLocal = clamp(invLerp(idx * 0.2, idx * 0.2 + 0.6, stripP));
+            drawSketchBox(c, pl.x - 105, 1065, 210, 68, {
+              r: 999,
+              progress: pLocal,
+              strokeColor: pl.color,
+              fillColor: COLORS.white,
+              lineWidth: 3.0,
+              seed: 140 + idx
+            });
+            if (pLocal > 0.5) {
+              c.save();
+              c.globalAlpha = invLerp(0.5, 1.0, pLocal);
+              c.font = `700 25px ${FONTS.handTitle}`;
+              c.fillStyle = pl.color;
+              c.textAlign = 'center';
+              c.fillText(pl.text, pl.x, 1107);
+              c.restore();
+            }
+          });
+
+          drawSketchFlowArrow(c, 355, 1099, 395, 1085, 430, 1099, {
+            progress: stripP,
+            pulsePhase: pulse,
+            color: COLORS.inkBlack,
+            pulseColor: COLORS.cobaltBlue,
+            lineWidth: 2.8,
+            seed: 145
+          });
+          drawSketchFlowArrow(c, 650, 1099, 685, 1085, 720, 1099, {
+            progress: stripP,
+            pulsePhase: (pulse + 0.5) % 1,
+            color: COLORS.inkBlack,
+            pulseColor: COLORS.emeraldGreen,
+            lineWidth: 2.8,
+            seed: 146
+          });
+        }
+
+        if (markerTip) {
+          drawDryEraseMarkerNib(c, markerTip.x, markerTip.y, markerColor, 0.95);
+        }
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 03 (00:12–00:18): SPOT THE GAPS — CHECKMARKS, RED "?" CLOUD & LOOP BACK
+      // -------------------------------------------------------------------------
+      function renderScene03SpotTheGaps(c, sceneT, elapsed) {
+        const pulse = (elapsed * 0.68) % 1;
+        let markerTip = null;
+        let markerColor = COLORS.inkBlack;
+
+        // 1. Top Horizontal Explanation Chain: Step 1 (Check) -> Step 2 (Check) -> Step 3 (Jagged Red "?" Gap)
+        const s1P = easeOutCubic(invLerp(0.05, 0.55, sceneT));
+        const s2P = easeOutCubic(invLerp(0.35, 0.85, sceneT));
+        const gapP = easeOutCubic(invLerp(0.65, 1.25, sceneT));
+
+        // Step 1 Checkmark Circle
+        drawSketchEllipse(c, 225, 675, 52, 52, {
+          progress: s1P,
+          strokeColor: COLORS.emeraldGreen,
+          fillColor: COLORS.emeraldSoft,
+          lineWidth: 3.6,
+          seed: 201
+        });
+        if (s1P > 0.5) {
+          drawSketchLine(c, 203, 676, 219, 694, 1, COLORS.emeraldGreen, 4.5, 202, false);
+          drawSketchLine(c, 219, 694, 249, 656, 1, COLORS.emeraldGreen, 4.5, 203, false);
+        }
+
+        // Arrow 1 -> 2
+        drawSketchFlowArrow(c, 285, 675, 345, 662, 405, 675, {
+          progress: s2P,
+          pulsePhase: pulse,
+          color: COLORS.inkBlack,
+          pulseColor: COLORS.emeraldGreen,
+          lineWidth: 3.4,
+          seed: 204
+        });
+
+        // Step 2 Checkmark Circle
+        drawSketchEllipse(c, 465, 675, 52, 52, {
+          progress: s2P,
+          strokeColor: COLORS.emeraldGreen,
+          fillColor: COLORS.emeraldSoft,
+          lineWidth: 3.6,
+          seed: 205
+        });
+        if (s2P > 0.5) {
+          drawSketchLine(c, 443, 676, 459, 694, 1, COLORS.emeraldGreen, 4.5, 206, false);
+          drawSketchLine(c, 459, 694, 489, 656, 1, COLORS.emeraldGreen, 4.5, 207, false);
+        }
+
+        // Arrow 2 -> Gap
+        drawSketchFlowArrow(c, 525, 675, 585, 662, 655, 675, {
+          progress: gapP,
+          pulsePhase: (pulse + 0.35) % 1,
+          color: COLORS.inkBlack,
+          pulseColor: COLORS.coralRed,
+          lineWidth: 3.4,
+          seed: 208
+        });
+
+        // 2. Jagged Red-Ink "?" Gap Cloud at (775, 675) circled with a bold YELLOW MARKER SWEEP!
+        const gx = 775;
+        const gy = 675;
+
+        // Bold yellow marker circle highlight around the "?" gap
+        const yellowRingP = easeOutCubic(invLerp(1.15, 1.85, sceneT));
+        if (yellowRingP > 0.01) {
+          drawSketchEllipse(c, gx, gy, 96, 86, {
+            progress: yellowRingP,
+            strokeColor: COLORS.highlighterYellow,
+            fillColor: 'rgba(255, 230, 0, 0.24)',
+            lineWidth: 16,
+            seed: 215,
+            overwrap: 0.22
+          });
+        }
+
+        // Jagged red-ink starburst/cloud outline
+        if (gapP > 0.02) {
+          const spikes = 16;
+          const maxIdx = Math.floor(gapP * spikes);
+          c.save();
+          c.strokeStyle = COLORS.coralRed;
+          c.fillStyle = COLORS.coralSoft;
+          c.lineWidth = 3.8;
+          c.lineJoin = 'round';
+          c.lineCap = 'round';
+          c.beginPath();
+          for (let i = 0; i <= maxIdx; i++) {
+            const ang = (i / spikes) * Math.PI * 2 - Math.PI * 0.5;
+            const r = i % 2 === 0 ? 74 : 55;
+            const px = gx + Math.cos(ang) * r + hash1(220 + i) * 2.2;
+            const py = gy + Math.sin(ang) * r + hash1(230 + i) * 2.2;
+            if (i === 0) c.moveTo(px, py);
+            else c.lineTo(px, py);
+            if (gapP < 0.98) {
+              markerTip = { x: px, y: py };
+              markerColor = COLORS.coralRed;
+            }
+          }
+          if (gapP >= 0.98) {
+            c.closePath();
+            c.fill();
+          }
+          c.stroke();
+
+          // Bold "?" inside jagged cloud
+          if (gapP > 0.55) {
+            c.globalAlpha = invLerp(0.55, 1.0, gapP);
+            c.font = `700 68px ${FONTS.handTitle}`;
+            c.fillStyle = COLORS.coralRed;
+            c.textAlign = 'center';
+            c.textBaseline = 'middle';
+            c.fillText('?', gx, gy + 4);
+          }
+          c.restore();
+        }
+
+        // 3. Hand-Drawn Open Textbook Sketch at Bottom-Center (x: 420, y: 1065)
+        const bookP = easeOutCubic(invLerp(1.4, 2.15, sceneT));
+        const bx = 420;
+        const by = 1065;
+        if (bookP > 0.02) {
+          // Left page
+          const bTip1 = drawSketchBox(c, bx - 155, by - 78, 155, 156, {
+            r: 10,
+            progress: bookP,
+            strokeColor: COLORS.cobaltBlue,
+            fillColor: COLORS.white,
+            lineWidth: 3.6,
+            seed: 240
+          });
+          // Right page
+          drawSketchBox(c, bx, by - 78, 155, 156, {
+            r: 10,
+            progress: bookP,
+            strokeColor: COLORS.cobaltBlue,
+            fillColor: COLORS.iceBlueTint,
+            lineWidth: 3.6,
+            seed: 241
+          });
+          // Text lines on pages
+          if (bookP > 0.5) {
+            const lp = invLerp(0.5, 1.0, bookP);
+            for (let r = 0; r < 3; r++) {
+              drawSketchLine(c, bx - 130, by - 42 + r * 32, bx - 25, by - 42 + r * 32, lp, COLORS.inkSoft, 2.4, 245 + r, false);
+              drawSketchLine(c, bx + 25, by - 42 + r * 32, bx + 130, by - 42 + r * 32, lp, COLORS.inkSoft, 2.4, 250 + r, false);
+            }
+            c.save();
+            c.globalAlpha = lp;
+            c.font = `700 28px ${FONTS.handTitle}`;
+            c.fillStyle = COLORS.cobaltBlue;
+            c.textAlign = 'center';
+            c.fillText('SOURCE NOTES', bx, by + 114);
+            c.restore();
+          }
+          if (bookP < 0.98) {
+            markerTip = bTip1;
+            markerColor = COLORS.cobaltBlue;
+          }
+        }
+
+        // 4. Curved Return Arrow looping from "?" Gap Cloud down to Open Textbook
+        const retP = easeOutCubic(invLerp(1.85, 2.65, sceneT));
+        const rTip = drawSketchFlowArrow(c, 775, 768, 795, 1020, 592, 1065, {
+          progress: retP,
+          pulsePhase: pulse,
+          color: COLORS.coralRed,
+          pulseColor: COLORS.cobaltBlue,
+          lineWidth: 3.8,
+          seed: 260,
+          dashed: true
+        });
+        if (retP > 0.02 && retP < 0.98) {
+          markerTip = rTip;
+          markerColor = COLORS.coralRed;
+        }
+
+        if (retP > 0.65) {
+          c.save();
+          c.globalAlpha = invLerp(0.65, 1.0, retP);
+          c.font = `700 26px ${FONTS.handBody}`;
+          c.fillStyle = COLORS.coralRed;
+          c.textAlign = 'center';
+          c.fillText('RE-STUDY GAP', 775, 920);
+          c.restore();
+        }
+
+        if (markerTip) {
+          drawDryEraseMarkerNib(c, markerTip.x, markerTip.y, markerColor, 0.95);
+        }
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 04 (00:18–00:24): LOCK IT IN — COMPLETE 4-NODE CLOSED FEEDBACK LOOP
+      // -------------------------------------------------------------------------
+      function renderScene04LockItIn(c, sceneT, elapsed) {
+        const pulse = (elapsed * 0.72) % 1;
+        let markerTip = null;
+        let markerColor = COLORS.inkBlack;
+
+        // 4-Node Closed Feedback Loop Diamond/Square centered around (540, 880)
+        // Strictly inside x: 115..965, y: 495..1340 (cleanly above blue callout box at y: 1365)
+        const nodes = [
+          { label: '1. MAP', sub: 'Blank sheet', cx: 540, cy: 615, color: COLORS.inkBlack, tint: COLORS.white, startT: 0.05 },
+          { label: '2. TEACH', sub: 'Plain words', cx: 790, cy: 875, color: COLORS.cobaltBlue, tint: COLORS.iceBlueTint, startT: 0.35 },
+          { label: '3. FIX', sub: 'Fill gaps', cx: 540, cy: 1135, color: COLORS.coralRed, tint: COLORS.coralSoft, startT: 0.65 },
+          { label: '4. MASTER', sub: 'Deep recall', cx: 290, cy: 875, color: COLORS.emeraldGreen, tint: COLORS.emeraldSoft, startT: 0.95 }
+        ];
+
+        const nw = 216;
+        const nh = 116;
+
+        // Draw the 4 nodes
+        nodes.forEach((n, idx) => {
+          const np = easeOutCubic(invLerp(n.startT, n.startT + 0.55, sceneT));
+          const tip = drawSketchBox(c, n.cx - nw * 0.5, n.cy - nh * 0.5, nw, nh, {
+            r: 18,
+            progress: np,
+            strokeColor: n.color,
+            fillColor: n.tint,
+            lineWidth: 3.8,
+            seed: 400 + idx
+          });
+          if (np > 0.02 && np < 0.98) {
+            markerTip = tip;
+            markerColor = n.color;
+          }
+
+          if (np > 0.45) {
+            const ta = clamp(invLerp(0.45, 0.9, np));
+            const hlP = invLerp(n.startT + 0.5, n.startT + 1.0, sceneT);
+            c.save();
+            c.globalAlpha = ta;
+            drawHighlighterStroke(c, n.cx - 82, n.cy - 34, 164, 34, hlP, COLORS.highlighterYellow, 420 + idx);
+
+            c.font = `700 31px ${FONTS.handTitle}`;
+            c.fillStyle = COLORS.inkBlack;
+            c.textAlign = 'center';
+            c.fillText(n.label, n.cx, n.cy - 6);
+
+            c.font = `600 24px ${FONTS.handBody}`;
+            c.fillStyle = COLORS.inkSoft;
+            c.fillText(n.sub, n.cx, n.cy + 34);
+            c.restore();
+          }
+        });
+
+        // Draw the 4 curved clockwise connecting loop arrows
+        const loopArrows = [
+          { x1: 655, y1: 635, cx: 775, cy: 675, x2: 790, y2: 808, startT: 0.45, col: COLORS.cobaltBlue },
+          { x1: 790, y1: 942, cx: 775, cy: 1075, x2: 655, y2: 1115, startT: 0.75, col: COLORS.coralRed },
+          { x1: 425, y1: 1115, cx: 305, cy: 1075, x2: 290, y2: 942, startT: 1.05, col: COLORS.emeraldGreen },
+          { x1: 290, y1: 808, cx: 305, cy: 675, x2: 425, y2: 635, startT: 1.35, col: COLORS.inkBlack }
+        ];
+
+        loopArrows.forEach((la, idx) => {
+          const ap = easeOutCubic(invLerp(la.startT, la.startT + 0.55, sceneT));
+          const aTip = drawSketchFlowArrow(c, la.x1, la.y1, la.cx, la.cy, la.x2, la.y2, {
+            progress: ap,
+            pulsePhase: (pulse + idx * 0.25) % 1,
+            color: COLORS.inkBlack,
+            pulseColor: la.col,
+            lineWidth: 3.6,
+            seed: 450 + idx
+          });
+          if (ap > 0.02 && ap < 0.98) {
+            markerTip = aTip;
+            markerColor = COLORS.inkBlack;
+          }
+        });
+
+        // Central Hand-Drawn Mastery Checkmark Seal & Orbiting Retention Sparks at (540, 875)
+        const sealP = easeOutBack(invLerp(1.65, 2.35, sceneT), 1.45);
+        if (sealP > 0.01) {
+          const scx = 540;
+          const scy = 875;
+
+          // Bright yellow highlighter starburst wash behind center badge
+          drawSketchEllipse(c, scx, scy, 82 * sealP, 82 * sealP, {
+            progress: 1.0,
+            strokeColor: COLORS.emeraldGreen,
+            fillColor: COLORS.highlighterYellow,
+            lineWidth: 4.2,
+            seed: 480
+          });
+
+          // Bold emerald checkmark
+          c.save();
+          c.strokeStyle = COLORS.emeraldGreen;
+          c.lineWidth = 8;
+          c.lineCap = 'round';
+          c.lineJoin = 'round';
+          c.beginPath();
+          c.moveTo(scx - 32 * sealP, scy + 2 * sealP);
+          c.lineTo(scx - 8 * sealP, scy + 28 * sealP);
+          c.lineTo(scx + 36 * sealP, scy - 26 * sealP);
+          c.stroke();
+          c.restore();
+
+          // Orbiting retention sparks around mastery seal
+          for (let s = 0; s < 6; s++) {
+            const ang = elapsed * 1.8 + (s * Math.PI * 2) / 6;
+            const r = 104 + Math.sin(elapsed * 4 + s) * 6;
+            const sx = scx + Math.cos(ang) * r;
+            const sy = scy + Math.sin(ang) * r;
+
+            c.save();
+            c.translate(sx, sy);
+            c.rotate(ang);
+            c.strokeStyle = s % 2 === 0 ? COLORS.cobaltBlue : COLORS.emeraldGreen;
+            c.lineWidth = 2.6;
+            c.lineCap = 'round';
+            c.beginPath();
+            c.moveTo(-7, 0); c.lineTo(7, 0);
+            c.moveTo(0, -7); c.lineTo(0, 7);
+            c.stroke();
+            c.restore();
+          }
+        }
+
+        if (markerTip) {
+          drawDryEraseMarkerNib(c, markerTip.x, markerTip.y, markerColor, 0.95);
+        }
+      }
+
+      // =========================================================================
+      // 12. SUBTLE PAUSE TOAST (ONLY VISIBLE WHEN USER TAPS CANVAS TO PAUSE)
+      // =========================================================================
+      function drawPauseBadge(alpha) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const cx = LOGICAL_W * 0.5;
+        const cy = LOGICAL_H * 0.5;
+
+        drawSketchBox(ctx, cx - 135, cy - 38, 270, 76, {
+          r: 999,
+          progress: 1.0,
+          strokeColor: COLORS.cobaltBlue,
+          fillColor: COLORS.white,
+          lineWidth: 3.6,
+          seed: 999
+        });
+
+        drawHighlighterStroke(ctx, cx - 56, cy - 16, 146, 32, 1.0, COLORS.highlighterYellow, 998);
+
+        ctx.fillStyle = COLORS.cobaltBlue;
+        ctx.fillRect(cx - 92, cy - 12, 7, 24);
+        ctx.fillRect(cx - 78, cy - 12, 7, 24);
+
+        ctx.font = `700 26px ${FONTS.handTitle}`;
+        ctx.fillStyle = COLORS.inkBlack;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED · TAP', cx - 54, cy + 2);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 13. MAIN 60FPS+ DETERMINISTIC REQUESTANIMATIONFRAME LOOP
+      // =========================================================================
+      function animate(now) {
+        if (lastFrameTs === null) {
+          lastFrameTs = now;
+        }
+        const dt = Math.min((now - lastFrameTs) / 1000, 0.1);
+        lastFrameTs = now;
+
+        if (isPlaying) {
+          elapsedTime = (elapsedTime + dt) % TOTAL_DURATION;
+          pauseOverlayAlpha = Math.max(0, pauseOverlayAlpha - dt * 5);
+        } else {
+          pauseOverlayAlpha = Math.min(1, pauseOverlayAlpha + dt * 6);
+        }
+
+        const sceneIndex = Math.floor(elapsedTime / SCENE_DURATION) % TOTAL_SCENES;
+        const sceneT = elapsedTime - sceneIndex * SCENE_DURATION;
+        const globalProgress = elapsedTime / TOTAL_DURATION;
+        const activeScene = SCENES[sceneIndex];
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1. Pure Crisp White Dry-Erase Board Backdrop & Dual-Tone Blue/Yellow Top Progress Hairline
+        drawWhiteboardBackdrop(globalProgress);
+
+        // 2. Top Topic Header & Next-Line Cobalt Scene Indicator (y: 52..146px)
+        drawTopHeader(activeScene, sceneT);
+
+        // 3. Top Big-Font 2-Line Kinetic Karaoke Subtitles with Yellow Marker Highlight Stroke (y: 215..415px)
+        drawYellowMarkerKaraokeSubtitles(activeScene, sceneT);
+
+        // 4. Downward-Shifted Whiteboard Sketch Stage + Animated Dry-Erase Marker Nib + Blue-Bordered Callout Box
+        drawWhiteboardStage(activeScene, sceneT, elapsedTime);
+
+        // 5. Subtle Tap-to-Pause Indicator
+        drawPauseBadge(pauseOverlayAlpha);
+
+        ctx.restore();
+        requestAnimationFrame(animate);
+      }
+
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>

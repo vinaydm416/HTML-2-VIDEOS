@@ -1,0 +1,1640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Micro-Transit Grid Sync — Warm Editorial Multi-Screen Showcase Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Reset and lock viewport to prevent scrollbars and ensure crisp centered 9:16 framing */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #1c1510;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    /* Responsive 9:16 stage container scaled cleanly inside any viewport */
+    #reel-frame {
+      position: relative;
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+      background-color: #f5efe6;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow:
+        0 28px 95px rgba(14, 9, 6, 0.72),
+        0 0 0 1px rgba(200, 90, 50, 0.25);
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <!-- Single 9:16 motion graphics canvas container with zero buttons and zero audio -->
+  <div id="reel-frame" aria-label="Micro-Transit Grid Sync Warm Editorial Multi-Screen Showcase Reel">
+    <canvas id="reel-canvas"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. MASTER TIMELINE & SPATIAL SAFE ZONES (1080x1920)
+      // =========================================================================
+      const VIRTUAL_W = 1080;
+      const VIRTUAL_H = 1920;
+      const LOOP_DURATION = 24.0; // 4 scenes * 6.0s each
+      const SCENE_DURATION = 6.0;
+
+      // Strict Spatial Layout Zones (Zero overlap, zero border clipping)
+      const ZONES = {
+        progressTop: 0,
+        progressBottom: 4,
+        headerLeft: 96,
+        headerRight: 984,
+        topicTop: 52,
+        topicBottom: 98,
+        sceneTop: 106,
+        sceneBottom: 146,
+        captionTop: 215,
+        captionBottom: 415,
+        captionLeft: 96,
+        captionRight: 984,
+        captionMaxWidth: 888,
+        stageLeft: 115,
+        stageRight: 965,
+        stageTop: 495,
+        stageBottom: 1510,
+        focalCenterY: 1020,
+        pillTop: 505,
+        pillBottom: 555,
+        captionBarLeft: 115,
+        captionBarRight: 965,
+        captionBarTop: 1525,
+        captionBarBottom: 1655,
+        skylineTop: 1665,
+        skylineBottom: 1920
+      };
+
+      // Warm Editorial Palette Tokens
+      const PALETTE = {
+        paperTop: '#f5efe6',
+        paperMid: '#f0e7da',
+        paperBottom: '#ebe1d3',
+        gridMinor: 'rgba(43, 30, 22, 0.045)',
+        gridMajor: 'rgba(43, 30, 22, 0.085)',
+        espresso: '#2b1e16',
+        espressoMid: '#4a3528',
+        espressoMuted: '#735b4c',
+        terracotta: '#c85a32',
+        burntOrange: '#e56b38',
+        ochre: '#d99b26',
+        sage: '#4a7c59',
+        sageLight: '#6ca37d',
+        cardWhite: '#fffdf9',
+        cardWarm: '#f8f2e9',
+        screenDark: '#1f1712',
+        screenSlate: '#2a2019',
+        skylineFill: 'rgba(43, 30, 22, 0.075)',
+        skylineStroke: 'rgba(43, 30, 22, 0.16)'
+      };
+
+      // Four Deterministic Timeline-Synchronized Scenes (00:00 - 00:24)
+      const SCENES = [
+        {
+          id: 0,
+          start: 0.0,
+          end: 6.0,
+          headerLabel: 'Scene 01 · Curbside Telemetry',
+          caption: 'Commuter requests stream live into the neighborhood micro-transit grid.',
+          pillText: 'ISSUE 14 · LIVE FLEET',
+          focusPhone: 0, // Left Commuter Phone spotlight
+          leftScale: 1.04,
+          centerScale: 0.98,
+          rightScale: 0.94,
+          leftTilt: -0.045,
+          centerTilt: 0.0,
+          rightTilt: 0.045,
+          etaSeconds: 108,
+          solarLoad: 0.76,
+          barTag: 'PHASE 01 · COMMUTER HANDSHAKE',
+          barHeadline: 'Pickup beacon locked · 12 riders queued at West Arch',
+          barMetric: 'LATENCY: 42ms · GPS ±0.4m',
+          callout: {
+            label: 'RIDER PING · WEST ARCH',
+            fromX: 268,
+            fromY: 790,
+            toX: 430,
+            toY: 605,
+            align: 'left',
+            color: PALETTE.burntOrange
+          }
+        },
+        {
+          id: 1,
+          start: 6.0,
+          end: 12.0,
+          headerLabel: 'Scene 02 · Dynamic Pod Routing',
+          caption: 'Electric shuttle pods reroute along terracotta corridors to clear demand.',
+          pillText: 'ISSUE 14 · ROUTE ENGINE',
+          focusPhone: 1, // Center Hero Map Phone spotlight
+          leftScale: 0.94,
+          centerScale: 1.06,
+          rightScale: 0.94,
+          leftTilt: -0.055,
+          centerTilt: 0.0,
+          rightTilt: 0.055,
+          etaSeconds: 74,
+          solarLoad: 0.80,
+          barTag: 'PHASE 02 · DYNAMIC CORRIDOR',
+          barHeadline: '3 autonomous pods diverted to absorb 94% demand surge',
+          barMetric: 'WAIT CUT: -46% · 28 KM/H',
+          callout: {
+            label: 'CORRIDOR A · 3 PODS ACTIVE',
+            fromX: 540,
+            fromY: 855,
+            toX: 685,
+            toY: 605,
+            align: 'right',
+            color: PALETTE.terracotta
+          }
+        },
+        {
+          id: 2,
+          start: 12.0,
+          end: 18.0,
+          headerLabel: 'Scene 03 · Smart Bay Balancing',
+          caption: 'Solar-fed charging bays balance fast top-ups while pods dock smoothly.',
+          pillText: 'ISSUE 14 · BAY TELEMETRY',
+          focusPhone: 2, // Right Hub & Charger Phone spotlight
+          leftScale: 0.94,
+          centerScale: 0.98,
+          rightScale: 1.04,
+          leftTilt: -0.045,
+          centerTilt: 0.0,
+          rightTilt: 0.045,
+          etaSeconds: 42,
+          solarLoad: 0.84,
+          barTag: 'PHASE 03 · SOLAR BAY SYNC',
+          barHeadline: '84% solar microgrid load balanced across 4 inductive bays',
+          barMetric: 'AVG SOC: 91% · ZERO QUEUE',
+          callout: {
+            label: 'BAY 02 · 84% SOLAR LOAD',
+            fromX: 812,
+            fromY: 815,
+            toX: 650,
+            toY: 605,
+            align: 'right',
+            color: PALETTE.sage
+          }
+        },
+        {
+          id: 3,
+          start: 18.0,
+          end: 24.0,
+          headerLabel: 'Scene 04 · Unified Urban Rhythm',
+          caption: 'Rider apps, street corridors, and charging hubs pulse in calm harmony.',
+          pillText: 'ISSUE 14 · GRID HARMONY',
+          focusPhone: 3, // All three screens aligned in triptych harmony
+          leftScale: 1.0,
+          centerScale: 1.03,
+          rightScale: 1.0,
+          leftTilt: -0.02,
+          centerTilt: 0.0,
+          rightTilt: 0.02,
+          etaSeconds: 18,
+          solarLoad: 0.88,
+          barTag: 'PHASE 04 · UNIFIED RHYTHM',
+          barHeadline: 'End-to-end micro-transit loop synchronized across 18 hubs',
+          barMetric: 'ON-TIME: 99.4% · ZERO CO2',
+          callout: {
+            label: 'TRI-SCREEN SYNC · 99.4%',
+            fromX: 540,
+            fromY: 740,
+            toX: 390,
+            toY: 605,
+            align: 'left',
+            color: PALETTE.sage
+          }
+        }
+      ];
+
+      // =========================================================================
+      // 2. CANVAS SETUP, HIGH-DPI SCALING & DETERMINISTIC CLOCK
+      // =========================================================================
+      const frameEl = document.getElementById('reel-frame');
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+
+      let dpr = 1;
+      let scaleX = 1;
+      let scaleY = 1;
+
+      function resizeCanvas() {
+        try {
+          const rect = frameEl.getBoundingClientRect();
+          const w = Math.max(1, rect.width);
+          const h = Math.max(1, rect.height);
+          dpr = Math.min(window.devicePixelRatio || 1, 3);
+
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+
+          scaleX = canvas.width / VIRTUAL_W;
+          scaleY = canvas.height / VIRTUAL_H;
+        } catch (err) {
+          console.error('Canvas resize error:', err);
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Master clock state (strictly 100% silent, zero audio)
+      let isPlaying = true;
+      let simTime = 0.0;
+      let lastTimestamp = null;
+
+      function togglePlayState() {
+        isPlaying = !isPlaying;
+        lastTimestamp = performance.now();
+      }
+
+      function restartTimeline() {
+        simTime = 0.0;
+        isPlaying = true;
+        lastTimestamp = performance.now();
+      }
+
+      let lastTapTime = 0;
+      frameEl.addEventListener('click', (e) => {
+        e.preventDefault();
+        const now = performance.now();
+        if (now - lastTapTime < 300) {
+          lastTapTime = 0;
+          restartTimeline();
+        } else {
+          lastTapTime = now;
+          togglePlayState();
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlayState();
+        } else if (e.key === 'r' || e.key === 'R') {
+          restartTimeline();
+        }
+      });
+
+      // =========================================================================
+      // 3. MATH, EASING, AUTO-FIT TEXT & 3D ISOMETRIC PROJECTION UTILITIES
+      // =========================================================================
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - c, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      }
+
+      function easeOutBack(t) {
+        const c = clamp(t, 0, 1);
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(c - 1, 3) + c1 * Math.pow(c - 1, 2);
+      }
+
+      function roundRectPath(context, x, y, w, h, r) {
+        const rad = Math.min(r, w / 2, h / 2);
+        context.beginPath();
+        context.moveTo(x + rad, y);
+        context.arcTo(x + w, y, x + w, y + h, rad);
+        context.arcTo(x + w, y + h, x, y + h, rad);
+        context.arcTo(x, y + h, x, y, rad);
+        context.arcTo(x, y, x + w, y, rad);
+        context.closePath();
+      }
+
+      /**
+       * Renders single-line text guaranteed to fit within maxWidth by auto-scaling
+       * font size down if needed so zero text clipping ever occurs.
+       */
+      function drawFittedText(text, x, y, maxWidth, baseSize, weight = '800', family = 'Inter, -apple-system, BlinkMacSystemFont, sans-serif') {
+        ctx.save();
+        let size = baseSize;
+        ctx.font = `${weight} ${size}px ${family}`;
+        const measured = ctx.measureText(text).width;
+        if (measured > maxWidth && measured > 0) {
+          size = Math.max(10, Math.floor(size * (maxWidth / measured)));
+          ctx.font = `${weight} ${size}px ${family}`;
+        }
+        ctx.fillText(text, x, y);
+        ctx.restore();
+      }
+
+      /**
+       * Evaluate point on quadratic Bezier curve
+       */
+      function evalQuadBezier(p0, p1, p2, t) {
+        const u = 1 - t;
+        return {
+          x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
+          y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y
+        };
+      }
+
+      /**
+       * Project 3D coordinates onto isometric plane inside center phone map
+       */
+      function projectIsoMap(x, y, z, ox, oy, yaw, pitch, scale = 34) {
+        const cosY = Math.cos(yaw);
+        const sinY = Math.sin(yaw);
+        const x1 = x * cosY - z * sinY;
+        const z1 = x * sinY + z * cosY;
+
+        const cosP = Math.cos(pitch);
+        const sinP = Math.sin(pitch);
+        const y2 = y * cosP - z1 * sinP;
+        const z2 = y * sinP + z1 * cosP;
+
+        return {
+          x: ox + x1 * scale,
+          y: oy - y2 * scale,
+          z: z2
+        };
+      }
+
+      // =========================================================================
+      // 4. WARM CREAM-BEIGE PAPER BACKDROP, SKYLINE SILHOUETTE & HEADERS
+      // =========================================================================
+      function drawWarmEditorialBackdrop(t) {
+        // Warm cream-beige paper gradient (#F5EFE6 to #EBE1D3)
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, VIRTUAL_H);
+        bgGrad.addColorStop(0.0, PALETTE.paperTop);
+        bgGrad.addColorStop(0.55, PALETTE.paperMid);
+        bgGrad.addColorStop(1.0, PALETTE.paperBottom);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+
+        // Soft warm sunlight studio wash from upper-left
+        const sunGlow = ctx.createRadialGradient(260, 420, 30, 260, 420, 820);
+        sunGlow.addColorStop(0, 'rgba(255, 253, 249, 0.72)');
+        sunGlow.addColorStop(0.6, 'rgba(229, 107, 56, 0.05)');
+        sunGlow.addColorStop(1, 'rgba(245, 239, 230, 0)');
+        ctx.fillStyle = sunGlow;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+
+        // Faint architectural drafting grid lines
+        ctx.save();
+        const step = 48;
+        for (let gx = 48; gx < VIRTUAL_W; gx += step) {
+          const isMajor = gx % 192 === 0;
+          ctx.strokeStyle = isMajor ? PALETTE.gridMajor : PALETTE.gridMinor;
+          ctx.lineWidth = isMajor ? 1.4 : 1;
+          ctx.beginPath();
+          ctx.moveTo(gx, 162);
+          ctx.lineTo(gx, 1680);
+          ctx.stroke();
+        }
+        for (let gy = 192; gy < 1680; gy += step) {
+          const isMajor = gy % 192 === 0;
+          ctx.strokeStyle = isMajor ? PALETTE.gridMajor : PALETTE.gridMinor;
+          ctx.lineWidth = isMajor ? 1.4 : 1;
+          ctx.beginPath();
+          ctx.moveTo(48, gy);
+          ctx.lineTo(VIRTUAL_W - 48, gy);
+          ctx.stroke();
+        }
+
+        // Subtle warm paper speckle grain dots (deterministic positions)
+        ctx.fillStyle = 'rgba(43, 30, 22, 0.035)';
+        for (let i = 0; i < 65; i++) {
+          const px = ((i * 173 + 47) % (VIRTUAL_W - 80)) + 40;
+          const py = ((i * 293 + 91) % (VIRTUAL_H - 80)) + 40;
+          ctx.fillRect(px, py, 2, 2);
+        }
+        ctx.restore();
+      }
+
+      /**
+       * Faint Architectural Skyline Silhouette at Bottom (y: 1665..1920px)
+       * Strictly below the white rounded caption bar (bottom at y = 1655px)
+       */
+      function drawArchitecturalSkyline(t) {
+        const horizonY = 1858;
+        const parallax = Math.sin(t * 0.25) * 8;
+
+        ctx.save();
+
+        // 1. Far soft background architectural massing (low-contrast warm espresso tint)
+        ctx.fillStyle = 'rgba(43, 30, 22, 0.05)';
+        ctx.beginPath();
+        ctx.moveTo(0, VIRTUAL_H);
+        ctx.lineTo(0, 1795);
+        ctx.lineTo(130 + parallax * 0.5, 1795);
+        ctx.lineTo(130 + parallax * 0.5, 1745);
+        ctx.lineTo(245 + parallax * 0.5, 1745);
+        ctx.lineTo(245 + parallax * 0.5, 1775);
+        ctx.lineTo(410 + parallax * 0.5, 1775);
+        ctx.lineTo(410 + parallax * 0.5, 1720);
+        // Clock tower spire
+        ctx.lineTo(445 + parallax * 0.5, 1692);
+        ctx.lineTo(480 + parallax * 0.5, 1720);
+        ctx.lineTo(480 + parallax * 0.5, 1768);
+        ctx.lineTo(665 + parallax * 0.5, 1768);
+        ctx.lineTo(665 + parallax * 0.5, 1735);
+        ctx.lineTo(810 + parallax * 0.5, 1735);
+        ctx.lineTo(810 + parallax * 0.5, 1782);
+        ctx.lineTo(955 + parallax * 0.5, 1782);
+        ctx.lineTo(955 + parallax * 0.5, 1758);
+        ctx.lineTo(1080, 1758);
+        ctx.lineTo(1080, VIRTUAL_H);
+        ctx.closePath();
+        ctx.fill();
+
+        // 2. Foreground Transit Viaduct Arches & Modern Pavilion Silhouettes
+        ctx.fillStyle = PALETTE.skylineFill;
+        ctx.strokeStyle = PALETTE.skylineStroke;
+        ctx.lineWidth = 1.6;
+
+        // Left mid-rise pavilion with pitched roof
+        const lx = 88 - parallax * 0.4;
+        ctx.beginPath();
+        ctx.moveTo(lx, horizonY);
+        ctx.lineTo(lx, 1772);
+        ctx.lineTo(lx + 75, 1748);
+        ctx.lineTo(lx + 150, 1772);
+        ctx.lineTo(lx + 150, horizonY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Central Transit Viaduct Bridge with 4 Roman/Modern Arches
+        const vx = 275 - parallax * 0.4;
+        const vw = 530;
+        const vTop = 1796;
+        ctx.beginPath();
+        ctx.moveTo(vx, horizonY);
+        ctx.lineTo(vx, vTop);
+        ctx.lineTo(vx + vw, vTop);
+        ctx.lineTo(vx + vw, horizonY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Cut-out / light-toned arch openings along the viaduct
+        const archCount = 4;
+        const archSpan = vw / archCount;
+        for (let a = 0; a < archCount; a++) {
+          const ax = vx + a * archSpan + archSpan * 0.5;
+          ctx.save();
+          ctx.fillStyle = PALETTE.paperBottom;
+          ctx.beginPath();
+          ctx.arc(ax, horizonY - 24, 24, Math.PI, 0, false);
+          ctx.lineTo(ax + 24, horizonY);
+          ctx.lineTo(ax - 24, horizonY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Right transit hub dome & control tower
+        const rx = 842 - parallax * 0.4;
+        ctx.beginPath();
+        ctx.moveTo(rx, horizonY);
+        ctx.lineTo(rx, 1766);
+        ctx.quadraticCurveTo(rx + 75, 1726, rx + 150, 1766);
+        ctx.lineTo(rx + 150, horizonY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Stylized minimalist botanical trees along horizon
+        const trees = [252, 540, 824];
+        trees.forEach((tx) => {
+          const cx = tx - parallax * 0.4;
+          ctx.strokeStyle = PALETTE.skylineStroke;
+          ctx.beginPath();
+          ctx.moveTo(cx, horizonY);
+          ctx.lineTo(cx, horizonY - 34);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(74, 124, 89, 0.14)';
+          ctx.beginPath();
+          ctx.arc(cx, horizonY - 44, 16, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+
+        // Crisp continuous ground horizon baseline at y = 1858px
+        ctx.strokeStyle = 'rgba(43, 30, 22, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(64, horizonY);
+        ctx.lineTo(VIRTUAL_W - 64, horizonY);
+        ctx.stroke();
+
+        // Tiny animated micro-transit shuttle silhouette gliding across the viaduct
+        const shuttleProgress = (t * 0.14) % 1;
+        const sx = lerp(vx + 24, vx + vw - 64, shuttleProgress);
+        const sy = vTop - 11;
+        ctx.fillStyle = PALETTE.terracotta;
+        roundRectPath(ctx, sx, sy, 40, 10, 5);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function drawTopProgressBar(t) {
+        const progress = clamp(t / LOOP_DURATION, 0, 1);
+        const w = VIRTUAL_W * progress;
+
+        ctx.fillStyle = 'rgba(43, 30, 22, 0.08)';
+        ctx.fillRect(0, ZONES.progressTop, VIRTUAL_W, ZONES.progressBottom);
+
+        if (w > 0) {
+          const grad = ctx.createLinearGradient(0, 0, VIRTUAL_W, 0);
+          grad.addColorStop(0.0, PALETTE.terracotta);
+          grad.addColorStop(0.5, PALETTE.ochre);
+          grad.addColorStop(1.0, PALETTE.espresso);
+
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, ZONES.progressTop, w, ZONES.progressBottom);
+        }
+      }
+
+      function drawTopHeader(scene, sceneLocalT) {
+        const fade = easeOutCubic(clamp(sceneLocalT / 0.35, 0, 1));
+        ctx.save();
+        ctx.globalAlpha = fade;
+
+        // Line 1: Topic Name (y: 52..98px, x: 96..984px — bold dark-brown & terracotta editorial headline)
+        const titleGrad = ctx.createLinearGradient(ZONES.headerLeft, 52, ZONES.headerRight, 98);
+        titleGrad.addColorStop(0.0, PALETTE.espresso);
+        titleGrad.addColorStop(0.58, PALETTE.terracotta);
+        titleGrad.addColorStop(1.0, PALETTE.burntOrange);
+
+        ctx.fillStyle = titleGrad;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        drawFittedText(
+          'MICRO-TRANSIT GRID SYNC',
+          ZONES.headerLeft,
+          75,
+          ZONES.headerRight - ZONES.headerLeft,
+          35,
+          '900'
+        );
+
+        // Line 2: Simple Scene Number & Name (y: 106..146px, x: 96..984px)
+        ctx.fillStyle = PALETTE.espressoMuted;
+        drawFittedText(
+          scene.headerLabel,
+          ZONES.headerLeft,
+          126,
+          ZONES.headerRight - ZONES.headerLeft,
+          24,
+          '700'
+        );
+
+        // Clean warm editorial divider rule at y = 158px
+        ctx.strokeStyle = 'rgba(43, 30, 22, 0.14)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(ZONES.headerLeft, 158);
+        ctx.lineTo(ZONES.headerRight, 158);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      /**
+       * Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px, x: 96..984px, maxWidth: 888px)
+       */
+      function drawKaraokeSubtitles(scene, sceneLocalT) {
+        const words = scene.caption.split(/\s+/);
+        const fontSize = 48;
+        const lineHeight = 66;
+        const maxWidth = ZONES.captionMaxWidth;
+
+        ctx.save();
+        ctx.font = `900 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+
+        // Wrap strictly into 1 or 2 balanced lines inside maxWidth (888px)
+        const lines = [];
+        let currentLine = [];
+
+        for (let i = 0; i < words.length; i++) {
+          const w = words[i];
+          const candidate = currentLine.length === 0 ? w : `${currentLine.join(' ')} ${w}`;
+          const width = ctx.measureText(candidate).width;
+
+          if (width <= maxWidth) {
+            currentLine.push(w);
+          } else if (lines.length === 0) {
+            lines.push(currentLine);
+            currentLine = [w];
+          } else {
+            currentLine.push(w);
+          }
+        }
+        if (currentLine.length > 0 && lines.length < 2) {
+          lines.push(currentLine);
+        } else if (currentLine.length > 0 && lines.length === 2) {
+          lines[1] = lines[1].concat(currentLine);
+        }
+
+        const totalBlockH = lines.length * lineHeight;
+        const centerY = (ZONES.captionTop + ZONES.captionBottom) * 0.5;
+        const startY = centerY - totalBlockH * 0.5 + lineHeight * 0.5;
+
+        const spaceWidth = ctx.measureText(' ').width;
+        const positionedWords = [];
+
+        lines.forEach((lineWords, lineIdx) => {
+          const fullStr = lineWords.join(' ');
+          const rawWidth = ctx.measureText(fullStr).width;
+          const lineScale = rawWidth > maxWidth ? maxWidth / rawWidth : 1;
+          const y = clamp(startY + lineIdx * lineHeight, ZONES.captionTop + 34, ZONES.captionBottom - 34);
+
+          let cursorX = ZONES.captionLeft;
+          lineWords.forEach((word) => {
+            const wordW = ctx.measureText(word).width * lineScale;
+            positionedWords.push({
+              word,
+              x: cursorX,
+              y,
+              w: wordW,
+              h: fontSize,
+              lineScale
+            });
+            cursorX += wordW + spaceWidth * lineScale;
+          });
+        });
+
+        // Deterministic word-by-word karaoke sweep synced to the 6.0s scene window
+        const sweepStart = 0.22;
+        const sweepEnd = 4.95;
+        const sweepProgress = clamp((sceneLocalT - sweepStart) / (sweepEnd - sweepStart), 0, 1);
+        const activeFloatIdx = sweepProgress * positionedWords.length;
+        const enterAlpha = easeOutCubic(clamp(sceneLocalT / 0.28, 0, 1));
+
+        ctx.globalAlpha = enterAlpha;
+
+        positionedWords.forEach((pw, idx) => {
+          const spokenFactor = clamp(activeFloatIdx - idx + 0.35, 0, 1);
+          const isCurrent = idx <= activeFloatIdx && activeFloatIdx < idx + 1.12;
+          const lift = isCurrent ? -4 * Math.sin(clamp(activeFloatIdx - idx, 0, 1) * Math.PI) : 0;
+
+          ctx.save();
+          ctx.translate(pw.x, pw.y + lift);
+          if (pw.lineScale < 1) {
+            ctx.scale(pw.lineScale, 1);
+          }
+
+          // Warm terracotta / amber editorial highlight pill behind active/spoken words
+          if (spokenFactor > 0.08) {
+            const padX = 11;
+            const padY = 6;
+            const boxW = pw.w / (pw.lineScale || 1) + padX * 2;
+            const boxH = pw.h + padY * 2;
+
+            ctx.save();
+            ctx.globalAlpha = (isCurrent ? 0.94 : 0.16) * spokenFactor * enterAlpha;
+            ctx.fillStyle = isCurrent ? PALETTE.terracotta : PALETTE.ochre;
+            roundRectPath(ctx, -padX, -boxH * 0.5, boxW, boxH, 12);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          if (isCurrent) {
+            ctx.fillStyle = PALETTE.cardWhite;
+          } else if (spokenFactor > 0.5) {
+            ctx.fillStyle = PALETTE.espresso;
+          } else {
+            ctx.fillStyle = 'rgba(115, 91, 76, 0.48)';
+          }
+
+          ctx.fillText(pw.word, 0, 0);
+          ctx.restore();
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 5. WARM ORANGE PILL BADGE & THREE SIDE-BY-SIDE 3D SMARTPHONE MOCKUPS
+      // =========================================================================
+
+      /**
+       * Floating Warm Terracotta-Orange Rounded Pill Badge at top of stage (y: 505..555px)
+       */
+      function drawTopStageOrangePill(scene, sceneLocalT, t) {
+        const enter = easeOutBack(clamp(sceneLocalT / 0.45, 0, 1));
+        const bob = Math.sin(t * 2.2) * 3;
+        const cx = 540;
+        const cy = 530 + bob;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(enter, enter);
+
+        ctx.font = '800 16px "JetBrains Mono", monospace';
+        const textW = ctx.measureText(scene.pillText).width;
+        const pillW = textW + 58;
+        const pillH = 44;
+
+        // Soft warm shadow
+        ctx.save();
+        ctx.shadowColor = 'rgba(200, 90, 50, 0.32)';
+        ctx.shadowBlur = 20;
+        ctx.shadowOffsetY = 8;
+
+        const pillGrad = ctx.createLinearGradient(-pillW / 2, 0, pillW / 2, 0);
+        pillGrad.addColorStop(0.0, PALETTE.burntOrange);
+        pillGrad.addColorStop(1.0, PALETTE.terracotta);
+
+        ctx.fillStyle = pillGrad;
+        roundRectPath(ctx, -pillW / 2, -pillH / 2, pillW, pillH, pillH / 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Crisp luminous rim
+        ctx.strokeStyle = 'rgba(255, 253, 249, 0.65)';
+        ctx.lineWidth = 1.5;
+        roundRectPath(ctx, -pillW / 2, -pillH / 2, pillW, pillH, pillH / 2);
+        ctx.stroke();
+
+        // Pulsing cream dot
+        const pulse = 0.7 + 0.3 * Math.sin(t * 6);
+        ctx.fillStyle = PALETTE.cardWhite;
+        ctx.globalAlpha = pulse;
+        ctx.beginPath();
+        ctx.arc(-pillW / 2 + 24, 0, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1.0;
+
+        ctx.fillStyle = PALETTE.cardWhite;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(scene.pillText, -pillW / 2 + 38, 0.5);
+
+        ctx.restore();
+      }
+
+      /**
+       * Helper to render a realistic 3D-extruded smartphone shell with espresso metallic bezel,
+       * dynamic island notch, and clipped screen interior callback.
+       */
+      function drawSmartphoneMockup(opts, drawScreenContent) {
+        const {
+          cx,
+          cy,
+          w,
+          h,
+          scale,
+          tiltAngle,
+          isHighlighted,
+          accentColor,
+          depthOffsetX
+        } = opts;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(tiltAngle);
+        ctx.scale(scale, scale);
+
+        const cornerR = 38;
+        const bezelPad = 11;
+
+        // 1. Soft Warm Editorial Ground & Ambient Elevation Shadow
+        ctx.save();
+        ctx.shadowColor = isHighlighted
+          ? 'rgba(43, 30, 22, 0.34)'
+          : 'rgba(43, 30, 22, 0.22)';
+        ctx.shadowBlur = isHighlighted ? 42 : 26;
+        ctx.shadowOffsetX = depthOffsetX * 1.4;
+        ctx.shadowOffsetY = isHighlighted ? 22 : 14;
+        ctx.fillStyle = PALETTE.espresso;
+        roundRectPath(ctx, -w / 2, -h / 2, w, h, cornerR);
+        ctx.fill();
+        ctx.restore();
+
+        // 2. 3D Metallic Side Chassis Extrusion Lip
+        ctx.fillStyle = '#5c4333';
+        roundRectPath(ctx, -w / 2 + depthOffsetX, -h / 2 + 4, w, h, cornerR);
+        ctx.fill();
+
+        // 3. Outer Espresso Hardware Bezel Frame
+        const bezelGrad = ctx.createLinearGradient(-w / 2, -h / 2, w / 2, h / 2);
+        bezelGrad.addColorStop(0.0, '#3a291f');
+        bezelGrad.addColorStop(0.5, PALETTE.espresso);
+        bezelGrad.addColorStop(1.0, '#1c130e');
+
+        ctx.fillStyle = bezelGrad;
+        roundRectPath(ctx, -w / 2, -h / 2, w, h, cornerR);
+        ctx.fill();
+
+        // Highlighted active rim glow
+        ctx.strokeStyle = isHighlighted ? accentColor : 'rgba(255, 253, 249, 0.28)';
+        ctx.lineWidth = isHighlighted ? 3 : 1.5;
+        roundRectPath(ctx, -w / 2, -h / 2, w, h, cornerR);
+        ctx.stroke();
+
+        // 4. Inner Screen Viewport Clip
+        const sx = -w / 2 + bezelPad;
+        const sy = -h / 2 + bezelPad;
+        const sw = w - bezelPad * 2;
+        const sh = h - bezelPad * 2;
+        const screenR = cornerR - 8;
+
+        ctx.save();
+        roundRectPath(ctx, sx, sy, sw, sh, screenR);
+        ctx.clip();
+
+        // Execute screen-specific animated UI renderer
+        drawScreenContent(sx, sy, sw, sh);
+
+        // 5. Dynamic Island Notch at top center of screen
+        const notchW = Math.min(76, sw * 0.34);
+        const notchH = 18;
+        ctx.fillStyle = '#120c09';
+        roundRectPath(ctx, -notchW / 2, sy + 10, notchW, notchH, 9);
+        ctx.fill();
+
+        // Tiny lens glint dot inside Dynamic Island
+        ctx.fillStyle = '#2d4a53';
+        ctx.beginPath();
+        ctx.arc(notchW * 0.24, sy + 19, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtle diagonal glass screen reflection sheen
+        const glassGrad = ctx.createLinearGradient(sx, sy, sx + sw, sy + sh * 0.75);
+        glassGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.14)');
+        glassGrad.addColorStop(0.45, 'rgba(255, 255, 255, 0.02)');
+        glassGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = glassGrad;
+        ctx.fillRect(sx, sy, sw, sh);
+
+        ctx.restore(); // end screen clip
+        ctx.restore();
+      }
+
+      /**
+       * LEFT PHONE SCREEN: COMMUTER APP UI
+       * Displays live route request, dynamic ETA countdown, walking-to-hub path & fare-lock pulse
+       */
+      function renderCommuterAppScreen(sx, sy, sw, sh, scene, sceneLocalT, t) {
+        // Warm off-white editorial app canvas
+        ctx.fillStyle = PALETTE.cardWhite;
+        ctx.fillRect(sx, sy, sw, sh);
+
+        // Top App Header Banner
+        ctx.fillStyle = PALETTE.cardWarm;
+        ctx.fillRect(sx, sy, sw, 82);
+
+        ctx.fillStyle = PALETTE.espresso;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        drawFittedText('RIDER APP', sx + 16, sy + 50, sw - 70, 14, '900');
+
+        // Live GPS pill
+        ctx.fillStyle = 'rgba(74, 124, 89, 0.18)';
+        roundRectPath(ctx, sx + sw - 64, sy + 40, 48, 20, 10);
+        ctx.fill();
+        ctx.fillStyle = PALETTE.sage;
+        ctx.textAlign = 'center';
+        drawFittedText('GPS', sx + sw - 40, sy + 50, 40, 11, '800', '"JetBrains Mono", monospace');
+
+        // Mini Walking-to-Hub Vector Route Card (sy + 94 .. sy + 275)
+        const mapX = sx + 14;
+        const mapY = sy + 94;
+        const mapW = sw - 28;
+        const mapH = 176;
+
+        ctx.fillStyle = '#efe7da';
+        roundRectPath(ctx, mapX, mapY, mapW, mapH, 16);
+        ctx.fill();
+
+        // Subtle street grid inside mini map
+        ctx.strokeStyle = 'rgba(43, 30, 22, 0.08)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(mapX + 20, mapY + 45);
+        ctx.lineTo(mapX + mapW - 20, mapY + 45);
+        ctx.moveTo(mapX + 20, mapY + 125);
+        ctx.lineTo(mapX + mapW - 20, mapY + 125);
+        ctx.moveTo(mapX + mapW * 0.45, mapY + 16);
+        ctx.lineTo(mapX + mapW * 0.45, mapY + mapH - 16);
+        ctx.stroke();
+
+        // Walking path from Rider Pin (bottom-left) to West Arch Hub (top-right)
+        const pStart = { x: mapX + 36, y: mapY + mapH - 36 };
+        const pMid = { x: mapX + mapW * 0.45, y: mapY + 85 };
+        const pEnd = { x: mapX + mapW - 36, y: mapY + 38 };
+
+        ctx.strokeStyle = PALETTE.burntOrange;
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([6, 5]);
+        ctx.lineDashOffset = -t * 18;
+        ctx.beginPath();
+        ctx.moveTo(pStart.x, pStart.y);
+        ctx.lineTo(pMid.x, pMid.y);
+        ctx.lineTo(pEnd.x, pEnd.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Rider origin dot
+        ctx.fillStyle = PALETTE.espresso;
+        ctx.beginPath();
+        ctx.arc(pStart.x, pStart.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Hub destination pulsing ring
+        const hubPulse = 8 + Math.sin(t * 5) * 3;
+        ctx.strokeStyle = PALETTE.terracotta;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(pEnd.x, pEnd.y, hubPulse, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = PALETTE.terracotta;
+        ctx.beginPath();
+        ctx.arc(pEnd.x, pEnd.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dynamic ETA Countdown Card (sy + 284 .. sy + 392)
+        const etaX = sx + 14;
+        const etaY = sy + 284;
+        const etaW = sw - 28;
+        const etaH = 106;
+
+        ctx.fillStyle = PALETTE.espresso;
+        roundRectPath(ctx, etaX, etaY, etaW, etaH, 16);
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.ochre;
+        ctx.textAlign = 'left';
+        drawFittedText('POD ARRIVAL ETA', etaX + 14, etaY + 22, etaW - 28, 11, '800', '"JetBrains Mono", monospace');
+
+        const curSec = Math.max(12, Math.round(scene.etaSeconds - sceneLocalT * 4.5));
+        const mins = Math.floor(curSec / 60);
+        const secs = curSec % 60;
+        const etaStr = `${mins}:${String(secs).padStart(2, '0')} MIN`;
+
+        ctx.fillStyle = PALETTE.cardWhite;
+        drawFittedText(etaStr, etaX + 14, etaY + 54, etaW - 28, 24, '900');
+
+        ctx.fillStyle = PALETTE.sageLight;
+        drawFittedText('STOP: WEST ARCH BAY 02', etaX + 14, etaY + 84, etaW - 28, 11, '700');
+
+        // Fare-Lock & Boarding Pass Pill Button at bottom (sy + 404 .. sy + 468)
+        const btnX = sx + 14;
+        const btnY = sy + 404;
+        const btnW = sw - 28;
+        const btnH = 54;
+
+        ctx.fillStyle = scene.id === 0 || scene.id === 3 ? PALETTE.burntOrange : PALETTE.sage;
+        roundRectPath(ctx, btnX, btnY, btnW, btnH, 14);
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.cardWhite;
+        ctx.textAlign = 'center';
+        const passText = scene.id === 3 ? '✓ BOARDING PASS READY' : '● FARE LOCKED · $2.50';
+        drawFittedText(passText, btnX + btnW / 2, btnY + btnH / 2, btnW - 18, 13, '800');
+      }
+
+      /**
+       * CENTER HERO PHONE SCREEN: 3D ISOMETRIC STREET GRID & SHUTTLE POD DISPATCH MAP
+       */
+      function renderCenterDispatchScreen(sx, sy, sw, sh, scene, sceneLocalT, t) {
+        // Dark espresso-slate map canvas for dramatic editorial contrast
+        const mapGrad = ctx.createLinearGradient(sx, sy, sx, sy + sh);
+        mapGrad.addColorStop(0.0, '#1d1510');
+        mapGrad.addColorStop(1.0, '#2b1f18');
+        ctx.fillStyle = mapGrad;
+        ctx.fillRect(sx, sy, sw, sh);
+
+        // Top HUD Header inside Center Phone
+        ctx.fillStyle = PALETTE.ochre;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        drawFittedText('DISPATCH GRID', sx + 18, sy + 52, sw - 90, 15, '900');
+
+        ctx.fillStyle = PALETTE.sageLight;
+        ctx.textAlign = 'right';
+        drawFittedText('LIVE 3D', sx + sw - 18, sy + 52, 70, 12, '800', '"JetBrains Mono", monospace');
+
+        // 3D Isometric Street Grid & Moving Shuttle Pods
+        const mapCenterX = sx + sw / 2;
+        const mapCenterY = sy + sh * 0.48;
+        const yaw = -0.68 + Math.sin(t * 0.45) * 0.08;
+        const pitch = 0.56;
+
+        // Draw 3D Isometric City Blocks & Terracotta Transit Corridors
+        ctx.save();
+        for (let gx = -2; gx <= 2; gx++) {
+          const p1 = projectIsoMap(gx, 0, -2.4, mapCenterX, mapCenterY, yaw, pitch, 38);
+          const p2 = projectIsoMap(gx, 0, 2.4, mapCenterX, mapCenterY, yaw, pitch, 38);
+          ctx.strokeStyle = gx === 0 ? PALETTE.terracotta : 'rgba(245, 239, 230, 0.16)';
+          ctx.lineWidth = gx === 0 ? 4.5 : 2;
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+        }
+        for (let gz = -2; gz <= 2; gz++) {
+          const p1 = projectIsoMap(-2.4, 0, gz, mapCenterX, mapCenterY, yaw, pitch, 38);
+          const p2 = projectIsoMap(2.4, 0, gz, mapCenterX, mapCenterY, yaw, pitch, 38);
+          ctx.strokeStyle = gz === 0 ? PALETTE.burntOrange : 'rgba(245, 239, 230, 0.16)';
+          ctx.lineWidth = gz === 0 ? 4.5 : 2;
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.stroke();
+        }
+
+        // Translucent 3D Architectural Block Volumes in quadrants
+        const blocks = [
+          { x: -1.1, z: -1.1, h: 0.55 },
+          { x: 1.1, z: -1.1, h: 0.72 },
+          { x: -1.1, z: 1.1, h: 0.48 },
+          { x: 1.1, z: 1.1, h: 0.62 }
+        ];
+        blocks.forEach((b) => {
+          const base = projectIsoMap(b.x, 0, b.z, mapCenterX, mapCenterY, yaw, pitch, 38);
+          const top = projectIsoMap(b.x, b.h, b.z, mapCenterX, mapCenterY, yaw, pitch, 38);
+          ctx.fillStyle = 'rgba(217, 155, 38, 0.16)';
+          ctx.beginPath();
+          ctx.arc(base.x, base.y, 18, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = 'rgba(255, 253, 249, 0.25)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(base.x, base.y);
+          ctx.lineTo(top.x, top.y);
+          ctx.stroke();
+
+          ctx.fillStyle = PALETTE.ochre;
+          ctx.beginPath();
+          ctx.arc(top.x, top.y, 4, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Commuter Demand Heatmap Ring at Hub Node (0, 0, 0)
+        const hubPt = projectIsoMap(0, 0.05, 0, mapCenterX, mapCenterY, yaw, pitch, 38);
+        const heatR = 22 + Math.sin(t * 4) * 6;
+        const heatGrad = ctx.createRadialGradient(hubPt.x, hubPt.y, 3, hubPt.x, hubPt.y, heatR);
+        heatGrad.addColorStop(0, 'rgba(229, 107, 56, 0.85)');
+        heatGrad.addColorStop(1, 'rgba(229, 107, 56, 0)');
+        ctx.fillStyle = heatGrad;
+        ctx.beginPath();
+        ctx.arc(hubPt.x, hubPt.y, heatR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 3 Animated Electric Shuttle Pods Gliding Along Corridors
+        const pods = [
+          { axis: 'x', lane: 0, speed: 0.42, offset: 0.1, color: PALETTE.sageLight },
+          { axis: 'z', lane: 0, speed: 0.36, offset: 0.45, color: PALETTE.ochre },
+          { axis: 'x', lane: 1, speed: -0.32, offset: 0.75, color: PALETTE.burntOrange }
+        ];
+        pods.forEach((pod) => {
+          const u = ((t * pod.speed + pod.offset) % 1 + 1) % 1;
+          const coord = lerp(-2.2, 2.2, u);
+          const px3 = pod.axis === 'x' ? coord : pod.lane;
+          const pz3 = pod.axis === 'z' ? coord : pod.lane;
+          const pt = projectIsoMap(px3, 0.1, pz3, mapCenterX, mapCenterY, yaw, pitch, 38);
+
+          ctx.save();
+          ctx.shadowColor = pod.color;
+          ctx.shadowBlur = 10;
+          ctx.fillStyle = pod.color;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 6.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        });
+        ctx.restore();
+
+        // Bottom Corridor Telemetry Card inside Center Phone
+        const cardX = sx + 16;
+        const cardY = sy + sh - 126;
+        const cardW = sw - 32;
+        const cardH = 108;
+
+        ctx.fillStyle = 'rgba(255, 253, 249, 0.95)';
+        roundRectPath(ctx, cardX, cardY, cardW, cardH, 18);
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.terracotta;
+        ctx.textAlign = 'left';
+        drawFittedText('ACTIVE CORRIDOR A-04', cardX + 14, cardY + 24, cardW - 28, 12, '800', '"JetBrains Mono", monospace');
+
+        ctx.fillStyle = PALETTE.espresso;
+        drawFittedText('18 Pods · 99.4% Sync', cardX + 14, cardY + 54, cardW - 28, 19, '900');
+
+        // Mini load bar
+        ctx.fillStyle = 'rgba(43, 30, 22, 0.1)';
+        roundRectPath(ctx, cardX + 14, cardY + 78, cardW - 28, 12, 6);
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.sage;
+        roundRectPath(ctx, cardX + 14, cardY + 78, (cardW - 28) * 0.88, 12, 6);
+        ctx.fill();
+      }
+
+      /**
+       * RIGHT PHONE SCREEN: HUB & CHARGER TELEMETRY UI
+       * Displays battery state-of-charge bars, bay docking slots, and solar grid load curve
+       */
+      function renderHubTelemetryScreen(sx, sy, sw, sh, scene, sceneLocalT, t) {
+        ctx.fillStyle = PALETTE.cardWhite;
+        ctx.fillRect(sx, sy, sw, sh);
+
+        // Top App Header Banner
+        ctx.fillStyle = PALETTE.cardWarm;
+        ctx.fillRect(sx, sy, sw, 82);
+
+        ctx.fillStyle = PALETTE.espresso;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        drawFittedText('HUB POWER', sx + 16, sy + 50, sw - 70, 14, '900');
+
+        ctx.fillStyle = PALETTE.sage;
+        ctx.textAlign = 'right';
+        drawFittedText('SOLAR', sx + sw - 16, sy + 50, 56, 11, '800', '"JetBrains Mono", monospace');
+
+        // 4 Inductive Bay State-of-Charge (SOC) Rows (sy + 96 .. sy + 296)
+        const bays = [
+          { name: 'BAY 01', soc: 0.96, status: 'READY', color: PALETTE.sage },
+          { name: 'BAY 02', soc: clamp(0.68 + Math.sin(t * 1.4) * 0.08, 0.5, 0.98), status: 'CHARGING', color: PALETTE.burntOrange },
+          { name: 'BAY 03', soc: 0.91, status: 'DOCKED', color: PALETTE.sage },
+          { name: 'BAY 04', soc: 0.84, status: 'BALANCED', color: PALETTE.ochre }
+        ];
+
+        bays.forEach((b, idx) => {
+          const by = sy + 96 + idx * 48;
+          const bx = sx + 14;
+          const bw = sw - 28;
+          const bh = 40;
+
+          ctx.fillStyle = PALETTE.cardWarm;
+          roundRectPath(ctx, bx, by, bw, bh, 11);
+          ctx.fill();
+
+          ctx.fillStyle = PALETTE.espresso;
+          ctx.textAlign = 'left';
+          drawFittedText(b.name, bx + 10, by + 14, 70, 11, '800', '"JetBrains Mono", monospace');
+
+          ctx.fillStyle = b.color;
+          ctx.textAlign = 'right';
+          drawFittedText(`${Math.round(b.soc * 100)}%`, bx + bw - 10, by + 14, 52, 11, '800', '"JetBrains Mono", monospace');
+
+          // SOC progress bar
+          ctx.fillStyle = 'rgba(43, 30, 22, 0.1)';
+          roundRectPath(ctx, bx + 10, by + 26, bw - 20, 7, 3.5);
+          ctx.fill();
+
+          ctx.fillStyle = b.color;
+          roundRectPath(ctx, bx + 10, by + 26, (bw - 20) * b.soc, 7, 3.5);
+          ctx.fill();
+        });
+
+        // Bottom Renewable Solar Grid Load Curve Card (sy + 300 .. sy + 462)
+        const chartX = sx + 14;
+        const chartY = sy + 300;
+        const chartW = sw - 28;
+        const chartH = 158;
+
+        ctx.fillStyle = PALETTE.espresso;
+        roundRectPath(ctx, chartX, chartY, chartW, chartH, 16);
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.sageLight;
+        ctx.textAlign = 'left';
+        drawFittedText('SOLAR MICROGRID LOAD', chartX + 14, chartY + 22, chartW - 28, 11, '800', '"JetBrains Mono", monospace');
+
+        ctx.fillStyle = PALETTE.cardWhite;
+        drawFittedText(`${Math.round(scene.solarLoad * 100)}% CLEAN OUTPUT`, chartX + 14, chartY + 46, chartW - 28, 17, '900');
+
+        // Smooth animated solar power sine-area curve
+        ctx.save();
+        roundRectPath(ctx, chartX + 10, chartY + 64, chartW - 20, chartH - 76, 10);
+        ctx.clip();
+
+        const plotL = chartX + 10;
+        const plotW = chartW - 20;
+        const plotB = chartY + chartH - 12;
+        const plotT = chartY + 68;
+
+        ctx.beginPath();
+        ctx.moveTo(plotL, plotB);
+        const steps = 32;
+        for (let s = 0; s <= steps; s++) {
+          const u = s / steps;
+          const px = plotL + u * plotW;
+          const wave = 0.55 + 0.25 * Math.sin(u * Math.PI * 2.5 - t * 2.4) + 0.12 * Math.cos(u * Math.PI * 4 + t * 1.6);
+          const py = lerp(plotB - 8, plotT + 8, clamp(wave, 0.15, 0.92));
+          ctx.lineTo(px, py);
+        }
+        ctx.lineTo(plotL + plotW, plotB);
+        ctx.closePath();
+
+        const areaGrad = ctx.createLinearGradient(0, plotT, 0, plotB);
+        areaGrad.addColorStop(0, 'rgba(108, 163, 125, 0.65)');
+        areaGrad.addColorStop(1, 'rgba(108, 163, 125, 0.05)');
+        ctx.fillStyle = areaGrad;
+        ctx.fill();
+
+        ctx.strokeStyle = PALETTE.sageLight;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      /**
+       * Renders the Three Side-by-Side 3D-Tilted Smartphone Mockup Frames,
+       * Animated Bezier Data-Sync Filaments & Architectural Callout Pointer
+       */
+      function drawMultiScreenShowcase(scene, sceneLocalT, t) {
+        const prevScene = SCENES[(scene.id + SCENES.length - 1) % SCENES.length];
+        const blend = easeInOutCubic(clamp(sceneLocalT / 0.85, 0, 1));
+
+        const lScale = lerp(prevScene.leftScale, scene.leftScale, blend);
+        const cScale = lerp(prevScene.centerScale, scene.centerScale, blend);
+        const rScale = lerp(prevScene.rightScale, scene.rightScale, blend);
+
+        const lTilt = lerp(prevScene.leftTilt, scene.leftTilt, blend);
+        const cTilt = lerp(prevScene.centerTilt, scene.centerTilt, blend);
+        const rTilt = lerp(prevScene.rightTilt, scene.rightTilt, blend);
+
+        const bobL = Math.sin(t * 1.9) * 6;
+        const bobC = Math.cos(t * 1.7) * 7;
+        const bobR = Math.sin(t * 2.1 + 1.2) * 6;
+
+        // Horizontal positions carefully arranged inside x: 115..965px
+        const leftPhone = {
+          cx: 268,
+          cy: 1035 + bobL,
+          w: 244,
+          h: 515,
+          scale: lScale,
+          tiltAngle: lTilt,
+          isHighlighted: scene.focusPhone === 0 || scene.focusPhone === 3,
+          accentColor: PALETTE.burntOrange,
+          depthOffsetX: -7
+        };
+
+        const rightPhone = {
+          cx: 812,
+          cy: 1035 + bobR,
+          w: 244,
+          h: 515,
+          scale: rScale,
+          tiltAngle: rTilt,
+          isHighlighted: scene.focusPhone === 2 || scene.focusPhone === 3,
+          accentColor: PALETTE.sage,
+          depthOffsetX: 7
+        };
+
+        const centerPhone = {
+          cx: 540,
+          cy: 1015 + bobC,
+          w: 274,
+          h: 575,
+          scale: cScale,
+          tiltAngle: cTilt,
+          isHighlighted: scene.focusPhone === 1 || scene.focusPhone === 3,
+          accentColor: PALETTE.terracotta,
+          depthOffsetX: 0
+        };
+
+        // 1. Render Left and Right Flanking Smartphones first (Z-depth layering)
+        drawSmartphoneMockup(leftPhone, (sx, sy, sw, sh) => {
+          renderCommuterAppScreen(sx, sy, sw, sh, scene, sceneLocalT, t);
+        });
+
+        drawSmartphoneMockup(rightPhone, (sx, sy, sw, sh) => {
+          renderHubTelemetryScreen(sx, sy, sw, sh, scene, sceneLocalT, t);
+        });
+
+        // 2. Animated Bezier Data-Sync Filaments & Glowing Pulse Packets between Screens
+        const arcLeftStart = { x: 375, y: 920 + bobL };
+        const arcLeftCtrl = { x: 404, y: 810 };
+        const arcLeftEnd = { x: 422, y: 895 + bobC };
+
+        const arcRightStart = { x: 658, y: 895 + bobC };
+        const arcRightCtrl = { x: 676, y: 810 };
+        const arcRightEnd = { x: 705, y: 920 + bobR };
+
+        ctx.save();
+        ctx.strokeStyle = PALETTE.terracotta;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 6]);
+        ctx.lineDashOffset = -t * 28;
+
+        ctx.beginPath();
+        ctx.moveTo(arcLeftStart.x, arcLeftStart.y);
+        ctx.quadraticCurveTo(arcLeftCtrl.x, arcLeftCtrl.y, arcLeftEnd.x, arcLeftEnd.y);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(arcRightStart.x, arcRightStart.y);
+        ctx.quadraticCurveTo(arcRightCtrl.x, arcRightCtrl.y, arcRightEnd.x, arcRightEnd.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Glowing pulse packets traveling along both sync filaments
+        const pkt1 = evalQuadBezier(arcLeftStart, arcLeftCtrl, arcLeftEnd, (t * 0.85) % 1);
+        ctx.fillStyle = PALETTE.burntOrange;
+        ctx.beginPath();
+        ctx.arc(pkt1.x, pkt1.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = PALETTE.cardWhite;
+        ctx.beginPath();
+        ctx.arc(pkt1.x, pkt1.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        const pkt2 = evalQuadBezier(arcRightStart, arcRightCtrl, arcRightEnd, ((t * 0.85) + 0.5) % 1);
+        ctx.fillStyle = PALETTE.sage;
+        ctx.beginPath();
+        ctx.arc(pkt2.x, pkt2.y, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = PALETTE.cardWhite;
+        ctx.beginPath();
+        ctx.arc(pkt2.x, pkt2.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 3. Render Elevated Center Hero Smartphone on top of Z-stack
+        drawSmartphoneMockup(centerPhone, (sx, sy, sw, sh) => {
+          renderCenterDispatchScreen(sx, sy, sw, sh, scene, sceneLocalT, t);
+        });
+
+        // 4. Crisp Architectural Leader Callout Badge clamped inside [x: 125..955, y: 575..710]
+        drawEditorialCallout(scene.callout, sceneLocalT);
+      }
+
+      function drawEditorialCallout(callout, sceneLocalT) {
+        if (!callout) return;
+        const anim = easeOutBack(clamp((sceneLocalT - 0.25) / 0.45, 0, 1));
+        if (anim <= 0.01) return;
+
+        ctx.save();
+        ctx.globalAlpha = clamp(anim, 0, 1);
+
+        ctx.font = '800 14px "JetBrains Mono", monospace';
+        const textW = ctx.measureText(callout.label).width;
+        const pillW = textW + 26;
+        const pillH = 34;
+
+        let pillX = callout.align === 'left' ? callout.toX : callout.toX - pillW;
+        let pillY = callout.toY - pillH / 2;
+
+        pillX = clamp(pillX, ZONES.stageLeft + 14, ZONES.stageRight - pillW - 14);
+        pillY = clamp(pillY, 572, 680);
+
+        const connectX = callout.align === 'left' ? pillX : pillX + pillW;
+        const connectY = pillY + pillH / 2;
+
+        // Crisp leader line from screen anchor to callout pill
+        ctx.strokeStyle = callout.color;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(callout.fromX, callout.fromY);
+        ctx.lineTo(connectX, connectY);
+        ctx.stroke();
+
+        // Target anchor ring
+        ctx.fillStyle = PALETTE.cardWhite;
+        ctx.beginPath();
+        ctx.arc(callout.fromX, callout.fromY, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = callout.color;
+        ctx.beginPath();
+        ctx.arc(callout.fromX, callout.fromY, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Warm off-white pill card with espresso border
+        ctx.fillStyle = PALETTE.cardWhite;
+        roundRectPath(ctx, pillX, pillY, pillW, pillH, 17);
+        ctx.fill();
+
+        ctx.strokeStyle = callout.color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = PALETTE.espresso;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(callout.label, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. WHITE ROUNDED EDITORIAL CAPTION BAR NEAR BOTTOM (y: 1525..1655px)
+      // =========================================================================
+      function drawWhiteEditorialCaptionBar(scene, sceneLocalT) {
+        const x = ZONES.captionBarLeft;
+        const y = ZONES.captionBarTop;
+        const w = ZONES.captionBarRight - ZONES.captionBarLeft; // 850px
+        const h = ZONES.captionBarBottom - ZONES.captionBarTop; // 130px
+
+        const enter = easeOutCubic(clamp(sceneLocalT / 0.35, 0, 1));
+
+        ctx.save();
+
+        // Soft warm editorial drop shadow
+        ctx.save();
+        ctx.shadowColor = 'rgba(43, 30, 22, 0.14)';
+        ctx.shadowBlur = 28;
+        ctx.shadowOffsetY = 12;
+        ctx.fillStyle = PALETTE.cardWhite;
+        roundRectPath(ctx, x, y, w, h, 26);
+        ctx.fill();
+        ctx.restore();
+
+        // Subtle espresso border
+        ctx.strokeStyle = 'rgba(43, 30, 22, 0.18)';
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, x, y, w, h, 26);
+        ctx.stroke();
+
+        ctx.globalAlpha = enter;
+
+        // Top row: Left Phase Tag Pill + Right Telemetry Readout
+        ctx.font = '800 13px "JetBrains Mono", monospace';
+        const tagW = ctx.measureText(scene.barTag).width + 34;
+        const tagH = 28;
+
+        ctx.fillStyle = 'rgba(200, 90, 50, 0.14)';
+        roundRectPath(ctx, x + 24, y + 18, tagW, tagH, 14);
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.terracotta;
+        ctx.beginPath();
+        ctx.arc(x + 38, y + 32, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(scene.barTag, x + 50, y + 32);
+
+        // Right metric readout
+        ctx.fillStyle = PALETTE.sage;
+        ctx.textAlign = 'right';
+        drawFittedText(scene.barMetric, x + w - 24, y + 32, w - tagW - 64, 14, '800', '"JetBrains Mono", monospace');
+
+        // Bottom row: Primary Editorial Takeaway Headline
+        ctx.fillStyle = PALETTE.espresso;
+        ctx.textAlign = 'left';
+        drawFittedText(scene.barHeadline, x + 24, y + 84, w - 48, 24, '800');
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. SUBTLE PAUSE INDICATOR (CANVAS-DRAWN, ZERO HTML BUTTONS)
+      // =========================================================================
+      function drawPausedOverlay() {
+        if (isPlaying) return;
+
+        ctx.save();
+        ctx.fillStyle = PALETTE.espresso;
+        roundRectPath(ctx, VIRTUAL_W / 2 - 155, 1730, 310, 54, 27);
+        ctx.fill();
+
+        ctx.strokeStyle = PALETTE.burntOrange;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.font = '800 19px Inter, -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.fillStyle = PALETTE.cardWhite;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED · TAP TO RESUME', VIRTUAL_W / 2, 1757);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. MASTER FRAME RENDERER & DETERMINISTIC ANIMATION LOOP
+      // =========================================================================
+      function getCurrentScene(t) {
+        const wrapped = ((t % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
+        const idx = Math.min(SCENES.length - 1, Math.floor(wrapped / SCENE_DURATION));
+        const scene = SCENES[idx];
+        return {
+          scene,
+          localT: wrapped - scene.start,
+          wrapped
+        };
+      }
+
+      function renderFrame(t) {
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const { scene, localT, wrapped } = getCurrentScene(t);
+
+        // 1. Warm cream-beige paper backdrop (#F5EFE6 to #EBE1D3) + drafting grid
+        drawWarmEditorialBackdrop(wrapped);
+
+        // 2. Faint architectural skyline silhouette anchored at bottom (y: 1665..1920px)
+        drawArchitecturalSkyline(wrapped);
+
+        // 3. Top terracotta-to-amber-to-espresso progress hairline (y: 0..4px)
+        drawTopProgressBar(wrapped);
+
+        // 4. Top Topic Name & Scene Header (y: 52..146px, x: 96..984px)
+        drawTopHeader(scene, localT);
+
+        // 5. Top Big-Font 2-Line Kinetic Karaoke Subtitles (y: 215..415px, x: 96..984px)
+        drawKaraokeSubtitles(scene, localT);
+
+        // 6. Floating Warm Terracotta-Orange Pill Badge (y: 505..555px)
+        drawTopStageOrangePill(scene, localT, wrapped);
+
+        // 7. Three Side-by-Side 3D-Tilted Smartphone Mockup Frames & Sync Filaments
+        drawMultiScreenShowcase(scene, localT, wrapped);
+
+        // 8. White Rounded Editorial Caption Bar near bottom (y: 1525..1655px, x: 115..965px)
+        drawWhiteEditorialCaptionBar(scene, localT);
+
+        // 9. Subtle pause indicator if paused
+        drawPausedOverlay();
+
+        ctx.restore();
+      }
+
+      function animate(timestamp) {
+        try {
+          if (lastTimestamp === null) {
+            lastTimestamp = timestamp;
+          }
+          const dt = Math.min(0.1, Math.max(0, (timestamp - lastTimestamp) / 1000));
+          lastTimestamp = timestamp;
+
+          if (isPlaying) {
+            simTime = (simTime + dt) % LOOP_DURATION;
+          }
+
+          renderFrame(simTime);
+        } catch (err) {
+          console.error('Animation loop error:', err);
+        }
+        requestAnimationFrame(animate);
+      }
+
+      window.onload = function () {
+        resizeCanvas();
+        renderFrame(0);
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>

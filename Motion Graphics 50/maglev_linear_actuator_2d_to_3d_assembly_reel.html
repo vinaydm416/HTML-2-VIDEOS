@@ -1,0 +1,1965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maglev Linear Actuator — 2D-to-3D Assembly Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #050811;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    #stage-wrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 42%, #131F3A 0%, #090E1A 60%, #04070E 100%);
+      overflow: hidden;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="reel-canvas" aria-label="Maglev Linear Actuator 2D-to-3D Assembly Motion Graphics Reel"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL 9:16 RESOLUTION & 24-SECOND SEAMLESS TIMELINE CONFIGURATION
+      // =========================================================================
+      const LOGICAL_WIDTH = 1080;
+      const LOGICAL_HEIGHT = 1920;
+      const DURATION = 24.0; // 4 scenes x 6.0s each
+
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // Playback state (zero <button> tags in DOM; tap/click canvas toggles silently)
+      let isPlaying = true;
+      let currentTime = 0.0;
+      let lastTimestamp = null;
+      let pauseToastAlpha = 0.0;
+
+      // Blueprint-Navy / Slate-Obsidian Backdrop + Multi-Hue Technical Palette
+      const PALETTE = {
+        bgTop: '#090E1A',
+        bgMid: '#0D1426',
+        bgBottom: '#10192E',
+        stageBg: 'rgba(11, 18, 34, 0.88)',
+        stageBorder: 'rgba(0, 229, 255, 0.22)',
+        gridLine: 'rgba(0, 229, 255, 0.08)',
+        gridMajor: 'rgba(0, 229, 255, 0.16)',
+        cyan: '#00E5FF',
+        cyanDeep: '#0284C7',
+        cyanSoft: 'rgba(0, 229, 255, 0.18)',
+        amber: '#FFB800',
+        amberBright: '#FFE066',
+        amberCopper: '#D97706',
+        coral: '#FF4D6D',
+        coralDark: '#BE123C',
+        cobalt: '#3B82F6',
+        cobaltDark: '#1D4ED8',
+        slateTop: '#334155',
+        slateFront: '#1E293B',
+        slateSide: '#0F172A',
+        emerald: '#10B981',
+        emeraldBright: '#34D399',
+        ivory: '#F8FAFC',
+        silver: '#CBD5E1',
+        mutedSlate: '#64748B',
+        inkDark: '#060A14'
+      };
+
+      // Downward-shifted 2D + 3D Assembly Stage Safe Zone (strictly y: 495–1650, x: 115–965)
+      const STAGE = {
+        x: 115,
+        y: 495,
+        w: 965 - 115, // 850px
+        h: 1650 - 495, // 1155px
+        radius: 28,
+        centerX: 540,
+        centerY: 1065
+      };
+
+      // Four 6-Second Synchronized Scenes with Dual 2-Line Karaoke Subtitles
+      const SCENES = [
+        {
+          id: 0,
+          start: 0.0,
+          end: 6.0,
+          headerLabel: 'Scene 01 · 2D Schematic Blueprint',
+          stageTag: 'ORTHO-CAD // REV 4.2 BLUEPRINT',
+          accent: PALETTE.cyan,
+          secondaryAccent: PALETTE.amber,
+          pillColor: PALETTE.amber,
+          callout: {
+            label: 'ORTHOGRAPHIC CAD PROFILE',
+            sub: 'Stator tooth pitch 24.0mm · Air gap 0.8mm',
+            accent: PALETTE.cyan
+          },
+          metricLabel: 'AIR GAP TOLERANCE',
+          metricValue: '0.80 mm',
+          metricSub: 'VECTOR TRACE · 100% VERIFIED',
+          phrases: [
+            {
+              start: 0.0,
+              end: 3.0,
+              lines: ['Flat orthographic blueprints map every', 'precision coil and rail tolerance']
+            },
+            {
+              start: 3.0,
+              end: 6.0,
+              lines: ['Vector paths trace the stator', 'before physical extrusion begins']
+            }
+          ]
+        },
+        {
+          id: 1,
+          start: 6.0,
+          end: 12.0,
+          headerLabel: 'Scene 02 · Z-Axis CAD Extrusion',
+          stageTag: 'PARAMETRIC EXTRUDE // +Z SOLIDIFY',
+          accent: PALETTE.amber,
+          secondaryAccent: PALETTE.cobalt,
+          pillColor: PALETTE.cyan,
+          callout: {
+            label: 'Z-AXIS SOLID EXTRUSION',
+            sub: '6061-T6 aluminum channel + 6 copper coils',
+            accent: PALETTE.amber
+          },
+          metricLabel: 'STATOR WINDINGS',
+          metricValue: '6 COILS',
+          metricSub: '3-PHASE LAMINATED CORE SLOTS',
+          phrases: [
+            {
+              start: 6.0,
+              end: 9.0,
+              lines: ['Flat 2D profiles extrude upward', 'into solid 3D aluminum rails']
+            },
+            {
+              start: 9.0,
+              end: 12.0,
+              lines: ['Copper stator windings wrap cleanly', 'around each laminated core tooth']
+            }
+          ]
+        },
+        {
+          id: 2,
+          start: 12.0,
+          end: 18.0,
+          headerLabel: 'Scene 03 · Magnetic Carriage Lock',
+          stageTag: 'HALBACH ARRAY // SUB-MICRON LOCK',
+          accent: PALETTE.emeraldBright,
+          secondaryAccent: PALETTE.coral,
+          pillColor: PALETTE.amber,
+          callout: {
+            label: 'LOCKED · 0.002mm',
+            sub: 'Halbach N-S array & ceramic guide shoes',
+            accent: PALETTE.emeraldBright
+          },
+          metricLabel: 'DATUM ALIGNMENT',
+          metricValue: '0.002 mm',
+          metricSub: '4X LOCKING PINS ENGAGED',
+          phrases: [
+            {
+              start: 12.0,
+              end: 15.0,
+              lines: ['Exploded Halbach magnet arrays snap', 'down onto the guideway bearings']
+            },
+            {
+              start: 15.0,
+              end: 18.0,
+              lines: ['Precision locking pins click shut', 'with zero mechanical contact friction']
+            }
+          ]
+        },
+        {
+          id: 3,
+          start: 18.0,
+          end: 24.0,
+          headerLabel: 'Scene 04 · Live Flux Propulsion',
+          stageTag: 'LORENTZ DRIVE // FRICTIONLESS THRUST',
+          accent: PALETTE.cyan,
+          secondaryAccent: PALETTE.coral,
+          pillColor: PALETTE.cyan,
+          callout: {
+            label: 'TRAVELING FLUX WAVE',
+            sub: '3-phase sinusoidal thrust · Zero contact',
+            accent: PALETTE.cyan
+          },
+          metricLabel: 'PEAK ACCELERATION',
+          metricValue: '14.8 G',
+          metricSub: 'FRICTIONLESS MAGLEV STROKE',
+          phrases: [
+            {
+              start: 18.0,
+              end: 21.0,
+              lines: ['Traveling electromagnetic waves propel', 'the carriage at peak acceleration']
+            },
+            {
+              start: 21.0,
+              end: 24.0,
+              lines: ['From flat 2D lines to', 'a unified frictionless 3D machine']
+            }
+          ]
+        }
+      ];
+
+      // =========================================================================
+      // 2. MATH, SPRING PHYSICS & COLOR UTILITIES
+      // =========================================================================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - c, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      }
+
+      function springValue(t, omega = 12, zeta = 0.70) {
+        if (t <= 0) return 0;
+        if (t >= 1) return 1;
+        const dampedFreq = omega * Math.sqrt(Math.max(0.05, 1 - zeta * zeta));
+        const envelope = Math.exp(-zeta * omega * t);
+        const osc = Math.cos(dampedFreq * t) + ((zeta * omega) / dampedFreq) * Math.sin(dampedFreq * t);
+        const settled = Math.exp(-zeta * omega);
+        return clamp((1 - envelope * osc) / (1 - settled * 0.92), 0, 1.12);
+      }
+
+      function hexToRgba(hex, alpha) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        const r = (num >> 16) & 255;
+        const g = (num >> 8) & 255;
+        const b = num & 255;
+        return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
+      }
+
+      // =========================================================================
+      // 3. RESPONSIVE 9:16 CANVAS SCALING & RETINA DPR HANDLING
+      // =========================================================================
+      let viewTransform = { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
+
+      function resizeCanvas() {
+        try {
+          const dpr = clamp(window.devicePixelRatio || 1, 1, 3);
+          const rect = canvas.getBoundingClientRect();
+          const cssW = Math.max(1, rect.width || window.innerWidth);
+          const cssH = Math.max(1, rect.height || window.innerHeight);
+
+          canvas.width = Math.round(cssW * dpr);
+          canvas.height = Math.round(cssH * dpr);
+
+          const scaleX = cssW / LOGICAL_WIDTH;
+          const scaleY = cssH / LOGICAL_HEIGHT;
+          const scale = Math.min(scaleX, scaleY);
+
+          const scaledW = LOGICAL_WIDTH * scale;
+          const scaledH = LOGICAL_HEIGHT * scale;
+
+          viewTransform = {
+            scale: scale * dpr,
+            offsetX: ((cssW - scaledW) * 0.5) * dpr,
+            offsetY: ((cssH - scaledH) * 0.5) * dpr,
+            dpr
+          };
+        } catch (err) {
+          viewTransform = { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas, { passive: true });
+      resizeCanvas();
+
+      // Full-canvas click/tap toggles pause/play cleanly (zero UI buttons)
+      canvas.addEventListener('click', function () {
+        isPlaying = !isPlaying;
+        pauseToastAlpha = 1.0;
+        if (isPlaying) {
+          lastTimestamp = null;
+        }
+      });
+
+      // =========================================================================
+      // 4. ROUNDED RECTANGLE & TYPOGRAPHY HELPERS
+      // =========================================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        const radius = Math.max(0, Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5));
+        c.beginPath();
+        c.moveTo(x + radius, y);
+        c.arcTo(x + w, y, x + w, y + h, radius);
+        c.arcTo(x + w, y + h, x, y + h, radius);
+        c.arcTo(x, y + h, x, y, radius);
+        c.arcTo(x, y, x + w, y, radius);
+        c.closePath();
+      }
+
+      function fillRoundRect(c, x, y, w, h, r, fillStyle) {
+        roundRectPath(c, x, y, w, h, r);
+        c.fillStyle = fillStyle;
+        c.fill();
+      }
+
+      function strokeRoundRect(c, x, y, w, h, r, strokeStyle, lineWidth = 1.5) {
+        roundRectPath(c, x, y, w, h, r);
+        c.strokeStyle = strokeStyle;
+        c.lineWidth = lineWidth;
+        c.stroke();
+      }
+
+      function drawFittedSingleLine(c, text, x, y, maxWidth, startSize, minSize, weight, family = 'Inter, sans-serif', color = PALETTE.ivory, align = 'left', baseline = 'top') {
+        let size = startSize;
+        c.textAlign = align;
+        c.textBaseline = baseline;
+        while (size > minSize) {
+          c.font = `${weight} ${size}px ${family}`;
+          if (c.measureText(text).width <= maxWidth) break;
+          size -= 1;
+        }
+        c.font = `${weight} ${size}px ${family}`;
+        c.fillStyle = color;
+        c.fillText(text, x, y);
+        return size;
+      }
+
+      // =========================================================================
+      // 5. TIMELINE STATE ENGINE (4 SCENES x 6.0s = 24.0s SEAMLESS LOOP)
+      // =========================================================================
+      function getTimelineState(t) {
+        const clampedT = clamp(t, 0, DURATION);
+        let sceneIndex = SCENES.findIndex((s) => clampedT >= s.start && clampedT < s.end);
+        if (sceneIndex === -1) sceneIndex = SCENES.length - 1;
+
+        const scene = SCENES[sceneIndex];
+        const sceneDuration = scene.end - scene.start;
+        const sceneElapsed = clampedT - scene.start;
+        const sceneProgress = clamp(sceneElapsed / sceneDuration, 0, 1);
+
+        const transitionBlend = sceneIndex === 0
+          ? easeOutCubic(clamp(sceneElapsed / 0.72, 0, 1))
+          : easeInOutCubic(clamp(sceneElapsed / 0.62, 0, 1));
+
+        // Active 2-line karaoke phrase inside current scene
+        let activePhrase = scene.phrases[0];
+        for (let i = 0; i < scene.phrases.length; i++) {
+          const p = scene.phrases[i];
+          if (clampedT >= p.start && clampedT <= p.end + 0.0001) {
+            activePhrase = p;
+            break;
+          }
+        }
+
+        const line0Words = activePhrase.lines[0].split(/\s+/).filter(Boolean);
+        const line1Words = activePhrase.lines[1].split(/\s+/).filter(Boolean);
+        const totalWords = line0Words.length + line1Words.length;
+
+        const phraseDur = Math.max(0.25, activePhrase.end - activePhrase.start);
+        const sweepT = clamp((clampedT - activePhrase.start - 0.08) / (phraseDur - 0.28), 0, 0.9999);
+        const globalWordFloat = sweepT * totalWords;
+        const activeWordGlobalIndex = Math.min(totalWords - 1, Math.floor(globalWordFloat));
+        const activeWordLocalT = clamp(globalWordFloat - activeWordGlobalIndex, 0, 1);
+
+        return {
+          time: clampedT,
+          progress: clampedT / DURATION,
+          sceneIndex,
+          scene,
+          sceneElapsed,
+          sceneProgress,
+          transitionBlend,
+          line0Words,
+          line1Words,
+          totalWords,
+          activeWordGlobalIndex,
+          activeWordLocalT
+        };
+      }
+
+      // =========================================================================
+      // 6. BLUEPRINT-NAVY BACKDROP, TOP PROGRESS BAR & HEADER ZONES
+      // =========================================================================
+      function drawBlueprintBackdrop(c, state) {
+        const bgGrad = c.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+        bgGrad.addColorStop(0.0, PALETTE.bgTop);
+        bgGrad.addColorStop(0.5, PALETTE.bgMid);
+        bgGrad.addColorStop(1.0, PALETTE.bgBottom);
+        c.fillStyle = bgGrad;
+        c.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // Soft radial illumination behind the downward-shifted 2D+3D stage
+        const glowX = 540 + Math.sin(state.time * 0.45) * 34;
+        const glowY = 1065;
+        const radial = c.createRadialGradient(glowX, glowY, 40, glowX, glowY, 560);
+        radial.addColorStop(0.0, hexToRgba(state.scene.accent, 0.14));
+        radial.addColorStop(0.55, hexToRgba(state.scene.secondaryAccent, 0.06));
+        radial.addColorStop(1.0, 'rgba(9, 14, 26, 0)');
+        c.fillStyle = radial;
+        c.fillRect(0, 440, LOGICAL_WIDTH, 1340);
+
+        // Subtle outer blueprint drafting grid ticks
+        c.save();
+        c.strokeStyle = 'rgba(0, 229, 255, 0.06)';
+        c.lineWidth = 1;
+        const step = 48;
+        for (let gx = 96; gx <= 984; gx += step) {
+          c.beginPath();
+          c.moveTo(gx, 468);
+          c.lineTo(gx, 1675);
+          c.stroke();
+        }
+        for (let gy = 480; gy <= 1670; gy += step) {
+          c.beginPath();
+          c.moveTo(96, gy);
+          c.lineTo(984, gy);
+          c.stroke();
+        }
+        c.restore();
+      }
+
+      function drawTopProgressBar(c, state) {
+        // y = 0 to 4px full width
+        c.fillStyle = 'rgba(248, 250, 252, 0.08)';
+        c.fillRect(0, 0, LOGICAL_WIDTH, 4);
+
+        const activeW = Math.max(0, LOGICAL_WIDTH * state.progress);
+        if (activeW > 0) {
+          const grad = c.createLinearGradient(0, 0, LOGICAL_WIDTH, 0);
+          grad.addColorStop(0.00, PALETTE.cyan);
+          grad.addColorStop(0.35, PALETTE.amber);
+          grad.addColorStop(0.70, PALETTE.emeraldBright);
+          grad.addColorStop(1.00, PALETTE.coral);
+
+          c.fillStyle = grad;
+          c.fillRect(0, 0, activeW, 4);
+
+          c.save();
+          c.shadowColor = state.scene.accent;
+          c.shadowBlur = 12;
+          c.fillStyle = PALETTE.ivory;
+          c.beginPath();
+          c.arc(activeW, 2, 3.2, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+        }
+      }
+
+      function drawHeaderZone(c, state) {
+        const leftX = 96;
+        const maxTextW = 984 - 96; // 888px safe width
+        const enterSpring = springValue(state.transitionBlend, 12, 0.78);
+
+        c.save();
+
+        // Line 1 (y: 52–98px): Bold geometric display title "MAGLEV LINEAR ACTUATOR"
+        drawFittedSingleLine(
+          c,
+          'MAGLEV LINEAR ACTUATOR',
+          leftX,
+          52,
+          maxTextW,
+          42,
+          28,
+          900,
+          'Inter, sans-serif',
+          PALETTE.ivory,
+          'left',
+          'top'
+        );
+
+        // Line 2 (y: 106–146px): Clean simple scene indicator line
+        const slideY = (1 - enterSpring) * 7;
+        c.globalAlpha = clamp(enterSpring * 1.15, 0, 1);
+
+        fillRoundRect(c, leftX, 113 + slideY, 8, 22, 4, state.scene.accent);
+
+        drawFittedSingleLine(
+          c,
+          state.scene.headerLabel,
+          leftX + 18,
+          106 + slideY,
+          maxTextW - 18,
+          28,
+          20,
+          600,
+          'Inter, sans-serif',
+          PALETTE.silver,
+          'left',
+          'top'
+        );
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 7. TOP 2-LINE BIG-FONT KINETIC KARAOKE SUBTITLE ZONE (y: 215–415px)
+      // =========================================================================
+      function drawKineticKaraokeSubtitles(c, state) {
+        const zoneX = 96;
+        const zoneMaxW = 984 - 96; // 888px
+        const zoneTop = 215;
+        const zoneBottom = 415; // 200px tall zone; strictly <= 2 lines
+
+        const linesData = [state.line0Words, state.line1Words].filter((arr) => arr.length > 0);
+        if (linesData.length === 0) return;
+
+        // Auto-fit font size inside [44px..52px] (stepping down only if needed so every line <= 888px)
+        let fontSize = 48;
+        while (fontSize > 34) {
+          c.font = `800 ${fontSize}px Inter, sans-serif`;
+          const spaceW = c.measureText(' ').width;
+          let fitsAll = true;
+          for (let l = 0; l < linesData.length; l++) {
+            const words = linesData[l];
+            let lineW = 0;
+            for (let w = 0; w < words.length; w++) {
+              lineW += c.measureText(words[w]).width + (w > 0 ? spaceW : 0);
+            }
+            if (lineW > zoneMaxW - 28) {
+              fitsAll = false;
+              break;
+            }
+          }
+          if (fitsAll) break;
+          fontSize -= 2;
+        }
+
+        const lineHeight = Math.round(fontSize * 1.40);
+        const totalBlockH = linesData.length * lineHeight;
+        const startY = zoneTop + Math.round((zoneBottom - zoneTop - totalBlockH) * 0.5);
+
+        c.save();
+        c.font = `800 ${fontSize}px Inter, sans-serif`;
+        c.textBaseline = 'middle';
+        c.textAlign = 'left';
+        const spaceW = c.measureText(' ').width;
+
+        let globalWordIdx = 0;
+
+        for (let l = 0; l < linesData.length; l++) {
+          const words = linesData[l];
+          const wordWidths = words.map((w) => c.measureText(w).width);
+          let cursorX = zoneX;
+          const lineCenterY = startY + l * lineHeight + lineHeight * 0.5;
+
+          for (let w = 0; w < words.length; w++) {
+            const word = words[w];
+            const wordW = wordWidths[w];
+            const isActive = globalWordIdx === state.activeWordGlobalIndex;
+            const isPast = globalWordIdx < state.activeWordGlobalIndex;
+
+            const pop = isActive ? springValue(clamp(state.activeWordLocalT * 2.5, 0, 1), 15, 0.65) : 0;
+            const scale = isActive ? 1 + 0.05 * pop : 1;
+
+            if (isActive) {
+              const padX = Math.round(fontSize * 0.24);
+              const padY = Math.round(fontSize * 0.14);
+              const pillW = wordW + padX * 2;
+              const pillH = fontSize + padY * 2;
+              const pillX = cursorX - padX;
+              const pillY = lineCenterY - pillH * 0.5;
+              const pillR = Math.round(pillH * 0.34);
+
+              c.save();
+              c.shadowColor = hexToRgba(state.scene.pillColor, 0.44);
+              c.shadowBlur = 18;
+              fillRoundRect(c, pillX, pillY, pillW, pillH, pillR, state.scene.pillColor);
+              c.restore();
+            }
+
+            c.save();
+            const wordCenterX = cursorX + wordW * 0.5;
+            c.translate(wordCenterX, lineCenterY);
+            c.scale(scale, scale);
+
+            if (isActive) {
+              c.fillStyle = PALETTE.inkDark; // Crisp dark ink on vivid amber/cyan pill
+            } else if (isPast) {
+              c.fillStyle = PALETTE.ivory;
+            } else {
+              c.fillStyle = 'rgba(203, 213, 225, 0.48)';
+            }
+
+            c.fillText(word, -wordW * 0.5, 0);
+            c.restore();
+
+            cursorX += wordW + spaceW;
+            globalWordIdx += 1;
+          }
+        }
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 8. TRUE 3D PROJECTION & PAINTER'S-ALGORITHM DEPTH-SORTING ENGINE
+      // =========================================================================
+      function createCameraProjector(yaw, pitch, cx, cy, scale = 1.0) {
+        const cosY = Math.cos(yaw);
+        const sinY = Math.sin(yaw);
+        const cosP = Math.cos(pitch);
+        const sinP = Math.sin(pitch);
+
+        return function project(lx, ly, lz) {
+          // Rotate around Y (yaw)
+          const x1 = lx * cosY + lz * sinY;
+          const z1 = -lx * sinY + lz * cosY;
+
+          // Rotate around X (pitch)
+          const y2 = ly * cosP - z1 * sinP;
+          const z2 = ly * sinP + z1 * cosP;
+
+          // Gentle orthographic-perspective hybrid so 3D extrusion reads crisply without edge distortion
+          const fov = 1400;
+          const persp = fov / (fov + z2);
+
+          return {
+            x: cx + x1 * scale * persp,
+            y: cy - y2 * scale * persp,
+            z: z2,
+            scale: persp
+          };
+        };
+      }
+
+      // Builds 6 depth-sortable faces for any 3D box (center cx,cy,cz; size sx,sy,sz)
+      function buildBoxFaces(project, cx, cy, cz, sx, sy, sz, colors, opts = {}) {
+        const hx = sx * 0.5;
+        const hy = sy * 0.5;
+        const hz = sz * 0.5;
+
+        const v = {
+          p000: project(cx - hx, cy - hy, cz - hz),
+          p100: project(cx + hx, cy - hy, cz - hz),
+          p110: project(cx + hx, cy + hy, cz - hz),
+          p010: project(cx - hx, cy + hy, cz - hz),
+          p001: project(cx - hx, cy - hy, cz + hz),
+          p101: project(cx + hx, cy - hy, cz + hz),
+          p111: project(cx + hx, cy + hy, cz + hz),
+          p011: project(cx - hx, cy + hy, cz + hz)
+        };
+
+        const rawFaces = [
+          { name: 'bottom', pts: [v.p000, v.p100, v.p101, v.p001], fill: colors.bottom || colors.side },
+          { name: 'back', pts: [v.p000, v.p010, v.p110, v.p100], fill: colors.back || colors.side },
+          { name: 'left', pts: [v.p000, v.p001, v.p011, v.p010], fill: colors.left || colors.side },
+          { name: 'right', pts: [v.p100, v.p110, v.p111, v.p101], fill: colors.right || colors.side },
+          { name: 'front', pts: [v.p001, v.p101, v.p111, v.p011], fill: colors.front || colors.side },
+          { name: 'top', pts: [v.p010, v.p011, v.p111, v.p110], fill: colors.top }
+        ];
+
+        const hidden = new Set(opts.hideFaces || []);
+        const out = [];
+
+        rawFaces.forEach((f) => {
+          if (hidden.has(f.name)) return;
+          const avgZ = (f.pts[0].z + f.pts[1].z + f.pts[2].z + f.pts[3].z) * 0.25;
+          out.push({
+            pts: f.pts,
+            avgZ,
+            fill: f.fill,
+            stroke: opts.stroke || 'rgba(15, 23, 42, 0.55)',
+            lineWidth: opts.lineWidth || 1.4,
+            alpha: opts.alpha !== undefined ? opts.alpha : 1.0,
+            glow: opts.glow || null
+          });
+        });
+
+        return out;
+      }
+
+      function renderSortedFaces(c, faceList) {
+        // Painter's algorithm: sort furthest (largest +z) to nearest (smallest z)
+        faceList.sort((a, b) => b.avgZ - a.avgZ);
+
+        faceList.forEach((f) => {
+          c.save();
+          if (f.alpha < 1) c.globalAlpha = f.alpha;
+
+          c.beginPath();
+          c.moveTo(f.pts[0].x, f.pts[0].y);
+          for (let i = 1; i < f.pts.length; i++) {
+            c.lineTo(f.pts[i].x, f.pts[i].y);
+          }
+          c.closePath();
+
+          if (f.glow) {
+            c.shadowColor = f.glow;
+            c.shadowBlur = 16;
+          }
+
+          if (f.fill && f.fill !== 'none') {
+            c.fillStyle = f.fill;
+            c.fill();
+          }
+
+          if (f.stroke && f.stroke !== 'none') {
+            c.shadowBlur = 0;
+            c.strokeStyle = f.stroke;
+            c.lineWidth = f.lineWidth;
+            c.lineJoin = 'round';
+            c.stroke();
+          }
+
+          c.restore();
+        });
+      }
+
+      // =========================================================================
+      // 9. DOWNWARD-SHIFTED 2D + 3D ASSEMBLY STAGE (y: 495–1650px, x: 115–965px)
+      // =========================================================================
+      function drawAssemblyStage(c, state) {
+        c.save();
+
+        // Outer translucent dark blueprint stage enclosure
+        fillRoundRect(c, STAGE.x, STAGE.y, STAGE.w, STAGE.h, STAGE.radius, PALETTE.stageBg);
+        strokeRoundRect(c, STAGE.x, STAGE.y, STAGE.w, STAGE.h, STAGE.radius, PALETTE.stageBorder, 1.5);
+
+        // Clip strictly inside stage bounds so zero vertices or rays ever escape
+        roundRectPath(c, STAGE.x, STAGE.y, STAGE.w, STAGE.h, STAGE.radius);
+        c.clip();
+
+        // Top technical status bar inside stage
+        drawStageTopStatusBar(c, state);
+
+        // Render Scene-Specific 2D Blueprint / 3D Extrusion / Exploded Snap / Live Flux Propulsion
+        if (state.sceneIndex === 0) {
+          drawScene01BlueprintDrafting(c, state);
+        } else {
+          drawScenes02To04Assembly3D(c, state);
+        }
+
+        // Bottom Telemetry & Callout Deck inside Stage (y: 1475–1624px)
+        drawStageBottomDeck(c, state);
+
+        c.restore();
+      }
+
+      function drawStageTopStatusBar(c, state) {
+        const barH = 54;
+        c.fillStyle = 'rgba(0, 229, 255, 0.04)';
+        c.fillRect(STAGE.x, STAGE.y, STAGE.w, barH);
+
+        c.strokeStyle = 'rgba(0, 229, 255, 0.16)';
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(STAGE.x, STAGE.y + barH);
+        c.lineTo(STAGE.x + STAGE.w, STAGE.y + barH);
+        c.stroke();
+
+        const pulse = 0.75 + 0.25 * Math.sin(state.time * 4.5);
+        c.fillStyle = state.scene.accent;
+        c.beginPath();
+        c.arc(STAGE.x + 28, STAGE.y + barH * 0.5, 5 * pulse, 0, Math.PI * 2);
+        c.fill();
+
+        drawFittedSingleLine(
+          c,
+          state.scene.stageTag,
+          STAGE.x + 44,
+          STAGE.y + barH * 0.5 + 0.5,
+          STAGE.w - 250,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.silver,
+          'left',
+          'middle'
+        );
+
+        const modeBadge = state.sceneIndex === 0 ? 'MODE: 2D ORTHO' : 'MODE: 3D CAD';
+        drawFittedSingleLine(
+          c,
+          modeBadge,
+          STAGE.x + STAGE.w - 26,
+          STAGE.y + barH * 0.5 + 0.5,
+          190,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.cyan,
+          'right',
+          'middle'
+        );
+      }
+
+      // =========================================================================
+      // 10. SCENE 01: ANIMATED 2D ORTHOGRAPHIC CAD BLUEPRINT DRAFTING (0–6s)
+      // =========================================================================
+      function drawScene01BlueprintDrafting(c, state) {
+        const sp = state.sceneProgress;
+        const t = state.time;
+
+        // Blueprint sheet bounds strictly inside stage (x: 155..925, y: 580..1445)
+        const bx = STAGE.x + 40;
+        const by = STAGE.y + 85;
+        const bw = STAGE.w - 80; // 770px
+        const bh = 860;
+
+        // At the end of Scene 01 (sp > 0.85), subtly lift & prepare blueprint for Scene 02 tilt
+        const preTilt = easeInOutCubic(clamp((sp - 0.85) / 0.15, 0, 1));
+
+        c.save();
+        c.translate(bx + bw * 0.5, by + bh * 0.5);
+        c.scale(1 - preTilt * 0.04, 1 - preTilt * 0.08);
+        c.translate(-(bx + bw * 0.5), -(by + bh * 0.5));
+
+        // Blueprint sheet background & CAD border
+        fillRoundRect(c, bx, by, bw, bh, 18, 'rgba(8, 22, 46, 0.92)');
+        strokeRoundRect(c, bx, by, bw, bh, 18, 'rgba(0, 229, 255, 0.42)', 1.8);
+
+        // Fine 24px orthographic drafting grid inside blueprint sheet
+        c.save();
+        roundRectPath(c, bx, by, bw, bh, 18);
+        c.clip();
+
+        c.strokeStyle = PALETTE.gridLine;
+        c.lineWidth = 1;
+        const step = 24;
+        for (let gx = bx + step; gx < bx + bw; gx += step) {
+          c.beginPath();
+          c.moveTo(gx, by);
+          c.lineTo(gx, by + bh);
+          c.stroke();
+        }
+        for (let gy = by + step; gy < by + bh; gy += step) {
+          c.beginPath();
+          c.moveTo(bx, gy);
+          c.lineTo(bx + bw, gy);
+          c.stroke();
+        }
+
+        // Corner registration crosshairs
+        const regPad = 18;
+        const regLen = 14;
+        c.strokeStyle = PALETTE.cyan;
+        c.lineWidth = 2;
+        [
+          [bx + regPad, by + regPad, 1, 1],
+          [bx + bw - regPad, by + regPad, -1, 1],
+          [bx + regPad, by + bh - regPad, 1, -1],
+          [bx + bw - regPad, by + bh - regPad, -1, -1]
+        ].forEach(([cx, cy, dx, dy]) => {
+          c.beginPath();
+          c.moveTo(cx + dx * regLen, cy);
+          c.lineTo(cx, cy);
+          c.lineTo(cx, cy + dy * regLen);
+          c.stroke();
+        });
+
+        // -----------------------------------------------------------------------
+        // VIEW A: TOP ORTHOGRAPHIC VIEW — Linear Stator Track & 6 Copper Coil Slots
+        // -----------------------------------------------------------------------
+        const drawA = easeOutCubic(clamp(sp / 0.48, 0, 1));
+        const trackX = bx + 85;
+        const trackY = by + 135;
+        const trackW = bw - 170; // 600px
+        const trackH = 190;
+
+        drawFittedSingleLine(
+          c,
+          'VIEW A // TOP ORTHOGRAPHIC STATOR TRACK',
+          trackX,
+          trackY - 32,
+          trackW,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.cyan,
+          'left',
+          'top'
+        );
+
+        // Outer stator rail profile animated stroke
+        c.save();
+        c.strokeStyle = PALETTE.cyan;
+        c.lineWidth = 2.6;
+        c.setLineDash([trackW * 2 + trackH * 2]);
+        c.lineDashOffset = (1 - drawA) * (trackW * 2 + trackH * 2);
+        c.strokeRect(trackX, trackY, trackW, trackH);
+        c.setLineDash([]);
+
+        // Inner guideway rails (top & bottom flanges)
+        if (drawA > 0.25) {
+          const innerAlpha = clamp((drawA - 0.25) / 0.4, 0, 1);
+          c.strokeStyle = hexToRgba(PALETTE.cobalt, 0.85 * innerAlpha);
+          c.lineWidth = 2;
+          c.beginPath();
+          c.moveTo(trackX, trackY + 26);
+          c.lineTo(trackX + trackW * innerAlpha, trackY + 26);
+          c.moveTo(trackX, trackY + trackH - 26);
+          c.lineTo(trackX + trackW * innerAlpha, trackY + trackH - 26);
+          c.stroke();
+        }
+
+        // 6 Laminated Core Teeth & Copper Stator Coil Slots
+        const coilCount = 6;
+        const slotGap = 16;
+        const slotAreaW = trackW - 48;
+        const slotW = (slotAreaW - slotGap * (coilCount - 1)) / coilCount;
+        const slotH = trackH - 72;
+
+        for (let i = 0; i < coilCount; i++) {
+          const slotT = clamp((drawA - 0.2 - i * 0.08) / 0.35, 0, 1);
+          if (slotT <= 0) continue;
+
+          const sx = trackX + 24 + i * (slotW + slotGap);
+          const sy = trackY + 36;
+
+          c.fillStyle = hexToRgba(PALETTE.amber, 0.14 * slotT);
+          c.strokeStyle = hexToRgba(PALETTE.amber, 0.88 * slotT);
+          c.lineWidth = 2;
+          c.fillRect(sx, sy, slotW, slotH * slotT);
+          c.strokeRect(sx, sy, slotW, slotH * slotT);
+
+          // Diagonal winding hatch lines inside copper slot
+          if (slotT > 0.7) {
+            c.strokeStyle = hexToRgba(PALETTE.amberBright, 0.45);
+            c.lineWidth = 1.2;
+            c.beginPath();
+            c.moveTo(sx + 6, sy + 8);
+            c.lineTo(sx + slotW - 6, sy + slotH - 8);
+            c.moveTo(sx + slotW - 6, sy + 8);
+            c.lineTo(sx + 6, sy + slotH - 8);
+            c.stroke();
+          }
+        }
+
+        // Animated Drafting Pen Cursor tracing active vector corner
+        if (drawA < 0.98) {
+          const penX = trackX + trackW * drawA;
+          const penY = trackY + (drawA < 0.5 ? 0 : trackH);
+          c.shadowColor = PALETTE.cyan;
+          c.shadowBlur = 14;
+          c.fillStyle = PALETTE.ivory;
+          c.beginPath();
+          c.arc(penX, penY, 5, 0, Math.PI * 2);
+          c.fill();
+          c.shadowBlur = 0;
+        }
+        c.restore();
+
+        // Dimension Callout 1: "PITCH 24.0mm" above View A
+        const dim1T = easeOutCubic(clamp((sp - 0.28) / 0.30, 0, 1));
+        if (dim1T > 0.02) {
+          const p1X = trackX + 24 + slotW * 0.5;
+          const p2X = p1X + slotW + slotGap;
+          const dimY = trackY - 10;
+          drawCadDimensionLine(c, p1X, dimY, p2X, dimY, 'PITCH 24.0mm', PALETTE.amber, dim1T);
+        }
+
+        // -----------------------------------------------------------------------
+        // VIEW B: SIDE CROSS-SECTION — Levitating Halbach Carriage & 0.8mm Air Gap
+        // -----------------------------------------------------------------------
+        const drawB = easeOutCubic(clamp((sp - 0.32) / 0.52, 0, 1));
+        const secX = bx + 85;
+        const secY = by + 485;
+        const secW = bw - 170;
+
+        if (drawB > 0.01) {
+          c.save();
+          c.globalAlpha = drawB;
+
+          drawFittedSingleLine(
+            c,
+            'VIEW B // CROSS-SECTION & HALBACH CARRIAGE',
+            secX,
+            secY - 34,
+            secW,
+            13,
+            10,
+            700,
+            '"JetBrains Mono", monospace',
+            PALETTE.cyan,
+            'left',
+            'top'
+          );
+
+          // Lower Stator Base Cross-Section
+          const baseY = secY + 125;
+          const baseH = 54;
+          c.fillStyle = 'rgba(59, 130, 246, 0.14)';
+          c.strokeStyle = PALETTE.cobalt;
+          c.lineWidth = 2.2;
+          c.fillRect(secX, baseY, secW, baseH);
+          c.strokeRect(secX, baseY, secW, baseH);
+
+          // Copper Coil Cross-Section Blocks embedded in Stator Base
+          for (let i = 0; i < 6; i++) {
+            const cx = secX + 32 + i * 92;
+            c.fillStyle = hexToRgba(PALETTE.amber, 0.28);
+            c.strokeStyle = PALETTE.amber;
+            c.lineWidth = 1.8;
+            c.fillRect(cx, baseY - 16, 68, 30);
+            c.strokeRect(cx, baseY - 16, 68, 30);
+          }
+
+          // Levitating Carriage Cross-Section suspended 26px above stator coils
+          const hoverY = Math.sin(t * 3.2) * 3;
+          const carX = secX + 130;
+          const carW = 340;
+          const carY = baseY - 96 + hoverY;
+          const carH = 44;
+
+          c.fillStyle = 'rgba(0, 229, 255, 0.14)';
+          c.strokeStyle = PALETTE.cyan;
+          c.lineWidth = 2.4;
+          c.fillRect(carX, carY, carW, carH);
+          c.strokeRect(carX, carY, carW, carH);
+
+          // Alternating Coral (N) and Cobalt (S) Halbach Permanent Magnets under Carriage
+          const magCount = 5;
+          const magW = (carW - 36) / magCount;
+          for (let m = 0; m < magCount; m++) {
+            const mx = carX + 18 + m * magW;
+            const isNorth = m % 2 === 0;
+            const col = isNorth ? PALETTE.coral : PALETTE.cobalt;
+            c.fillStyle = hexToRgba(col, 0.34);
+            c.strokeStyle = col;
+            c.lineWidth = 1.8;
+            c.fillRect(mx + 2, carY + carH, magW - 4, 24);
+            c.strokeRect(mx + 2, carY + carH, magW - 4, 24);
+
+            drawFittedSingleLine(
+              c,
+              isNorth ? 'N' : 'S',
+              mx + magW * 0.5,
+              carY + carH + 12,
+              magW,
+              12,
+              10,
+              800,
+              '"JetBrains Mono", monospace',
+              PALETTE.ivory,
+              'center',
+              'middle'
+            );
+          }
+
+          // Dimension Callout 2: "GAP 0.8mm" highlighting the magnetic levitation clearance
+          const dim2T = easeOutCubic(clamp((sp - 0.52) / 0.30, 0, 1));
+          if (dim2T > 0.02) {
+            const gx = carX + carW + 28;
+            const gapTop = carY + carH + 24;
+            const gapBot = baseY - 16;
+            drawVerticalGapCallout(c, gx, gapTop, gapBot, 'GAP 0.8mm', PALETTE.emeraldBright, dim2T);
+          }
+
+          c.restore();
+        }
+
+        // Bottom CAD Title Block inside Blueprint Sheet
+        const tbY = by + bh - 68;
+        c.strokeStyle = 'rgba(0, 229, 255, 0.25)';
+        c.lineWidth = 1.2;
+        c.beginPath();
+        c.moveTo(bx + 24, tbY);
+        c.lineTo(bx + bw - 24, tbY);
+        c.stroke();
+
+        drawFittedSingleLine(
+          c,
+          'DWG NO: MLA-2026-01  //  SCALE 1:1  //  TOLERANCE ±0.002mm',
+          bx + 28,
+          tbY + 24,
+          bw - 56,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.mutedSlate,
+          'left',
+          'middle'
+        );
+
+        c.restore(); // End blueprint clip
+        c.restore();
+      }
+
+      function drawCadDimensionLine(c, x1, y1, x2, y2, label, color, alpha) {
+        c.save();
+        c.globalAlpha = alpha;
+        c.strokeStyle = color;
+        c.lineWidth = 1.6;
+        c.setLineDash([4, 4]);
+
+        // Vertical extension ticks
+        c.beginPath();
+        c.moveTo(x1, y1 + 18);
+        c.lineTo(x1, y1 - 14);
+        c.moveTo(x2, y2 + 18);
+        c.lineTo(x2, y2 - 14);
+        c.stroke();
+        c.setLineDash([]);
+
+        // Horizontal dimension arrow span
+        const spanY = y1 - 8;
+        c.beginPath();
+        c.moveTo(x1, spanY);
+        c.lineTo(x2, spanY);
+        c.stroke();
+
+        // End dots
+        c.fillStyle = color;
+        c.beginPath();
+        c.arc(x1, spanY, 3, 0, Math.PI * 2);
+        c.arc(x2, spanY, 3, 0, Math.PI * 2);
+        c.fill();
+
+        drawFittedSingleLine(
+          c,
+          label,
+          (x1 + x2) * 0.5,
+          spanY - 14,
+          160,
+          13,
+          10,
+          800,
+          '"JetBrains Mono", monospace',
+          color,
+          'center',
+          'middle'
+        );
+        c.restore();
+      }
+
+      function drawVerticalGapCallout(c, x, yTop, yBot, label, color, alpha) {
+        c.save();
+        c.globalAlpha = alpha;
+        c.strokeStyle = color;
+        c.lineWidth = 1.8;
+
+        c.beginPath();
+        c.moveTo(x - 16, yTop);
+        c.lineTo(x + 12, yTop);
+        c.moveTo(x - 16, yBot);
+        c.lineTo(x + 12, yBot);
+        c.moveTo(x + 4, yTop - 14);
+        c.lineTo(x + 4, yBot + 14);
+        c.stroke();
+
+        drawFittedSingleLine(
+          c,
+          label,
+          x + 16,
+          (yTop + yBot) * 0.5,
+          140,
+          13,
+          10,
+          800,
+          '"JetBrains Mono", monospace',
+          color,
+          'left',
+          'middle'
+        );
+        c.restore();
+      }
+
+      // =========================================================================
+      // 11. SCENES 02–04: TRUE 3D EXTRUSION, EXPLODED SNAP & LIVE FLUX PROPULSION
+      // =========================================================================
+      function drawScenes02To04Assembly3D(c, state) {
+        const sIdx = state.sceneIndex;
+        const sp = state.sceneProgress;
+        const t = state.time;
+
+        // 1. Camera Orientation (Smooth tilt from 2D top-down into 3D isometric, then orbital sweep in Scene 04)
+        let yaw = -0.56;
+        let pitch = 0.44;
+        let zoom = 1.0;
+
+        if (sIdx === 1) {
+          // Scene 02: Smooth camera tilt from flat 2D top-down (yaw ~ 0, pitch ~ 1.35) into 3D isometric
+          const tiltEase = easeInOutCubic(clamp(sp / 0.48, 0, 1));
+          yaw = lerp(-0.08, -0.56, tiltEase) + Math.sin(t * 0.6) * 0.03;
+          pitch = lerp(1.28, 0.44, tiltEase);
+          zoom = lerp(0.94, 1.0, tiltEase);
+        } else if (sIdx === 2) {
+          // Scene 03: Slight zoom out during exploded parts fly-in, then crisp settle on lock
+          yaw = -0.56 + Math.sin(t * 0.55) * 0.05;
+          pitch = 0.44 + Math.cos(t * 0.48) * 0.03;
+          zoom = 0.96 + 0.04 * easeOutCubic(clamp((sp - 0.45) / 0.45, 0, 1));
+        } else {
+          // Scene 04: 360-degree slow orbital inspection, smoothly returning to clean isometric at 24.0s
+          const orbitAngle = Math.sin(sp * Math.PI) * 1.15;
+          yaw = -0.56 + orbitAngle;
+          pitch = 0.44 + Math.sin(sp * Math.PI * 2) * 0.06;
+          zoom = 1.0 + Math.sin(sp * Math.PI) * 0.03;
+        }
+
+        const project = createCameraProjector(yaw, pitch, STAGE.centerX, STAGE.centerY + 15, zoom);
+
+        // 2. Render Subtle 3D Isometric Floor Grid Plane beneath the Actuator
+        draw3DFloorGrid(c, project, state);
+
+        // 3. Compute Scene-Driven Assembly Parameters
+        // Scene 02: Rail Z-extrusion height grows from 2px -> 36px; 6 copper coils spring in sequentially
+        const railExtrudeT = sIdx === 1
+          ? easeOutCubic(clamp((sp - 0.10) / 0.45, 0, 1))
+          : 1.0;
+        const railHeight = lerp(3, 34, railExtrudeT);
+
+        // Scene 03: Exploded carriage parts fly down along dashed assembly axes with spring overshoot
+        let carriageLiftY = 0;
+        let magnetLiftY = 0;
+        let pinLiftY = 0;
+        let showCarriage = sIdx >= 2;
+        let lockShockwaveT = 0;
+
+        if (sIdx === 2) {
+          const magSpring = springValue(clamp((sp - 0.06) / 0.42, 0, 1), 11, 0.66);
+          const carSpring = springValue(clamp((sp - 0.18) / 0.42, 0, 1), 11, 0.68);
+          const pinSpring = springValue(clamp((sp - 0.44) / 0.36, 0, 1), 13, 0.65);
+
+          magnetLiftY = (1 - magSpring) * 165;
+          carriageLiftY = (1 - carSpring) * 230;
+          pinLiftY = (1 - pinSpring) * 110;
+
+          if (sp > 0.56) {
+            lockShockwaveT = clamp((sp - 0.56) / 0.40, 0, 1);
+          }
+        }
+
+        // Scene 04: Frictionless Maglev Propulsion & Levitation Hover
+        let carriageSlideX = 0;
+        let levitationGap = 10;
+        if (sIdx === 3) {
+          // Smooth sinusoidal glide along the 520px stator track, returning to center X=0 at sp=1.0
+          carriageSlideX = Math.sin(sp * Math.PI * 2) * 145;
+          levitationGap = 14 + Math.sin(t * 5.5) * 2.5;
+        }
+
+        // 4. Build All Depth-Sorted 3D Boxes (Stator Base, Rails, 6 Coils, Halbach Array, Carriage, Pins)
+        const allFaces = [];
+        const trackLen = 520;
+        const trackWidth = 210;
+        const baseY = -48;
+
+        // A. Anodized Cobalt-Slate Stator Baseplate
+        allFaces.push(
+          ...buildBoxFaces(project, 0, baseY, 0, trackLen, railHeight * 0.55, trackWidth, {
+            top: '#1E293B',
+            front: '#0F172A',
+            back: '#0F172A',
+            left: '#1E293B',
+            right: '#1E293B',
+            bottom: '#090D16'
+          }, {
+            stroke: 'rgba(0, 229, 255, 0.35)',
+            lineWidth: 1.4
+          })
+        );
+
+        // B. Left & Right Extruded 6061-T6 Aluminum Guideway Rails (along Z = ±86)
+        [-86, 86].forEach((rz) => {
+          allFaces.push(
+            ...buildBoxFaces(
+              project,
+              0,
+              baseY + railHeight * 0.55,
+              rz,
+              trackLen,
+              railHeight,
+              28,
+              {
+                top: '#60A5FA',
+                front: '#2563EB',
+                back: '#1D4ED8',
+                left: '#3B82F6',
+                right: '#1E40AF',
+                bottom: '#1E3A8A'
+              },
+              {
+                stroke: 'rgba(147, 197, 253, 0.55)',
+                lineWidth: 1.4
+              }
+            )
+          );
+        });
+
+        // C. Six Copper Stator Coil Windings along X
+        const coilCount = 6;
+        const coilSpacing = 78;
+        const startCoilX = -((coilCount - 1) * coilSpacing) * 0.5;
+
+        for (let i = 0; i < coilCount; i++) {
+          let coilScale = 1.0;
+          let coilDropY = 0;
+
+          if (sIdx === 1) {
+            const delay = 0.34 + i * 0.08;
+            const cSpring = springValue(clamp((sp - delay) / 0.30, 0, 1), 12, 0.68);
+            coilScale = clamp(cSpring, 0, 1.06);
+            coilDropY = (1 - cSpring) * 95;
+          }
+
+          if (coilScale <= 0.02) continue;
+
+          const cx = startCoilX + i * coilSpacing;
+          const cy = baseY + railHeight * 0.52 + coilDropY;
+
+          // Traveling electromagnetic wave phase in Scene 04
+          let energize = 0.25;
+          if (sIdx === 3) {
+            const wave = Math.sin(t * 6.5 - i * 1.15);
+            energize = clamp(0.35 + wave * 0.65, 0.15, 1.0);
+          } else if (sIdx === 1) {
+            energize = 0.45 + 0.35 * coilScale;
+          }
+
+          const topCol = energize > 0.72 ? PALETTE.amberBright : PALETTE.amber;
+          const frontCol = energize > 0.72 ? '#F59E0B' : PALETTE.amberCopper;
+
+          allFaces.push(
+            ...buildBoxFaces(
+              project,
+              cx,
+              cy,
+              0,
+              52 * coilScale,
+              22 * coilScale,
+              124 * coilScale,
+              {
+                top: topCol,
+                front: frontCol,
+                back: '#B45309',
+                left: '#D97706',
+                right: '#92400E',
+                bottom: '#78350F'
+              },
+              {
+                stroke: 'rgba(255, 224, 102, 0.55)',
+                lineWidth: 1.3,
+                glow: energize > 0.78 ? PALETTE.amber : null
+              }
+            )
+          );
+        }
+
+        // D. Exploded / Assembled Halbach Magnet Carriage & 4 Emerald Locking Pins (Scenes 03 & 04)
+        if (showCarriage) {
+          const carBaseY = baseY + railHeight * 0.52 + 12 + levitationGap;
+          const magY = carBaseY + 10 + magnetLiftY;
+          const plateY = carBaseY + 30 + carriageLiftY;
+
+          // 5 Alternating Coral (North) & Cobalt (South) Halbach Magnet Blocks
+          const magCount = 5;
+          const magStep = 38;
+          const magStartX = carriageSlideX - ((magCount - 1) * magStep) * 0.5;
+
+          for (let m = 0; m < magCount; m++) {
+            const mx = magStartX + m * magStep;
+            const isNorth = m % 2 === 0;
+            allFaces.push(
+              ...buildBoxFaces(
+                project,
+                mx,
+                magY,
+                0,
+                32,
+                16,
+                118,
+                isNorth
+                  ? {
+                      top: '#FF758F',
+                      front: PALETTE.coral,
+                      back: PALETTE.coralDark,
+                      left: '#F43F5E',
+                      right: '#9F1239',
+                      bottom: '#881337'
+                    }
+                  : {
+                      top: '#60A5FA',
+                      front: PALETTE.cobalt,
+                      back: PALETTE.cobaltDark,
+                      left: '#2563EB',
+                      right: '#1E40AF',
+                      bottom: '#1E3A8A'
+                    },
+                {
+                  stroke: 'rgba(248, 250, 252, 0.35)',
+                  lineWidth: 1.2
+                }
+              )
+            );
+          }
+
+          // Top Anodized Titanium-Slate Carriage Plate with Ceramic Guide Shoes
+          allFaces.push(
+            ...buildBoxFaces(
+              project,
+              carriageSlideX,
+              plateY,
+              0,
+              216,
+              20,
+              196,
+              {
+                top: '#E2E8F0',
+                front: '#94A3B8',
+                back: '#64748B',
+                left: '#CBD5E1',
+                right: '#475569',
+                bottom: '#334155'
+              },
+              {
+                stroke: 'rgba(0, 229, 255, 0.55)',
+                lineWidth: 1.5
+              }
+            )
+          );
+
+          // 4 Emerald Locking Pins on Carriage Corners
+          const pinOffsets = [
+            [-86, -78],
+            [86, -78],
+            [-86, 78],
+            [86, 78]
+          ];
+          pinOffsets.forEach(([px, pz]) => {
+            allFaces.push(
+              ...buildBoxFaces(
+                project,
+                carriageSlideX + px,
+                plateY + 14 + pinLiftY,
+                pz,
+                16,
+                14,
+                16,
+                {
+                  top: PALETTE.emeraldBright,
+                  front: PALETTE.emerald,
+                  back: '#047857',
+                  left: '#10B981',
+                  right: '#065F46',
+                  bottom: '#064E3B'
+                },
+                {
+                  stroke: '#A7F3D0',
+                  lineWidth: 1.2,
+                  glow: PALETTE.emeraldBright
+                }
+              )
+            );
+          });
+        }
+
+        // Render all 3D faces back-to-front via Painter's Algorithm
+        renderSortedFaces(c, allFaces);
+
+        // 5. Scene 03: Dashed Exploded Assembly Axis Guides & Emerald Lock-In Shockwave
+        if (sIdx === 2) {
+          drawScene03AssemblyGuidesAndLock(c, project, carriageSlideX, magnetLiftY, carriageLiftY, lockShockwaveT, t);
+        }
+
+        // 6. Scene 04: Glowing Sinusoidal Electromagnetic Flux Ribbons & Velocity Telemetry Arcs
+        if (sIdx === 3) {
+          drawScene04MagneticFluxAndThrust(c, project, carriageSlideX, levitationGap, t);
+        }
+
+        // 7. Floating Callout Pointer Badge inside Stage (safely above 3D assembly)
+        draw3DStageCalloutCard(c, project, state, carriageSlideX);
+      }
+
+      function draw3DFloorGrid(c, project, state) {
+        c.save();
+        c.strokeStyle = 'rgba(0, 229, 255, 0.14)';
+        c.lineWidth = 1.1;
+
+        const yFloor = -72;
+        const sizeX = 320;
+        const sizeZ = 180;
+        const step = 64;
+
+        for (let gx = -sizeX; gx <= sizeX; gx += step) {
+          const a = project(gx, yFloor, -sizeZ);
+          const b = project(gx, yFloor, sizeZ);
+          c.beginPath();
+          c.moveTo(a.x, a.y);
+          c.lineTo(b.x, b.y);
+          c.stroke();
+        }
+        for (let gz = -sizeZ; gz <= sizeZ; gz += step) {
+          const a = project(-sizeX, yFloor, gz);
+          const b = project(sizeX, yFloor, gz);
+          c.beginPath();
+          c.moveTo(a.x, a.y);
+          c.lineTo(b.x, b.y);
+          c.stroke();
+        }
+
+        // Soft cyan-amber floor contact glow under actuator
+        const centerFloor = project(0, yFloor, 0);
+        const shGrad = c.createRadialGradient(centerFloor.x, centerFloor.y, 16, centerFloor.x, centerFloor.y, 260);
+        shGrad.addColorStop(0, hexToRgba(state.scene.accent, 0.22));
+        shGrad.addColorStop(1, 'rgba(11, 18, 34, 0)');
+        c.fillStyle = shGrad;
+        c.beginPath();
+        c.ellipse(centerFloor.x, centerFloor.y, 260, 88, 0, 0, Math.PI * 2);
+        c.fill();
+
+        c.restore();
+      }
+
+      function drawScene03AssemblyGuidesAndLock(c, project, carriageX, magnetLiftY, carriageLiftY, lockShockwaveT, t) {
+        c.save();
+
+        // Dashed vertical assembly drop lines at the 4 carriage corners while parts descend
+        if (carriageLiftY > 4 || magnetLiftY > 4) {
+          const corners = [
+            [-86, -78],
+            [86, -78],
+            [-86, 78],
+            [86, 78]
+          ];
+          c.strokeStyle = 'rgba(0, 229, 255, 0.55)';
+          c.lineWidth = 1.8;
+          c.setLineDash([6, 6]);
+          c.lineDashOffset = -t * 36;
+
+          corners.forEach(([cx, cz]) => {
+            const pBot = project(carriageX + cx, -18, cz);
+            const pTop = project(carriageX + cx, 260, cz);
+            c.beginPath();
+            c.moveTo(pBot.x, pBot.y);
+            c.lineTo(pTop.x, pTop.y);
+            c.stroke();
+          });
+          c.setLineDash([]);
+        }
+
+        // Crisp Emerald Lock-In Shockwave Ring when carriage snaps into datum
+        if (lockShockwaveT > 0.01 && lockShockwaveT < 0.99) {
+          const lockCenter = project(carriageX, 6, 0);
+          const rad = 35 + easeOutCubic(lockShockwaveT) * 230;
+          const alpha = (1 - lockShockwaveT) * 0.90;
+
+          c.strokeStyle = hexToRgba(PALETTE.emeraldBright, alpha);
+          c.lineWidth = (1 - lockShockwaveT) * 6 + 1.5;
+          c.beginPath();
+          c.ellipse(lockCenter.x, lockCenter.y, rad, rad * 0.46, 0, 0, Math.PI * 2);
+          c.stroke();
+        }
+
+        c.restore();
+      }
+
+      function drawScene04MagneticFluxAndThrust(c, project, carriageX, levitationGap, t) {
+        c.save();
+
+        // 1. Glowing Cyan & Amber Sinusoidal Magnetic Flux Wave Loops along Stator Track
+        const waveSteps = 64;
+        [-46, 46].forEach((wz, laneIdx) => {
+          const col = laneIdx === 0 ? PALETTE.cyan : PALETTE.amber;
+          c.strokeStyle = hexToRgba(col, 0.82);
+          c.lineWidth = 3.2;
+          c.shadowColor = col;
+          c.shadowBlur = 14;
+          c.beginPath();
+
+          for (let s = 0; s <= waveSteps; s++) {
+            const norm = s / waveSteps;
+            const wx = lerp(-240, 240, norm);
+            const wavePhase = norm * Math.PI * 6 - t * 7.5 + laneIdx * Math.PI;
+            const wy = -26 + Math.sin(wavePhase) * 16;
+            const p = project(wx, wy, wz);
+            if (s === 0) c.moveTo(p.x, p.y);
+            else c.lineTo(p.x, p.y);
+          }
+          c.stroke();
+          c.shadowBlur = 0;
+        });
+
+        // 2. Levitation Clearance Flux Nodes beneath the Gliding Carriage
+        for (let k = -2; k <= 2; k++) {
+          const fx = carriageX + k * 38;
+          const pTop = project(fx, -14 + levitationGap, 0);
+          const pBot = project(fx, -28, 0);
+
+          c.strokeStyle = 'rgba(0, 229, 255, 0.65)';
+          c.lineWidth = 2;
+          c.beginPath();
+          c.moveTo(pBot.x, pBot.y);
+          c.lineTo(pTop.x, pTop.y);
+          c.stroke();
+
+          c.fillStyle = PALETTE.ivory;
+          c.beginPath();
+          c.arc(pTop.x, pTop.y, 3.2, 0, Math.PI * 2);
+          c.fill();
+        }
+
+        // 3. Directional Lorentz Thrust Vector Arrow above Gliding Carriage
+        const velSign = Math.cos(((t % 6.0) / 6.0) * Math.PI * 2) >= 0 ? 1 : -1;
+        const thrustStart = project(carriageX - velSign * 65, 58, 0);
+        const thrustEnd = project(carriageX + velSign * 115, 58, 0);
+
+        c.strokeStyle = PALETTE.emeraldBright;
+        c.lineWidth = 4;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(thrustStart.x, thrustStart.y);
+        c.lineTo(thrustEnd.x, thrustEnd.y);
+        c.stroke();
+
+        // Arrowhead
+        const ang = Math.atan2(thrustEnd.y - thrustStart.y, thrustEnd.x - thrustStart.x);
+        c.fillStyle = PALETTE.emeraldBright;
+        c.beginPath();
+        c.moveTo(thrustEnd.x + Math.cos(ang) * 12, thrustEnd.y + Math.sin(ang) * 12);
+        c.lineTo(thrustEnd.x + Math.cos(ang + 2.5) * 12, thrustEnd.y + Math.sin(ang + 2.5) * 12);
+        c.lineTo(thrustEnd.x + Math.cos(ang - 2.5) * 12, thrustEnd.y + Math.sin(ang - 2.5) * 12);
+        c.closePath();
+        c.fill();
+
+        c.restore();
+      }
+
+      function draw3DStageCalloutCard(c, project, state, carriageX) {
+        const reveal = easeOutCubic(clamp(state.sceneElapsed / 0.55, 0, 1));
+        const callout = state.scene.callout;
+
+        // Top-Left Floating Callout Card inside Stage (y: 575–653px, safely above 3D assembly)
+        const cardX = STAGE.x + 26;
+        const cardY = STAGE.y + 78;
+        const cardW = 370;
+        const cardH = 78;
+
+        const target3D = project(carriageX, 12, 0);
+        const anchorX = clamp(target3D.x, STAGE.x + 120, STAGE.x + STAGE.w - 120);
+        const anchorY = clamp(target3D.y - 24, STAGE.y + 220, STAGE.y + 520);
+
+        c.save();
+        c.globalAlpha = reveal;
+
+        // Leader line connecting callout card to 3D assembly target
+        c.strokeStyle = hexToRgba(callout.accent, 0.72);
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.moveTo(cardX + cardW * 0.5, cardY + cardH);
+        c.lineTo(anchorX, anchorY);
+        c.stroke();
+
+        c.fillStyle = callout.accent;
+        c.beginPath();
+        c.arc(anchorX, anchorY, 4.8, 0, Math.PI * 2);
+        c.fill();
+
+        fillRoundRect(c, cardX, cardY, cardW, cardH, 16, 'rgba(9, 14, 26, 0.92)');
+        strokeRoundRect(c, cardX, cardY, cardW, cardH, 16, hexToRgba(callout.accent, 0.62), 1.6);
+        fillRoundRect(c, cardX + 12, cardY + 14, 5, cardH - 28, 2.5, callout.accent);
+
+        drawFittedSingleLine(
+          c,
+          callout.label,
+          cardX + 26,
+          cardY + 16,
+          cardW - 40,
+          15,
+          12,
+          800,
+          'Inter, sans-serif',
+          PALETTE.ivory,
+          'left',
+          'top'
+        );
+
+        drawFittedSingleLine(
+          c,
+          callout.sub,
+          cardX + 26,
+          cardY + 42,
+          cardW - 40,
+          14,
+          11,
+          600,
+          '"JetBrains Mono", monospace',
+          PALETTE.silver,
+          'left',
+          'top'
+        );
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 12. BOTTOM ASSEMBLY PIPELINE & LIVE TELEMETRY DECK (y: 1475–1624px)
+      // =========================================================================
+      function drawStageBottomDeck(c, state) {
+        const deckY = STAGE.y + STAGE.h - 165;
+        const deckH = 140;
+        const pad = 26;
+        const gap = 18;
+        const leftW = Math.round((STAGE.w - pad * 2 - gap) * 0.58);
+        const rightW = STAGE.w - pad * 2 - gap - leftW;
+
+        const reveal = easeOutCubic(clamp(state.sceneElapsed / 0.55, 0, 1));
+
+        c.save();
+        c.globalAlpha = reveal;
+
+        // Left Card: 4-Stage 2D -> 3D Assembly Pipeline Progress Stepper
+        const lx = STAGE.x + pad;
+        fillRoundRect(c, lx, deckY, leftW, deckH, 18, 'rgba(255, 255, 255, 0.04)');
+        strokeRoundRect(c, lx, deckY, leftW, deckH, 18, 'rgba(0, 229, 255, 0.18)', 1.4);
+
+        drawFittedSingleLine(
+          c,
+          '2D -> 3D ASSEMBLY PIPELINE',
+          lx + 22,
+          deckY + 18,
+          leftW - 44,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.mutedSlate,
+          'left',
+          'top'
+        );
+
+        const steps = ['01 2D CAD', '02 EXTRUDE', '03 LOCK', '04 FLUX'];
+        const stepGap = 10;
+        const stepW = Math.floor((leftW - 44 - stepGap * 3) / 4);
+        const stepY = deckY + 50;
+        const stepH = 34;
+
+        steps.forEach((stLabel, idx) => {
+          const sx = lx + 22 + idx * (stepW + stepGap);
+          const isCurr = idx === state.sceneIndex;
+          const isDone = idx < state.sceneIndex;
+
+          const fillCol = isCurr
+            ? hexToRgba(state.scene.accent, 0.24)
+            : (isDone ? 'rgba(16, 185, 129, 0.16)' : 'rgba(255, 255, 255, 0.04)');
+          const borderCol = isCurr
+            ? state.scene.accent
+            : (isDone ? PALETTE.emerald : 'rgba(148, 163, 184, 0.22)');
+
+          fillRoundRect(c, sx, stepY, stepW, stepH, 9, fillCol);
+          strokeRoundRect(c, sx, stepY, stepW, stepH, 9, borderCol, isCurr ? 1.8 : 1.1);
+
+          drawFittedSingleLine(
+            c,
+            stLabel,
+            sx + stepW * 0.5,
+            stepY + stepH * 0.5 + 0.5,
+            stepW - 10,
+            12,
+            9,
+            800,
+            '"JetBrains Mono", monospace',
+            isCurr ? PALETTE.ivory : (isDone ? PALETTE.emeraldBright : PALETTE.mutedSlate),
+            'center',
+            'middle'
+          );
+        });
+
+        // Continuous scene progress bar underneath steps
+        const barX = lx + 22;
+        const barY = deckY + 100;
+        const barW = leftW - 44;
+        fillRoundRect(c, barX, barY, barW, 6, 3, 'rgba(255, 255, 255, 0.08)');
+        fillRoundRect(c, barX, barY, barW * state.sceneProgress, 6, 3, state.scene.accent);
+
+        // Right Card: Scene Primary Engineering Metric Readout
+        const rx = lx + leftW + gap;
+        fillRoundRect(c, rx, deckY, rightW, deckH, 18, 'rgba(255, 255, 255, 0.04)');
+        strokeRoundRect(c, rx, deckY, rightW, deckH, 18, hexToRgba(state.scene.accent, 0.45), 1.4);
+
+        drawFittedSingleLine(
+          c,
+          state.scene.metricLabel,
+          rx + 22,
+          deckY + 18,
+          rightW - 44,
+          13,
+          10,
+          700,
+          '"JetBrains Mono", monospace',
+          PALETTE.mutedSlate,
+          'left',
+          'top'
+        );
+
+        drawFittedSingleLine(
+          c,
+          state.scene.metricValue,
+          rx + 22,
+          deckY + 44,
+          rightW - 44,
+          36,
+          24,
+          900,
+          'Inter, sans-serif',
+          state.scene.accent,
+          'left',
+          'top'
+        );
+
+        drawFittedSingleLine(
+          c,
+          state.scene.metricSub,
+          rx + 22,
+          deckY + 96,
+          rightW - 44,
+          12,
+          10,
+          600,
+          '"JetBrains Mono", monospace',
+          PALETTE.silver,
+          'left',
+          'top'
+        );
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 13. SUBTLE TAP-TO-PAUSE TOAST (ZERO BUTTONS IN DOM)
+      // =========================================================================
+      function drawPauseToast(c) {
+        if (!isPlaying || pauseToastAlpha > 0.02) {
+          const alpha = !isPlaying ? Math.max(0.86, pauseToastAlpha) : pauseToastAlpha;
+          c.save();
+          c.globalAlpha = clamp(alpha, 0, 1);
+
+          const w = 176;
+          const h = 42;
+          const x = (LOGICAL_WIDTH - w) * 0.5;
+          const y = 160; // Cleanly inside the y: 146–215 spacing gap
+
+          fillRoundRect(c, x, y, w, h, 21, 'rgba(9, 14, 26, 0.94)');
+          strokeRoundRect(c, x, y, w, h, 21, hexToRgba(PALETTE.cyan, 0.72), 1.4);
+
+          drawFittedSingleLine(
+            c,
+            isPlaying ? 'PLAYING' : 'PAUSED · TAP',
+            LOGICAL_WIDTH * 0.5,
+            y + h * 0.5,
+            w - 24,
+            14,
+            11,
+            700,
+            '"JetBrains Mono", monospace',
+            PALETTE.cyan,
+            'center',
+            'middle'
+          );
+          c.restore();
+        }
+      }
+
+      // =========================================================================
+      // 14. MASTER RENDER & REQUESTANIMATIONFRAME LOOP
+      // =========================================================================
+      function renderFrame(state) {
+        try {
+          ctx.save();
+
+          // Outer viewport letterbox fill
+          ctx.fillStyle = '#050811';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          // Scale and center 1080x1920 logical canvas
+          ctx.translate(viewTransform.offsetX, viewTransform.offsetY);
+          ctx.scale(viewTransform.scale, viewTransform.scale);
+
+          // Clip strictly to 9:16 logical stage
+          ctx.beginPath();
+          ctx.rect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+          ctx.clip();
+
+          // 1. Deep blueprint-navy / slate-obsidian atmospheric backdrop
+          drawBlueprintBackdrop(ctx, state);
+
+          // 2. Top progress hairline (y: 0–4px)
+          drawTopProgressBar(ctx, state);
+
+          // 3. Top topic header & next-line scene indicator (y: 52–146px)
+          drawHeaderZone(ctx, state);
+
+          // 4. Top big-font 2-line kinetic karaoke subtitle zone (y: 215–415px)
+          drawKineticKaraokeSubtitles(ctx, state);
+
+          // 5. Downward-shifted 2D + 3D Assembly Stage (y: 495–1650px)
+          drawAssemblyStage(ctx, state);
+
+          // 6. Subtle tap-to-pause toast
+          drawPauseToast(ctx);
+
+          ctx.restore();
+        } catch (err) {
+          ctx.restore();
+        }
+      }
+
+      function tick(timestamp) {
+        if (lastTimestamp === null) {
+          lastTimestamp = timestamp;
+        }
+        const rawDt = (timestamp - lastTimestamp) / 1000;
+        lastTimestamp = timestamp;
+
+        const dt = clamp(rawDt, 0, 0.05);
+
+        if (isPlaying) {
+          currentTime += dt;
+          if (currentTime >= DURATION) {
+            currentTime = currentTime % DURATION;
+          }
+          if (pauseToastAlpha > 0) {
+            pauseToastAlpha = Math.max(0, pauseToastAlpha - dt * 2.2);
+          }
+        }
+
+        const state = getTimelineState(currentTime);
+        renderFrame(state);
+
+        window.requestAnimationFrame(tick);
+      }
+
+      window.requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

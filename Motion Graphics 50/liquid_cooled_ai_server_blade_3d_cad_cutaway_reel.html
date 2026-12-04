@@ -1,0 +1,1505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Liquid-Cooled AI Server Blade — 3D CAD Cutaway Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Reset and full-viewport dark-neutral frame so the 9:16 canvas always scales cleanly */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #DCE2E9;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    #stage-wrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #F1F5F9 0%, #E2E8F0 58%, #CBD5E1 100%);
+      overflow: hidden;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="reel-canvas" aria-label="Liquid-Cooled AI Server Blade 3D Cutaway Motion Graphics Reel"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL 9:16 RESOLUTION & DETERMINISTIC 24-SECOND TIMELINE CONFIG
+      // =========================================================================
+      const LOGICAL_WIDTH = 1080;
+      const LOGICAL_HEIGHT = 1920;
+      const DURATION = 24.0; // Total Reel duration in seconds
+
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // Playback state (zero buttons anywhere in DOM; click/tap anywhere toggles)
+      let isPlaying = true;
+      let currentTime = 0.0;
+      let lastTimestamp = null;
+      let pauseIndicatorAlpha = 0.0;
+
+      // Multi-hue vibrant accent palette paired with crisp light-grey CAD chrome
+      const PALETTE = {
+        bgTop: '#EEF2F6',
+        bgBottom: '#E2E8F0',
+        inkPrimary: '#0F172A',
+        inkSecondary: '#334155',
+        inkMuted: '#64748B',
+        chromeLight: '#F8FAFC',
+        chromeMid: '#E2E8F0',
+        chromeBorder: '#CBD5E1',
+        viewportBg: '#F1F5F9',
+        viewportTint: '#E6ECF3',
+        cyan: '#06B6D4',
+        cyanBright: '#22D3EE',
+        violet: '#7C3AED',
+        violetBright: '#A78BFA',
+        magenta: '#EC4899',
+        magentaBright: '#F472B6',
+        amber: '#F59E0B',
+        amberBright: '#FBBF24',
+        emerald: '#10B981',
+        emeraldBright: '#34D399',
+        karaokeYellow: '#FFE600',
+        copperLight: '#FDBA74',
+        copperMid: '#EA580C',
+        copperDark: '#9A3412',
+        aluLight: '#F8FAFC',
+        aluMid: '#CBD5E1',
+        aluDark: '#64748B',
+        siliconDark: '#1E293B'
+      };
+
+      // Four 6-second scenes totaling 24.0s
+      const SCENES = [
+        {
+          id: 0,
+          start: 0.0,
+          end: 6.0,
+          headerLabel: 'Scene 01 · Microchannel Cold Plate',
+          urlPath: 'cad.blade-flow.local/v4-cutaway/cold-plate',
+          badges: [
+            { text: 'ORTHO-3D', accent: PALETTE.violet },
+            { text: '0.25MM FINS', accent: PALETTE.cyan },
+            { text: 'ACTIVE LOOP', accent: PALETTE.emerald }
+          ],
+          accent: PALETTE.cyan,
+          secondaryAccent: PALETTE.violet,
+          yawBase: -0.52,
+          pitchBase: 0.34,
+          focusNode: 'coldPlate',
+          callout: {
+            label: 'MICROCHANNEL COLD PLATE',
+            sub: 'Copper skived fins · ΔT 11.2°C',
+            targetNode: 'coldPlate',
+            side: 'left',
+            accent: PALETTE.cyan
+          },
+          metric: { label: 'PLATE DELTA-T', value: '11.2°C', sub: 'COPPER SKIVED ARRAY' },
+          subtitles: [
+            { start: 0.25, end: 2.05, text: 'Precision copper cold plates pull heat directly off silicon' },
+            { start: 2.05, end: 3.95, text: 'Ultra-thin microchannels maximize thermal transfer surface' },
+            { start: 3.95, end: 6.00, text: 'Orthographic cutaway exposes internal fluid pathways' }
+          ]
+        },
+        {
+          id: 1,
+          start: 6.0,
+          end: 12.0,
+          headerLabel: 'Scene 02 · Volumetric Coolant Flow',
+          urlPath: 'cad.blade-flow.local/v4-cutaway/coolant-flow',
+          badges: [
+            { text: 'FLOW 4.8 L/M', accent: PALETTE.cyan },
+            { text: 'LAMINAR JET', accent: PALETTE.violet },
+            { text: 'DP 0.42 BAR', accent: PALETTE.emerald }
+          ],
+          accent: PALETTE.violet,
+          secondaryAccent: PALETTE.cyan,
+          yawBase: -0.34,
+          pitchBase: 0.40,
+          focusNode: 'manifold',
+          callout: {
+            label: 'VOLUMETRIC COOLANT MANIFOLD',
+            sub: '4.8 L/min dielectric stream',
+            targetNode: 'manifold',
+            side: 'right',
+            accent: PALETTE.violet
+          },
+          metric: { label: 'COOLANT FLOW', value: '4.8 L/M', sub: 'UNIFORM CHANNEL SPLIT' },
+          subtitles: [
+            { start: 6.00, end: 8.00, text: 'Dielectric coolant surges through dual supply manifolds' },
+            { start: 8.00, end: 10.00, text: 'Balanced jet distribution prevents localized hot spots' },
+            { start: 10.00, end: 12.00, text: 'Volumetric streamlines visualize steady thermal absorption' }
+          ]
+        },
+        {
+          id: 2,
+          start: 12.0,
+          end: 18.0,
+          headerLabel: 'Scene 03 · High-Density Compute Core',
+          urlPath: 'cad.blade-flow.local/v4-cutaway/compute-core',
+          badges: [
+            { text: '62.4°C PEAK', accent: PALETTE.amber },
+            { text: '1400W TDP', accent: PALETTE.magenta },
+            { text: '8X AI DIES', accent: PALETTE.violet }
+          ],
+          accent: PALETTE.magenta,
+          secondaryAccent: PALETTE.amber,
+          yawBase: -0.64,
+          pitchBase: 0.30,
+          focusNode: 'computeDies',
+          callout: {
+            label: 'HIGH-DENSITY AI COMPUTE DIES',
+            sub: '1400W peak load · 62.4°C capped',
+            targetNode: 'computeDies',
+            side: 'left',
+            accent: PALETTE.magenta
+          },
+          metric: { label: 'PEAK DIE TEMP', value: '62.4°C', sub: 'SUSTAINED 1400W LOAD' },
+          subtitles: [
+            { start: 12.00, end: 14.00, text: 'Tensor compute dies generate intense high-density heat' },
+            { start: 14.00, end: 16.00, text: 'Direct contact blocks hold peak silicon under sixty-three degrees' },
+            { start: 16.00, end: 18.00, text: 'Sustained clock boosts stay locked without thermal throttling' }
+          ]
+        },
+        {
+          id: 3,
+          start: 18.0,
+          end: 24.0,
+          headerLabel: 'Scene 04 · Thermal Exhaust & Loop',
+          urlPath: 'cad.blade-flow.local/v4-cutaway/thermal-loop',
+          badges: [
+            { text: 'EXHAUST 46.8°C', accent: PALETTE.amber },
+            { text: 'CLOSED LOOP', accent: PALETTE.emerald },
+            { text: 'COP 9.4X', accent: PALETTE.cyan }
+          ],
+          accent: PALETTE.emerald,
+          secondaryAccent: PALETTE.amber,
+          yawBase: -0.45,
+          pitchBase: 0.37,
+          focusNode: 'exhaustLoop',
+          callout: {
+            label: 'WARM RETURN & EXHAUST LOOP',
+            sub: '46.8°C return · Closed-loop rack bus',
+            targetNode: 'exhaustLoop',
+            side: 'right',
+            accent: PALETTE.emerald
+          },
+          metric: { label: 'RETURN HEADER', value: '46.8°C', sub: 'CLOSED-LOOP HEAT REJECTION' },
+          subtitles: [
+            { start: 18.00, end: 20.00, text: 'Warm fluid gathers into the rear return collector header' },
+            { start: 20.00, end: 22.00, text: 'Quick-disconnect ports link every blade to the rack loop' },
+            { start: 22.00, end: 24.00, text: 'Silent liquid cooling scales next-generation AI clusters' }
+          ]
+        }
+      ];
+
+      // =========================================================================
+      // 2. EASING, SPRING & INTERPOLATION UTILITIES
+      // =========================================================================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - c, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      }
+
+      function easeOutBack(t) {
+        const c = clamp(t, 0, 1);
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(c - 1, 3) + c1 * Math.pow(c - 1, 2);
+      }
+
+      // Damped spring helper for snappy motionmaxed transitions
+      function springValue(t, omega = 11, zeta = 0.72) {
+        if (t <= 0) return 0;
+        if (t >= 1) return 1;
+        const dampedFreq = omega * Math.sqrt(Math.max(0.05, 1 - zeta * zeta));
+        const envelope = Math.exp(-zeta * omega * t);
+        const osc = Math.cos(dampedFreq * t) + ((zeta * omega) / dampedFreq) * Math.sin(dampedFreq * t);
+        const settled = Math.exp(-zeta * omega * 1);
+        return clamp((1 - envelope * osc) / (1 - settled * 0.9), 0, 1.08);
+      }
+
+      function hexToRgba(hex, alpha) {
+        const clean = hex.replace('#', '');
+        const num = parseInt(clean, 16);
+        const r = (num >> 16) & 255;
+        const g = (num >> 8) & 255;
+        const b = num & 255;
+        return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`;
+      }
+
+      // =========================================================================
+      // 3. CANVAS RESPONSIVE SCALING (CRISP DPR + 9:16 CENTERED PROJECTION)
+      // =========================================================================
+      let viewTransform = { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
+
+      function resizeCanvas() {
+        try {
+          const dpr = clamp(window.devicePixelRatio || 1, 1, 3);
+          const rect = canvas.getBoundingClientRect();
+          const cssW = Math.max(1, rect.width || window.innerWidth);
+          const cssH = Math.max(1, rect.height || window.innerHeight);
+
+          canvas.width = Math.round(cssW * dpr);
+          canvas.height = Math.round(cssH * dpr);
+
+          // Fit 9:16 (1080x1920) cleanly into viewport while preserving exact 9:16 aspect
+          const scaleX = cssW / LOGICAL_WIDTH;
+          const scaleY = cssH / LOGICAL_HEIGHT;
+          const scale = Math.min(scaleX, scaleY);
+
+          const scaledW = LOGICAL_WIDTH * scale;
+          const scaledH = LOGICAL_HEIGHT * scale;
+
+          viewTransform = {
+            scale: scale * dpr,
+            offsetX: ((cssW - scaledW) * 0.5) * dpr,
+            offsetY: ((cssH - scaledH) * 0.5) * dpr,
+            dpr: dpr
+          };
+        } catch (err) {
+          // Fallback transform if measurement throws
+          viewTransform = { scale: 1, offsetX: 0, offsetY: 0, dpr: 1 };
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas, { passive: true });
+      resizeCanvas();
+
+      // Toggle Play/Pause smoothly on canvas click/tap (zero buttons anywhere)
+      canvas.addEventListener('click', function () {
+        isPlaying = !isPlaying;
+        pauseIndicatorAlpha = 1.0;
+        if (isPlaying) {
+          lastTimestamp = null;
+        }
+      });
+
+      // =========================================================================
+      // 4. ROUNDED RECT & TYPOGRAPHY HELPERS
+      // =========================================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        const radius = Math.max(0, Math.min(r, Math.abs(w) * 0.5, Math.abs(h) * 0.5));
+        c.beginPath();
+        c.moveTo(x + radius, y);
+        c.arcTo(x + w, y, x + w, y + h, radius);
+        c.arcTo(x + w, y + h, x, y + h, radius);
+        c.arcTo(x, y + h, x, y, radius);
+        c.arcTo(x, y, x + w, y, radius);
+        c.closePath();
+      }
+
+      function fillRoundRect(c, x, y, w, h, r, fillStyle) {
+        roundRectPath(c, x, y, w, h, r);
+        c.fillStyle = fillStyle;
+        c.fill();
+      }
+
+      function strokeRoundRect(c, x, y, w, h, r, strokeStyle, lineWidth = 2) {
+        roundRectPath(c, x, y, w, h, r);
+        c.strokeStyle = strokeStyle;
+        c.lineWidth = lineWidth;
+        c.stroke();
+      }
+
+      // Fits single-line text strictly within maxWidth by stepping down font size
+      function drawFittedSingleLine(c, text, x, y, maxWidth, startSize, minSize, weight, family = 'Inter, sans-serif', color = PALETTE.inkPrimary, align = 'left', baseline = 'alphabetic') {
+        let size = startSize;
+        c.textAlign = align;
+        c.textBaseline = baseline;
+        while (size > minSize) {
+          c.font = `${weight} ${size}px ${family}`;
+          if (c.measureText(text).width <= maxWidth) break;
+          size -= 1;
+        }
+        c.font = `${weight} ${size}px ${family}`;
+        c.fillStyle = color;
+        c.fillText(text, x, y);
+        return size;
+      }
+
+      // =========================================================================
+      // 5. TIMELINE QUERY ENGINE (ACTIVE SCENE, SUBTITLE & KARAOKE WORD INDEX)
+      // =========================================================================
+      function getTimelineState(t) {
+        const clampedT = clamp(t, 0, DURATION);
+        let sceneIndex = SCENES.findIndex((s) => clampedT >= s.start && clampedT < s.end);
+        if (sceneIndex === -1) sceneIndex = SCENES.length - 1;
+
+        const scene = SCENES[sceneIndex];
+        const sceneElapsed = clampedT - scene.start;
+        const sceneProgress = clamp(sceneElapsed / (scene.end - scene.start), 0, 1);
+
+        // Smooth cross-scene blend during first 0.55s of a scene
+        const transitionBlend = sceneIndex === 0
+          ? easeOutCubic(clamp(sceneElapsed / 0.65, 0, 1))
+          : easeInOutCubic(clamp(sceneElapsed / 0.55, 0, 1));
+
+        // Active subtitle phrase
+        let activeSub = scene.subtitles[0];
+        for (let i = 0; i < scene.subtitles.length; i++) {
+          const sub = scene.subtitles[i];
+          if (clampedT >= sub.start && clampedT <= sub.end + 0.0001) {
+            activeSub = sub;
+            break;
+          }
+        }
+
+        const words = activeSub.text.split(/\s+/).filter(Boolean);
+        const subDuration = Math.max(0.2, activeSub.end - activeSub.start);
+        const subProgress = clamp((clampedT - activeSub.start) / subDuration, 0, 1);
+        const activeWordIndex = Math.min(words.length - 1, Math.floor(subProgress * words.length));
+        const wordLocalT = clamp((subProgress * words.length) - activeWordIndex, 0, 1);
+
+        return {
+          time: clampedT,
+          progress: clampedT / DURATION,
+          sceneIndex,
+          scene,
+          sceneElapsed,
+          sceneProgress,
+          transitionBlend,
+          activeSub,
+          words,
+          activeWordIndex,
+          wordLocalT
+        };
+      }
+
+      // =========================================================================
+      // 6. TOP PROGRESS BAR & HEADER ZONES (STRICT COORDINATE SPEC)
+      // =========================================================================
+      function drawTopProgressBar(c, state) {
+        // y = 0 to 4px across full 1080 logical width
+        c.fillStyle = 'rgba(15, 23, 42, 0.08)';
+        c.fillRect(0, 0, LOGICAL_WIDTH, 4);
+
+        const activeW = Math.max(0, LOGICAL_WIDTH * state.progress);
+        if (activeW > 0) {
+          const grad = c.createLinearGradient(0, 0, LOGICAL_WIDTH, 0);
+          grad.addColorStop(0.00, PALETTE.cyan);
+          grad.addColorStop(0.33, PALETTE.violet);
+          grad.addColorStop(0.66, PALETTE.magenta);
+          grad.addColorStop(0.85, PALETTE.amber);
+          grad.addColorStop(1.00, PALETTE.emerald);
+
+          c.fillStyle = grad;
+          c.fillRect(0, 0, activeW, 4);
+
+          // Glowing tip dot on progress hairline
+          c.save();
+          c.shadowColor = state.scene.accent;
+          c.shadowBlur = 10;
+          c.fillStyle = '#FFFFFF';
+          c.beginPath();
+          c.arc(activeW, 2, 3.2, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
+        }
+      }
+
+      function drawHeaderZones(c, state) {
+        const textX = 96;
+        const maxTextW = 984 - 96; // 888px safe width
+        const enterSpring = springValue(state.transitionBlend, 12, 0.78);
+
+        // Line 1 (Topic Name): y = 52 to 98px, x = 96 to 984px
+        c.save();
+        const topicOffsetY = (1 - enterSpring) * 10;
+        drawFittedSingleLine(
+          c,
+          'Liquid-Cooled AI Server Blade',
+          textX,
+          52 + topicOffsetY,
+          maxTextW,
+          40,
+          28,
+          800,
+          'Inter, sans-serif',
+          PALETTE.inkPrimary,
+          'left',
+          'top'
+        );
+
+        // Subtle color-coded accent rule beside or under line 2
+        // Line 2 (Scene Number & Name): y = 106 to 146px, x = 96 to 984px
+        const sceneOffsetY = (1 - enterSpring) * 8;
+        c.globalAlpha = clamp(enterSpring * 1.15, 0, 1);
+
+        // Small accent indicator pill right before scene title if space allows, or clean technical label
+        const badgeW = 10;
+        const badgeH = 22;
+        fillRoundRect(c, textX, 114 + sceneOffsetY, badgeW, badgeH, 5, state.scene.accent);
+
+        drawFittedSingleLine(
+          c,
+          state.scene.headerLabel,
+          textX + 20,
+          106 + sceneOffsetY,
+          maxTextW - 20,
+          28,
+          20,
+          700,
+          'Inter, sans-serif',
+          PALETTE.inkSecondary,
+          'left',
+          'top'
+        );
+        c.restore();
+      }
+
+      // =========================================================================
+      // 7. TOP 2-LINE BIG-FONT KINETIC KARAOKE SUBTITLE ZONE (y = 215 to 415px)
+      // =========================================================================
+      function drawKaraokeSubtitleZone(c, state) {
+        const zoneX = 96;
+        const zoneMaxW = 984 - 96; // 888px
+        const zoneTop = 215;
+        const zoneBottom = 415; // 200px tall zone; strictly <= 2 lines
+
+        const words = state.words;
+        if (!words || words.length === 0) return;
+
+        // Choose font size so that wrapped lines fit cleanly in <= 2 lines inside [215, 415]
+        let fontSize = 46;
+        let lineHeight = 64;
+        let lines = [];
+
+        function buildLines(size) {
+          c.font = `800 ${size}px Inter, sans-serif`;
+          const spaceW = c.measureText(' ').width;
+          const built = [];
+          let currentLine = [];
+          let currentW = 0;
+
+          for (let i = 0; i < words.length; i++) {
+            const word = words[i];
+            const wordW = c.measureText(word).width;
+            const addW = currentLine.length === 0 ? wordW : spaceW + wordW;
+            if (currentLine.length > 0 && currentW + addW > zoneMaxW) {
+              built.push(currentLine);
+              currentLine = [{ text: word, index: i, width: wordW }];
+              currentW = wordW;
+            } else {
+              currentLine.push({ text: word, index: i, width: wordW });
+              currentW += addW;
+            }
+          }
+          if (currentLine.length > 0) built.push(currentLine);
+          return { lines: built, spaceW };
+        }
+
+        let layout = buildLines(fontSize);
+        while (layout.lines.length > 2 && fontSize > 30) {
+          fontSize -= 2;
+          layout = buildLines(fontSize);
+        }
+
+        // Enforce strict maximum of 2 lines even for long phrases
+        lines = layout.lines.slice(0, 2);
+        lineHeight = Math.round(fontSize * 1.36);
+        const totalTextHeight = lines.length * lineHeight;
+        const startY = zoneTop + Math.max(12, Math.round((zoneBottom - zoneTop - totalTextHeight) * 0.5));
+
+        c.save();
+        c.font = `800 ${fontSize}px Inter, sans-serif`;
+        c.textBaseline = 'middle';
+        c.textAlign = 'left';
+
+        for (let l = 0; l < lines.length; l++) {
+          const lineWords = lines[l];
+          const lineCenterY = startY + l * lineHeight + lineHeight * 0.5;
+
+          // Compute total width of this line so we can left-align cleanly within zoneX..984
+          let cursorX = zoneX;
+
+          for (let wIdx = 0; wIdx < lineWords.length; wIdx++) {
+            const item = lineWords[wIdx];
+            const isActive = item.index === state.activeWordIndex;
+            const isPast = item.index < state.activeWordIndex;
+
+            // Subtle spring pop on the active word
+            const popSpring = isActive ? springValue(clamp(state.wordLocalT * 2.2, 0, 1), 15, 0.65) : 0;
+            const scale = isActive ? 1 + 0.045 * popSpring : 1;
+
+            if (isActive) {
+              const padX = Math.round(fontSize * 0.24);
+              const padY = Math.round(fontSize * 0.14);
+              const pillW = item.width + padX * 2;
+              const pillH = fontSize + padY * 2;
+              const pillX = cursorX - padX;
+              const pillY = lineCenterY - pillH * 0.5;
+              const pillR = Math.round(pillH * 0.36);
+
+              c.save();
+              // Soft shadow beneath active yellow pill
+              c.shadowColor = 'rgba(234, 179, 8, 0.32)';
+              c.shadowBlur = 14;
+              c.shadowOffsetY = 4;
+
+              fillRoundRect(c, pillX, pillY, pillW, pillH, pillR, PALETTE.karaokeYellow);
+              c.restore();
+
+              // Crisp thin border on active yellow pill
+              strokeRoundRect(c, pillX, pillY, pillW, pillH, pillR, 'rgba(15, 23, 42, 0.14)', 1.5);
+            }
+
+            // Draw word text
+            c.save();
+            const wordCenterX = cursorX + item.width * 0.5;
+            c.translate(wordCenterX, lineCenterY);
+            c.scale(scale, scale);
+
+            if (isActive) {
+              c.fillStyle = PALETTE.inkPrimary; // High-contrast dark ink on #FFE600 pill
+            } else if (isPast) {
+              c.fillStyle = PALETTE.inkPrimary;
+            } else {
+              c.fillStyle = '#475569';
+            }
+
+            c.fillText(item.text, -item.width * 0.5, 0);
+            c.restore();
+
+            cursorX += item.width + layout.spaceW;
+          }
+        }
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 8. ATMOSPHERIC BACKDROP & LIGHT-GREY CAD BROWSER WINDOW FRAME
+      // =========================================================================
+      function drawAtmosphericBackdrop(c, state) {
+        const bgGrad = c.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+        bgGrad.addColorStop(0, PALETTE.bgTop);
+        bgGrad.addColorStop(0.55, '#E9EDF2');
+        bgGrad.addColorStop(1, PALETTE.bgBottom);
+        c.fillStyle = bgGrad;
+        c.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // Soft radial accent glow behind the CAD browser stage (y ~ 1060)
+        const glowX = 540 + Math.sin(state.time * 0.6) * 45;
+        const glowY = 1060;
+        const glowGrad = c.createRadialGradient(glowX, glowY, 40, glowX, glowY, 560);
+        glowGrad.addColorStop(0, hexToRgba(state.scene.accent, 0.14));
+        glowGrad.addColorStop(0.55, hexToRgba(state.scene.secondaryAccent, 0.07));
+        glowGrad.addColorStop(1, 'rgba(226, 232, 240, 0)');
+        c.fillStyle = glowGrad;
+        c.fillRect(0, 440, LOGICAL_WIDTH, 1300);
+
+        // Subtle engineering dot-grid on the outer backdrop
+        c.save();
+        c.fillStyle = 'rgba(100, 116, 139, 0.18)';
+        const step = 36;
+        const driftX = (state.time * 8) % step;
+        for (let gx = 48 - driftX; gx < LOGICAL_WIDTH - 36; gx += step) {
+          for (let gy = 470; gy < LOGICAL_HEIGHT - 40; gy += step) {
+            // Keep top header and subtitle zones extra clean
+            if (gy > 450 && gy < 1760) {
+              c.beginPath();
+              c.arc(gx, gy, 1.5, 0, Math.PI * 2);
+              c.fill();
+            }
+          }
+        }
+        c.restore();
+      }
+
+      // Browser window bounds strictly within x: 115..965, y: 495..1650
+      const BROWSER_BOUNDS = {
+        x: 115,
+        y: 495,
+        w: 965 - 115, // 850px
+        h: 1650 - 495, // 1155px
+        headerH: 92,
+        radius: 26
+      };
+
+      function drawBrowserFrameAndViewport(c, state) {
+        const { x, y, w, h, headerH, radius } = BROWSER_BOUNDS;
+        const springIn = springValue(clamp(state.time / 0.7, 0, 1), 11, 0.76);
+        const yShift = (1 - springIn) * 24;
+
+        c.save();
+        c.translate(0, yShift);
+
+        // Outer soft drop shadow
+        c.save();
+        c.shadowColor = 'rgba(15, 23, 42, 0.14)';
+        c.shadowBlur = 36;
+        c.shadowOffsetY = 18;
+        fillRoundRect(c, x, y, w, h, radius, PALETTE.chromeLight);
+        c.restore();
+
+        // Clip entire browser window
+        roundRectPath(c, x, y, w, h, radius);
+        c.clip();
+
+        // Top browser chrome bar (light grey)
+        const chromeGrad = c.createLinearGradient(x, y, x, y + headerH);
+        chromeGrad.addColorStop(0, '#F8FAFC');
+        chromeGrad.addColorStop(1, '#E2E8F0');
+        c.fillStyle = chromeGrad;
+        c.fillRect(x, y, w, headerH);
+
+        // Traffic light dots (left)
+        const dotY = y + 32;
+        const dots = [
+          { cx: x + 32, color: '#F87171' },
+          { cx: x + 54, color: '#FBBF24' },
+          { cx: x + 76, color: '#34D399' }
+        ];
+        dots.forEach((d) => {
+          c.fillStyle = d.color;
+          c.beginPath();
+          c.arc(d.cx, dotY, 7, 0, Math.PI * 2);
+          c.fill();
+        });
+
+        // Clean technical address bar pill
+        const urlX = x + 104;
+        const urlY = y + 15;
+        const urlW = w - 124;
+        const urlH = 34;
+        fillRoundRect(c, urlX, urlY, urlW, urlH, 12, '#FFFFFF');
+        strokeRoundRect(c, urlX, urlY, urlW, urlH, 12, '#CBD5E1', 1.5);
+
+        // Lock icon + URL text
+        c.fillStyle = PALETTE.emerald;
+        c.beginPath();
+        c.arc(urlX + 18, urlY + urlH * 0.5, 4.5, 0, Math.PI * 2);
+        c.fill();
+
+        drawFittedSingleLine(
+          c,
+          state.scene.urlPath,
+          urlX + 30,
+          urlY + urlH * 0.5,
+          urlW - 44,
+          14,
+          11,
+          600,
+          'JetBrains Mono, monospace',
+          PALETTE.inkSecondary,
+          'left',
+          'middle'
+        );
+
+        // Status pill badges row inside browser top bar (y = y + 55 to y + 86)
+        let badgeCursorX = x + 22;
+        const badgeY = y + 56;
+        const badgeH = 26;
+        state.scene.badges.forEach((b, idx) => {
+          c.font = '700 12px Inter, sans-serif';
+          const tw = c.measureText(b.text).width;
+          const bw = tw + 22;
+          if (badgeCursorX + bw <= x + w - 20) {
+            const pulse = 0.92 + 0.08 * Math.sin(state.time * 4 + idx);
+            fillRoundRect(c, badgeCursorX, badgeY, bw, badgeH, 13, hexToRgba(b.accent, 0.14 * pulse));
+            strokeRoundRect(c, badgeCursorX, badgeY, bw, badgeH, 13, hexToRgba(b.accent, 0.45), 1.2);
+
+            c.fillStyle = b.accent;
+            c.beginPath();
+            c.arc(badgeCursorX + 11, badgeY + badgeH * 0.5, 3.2, 0, Math.PI * 2);
+            c.fill();
+
+            c.fillStyle = PALETTE.inkPrimary;
+            c.textAlign = 'left';
+            c.textBaseline = 'middle';
+            c.fillText(b.text, badgeCursorX + 19, badgeY + badgeH * 0.5 + 0.5);
+
+            badgeCursorX += bw + 10;
+          }
+        });
+
+        // Divider line beneath browser header
+        c.strokeStyle = PALETTE.chromeBorder;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(x, y + headerH);
+        c.lineTo(x + w, y + headerH);
+        c.stroke();
+
+        // Viewport background area (y + headerH to y + h)
+        const vpX = x;
+        const vpY = y + headerH;
+        const vpW = w;
+        const vpH = h - headerH;
+
+        const vpGrad = c.createLinearGradient(vpX, vpY, vpX, vpY + vpH);
+        vpGrad.addColorStop(0, '#F8FAFC');
+        vpGrad.addColorStop(0.5, '#EEF2F7');
+        vpGrad.addColorStop(1, '#E2E8F0');
+        c.fillStyle = vpGrad;
+        c.fillRect(vpX, vpY, vpW, vpH);
+
+        // CAD orthographic floor grid inside viewport
+        drawCadViewportGrid(c, vpX, vpY, vpW, vpH, state);
+
+        // Render the 3D orthographic cutaway server blade & volumetric flow
+        const nodeAnchors = drawCutawayServerBlade3D(c, vpX, vpY, vpW, vpH, state);
+
+        // Render callout leader line + live metric card strictly inside viewport bounds
+        drawViewportCalloutAndMetric(c, vpX, vpY, vpW, vpH, state, nodeAnchors);
+
+        // Crisp outer frame border
+        strokeRoundRect(c, x, y, w, h, radius, '#94A3B8', 2);
+
+        c.restore();
+      }
+
+      function drawCadViewportGrid(c, vpX, vpY, vpW, vpH, state) {
+        c.save();
+        c.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+        c.lineWidth = 1;
+
+        const gridStep = 40;
+        for (let gx = vpX + gridStep; gx < vpX + vpW; gx += gridStep) {
+          c.beginPath();
+          c.moveTo(gx, vpY);
+          c.lineTo(gx, vpY + vpH);
+          c.stroke();
+        }
+        for (let gy = vpY + gridStep; gy < vpY + vpH; gy += gridStep) {
+          c.beginPath();
+          c.moveTo(vpX, gy);
+          c.lineTo(vpX + vpW, gy);
+          c.stroke();
+        }
+
+        // Subtle CAD crosshair brackets in viewport corners
+        const pad = 22;
+        const arm = 16;
+        c.strokeStyle = hexToRgba(state.scene.accent, 0.55);
+        c.lineWidth = 2;
+
+        const corners = [
+          [vpX + pad, vpY + pad, 1, 1],
+          [vpX + vpW - pad, vpY + pad, -1, 1],
+          [vpX + pad, vpY + vpH - pad, 1, -1],
+          [vpX + vpW - pad, vpY + vpH - pad, -1, -1]
+        ];
+        corners.forEach(([cx, cy, dx, dy]) => {
+          c.beginPath();
+          c.moveTo(cx + dx * arm, cy);
+          c.lineTo(cx, cy);
+          c.lineTo(cx, cy + dy * arm);
+          c.stroke();
+        });
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 9. ORTHOGRAPHIC 3D PROJECTION & LIQUID-COOLED AI SERVER BLADE CUTAWAY
+      // =========================================================================
+      // Primary object center anchored around y = 1060 in logical space
+      const BLADE_ANCHOR_X = 540;
+      const BLADE_ANCHOR_Y = 1060;
+
+      function createOrthographicCamera(state) {
+        const prevSceneIdx = Math.max(0, state.sceneIndex - 1);
+        const prevScene = SCENES[prevSceneIdx];
+        const currScene = state.scene;
+        const blend = state.transitionBlend;
+
+        const whipYaw = Math.sin(blend * Math.PI) * 0.08 * (state.sceneIndex % 2 === 0 ? 1 : -1);
+        const gentleWaveYaw = Math.sin(state.time * 0.9) * 0.045;
+        const gentleWavePitch = Math.cos(state.time * 0.75) * 0.025;
+
+        const yaw = lerp(prevScene.yawBase, currScene.yawBase, blend) + whipYaw + gentleWaveYaw;
+        const pitch = lerp(prevScene.pitchBase, currScene.pitchBase, blend) + gentleWavePitch;
+
+        // Orthographic scale tuned so all 3D vertices stay comfortably inside [140..940, 610..1510]
+        const zoomPop = 1 + 0.03 * Math.sin(blend * Math.PI);
+        const scale = 1.0 * zoomPop;
+
+        const cosY = Math.cos(yaw);
+        const sinY = Math.sin(yaw);
+        const cosP = Math.cos(pitch);
+        const sinP = Math.sin(pitch);
+
+        // Projects local 3D blade coordinates (x: blade length, y: vertical height, z: blade width)
+        // into 2D logical canvas space around (BLADE_ANCHOR_X, BLADE_ANCHOR_Y)
+        return function project(lx, ly, lz, extraOffsetY = 0) {
+          // Rotate around Y (yaw)
+          const x1 = lx * cosY + lz * sinY;
+          const z1 = -lx * sinY + lz * cosY;
+
+          // Rotate around X (pitch)
+          const y2 = ly * cosP - z1 * sinP;
+          const z2 = ly * sinP + z1 * cosP;
+
+          return {
+            x: BLADE_ANCHOR_X + x1 * scale,
+            y: BLADE_ANCHOR_Y - y2 * scale + extraOffsetY,
+            depth: z2
+          };
+        };
+      }
+
+      // Draws a projected 3D axis-aligned box with optional cutaway faces
+      function drawBox3D(c, project, cx, cy, cz, sx, sy, sz, opts = {}) {
+        const hx = sx * 0.5;
+        const hy = sy * 0.5;
+        const hz = sz * 0.5;
+
+        const v = {
+          p000: project(cx - hx, cy - hy, cz - hz),
+          p100: project(cx + hx, cy - hy, cz - hz),
+          p110: project(cx + hx, cy + hy, cz - hz),
+          p010: project(cx - hx, cy + hy, cz - hz),
+          p001: project(cx - hx, cy - hy, cz + hz),
+          p101: project(cx + hx, cy - hy, cz + hz),
+          p111: project(cx + hx, cy + hy, cz + hz),
+          p011: project(cx - hx, cy + hy, cz + hz)
+        };
+
+        const faces = [
+          { name: 'bottom', pts: [v.p000, v.p100, v.p101, v.p001], fill: opts.bottom || opts.side || '#94A3B8' },
+          { name: 'back', pts: [v.p000, v.p010, v.p110, v.p100], fill: opts.back || opts.side || '#CBD5E1' },
+          { name: 'left', pts: [v.p000, v.p001, v.p011, v.p010], fill: opts.left || opts.side || '#E2E8F0' },
+          { name: 'right', pts: [v.p100, v.p110, v.p111, v.p101], fill: opts.right || opts.side || '#CBD5E1' },
+          { name: 'front', pts: [v.p001, v.p101, v.p111, v.p011], fill: opts.front || opts.side || '#F1F5F9' },
+          { name: 'top', pts: [v.p010, v.p011, v.p111, v.p110], fill: opts.top || '#F8FAFC' }
+        ];
+
+        // Sort faces back-to-front by average depth
+        faces.sort((a, b) => {
+          const da = (a.pts[0].depth + a.pts[1].depth + a.pts[2].depth + a.pts[3].depth) * 0.25;
+          const db = (b.pts[0].depth + b.pts[1].depth + b.pts[2].depth + b.pts[3].depth) * 0.25;
+          return da - db;
+        });
+
+        const hidden = new Set(opts.hideFaces || []);
+
+        faces.forEach((f) => {
+          if (hidden.has(f.name)) return;
+          c.save();
+          c.beginPath();
+          c.moveTo(f.pts[0].x, f.pts[0].y);
+          for (let i = 1; i < f.pts.length; i++) {
+            c.lineTo(f.pts[i].x, f.pts[i].y);
+          }
+          c.closePath();
+
+          if (opts.alpha !== undefined) {
+            c.globalAlpha = opts.alpha;
+          }
+
+          c.fillStyle = f.fill;
+          c.fill();
+
+          if (opts.stroke !== 'none') {
+            c.strokeStyle = opts.stroke || 'rgba(15, 23, 42, 0.28)';
+            c.lineWidth = opts.lineWidth || 1.4;
+            c.stroke();
+          }
+          c.restore();
+        });
+
+        return v;
+      }
+
+      // Draws a volumetric coolant pipe segment between two 3D points
+      function drawCoolantTube3D(c, project, pStart, pEnd, radius, color, glowColor, flowPhase, time, isReturn = false) {
+        const a = project(pStart[0], pStart[1], pStart[2]);
+        const b = project(pEnd[0], pEnd[1], pEnd[2]);
+
+        c.save();
+        c.lineCap = 'round';
+
+        // Outer volumetric glow
+        c.shadowColor = glowColor || color;
+        c.shadowBlur = 18;
+        c.strokeStyle = hexToRgba(color, 0.28);
+        c.lineWidth = radius * 2.5;
+        c.beginPath();
+        c.moveTo(a.x, a.y);
+        c.lineTo(b.x, b.y);
+        c.stroke();
+
+        // Translucent outer sleeve
+        c.shadowBlur = 0;
+        c.strokeStyle = hexToRgba(color, 0.55);
+        c.lineWidth = radius * 1.5;
+        c.beginPath();
+        c.moveTo(a.x, a.y);
+        c.lineTo(b.x, b.y);
+        c.stroke();
+
+        // Bright core stream
+        c.strokeStyle = color;
+        c.lineWidth = radius * 0.72;
+        c.beginPath();
+        c.moveTo(a.x, a.y);
+        c.lineTo(b.x, b.y);
+        c.stroke();
+
+        // Animated flow chevrons / pulses along the pipe
+        const pulseCount = 4;
+        for (let i = 0; i < pulseCount; i++) {
+          const rawT = ((time * (isReturn ? 0.85 : 1.05) + flowPhase + i / pulseCount) % 1 + 1) % 1;
+          const t = isReturn ? 1 - rawT : rawT;
+          const px = lerp(a.x, b.x, t);
+          const py = lerp(a.y, b.y, t);
+
+          c.fillStyle = '#FFFFFF';
+          c.beginPath();
+          c.arc(px, py, Math.max(2.6, radius * 0.34), 0, Math.PI * 2);
+          c.fill();
+        }
+
+        c.restore();
+        return { start: a, end: b, mid: { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 } };
+      }
+
+      function drawCutawayServerBlade3D(c, vpX, vpY, vpW, vpH, state) {
+        const project = createOrthographicCamera(state);
+        const t = state.time;
+        const sceneIdx = state.sceneIndex;
+
+        // Subtle cutaway explosion offset depending on active scene
+        const coldPlateLift = sceneIdx === 0 ? 22 + Math.sin(t * 2.4) * 5 : 10;
+        const dieGlowBoost = sceneIdx === 2 ? 1.0 : 0.55;
+        const exhaustBoost = sceneIdx === 3 ? 1.0 : 0.55;
+
+        // 1. Soft floor contact shadow beneath the 3D blade
+        const shadowCenter = project(0, -140, 0);
+        c.save();
+        const shGrad = c.createRadialGradient(shadowCenter.x, shadowCenter.y + 55, 20, shadowCenter.x, shadowCenter.y + 55, 280);
+        shGrad.addColorStop(0, 'rgba(15, 23, 42, 0.22)');
+        shGrad.addColorStop(0.65, 'rgba(15, 23, 42, 0.08)');
+        shGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        c.fillStyle = shGrad;
+        c.beginPath();
+        c.ellipse(shadowCenter.x, shadowCenter.y + 55, 280, 74, 0, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        // 2. Lower Chassis Baseplate & Rear Rack Backplane (cutaway open on top/front so internals shine)
+        drawBox3D(c, project, 0, -68, 0, 470, 22, 220, {
+          top: '#E2E8F0',
+          front: '#CBD5E1',
+          back: '#94A3B8',
+          left: '#CBD5E1',
+          right: '#94A3B8',
+          stroke: 'rgba(15, 23, 42, 0.28)',
+          lineWidth: 1.5
+        });
+
+        // Rear I/O & rack manifold bulkhead (left in local X = -222)
+        drawBox3D(c, project, -222, -6, 0, 22, 144, 220, {
+          top: '#F1F5F9',
+          front: '#CBD5E1',
+          back: '#94A3B8',
+          left: '#94A3B8',
+          right: '#E2E8F0',
+          stroke: 'rgba(15, 23, 42, 0.30)',
+          lineWidth: 1.5
+        });
+
+        // Front bezel frame (right in local X = +222, cutaway cross-section)
+        drawBox3D(c, project, 222, -24, 0, 20, 108, 220, {
+          top: '#F8FAFC',
+          front: '#E2E8F0',
+          back: '#94A3B8',
+          left: '#CBD5E1',
+          right: '#94A3B8',
+          stroke: 'rgba(15, 23, 42, 0.30)',
+          lineWidth: 1.5
+        });
+
+        // Cutaway upper chassis shell rail on back edge only (keeps front/top open for cutaway clarity)
+        drawBox3D(c, project, 0, 56, -98, 466, 20, 24, {
+          top: '#F8FAFC',
+          front: '#CBD5E1',
+          back: '#94A3B8',
+          left: '#CBD5E1',
+          right: '#94A3B8',
+          stroke: 'rgba(15, 23, 42, 0.28)',
+          lineWidth: 1.4
+        });
+
+        // 3. High-Density AI Compute PCB & 8x Compute Dies (Scene 03 spotlight)
+        drawBox3D(c, project, 12, -46, 0, 360, 12, 168, {
+          top: '#1E293B',
+          front: '#0F172A',
+          back: '#0F172A',
+          left: '#334155',
+          right: '#334155',
+          stroke: 'rgba(148, 163, 184, 0.35)',
+          lineWidth: 1.2
+        });
+
+        // 8 Compute Dies arranged in 2 rows x 4 columns
+        const diePositions = [];
+        for (let row = 0; row < 2; row++) {
+          for (let col = 0; col < 4; col++) {
+            const dx = -95 + col * 64;
+            const dz = -36 + row * 72;
+            const dy = -32;
+
+            const pulse = 0.75 + 0.25 * Math.sin(t * 4.2 + col * 0.8 + row * 1.4);
+            const dieColor = sceneIdx === 2
+              ? (col % 2 === 0 ? PALETTE.magenta : PALETTE.amber)
+              : (col % 2 === 0 ? PALETTE.violet : PALETTE.cyan);
+
+            drawBox3D(c, project, dx, dy, dz, 42, 16, 42, {
+              top: dieColor,
+              front: '#334155',
+              back: '#1E293B',
+              left: '#475569',
+              right: '#475569',
+              stroke: 'rgba(255, 255, 255, 0.45)',
+              lineWidth: 1.2
+            });
+
+            // Glowing thermal aura over each die
+            const pTop = project(dx, dy + 10, dz);
+            c.save();
+            const rad = c.createRadialGradient(pTop.x, pTop.y, 2, pTop.x, pTop.y, 34 * dieGlowBoost);
+            rad.addColorStop(0, hexToRgba(dieColor, 0.55 * pulse * dieGlowBoost));
+            rad.addColorStop(1, hexToRgba(dieColor, 0));
+            c.fillStyle = rad;
+            c.beginPath();
+            c.arc(pTop.x, pTop.y, 34 * dieGlowBoost, 0, Math.PI * 2);
+            c.fill();
+            c.restore();
+
+            diePositions.push({ x: dx, y: dy, z: dz, projected: pTop });
+          }
+        }
+
+        // 4. Microchannel Cold Plate Assembly (lifted slightly in Scene 01 for cutaway clarity)
+        const plateX = 12;
+        const plateY = 6 + coldPlateLift;
+        const plateZ = 0;
+
+        drawBox3D(c, project, plateX, plateY, plateZ, 344, 24, 154, {
+          top: '#FDBA74',
+          front: '#EA580C',
+          back: '#9A3412',
+          left: '#C2410C',
+          right: '#F97316',
+          stroke: 'rgba(15, 23, 42, 0.35)',
+          lineWidth: 1.5
+        });
+
+        // Precision microchannel fins visible along cutaway front/top edge
+        const finCount = 26;
+        c.save();
+        for (let f = 0; f < finCount; f++) {
+          const fx = (plateX - 156) + (f / (finCount - 1)) * 312;
+          const pBot = project(fx, plateY - 12, plateZ + 77);
+          const pTop = project(fx, plateY + 14, plateZ + 77);
+
+          c.strokeStyle = f % 2 === 0 ? '#FEF3C7' : PALETTE.cyanBright;
+          c.lineWidth = sceneIdx === 0 ? 3.2 : 2.0;
+          c.beginPath();
+          c.moveTo(pBot.x, pBot.y);
+          c.lineTo(pTop.x, pTop.y);
+          c.stroke();
+        }
+        c.restore();
+
+        // 5. Volumetric Coolant Supply & Return Manifolds + Flow Streams
+        // Supply manifold (electric cyan / violet) along back-left header
+        drawCoolantTube3D(
+          c,
+          project,
+          [-215, 28, -68],
+          [175, 28 + coldPlateLift * 0.4, -68],
+          9.5,
+          PALETTE.cyan,
+          PALETTE.cyanBright,
+          0.0,
+          t,
+          false
+        );
+
+        // Cross-over micro-feeders into cold plate channels
+        for (let k = 0; k < 4; k++) {
+          const kx = -110 + k * 76;
+          drawCoolantTube3D(
+            c,
+            project,
+            [kx, 28 + coldPlateLift * 0.4, -68],
+            [kx, plateY + 12, 56],
+            5.5,
+            PALETTE.violetBright,
+            PALETTE.violet,
+            k * 0.22,
+            t,
+            false
+          );
+        }
+
+        // Return manifold (emerald / warm amber) along front-right return header
+        const returnColor = sceneIdx === 3 ? PALETTE.emerald : PALETTE.amber;
+        drawCoolantTube3D(
+          c,
+          project,
+          [175, -14, 76],
+          [-215, -14, 76],
+          9.5,
+          returnColor,
+          sceneIdx === 3 ? PALETTE.emeraldBright : PALETTE.amberBright,
+          0.35,
+          t,
+          true
+        );
+
+        // Volumetric airflow / thermal plume ribbons rising above blade (especially Scene 02 & 04)
+        drawVolumetricAirflowRibbons(c, project, t, sceneIdx, exhaustBoost);
+
+        // 6. Compute key 2D anchor points for callout leader lines
+        const coldPlateAnchor = project(plateX - 40, plateY + 16, plateZ + 40);
+        const manifoldAnchor = project(-40, 32, -68);
+        const computeAnchor = diePositions[5] ? diePositions[5].projected : project(0, -24, 20);
+        const exhaustAnchor = project(-135, -12, 76);
+
+        return {
+          coldPlate: coldPlateAnchor,
+          manifold: manifoldAnchor,
+          computeDies: computeAnchor,
+          exhaustLoop: exhaustAnchor
+        };
+      }
+
+      function drawVolumetricAirflowRibbons(c, project, t, sceneIdx, exhaustBoost) {
+        c.save();
+        const streamCount = 6;
+        for (let s = 0; s < streamCount; s++) {
+          const baseX = -150 + s * 60;
+          const phase = (t * 0.55 + s * 0.17) % 1;
+          const riseY = 35 + phase * 115;
+          const waveZ = Math.sin(t * 2.5 + s * 1.1) * 26;
+
+          const p0 = project(baseX, riseY - 22, waveZ);
+          const p1 = project(baseX + 24, riseY, waveZ + 12);
+          const p2 = project(baseX + 52, riseY + 18, waveZ - 8);
+
+          const alpha = Math.sin(phase * Math.PI) * (0.28 + 0.24 * exhaustBoost);
+          const strokeCol = s % 2 === 0 ? PALETTE.cyanBright : (sceneIdx === 3 ? PALETTE.emeraldBright : PALETTE.amberBright);
+
+          c.strokeStyle = hexToRgba(strokeCol, alpha);
+          c.lineWidth = 5;
+          c.lineCap = 'round';
+          c.beginPath();
+          c.moveTo(p0.x, p0.y);
+          c.quadraticCurveTo(p1.x, p1.y, p2.x, p2.y);
+          c.stroke();
+
+          // Glowing particle head
+          c.fillStyle = hexToRgba('#FFFFFF', alpha * 1.4);
+          c.beginPath();
+          c.arc(p2.x, p2.y, 3.2, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.restore();
+      }
+
+      // =========================================================================
+      // 10. CALLOUT LEADER LINES & LIVE TELEMETRY CARD INSIDE BROWSER VIEWPORT
+      // =========================================================================
+      function drawViewportCalloutAndMetric(c, vpX, vpY, vpW, vpH, state, anchors) {
+        const callout = state.scene.callout;
+        const target = anchors[callout.targetNode] || anchors.coldPlate;
+        const drawProgress = easeOutCubic(clamp(state.sceneElapsed / 0.75, 0, 1));
+        const pulse = 0.5 + 0.5 * Math.sin(state.time * 5.0);
+
+        // Clamp target inside safe viewport region
+        const tx = clamp(target.x, vpX + 40, vpX + vpW - 40);
+        const ty = clamp(target.y, vpY + 40, vpY + vpH - 40);
+
+        c.save();
+
+        // Animated focus ring around target 3D assembly
+        const ringR = 16 + pulse * 6;
+        c.strokeStyle = hexToRgba(callout.accent, 0.85);
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.arc(tx, ty, ringR, 0, Math.PI * 2);
+        c.stroke();
+
+        c.fillStyle = callout.accent;
+        c.beginPath();
+        c.arc(tx, ty, 5, 0, Math.PI * 2);
+        c.fill();
+
+        // Callout card positioned cleanly inside viewport (left or right side, away from 3D blade)
+        const cardW = 330;
+        const cardH = 82;
+        const isLeft = callout.side === 'left';
+        const cardX = isLeft ? vpX + 26 : vpX + vpW - cardW - 26;
+        const cardY = vpY + 26;
+
+        // Leader elbow coordinates
+        const elbowX = isLeft ? cardX + cardW + 24 : cardX - 24;
+        const elbowY = cardY + cardH * 0.5;
+        const endX = lerp(tx, elbowX, drawProgress);
+        const endY = lerp(ty, elbowY, drawProgress);
+
+        c.strokeStyle = callout.accent;
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.moveTo(tx, ty);
+        c.lineTo(endX, endY);
+        if (drawProgress > 0.65) {
+          const segT = clamp((drawProgress - 0.65) / 0.35, 0, 1);
+          const targetBoxEdgeX = isLeft ? cardX + cardW : cardX;
+          c.lineTo(lerp(elbowX, targetBoxEdgeX, segT), elbowY);
+        }
+        c.stroke();
+
+        // Callout documentation card
+        c.globalAlpha = drawProgress;
+        fillRoundRect(c, cardX, cardY, cardW, cardH, 16, 'rgba(255, 255, 255, 0.92)');
+        strokeRoundRect(c, cardX, cardY, cardW, cardH, 16, hexToRgba(callout.accent, 0.55), 1.8);
+
+        // Left accent stripe inside card
+        fillRoundRect(c, cardX + 10, cardY + 14, 6, cardH - 28, 3, callout.accent);
+
+        drawFittedSingleLine(
+          c,
+          callout.label,
+          cardX + 26,
+          cardY + 18,
+          cardW - 40,
+          14,
+          11,
+          800,
+          'Inter, sans-serif',
+          PALETTE.inkPrimary,
+          'left',
+          'top'
+        );
+
+        drawFittedSingleLine(
+          c,
+          callout.sub,
+          cardX + 26,
+          cardY + 44,
+          cardW - 40,
+          14,
+          11,
+          600,
+          'JetBrains Mono, monospace',
+          PALETTE.inkSecondary,
+          'left',
+          'top'
+        );
+
+        // Bottom-right live telemetry metric card inside viewport
+        const mCardW = 310;
+        const mCardH = 104;
+        const mCardX = vpX + vpW - mCardW - 26;
+        const mCardY = vpY + vpH - mCardH - 24;
+
+        fillRoundRect(c, mCardX, mCardY, mCardW, mCardH, 18, 'rgba(255, 255, 255, 0.94)');
+        strokeRoundRect(c, mCardX, mCardY, mCardW, mCardH, 18, '#CBD5E1', 1.6);
+
+        drawFittedSingleLine(
+          c,
+          state.scene.metric.label,
+          mCardX + 20,
+          mCardY + 16,
+          mCardW - 40,
+          12,
+          10,
+          700,
+          'Inter, sans-serif',
+          PALETTE.inkMuted,
+          'left',
+          'top'
+        );
+
+        drawFittedSingleLine(
+          c,
+          state.scene.metric.value,
+          mCardX + 20,
+          mCardY + 36,
+          mCardW - 40,
+          34,
+          24,
+          900,
+          'Inter, sans-serif',
+          callout.accent,
+          'left',
+          'top'
+        );
+
+        drawFittedSingleLine(
+          c,
+          state.scene.metric.sub,
+          mCardX + 20,
+          mCardY + 76,
+          mCardW - 40,
+          12,
+          10,
+          600,
+          'JetBrains Mono, monospace',
+          PALETTE.inkSecondary,
+          'left',
+          'top'
+        );
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 11. SUBTLE PAUSE INDICATOR (SHOWN BRIEFLY ON CANVAS TAP/CLICK)
+      // =========================================================================
+      function drawPauseStatusBadge(c) {
+        if (!isPlaying || pauseIndicatorAlpha > 0.02) {
+          const alpha = !isPlaying ? Math.max(0.75, pauseIndicatorAlpha) : pauseIndicatorAlpha;
+          c.save();
+          c.globalAlpha = clamp(alpha, 0, 1);
+
+          const w = 156;
+          const h = 44;
+          const x = (LOGICAL_WIDTH - w) * 0.5;
+          const y = 162; // Cleanly inside the y = 146..215 gap
+
+          fillRoundRect(c, x, y, w, h, 22, 'rgba(15, 23, 42, 0.86)');
+          drawFittedSingleLine(
+            c,
+            isPlaying ? 'PLAYING' : 'PAUSED · TAP',
+            LOGICAL_WIDTH * 0.5,
+            y + h * 0.5,
+            w - 24,
+            15,
+            12,
+            700,
+            'Inter, sans-serif',
+            '#FFFFFF',
+            'center',
+            'middle'
+          );
+          c.restore();
+        }
+      }
+
+      // =========================================================================
+      // 12. MASTER RENDER FRAME & REQUESTANIMATIONFRAME LOOP
+      // =========================================================================
+      function renderFrame(state) {
+        try {
+          ctx.save();
+          // Fill full physical canvas with outer backdrop tone first
+          ctx.fillStyle = PALETTE.bgBottom;
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+          // Apply 9:16 logical scale + centering offset
+          ctx.translate(viewTransform.offsetX, viewTransform.offsetY);
+          ctx.scale(viewTransform.scale, viewTransform.scale);
+
+          // Clip strictly to logical 1080x1920 reel frame
+          ctx.beginPath();
+          ctx.rect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+          ctx.clip();
+
+          // Layer 1: Atmospheric backdrop & engineering grid
+          drawAtmosphericBackdrop(ctx, state);
+
+          // Layer 2: Top progress hairline (y = 0..4px)
+          drawTopProgressBar(ctx, state);
+
+          // Layer 3: Header zones (y = 52..146px)
+          drawHeaderZones(ctx, state);
+
+          // Layer 4: Top 2-line kinetic karaoke subtitle zone (y = 215..415px)
+          drawKaraokeSubtitleZone(ctx, state);
+
+          // Layer 5: Downward-shifted 3D CAD browser cutaway stage (y = 495..1650px)
+          drawBrowserFrameAndViewport(ctx, state);
+
+          // Layer 6: Subtle tap-to-pause indicator
+          drawPauseStatusBadge(ctx);
+
+          ctx.restore();
+        } catch (err) {
+          // Safe fallback so a single frame error never halts the reel
+          ctx.restore();
+        }
+      }
+
+      function tick(timestamp) {
+        if (lastTimestamp === null) {
+          lastTimestamp = timestamp;
+        }
+        const rawDt = (timestamp - lastTimestamp) / 1000;
+        lastTimestamp = timestamp;
+
+        // Clamp delta-time for frame stability across tab switches
+        const dt = clamp(rawDt, 0, 0.05);
+
+        if (isPlaying) {
+          currentTime += dt;
+          if (currentTime >= DURATION) {
+            currentTime = currentTime % DURATION;
+          }
+          if (pauseIndicatorAlpha > 0) {
+            pauseIndicatorAlpha = Math.max(0, pauseIndicatorAlpha - dt * 2.2);
+          }
+        }
+
+        const state = getTimelineState(currentTime);
+        renderFrame(state);
+
+        window.requestAnimationFrame(tick);
+      }
+
+      // Start immediately on load (100% silent, zero audio APIs, zero buttons)
+      window.requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

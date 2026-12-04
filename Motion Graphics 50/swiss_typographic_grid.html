@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SWISS TYPOGRAPHIC GRID</title>
+  <style>
+    /* Reset & full-viewport dark framing */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0d0d0d;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: "Helvetica Neue", Helvetica, Inter, Arial, sans-serif;
+    }
+
+    #viewport-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      display: block;
+      box-shadow: 0 32px 96px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(244, 241, 234, 0.08);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport-shell">
+    <canvas id="swissCanvas"></canvas>
+  </div>
+
+  <script>
+    /**
+     * SWISS TYPOGRAPHIC GRID
+     * 100% Silent, Audio-Free, Zero-UI-Button 9:16 (1080x1920) HTML5 Canvas Animation
+     * Click or tap anywhere on the canvas to pause/resume cleanly.
+     */
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL DIMENSIONS & STRICT SPATIAL SAFE-MARGIN ZONES (1080 x 1920)
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+
+      const ZONES = {
+        progressH: 4,
+
+        // Top Topic & Scene Header (x: 96..984px, maxW = 888px)
+        headerXMin: 96,
+        headerXMax: 984,
+        headerMaxW: 888,
+        headerLine1Y: 76,     // y: 52-98px
+        headerLine2Y: 126,    // y: 106-146px
+
+        // Top 2-Line Max Kinetic Karaoke Subtitles (x: 96..984px, y: 215..415px)
+        subtitleXMin: 96,
+        subtitleXMax: 984,
+        subtitleMaxW: 888,
+        subtitleYMin: 215,
+        subtitleYMax: 415,
+
+        // Downward-Shifted Central 3D & Modular Focal Stage (x: 115..965px, y: 495..1650px)
+        stageXMin: 115,
+        stageXMax: 965,
+        stageYMin: 495,
+        stageYMax: 1650,
+        stageW: 850,          // 965 - 115
+        stageH: 1155,         // 1650 - 495
+        stageCenterX: 540,
+        stageCenterY: 1072.5
+      };
+
+      // Swiss International Typographic Color Palette
+      const PALETTE = {
+        paper: '#F4F1EA',
+        paperDeep: '#EAE5D9',
+        slate: '#D8D3C8',
+        ink: '#0E0E0E',
+        inkMuted: '#4A4843',
+        swissRed: '#E2231A',
+        swissRedDark: '#B81810',
+        white: '#FAF8F3'
+      };
+
+      const FONT_STACK = '"Helvetica Neue", Helvetica, Inter, Arial, sans-serif';
+
+      // =========================================================================
+      // 2. MASTER 16-SECOND SEAMLESS LOOP & SCENE DEFINITIONS
+      // =========================================================================
+      const LOOP_DURATION = 16.0;
+
+      const SCENES = [
+        {
+          id: 1,
+          start: 0.0,
+          end: 4.0,
+          label: 'Scene 01 · Modular Matrix',
+          subtitle: 'Mathematical grid rules establish objective visual order'
+        },
+        {
+          id: 2,
+          start: 4.0,
+          end: 8.0,
+          label: 'Scene 02 · Asymmetric Hierarchy',
+          subtitle: 'Asymmetric Swiss proportions elevate bold typographic scale'
+        },
+        {
+          id: 3,
+          start: 8.0,
+          end: 12.0,
+          label: 'Scene 03 · Geometric Counterpoint',
+          subtitle: 'Pure black circles counterbalance rigid orthogonal axes'
+        },
+        {
+          id: 4,
+          start: 12.0,
+          end: 16.0,
+          label: 'Scene 04 · Kinetic Timeline',
+          subtitle: 'Stepped timeline blocks synchronize rhythm across every column'
+        }
+      ];
+
+      // =========================================================================
+      // 3. CANVAS SETUP & HIGH-DPI RESPONSIVE VIEWPORT SCALING
+      // =========================================================================
+      const canvas = document.getElementById('swissCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      let dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const targetRatio = LOGICAL_W / LOGICAL_H;
+        const windowRatio = vw / vh;
+
+        let displayW, displayH;
+        if (windowRatio < targetRatio) {
+          displayW = vw;
+          displayH = vw / targetRatio;
+        } else {
+          displayH = vh;
+          displayW = vh * targetRatio;
+        }
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.style.width = `${Math.floor(displayW)}px`;
+        canvas.style.height = `${Math.floor(displayH)}px`;
+        canvas.width = Math.round(LOGICAL_W * dpr);
+        canvas.height = Math.round(LOGICAL_H * dpr);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 4. PRE-BAKED TACTILE ARCHIVAL PAPER GRAIN TEXTURE
+      // =========================================================================
+      const grainTile = document.createElement('canvas');
+      grainTile.width = 270;
+      grainTile.height = 480;
+      const gCtx = grainTile.getContext('2d');
+
+      (function buildArchivalPaperGrain() {
+        const img = gCtx.createImageData(grainTile.width, grainTile.height);
+        const d = img.data;
+        let seed = 4219;
+        const rand = () => {
+          seed = (seed * 16807) % 2147483647;
+          return (seed - 1) / 2147483646;
+        };
+
+        for (let i = 0; i < d.length; i += 4) {
+          const r = rand();
+          const val = r > 0.5 ? 255 : 22;
+          d[i] = val;
+          d[i + 1] = val - 3;
+          d[i + 2] = val - 8;
+          d[i + 3] = Math.floor(rand() * 11);
+        }
+        gCtx.putImageData(img, 0, 0);
+
+        // Subtle cotton rag micro-fibers
+        gCtx.strokeStyle = 'rgba(60, 54, 46, 0.055)';
+        gCtx.lineWidth = 0.7;
+        for (let f = 0; f < 65; f++) {
+          const x = rand() * grainTile.width;
+          const y = rand() * grainTile.height;
+          const a = rand() * Math.PI * 2;
+          const l = 3 + rand() * 6;
+          gCtx.beginPath();
+          gCtx.moveTo(x, y);
+          gCtx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+          gCtx.stroke();
+        }
+      })();
+
+      // =========================================================================
+      // 5. DETERMINISTIC MATH, SPRING EASING & CLAMP UTILITIES
+      // =========================================================================
+      function clamp(v, min, max) {
+        return Math.max(min, Math.min(max, v));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function smoothstep(e0, e1, x) {
+        const t = clamp((x - e0) / (e1 - e0), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      function easeOutCubic(t) {
+        const p = clamp(t, 0, 1) - 1;
+        return p * p * p + 1;
+      }
+
+      function easeInOutCubic(t) {
+        const x = clamp(t, 0, 1);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function easeOutExpo(t) {
+        const x = clamp(t, 0, 1);
+        return x === 1 ? 1 : 1 - Math.pow(2, -10 * x);
+      }
+
+      function easeSpring(t) {
+        const x = clamp(t, 0, 1);
+        const c4 = (2 * Math.PI) / 3.2;
+        return x === 0
+          ? 0
+          : x === 1
+            ? 1
+            : Math.pow(2, -9 * x) * Math.sin((x * 10 - 0.75) * c4) + 1;
+      }
+
+      // =========================================================================
+      // 6. SWISS GRAPHIC PRIMITIVES (CROSSHAIRS, RULES, TICKS, 3D PROJECTION)
+      // =========================================================================
+      /**
+       * Draws a Swiss typographic registration crosshair (+) with optional circle target
+       */
+      function drawCrosshair(ctx, cx, cy, size = 14, color = PALETTE.ink, alpha = 1.0, ringed = false) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.0;
+
+        ctx.beginPath();
+        ctx.moveTo(cx - size, cy);
+        ctx.lineTo(cx + size, cy);
+        ctx.moveTo(cx, cy - size);
+        ctx.lineTo(cx, cy + size);
+        ctx.stroke();
+
+        if (ringed) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, size * 0.65, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      /**
+       * Projects a 3D point around (centerX, centerY) with yaw (rotY), pitch (rotX),
+       * and roll (rotZ), clamped strictly inside the central focal stage.
+       */
+      function project3DPoint(lx, ly, lz, centerX, centerY, rotX, rotY, rotZ, focal = 1150) {
+        // Rotate Z
+        const cz = Math.cos(rotZ), sz = Math.sin(rotZ);
+        let x1 = lx * cz - ly * sz;
+        let y1 = lx * sz + ly * cz;
+        let z1 = lz;
+
+        // Rotate Y
+        const cy = Math.cos(rotY), sy = Math.sin(rotY);
+        let x2 = x1 * cy + z1 * sy;
+        let z2 = -x1 * sy + z1 * cy;
+        let y2 = y1;
+
+        // Rotate X
+        const cx = Math.cos(rotX), sx = Math.sin(rotX);
+        let y3 = y2 * cx - z2 * sx;
+        let z3 = y2 * sx + z2 * cx;
+        let x3 = x2;
+
+        const scale = focal / (focal + z3);
+        const px = clamp(centerX + x3 * scale, ZONES.stageXMin + 6, ZONES.stageXMax - 6);
+        const py = clamp(centerY + y3 * scale, ZONES.stageYMin + 6, ZONES.stageYMax - 6);
+
+        return { x: px, y: py, scale, z: z3 };
+      }
+
+      /**
+       * Renders a 3D extruded Swiss modular slab with crisp black rules and bold grotesk type
+       */
+      function draw3DSwissSlab(ctx, opts) {
+        const {
+          cx, cy, w, h, depth = 18,
+          rotX = 0, rotY = 0, rotZ = 0,
+          fill = PALETTE.white,
+          sideFill = PALETTE.slate,
+          borderColor = PALETTE.ink,
+          textColor = PALETTE.ink,
+          indexCode = '01',
+          headline = 'GRID',
+          subline = 'MODULAR SYSTEM 1:1.618',
+          showCrosshairs = true
+        } = opts;
+
+        const hw = w * 0.5;
+        const hh = h * 0.5;
+
+        // Front face corners (z = -depth/2) & Back face corners (z = +depth/2)
+        const zFront = -depth * 0.5;
+        const zBack = depth * 0.5;
+
+        const fTL = project3DPoint(-hw, -hh, zFront, cx, cy, rotX, rotY, rotZ);
+        const fTR = project3DPoint(hw, -hh, zFront, cx, cy, rotX, rotY, rotZ);
+        const fBR = project3DPoint(hw, hh, zFront, cx, cy, rotX, rotY, rotZ);
+        const fBL = project3DPoint(-hw, hh, zFront, cx, cy, rotX, rotY, rotZ);
+
+        const bTL = project3DPoint(-hw, -hh, zBack, cx, cy, rotX, rotY, rotZ);
+        const bTR = project3DPoint(hw, -hh, zBack, cx, cy, rotX, rotY, rotZ);
+        const bBR = project3DPoint(hw, hh, zBack, cx, cy, rotX, rotY, rotZ);
+        const bBL = project3DPoint(-hw, hh, zBack, cx, cy, rotX, rotY, rotZ);
+
+        ctx.save();
+        ctx.lineJoin = 'miter';
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = borderColor;
+
+        // Cast shadow onto paper surface behind slab
+        ctx.save();
+        ctx.fillStyle = 'rgba(14, 14, 14, 0.16)';
+        ctx.beginPath();
+        ctx.moveTo(bTL.x + 14, bTL.y + 18);
+        ctx.lineTo(bTR.x + 14, bTR.y + 18);
+        ctx.lineTo(bBR.x + 14, bBR.y + 18);
+        ctx.lineTo(bBL.x + 14, bBL.y + 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Extruded side faces (visible depending on rotY / rotX)
+        const drawQuad = (p1, p2, p3, p4, col) => {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(p1.x, p1.y);
+          ctx.lineTo(p2.x, p2.y);
+          ctx.lineTo(p3.x, p3.y);
+          ctx.lineTo(p4.x, p4.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        };
+
+        if (rotY >= 0) {
+          drawQuad(fTL, bTL, bBL, fBL, sideFill);
+        } else {
+          drawQuad(fTR, bTR, bBR, fBR, sideFill);
+        }
+
+        if (rotX >= 0) {
+          drawQuad(fBL, fBR, bBR, bBL, PALETTE.ink);
+        } else {
+          drawQuad(fTL, fTR, bTR, bTL, PALETTE.ink);
+        }
+
+        // Front face
+        drawQuad(fTL, fTR, fBR, fBL, fill);
+
+        // Affine transform to map local 2D card typography onto the projected front face
+        const uxX = (fTR.x - fTL.x) / w;
+        const uxY = (fTR.y - fTL.y) / w;
+        const uyX = (fBL.x - fTL.x) / h;
+        const uyY = (fBL.y - fTL.y) / h;
+
+        ctx.save();
+        ctx.transform(uxX, uxY, uyX, uyY, fTL.x, fTL.y);
+
+        // Internal Swiss divider rule
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(22, 64);
+        ctx.lineTo(w - 22, 64);
+        ctx.stroke();
+
+        // Top tabular index numeral
+        ctx.fillStyle = textColor;
+        ctx.font = `900 24px ${FONT_STACK}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(indexCode, 22, 36);
+
+        ctx.font = `700 16px ${FONT_STACK}`;
+        ctx.textAlign = 'right';
+        ctx.fillText(subline, w - 22, 36);
+
+        // Bold Grotesk Display Headline
+        let headSize = Math.min(118, h * 0.44);
+        ctx.font = `900 ${headSize}px ${FONT_STACK}`;
+        while (ctx.measureText(headline).width > w - 44 && headSize > 32) {
+          headSize -= 2;
+          ctx.font = `900 ${headSize}px ${FONT_STACK}`;
+        }
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(headline, 20, h - 24);
+
+        ctx.restore();
+
+        if (showCrosshairs) {
+          drawCrosshair(ctx, fTR.x, fTR.y, 10, borderColor, 0.85, false);
+          drawCrosshair(ctx, fBL.x, fBL.y, 10, borderColor, 0.85, false);
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. OFF-WHITE ARCHIVAL GROUND & TOP CHROME / KARAOKE SUBTITLES
+      // =========================================================================
+      function renderArchivalPaperGround(ctx) {
+        // Warm off-white Swiss poster stock (#F4F1EA)
+        ctx.fillStyle = PALETTE.paper;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Subtle tactile paper grain overlay
+        ctx.save();
+        ctx.globalAlpha = 0.72;
+        for (let gx = 0; gx < LOGICAL_W; gx += grainTile.width) {
+          for (let gy = 0; gy < LOGICAL_H; gy += grainTile.height) {
+            ctx.drawImage(grainTile, gx, gy);
+          }
+        }
+        ctx.restore();
+
+        // Outer structural margin hairline frame (non-intrusive Swiss print border)
+        ctx.save();
+        ctx.strokeStyle = 'rgba(14, 14, 14, 0.16)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(48, 32, LOGICAL_W - 96, LOGICAL_H - 64);
+
+        // Corner registration marks at safe margin intersections
+        drawCrosshair(ctx, 96, 48, 8, 'rgba(14,14,14,0.35)', 1);
+        drawCrosshair(ctx, 984, 48, 8, 'rgba(14,14,14,0.35)', 1);
+        ctx.restore();
+      }
+
+      /**
+       * Renders Top Progress Hairline (y: 0..4px), Topic & Scene Header (y: 52..146px),
+       * and Top 2-Line Max Kinetic Karaoke Subtitles (y: 215..415px).
+       */
+      function renderTopHeaderAndSubtitles(ctx, elapsed, currentScene) {
+        // 1. Top Progress Hairline (y: 0..4px)
+        const globalProgress = clamp(elapsed / LOOP_DURATION, 0, 1);
+        ctx.fillStyle = PALETTE.paperDeep;
+        ctx.fillRect(0, 0, LOGICAL_W, ZONES.progressH);
+
+        // Dual-tone Swiss Red + Jet Black progress bar
+        const fillW = LOGICAL_W * globalProgress;
+        ctx.fillStyle = PALETTE.swissRed;
+        ctx.fillRect(0, 0, fillW, ZONES.progressH);
+
+        // Crisp black leading tick at playhead tip
+        if (fillW > 6) {
+          ctx.fillStyle = PALETTE.ink;
+          ctx.fillRect(Math.max(0, fillW - 18), 0, 18, ZONES.progressH);
+        }
+
+        // 2. Top Topic & Scene Header (strictly inside x: 96..984px)
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // Line 1: Topic Name (y: 52-98px -> center y: 76)
+        const topicText = 'SWISS TYPOGRAPHIC GRID';
+        let topicSize = 36;
+        ctx.font = `900 ${topicSize}px ${FONT_STACK}`;
+        while (ctx.measureText(topicText).width > ZONES.headerMaxW && topicSize > 24) {
+          topicSize -= 1;
+          ctx.font = `900 ${topicSize}px ${FONT_STACK}`;
+        }
+        ctx.fillStyle = PALETTE.ink;
+        ctx.fillText(topicText, LOGICAL_W * 0.5, ZONES.headerLine1Y);
+
+        // Line 2: Simple Scene Number & Name (y: 106-146px -> center y: 126)
+        const sceneText = currentScene.label;
+        let sceneSize = 25;
+        ctx.font = `700 ${sceneSize}px ${FONT_STACK}`;
+        while (ctx.measureText(sceneText).width > ZONES.headerMaxW && sceneSize > 18) {
+          sceneSize -= 1;
+          ctx.font = `700 ${sceneSize}px ${FONT_STACK}`;
+        }
+        ctx.fillStyle = PALETTE.swissRed;
+        ctx.fillText(sceneText, LOGICAL_W * 0.5, ZONES.headerLine2Y);
+
+        // Subtle Swiss structural divider hairline below header (y: 168px, inside gap 146..215)
+        ctx.strokeStyle = 'rgba(14, 14, 14, 0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(ZONES.headerXMin, 170);
+        ctx.lineTo(ZONES.headerXMax, 170);
+        ctx.stroke();
+        ctx.restore();
+
+        // 3. Top Big-Font 2-Line Max Kinetic Karaoke Subtitles (y: 215..415px, x: 96..984px)
+        renderKaraokeSubtitles(ctx, elapsed, currentScene);
+
+        // Subtle Swiss structural divider rule above central stage (y: 455px, inside gap 415..495)
+        ctx.save();
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(ZONES.stageXMin, 455);
+        ctx.lineTo(ZONES.stageXMax, 455);
+        ctx.stroke();
+
+        // Tiny Swiss index ticks along y=455 rule
+        ctx.fillStyle = PALETTE.ink;
+        ctx.font = `700 14px ${FONT_STACK}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText('FIG. 0' + currentScene.id, ZONES.stageXMin, 449);
+        ctx.textAlign = 'right';
+        ctx.fillText('12-COL · 1080×1920', ZONES.stageXMax, 449);
+        ctx.restore();
+      }
+
+      /**
+       * Renders strictly max 2 lines of bold grotesk display typography (42px..56px)
+       * inside x: 96..984px (maxWidth 888px) with deterministic word-by-word karaoke sweep.
+       */
+      function renderKaraokeSubtitles(ctx, elapsed, scene) {
+        const words = scene.subtitle.split(' ');
+        const sceneDur = scene.end - scene.start;
+        const sceneLocal = clamp(elapsed - scene.start, 0, sceneDur);
+        const sceneNorm = clamp(sceneLocal / sceneDur, 0, 1);
+
+        // Deterministic word cursor synced to scene timeline
+        const activeCursor = sceneNorm * (words.length + 0.35);
+
+        // Dynamically auto-fit font size within [42px..56px] for 2 balanced lines
+        let fontSize = 52;
+        let lines = [];
+
+        while (fontSize >= 42) {
+          ctx.font = `800 ${fontSize}px ${FONT_STACK}`;
+          let bestSplit = Math.ceil(words.length / 2);
+          let bestDiff = Infinity;
+
+          for (let s = 1; s < words.length; s++) {
+            const l1 = words.slice(0, s).join(' ');
+            const l2 = words.slice(s).join(' ');
+            const w1 = ctx.measureText(l1).width;
+            const w2 = ctx.measureText(l2).width;
+            if (w1 <= ZONES.subtitleMaxW && w2 <= ZONES.subtitleMaxW) {
+              const diff = Math.abs(w1 - w2);
+              if (diff < bestDiff) {
+                bestDiff = diff;
+                bestSplit = s;
+              }
+            }
+          }
+
+          const line1 = words.slice(0, bestSplit);
+          const line2 = words.slice(bestSplit);
+          if (
+            ctx.measureText(line1.join(' ')).width <= ZONES.subtitleMaxW &&
+            ctx.measureText(line2.join(' ')).width <= ZONES.subtitleMaxW
+          ) {
+            lines = [line1, line2];
+            break;
+          }
+          fontSize -= 2;
+        }
+
+        if (lines.length === 0) {
+          fontSize = 42;
+          const mid = Math.ceil(words.length / 2);
+          lines = [words.slice(0, mid), words.slice(mid)];
+        }
+
+        ctx.save();
+        ctx.font = `800 ${fontSize}px ${FONT_STACK}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+
+        const spaceW = ctx.measureText(' ').width;
+        const lineHeight = fontSize * 1.34;
+        const zoneMidY = (ZONES.subtitleYMin + ZONES.subtitleYMax) * 0.5;
+        const startY = zoneMidY - lineHeight * 0.5;
+
+        let globalWordIdx = 0;
+        for (let lIdx = 0; lIdx < lines.length; lIdx++) {
+          const lineWords = lines[lIdx];
+          const lineText = lineWords.join(' ');
+          const lineW = ctx.measureText(lineText).width;
+          let cursorX = LOGICAL_W * 0.5 - lineW * 0.5;
+          const lineY = startY + lIdx * lineHeight;
+
+          for (let wIdx = 0; wIdx < lineWords.length; wIdx++) {
+            const word = lineWords[wIdx];
+            const wordW = ctx.measureText(word).width;
+            const wordProg = clamp(activeCursor - globalWordIdx, 0, 1);
+            const isCurrent = activeCursor >= globalWordIdx && activeCursor < globalWordIdx + 1.0;
+
+            ctx.save();
+            // High-contrast Swiss Red block highlight behind currently active word
+            if (isCurrent) {
+              const padX = 10;
+              const padY = fontSize * 0.58;
+              ctx.fillStyle = PALETTE.swissRed;
+              ctx.fillRect(cursorX - padX, lineY - padY, wordW + padX * 2, padY * 2);
+            }
+
+            // Base inactive word color (muted charcoal slate on off-white paper)
+            ctx.fillStyle = wordProg >= 1.0 ? PALETTE.ink : 'rgba(14, 14, 14, 0.34)';
+            ctx.fillText(word, cursorX, lineY);
+
+            // Progressive sweep highlight for active / spoken word
+            if (isCurrent) {
+              ctx.fillStyle = PALETTE.white;
+              ctx.fillText(word, cursorX, lineY);
+            } else if (wordProg > 0 && wordProg < 1) {
+              ctx.save();
+              ctx.beginPath();
+              ctx.rect(cursorX - 2, lineY - fontSize * 0.7, (wordW + 4) * wordProg, fontSize * 1.4);
+              ctx.clip();
+              ctx.fillStyle = PALETTE.swissRed;
+              ctx.fillText(word, cursorX, lineY);
+              ctx.restore();
+            }
+
+            ctx.restore();
+            cursorX += wordW + spaceW;
+            globalWordIdx++;
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. CENTRAL FOCAL STAGE CHOREOGRAPHY (x: 115..965px, y: 495..1650px)
+      // =========================================================================
+      function renderCentralModularStage(ctx, elapsed, currentScene) {
+        const sx = ZONES.stageXMin; // 115
+        const sy = ZONES.stageYMin; // 495
+        const sw = ZONES.stageW;    // 850
+        const sh = ZONES.stageH;    // 1155
+
+        ctx.save();
+        // Hard clip strictly inside x: 115..965, y: 495..1650 so zero vertices escape
+        ctx.beginPath();
+        ctx.rect(sx, sy, sw, sh);
+        ctx.clip();
+
+        // Asymmetric Swiss modular column & row proportions (sum = 1.0)
+        const colFracs = [0.22, 0.34, 0.26, 0.18];
+        const rowFracs = [0.16, 0.32, 0.28, 0.24];
+
+        const colX = [sx];
+        for (let c = 0; c < colFracs.length; c++) {
+          colX.push(colX[c] + sw * colFracs[c]);
+        }
+
+        const rowY = [sy];
+        for (let r = 0; r < rowFracs.length; r++) {
+          rowY.push(rowY[r] + sh * rowFracs[r]);
+        }
+
+        // Helper to draw the underlying modular grid rules & registration crosshairs
+        const drawBaseModularGrid = (ruleProgress = 1.0, alpha = 1.0) => {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 2.5;
+
+          // Outer stage frame
+          const frameW = sw * clamp(ruleProgress, 0, 1);
+          const frameH = sh * clamp(ruleProgress, 0, 1);
+          ctx.strokeRect(sx + 1.25, sy + 1.25, Math.max(0, frameW - 2.5), Math.max(0, frameH - 2.5));
+
+          // Vertical internal rules
+          for (let c = 1; c < colX.length - 1; c++) {
+            const p = clamp((ruleProgress * 1.25) - c * 0.08, 0, 1);
+            if (p > 0) {
+              ctx.beginPath();
+              ctx.moveTo(colX[c], sy);
+              ctx.lineTo(colX[c], sy + sh * easeOutCubic(p));
+              ctx.stroke();
+            }
+          }
+
+          // Horizontal internal rules
+          for (let r = 1; r < rowY.length - 1; r++) {
+            const p = clamp((ruleProgress * 1.25) - r * 0.08, 0, 1);
+            if (p > 0) {
+              ctx.beginPath();
+              ctx.moveTo(sx, rowY[r]);
+              ctx.lineTo(sx + sw * easeOutCubic(p), rowY[r]);
+              ctx.stroke();
+            }
+          }
+
+          // Crosshair registration marks at key intersections
+          const crossAlpha = smoothstep(0.45, 0.85, ruleProgress) * alpha;
+          for (let c = 1; c < colX.length - 1; c++) {
+            for (let r = 1; r < rowY.length - 1; r++) {
+              drawCrosshair(ctx, colX[c], rowY[r], 11, PALETTE.ink, crossAlpha, (c + r) % 2 === 0);
+            }
+          }
+          ctx.restore();
+        };
+
+        // =======================================================================
+        // SCENE 01 (00:00 - 04:00): Modular Matrix
+        // =======================================================================
+        if (currentScene.id === 1) {
+          const t = clamp(elapsed / 4.0, 0, 1);
+          const ruleProg = smoothstep(0.0, 0.55, t);
+          drawBaseModularGrid(ruleProg, 1.0);
+
+          // Slate secondary structural cell (Col 0, Row 0)
+          const slateProg = easeSpring(clamp((t - 0.28) / 0.35, 0, 1));
+          if (slateProg > 0.01) {
+            const cw = (colX[1] - colX[0]) * slateProg;
+            const ch = (rowY[1] - rowY[0]) * slateProg;
+            ctx.fillStyle = PALETTE.slate;
+            ctx.fillRect(colX[0] + 2, rowY[0] + 2, Math.max(0, cw - 3), Math.max(0, ch - 3));
+
+            if (slateProg > 0.6) {
+              ctx.fillStyle = PALETTE.ink;
+              ctx.font = `900 44px ${FONT_STACK}`;
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'top';
+              ctx.fillText('01', colX[0] + 20, rowY[0] + 20);
+              ctx.font = `700 15px ${FONT_STACK}`;
+              ctx.fillText('MODULE A', colX[0] + 20, rowY[0] + 74);
+            }
+          }
+
+          // Vivid Swiss-Red Hero Block snapping into Cols 1-2, Row 1
+          const redProg = easeSpring(clamp((t - 0.38) / 0.38, 0, 1));
+          if (redProg > 0.01) {
+            const targetX = colX[1];
+            const targetY = rowY[1];
+            const targetW = colX[3] - colX[1];
+            const targetH = rowY[2] - rowY[1];
+
+            const curW = targetW * redProg;
+            const curH = targetH * redProg;
+
+            ctx.fillStyle = PALETTE.swissRed;
+            ctx.fillRect(targetX + 2, targetY + 2, Math.max(0, curW - 4), Math.max(0, curH - 4));
+
+            // Crisp jet-black border around red block
+            ctx.strokeStyle = PALETTE.ink;
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(targetX + 1.25, targetY + 1.25, Math.max(0, curW - 2.5), Math.max(0, curH - 2.5));
+
+            if (redProg > 0.55) {
+              const textAlpha = smoothstep(0.55, 0.85, redProg);
+              ctx.save();
+              ctx.globalAlpha = textAlpha;
+              ctx.fillStyle = PALETTE.white;
+              ctx.font = `900 112px ${FONT_STACK}`;
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'bottom';
+              ctx.fillText('GRID', targetX + 26, targetY + targetH - 24);
+
+              ctx.font = `800 20px ${FONT_STACK}`;
+              ctx.textBaseline = 'top';
+              ctx.fillText('RATIO 1 : 1.618 · GOLDEN SECTION', targetX + 28, targetY + 26);
+              ctx.restore();
+            }
+          }
+
+          // Jet-Black Accent Block in Col 2, Row 2
+          const blackProg = easeSpring(clamp((t - 0.52) / 0.35, 0, 1));
+          if (blackProg > 0.01) {
+            const bx = colX[2];
+            const by = rowY[2];
+            const bw = (colX[3] - colX[2]) * blackProg;
+            const bh = (rowY[3] - rowY[2]) * blackProg;
+            ctx.fillStyle = PALETTE.ink;
+            ctx.fillRect(bx + 2, by + 2, Math.max(0, bw - 4), Math.max(0, bh - 4));
+
+            if (blackProg > 0.65) {
+              ctx.fillStyle = PALETTE.paper;
+              ctx.font = `900 54px ${FONT_STACK}`;
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'top';
+              ctx.fillText('02', bx + 20, by + 22);
+              ctx.font = `700 15px ${FONT_STACK}`;
+              ctx.fillText('AXIS 90°', bx + 22, by + 86);
+            }
+          }
+
+          // Architectural measurement ticks & callouts in bottom row (Row 3)
+          const metaAlpha = smoothstep(0.58, 0.85, t);
+          if (metaAlpha > 0.01) {
+            ctx.save();
+            ctx.globalAlpha = metaAlpha;
+            ctx.fillStyle = PALETTE.ink;
+            ctx.font = `800 22px ${FONT_STACK}`;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillText('INTERNATIONAL', colX[1] + 22, rowY[3] + 26);
+            ctx.fillText('TYPOGRAPHIC', colX[1] + 22, rowY[3] + 54);
+            ctx.fillText('SYSTEM', colX[1] + 22, rowY[3] + 82);
+
+            // Column proportion labels in Row 3
+            const labels = ['22%', '34%', '26%', '18%'];
+            for (let c = 0; c < 4; c++) {
+              ctx.font = `900 26px ${FONT_STACK}`;
+              ctx.fillText(labels[c], colX[c] + 18, rowY[4] - 46);
+            }
+
+            // Geometric black circle accent anchored in Col 3, Row 2
+            const circX = (colX[3] + colX[4]) * 0.5;
+            const circY = (rowY[2] + rowY[3]) * 0.5;
+            const circR = Math.min(colX[4] - colX[3], rowY[3] - rowY[2]) * 0.34 * metaAlpha;
+            ctx.beginPath();
+            ctx.arc(circX, circY, circR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        // =======================================================================
+        // SCENE 02 (04:00 - 08:00): Asymmetric Hierarchy (3D Layered Typographic Cards)
+        // =======================================================================
+        else if (currentScene.id === 2) {
+          const t = clamp((elapsed - 4.0) / 4.0, 0, 1);
+
+          // Subtle background grid rules remain visible for architectural grounding
+          drawBaseModularGrid(1.0, 0.38);
+
+          // Smooth pseudo-3D orbital oscillation around focal center
+          const yaw = Math.sin(t * Math.PI * 2) * 0.32;
+          const pitch = Math.cos(t * Math.PI * 2) * 0.14 + 0.08;
+          const enter = easeOutCubic(clamp(t / 0.25, 0, 1));
+
+          // Back Layer 1: Slate Structural 3D Slab
+          draw3DSwissSlab(ctx, {
+            cx: ZONES.stageCenterX - 95 * enter,
+            cy: ZONES.stageCenterY - 210 * enter,
+            w: 540,
+            h: 270,
+            depth: 22,
+            rotX: pitch * 0.8,
+            rotY: yaw * 0.85,
+            rotZ: -0.03 * enter,
+            fill: PALETTE.slate,
+            sideFill: PALETTE.inkMuted,
+            borderColor: PALETTE.ink,
+            textColor: PALETTE.ink,
+            indexCode: '01 // ARCHIVE',
+            headline: '1957',
+            subline: 'NEUE GRAFIK',
+            showCrosshairs: true
+          });
+
+          // Middle Layer 2: Vivid Swiss-Red Hero 3D Slab
+          draw3DSwissSlab(ctx, {
+            cx: ZONES.stageCenterX + 55 * enter,
+            cy: ZONES.stageCenterY + 15,
+            w: 610,
+            h: 330,
+            depth: 28,
+            rotX: pitch,
+            rotY: yaw,
+            rotZ: 0.02 * enter,
+            fill: PALETTE.swissRed,
+            sideFill: PALETTE.swissRedDark,
+            borderColor: PALETTE.ink,
+            textColor: PALETTE.white,
+            indexCode: '02 // HIERARCHY',
+            headline: 'Aa',
+            subline: 'GROTESK DISPLAY',
+            showCrosshairs: true
+          });
+
+          // Front Layer 3: High-Contrast Off-White & Black Typographic 3D Slab
+          draw3DSwissSlab(ctx, {
+            cx: ZONES.stageCenterX - 35 * enter,
+            cy: ZONES.stageCenterY + 265 * enter,
+            w: 560,
+            h: 260,
+            depth: 24,
+            rotX: pitch * 1.15,
+            rotY: yaw * 1.15,
+            rotZ: -0.015 * enter,
+            fill: PALETTE.paper,
+            sideFill: PALETTE.slate,
+            borderColor: PALETTE.ink,
+            textColor: PALETTE.ink,
+            indexCode: '03 // PROPORTION',
+            headline: '1:1.618',
+            subline: 'ASYMMETRIC BALANCE',
+            showCrosshairs: true
+          });
+
+          // Floating Swiss black circular badge anchored cleanly inside upper-right safe margin
+          const badgeX = ZONES.stageXMax - 115;
+          const badgeY = ZONES.stageYMin + 115;
+          const badgeR = 54 * enter;
+          ctx.save();
+          ctx.fillStyle = PALETTE.ink;
+          ctx.beginPath();
+          ctx.arc(badgeX, badgeY, badgeR, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (enter > 0.5) {
+            ctx.fillStyle = PALETTE.paper;
+            ctx.font = `900 22px ${FONT_STACK}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('3D', badgeX, badgeY - 10);
+            ctx.font = `700 13px ${FONT_STACK}`;
+            ctx.fillText('DEPTH', badgeX, badgeY + 12);
+          }
+          ctx.restore();
+        }
+
+        // =======================================================================
+        // SCENE 03 (08:00 - 12:00): Geometric Counterpoint (Circles vs Diagonal Axis)
+        // =======================================================================
+        else if (currentScene.id === 3) {
+          const t = clamp((elapsed - 8.0) / 4.0, 0, 1);
+          const build = easeOutCubic(clamp(t / 0.3, 0, 1));
+          const spin = t * Math.PI * 2;
+
+          drawBaseModularGrid(1.0, 0.45);
+
+          const cx = ZONES.stageCenterX;
+          const cy = ZONES.stageCenterY;
+
+          ctx.save();
+
+          // 1. Diagonal 45-degree Swiss-Red Typographic Structural Bars (clamped to stage)
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(-Math.PI / 4);
+
+          const barLen = 780 * build;
+          // Primary Swiss-Red Diagonal Beam
+          ctx.fillStyle = PALETTE.swissRed;
+          ctx.fillRect(-barLen * 0.5, -54, barLen, 108);
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(-barLen * 0.5, -54, barLen, 108);
+
+          if (build > 0.5) {
+            ctx.fillStyle = PALETTE.white;
+            ctx.font = `900 42px ${FONT_STACK}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('COUNTERPOINT · 45° AXIS', 0, 2);
+          }
+
+          // Parallel Black Counter-Rule
+          ctx.fillStyle = PALETTE.ink;
+          ctx.fillRect(-barLen * 0.42, 74, barLen * 0.84, 22);
+          ctx.restore();
+
+          // 2. Central Solid Jet-Black Geometric Circle & Concentric Orbital Rings
+          const mainR = 175 * build;
+          // Outer concentric orbital ring
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 3.0;
+          ctx.beginPath();
+          ctx.arc(cx, cy, mainR + 58, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Dashed secondary precision ring
+          ctx.save();
+          ctx.setLineDash([10, 8]);
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.arc(cx, cy, mainR + 96, -spin * 0.5, Math.PI * 2 - spin * 0.5);
+          ctx.stroke();
+          ctx.restore();
+
+          // Solid Jet-Black Circle Core
+          ctx.fillStyle = PALETTE.ink;
+          ctx.beginPath();
+          ctx.arc(cx, cy, mainR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Inner Off-White & Swiss-Red Geometric Cutout Ring inside Black Circle
+          ctx.strokeStyle = PALETTE.paper;
+          ctx.lineWidth = 3.0;
+          ctx.beginPath();
+          ctx.arc(cx, cy, mainR * 0.62, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Bold Grotesk Label inside Black Circle
+          if (build > 0.45) {
+            ctx.fillStyle = PALETTE.paper;
+            ctx.font = `900 52px ${FONT_STACK}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('FORM', cx, cy - 14);
+            ctx.fillStyle = PALETTE.swissRed;
+            ctx.font = `800 22px ${FONT_STACK}`;
+            ctx.fillText('Ø 350 PX · 360°', cx, cy + 28);
+          }
+
+          // 3. Orbiting Satellite Black & Red Geometric Circles (strictly inside stage radius)
+          const orbitR = 265 * build;
+          for (let i = 0; i < 4; i++) {
+            const ang = spin + (i * Math.PI) / 2;
+            const ox = cx + Math.cos(ang) * orbitR;
+            const oy = cy + Math.sin(ang) * orbitR;
+            const satR = i % 2 === 0 ? 34 : 24;
+
+            ctx.fillStyle = i % 2 === 0 ? PALETTE.ink : PALETTE.swissRed;
+            ctx.beginPath();
+            ctx.arc(ox, oy, satR * build, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = PALETTE.ink;
+            ctx.lineWidth = 2.0;
+            ctx.stroke();
+
+            // Radial hairline connecting satellite to center
+            ctx.strokeStyle = 'rgba(14, 14, 14, 0.35)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(cx + Math.cos(ang) * (mainR + 6), cy + Math.sin(ang) * (mainR + 6));
+            ctx.lineTo(ox - Math.cos(ang) * (satR + 4), oy - Math.sin(ang) * (satR + 4));
+            ctx.stroke();
+          }
+
+          // Corner registration crosshairs
+          drawCrosshair(ctx, sx + 48, sy + 48, 16, PALETTE.ink, 0.9, true);
+          drawCrosshair(ctx, sx + sw - 48, sy + sh - 48, 16, PALETTE.ink, 0.9, true);
+
+          ctx.restore();
+        }
+
+        // =======================================================================
+        // SCENE 04 (12:00 - 16:00): Kinetic Timeline & Seamless Loop Morph
+        // =======================================================================
+        else {
+          const t = clamp((elapsed - 12.0) / 4.0, 0, 1);
+          // Smooth morph back to Scene 01 clean grid in the final 0.65s (t: 0.84..1.0)
+          const loopMorph = smoothstep(0.84, 1.0, t);
+          const contentAlpha = 1.0 - loopMorph;
+
+          drawBaseModularGrid(1.0, lerp(0.85, 0.0, loopMorph));
+
+          if (contentAlpha > 0.01) {
+            ctx.save();
+            ctx.globalAlpha = contentAlpha;
+
+            // 6 High-Contrast Stepped Timeline Blocks cascading across the 4 modular columns
+            const tracks = [
+              { colStart: 0, colSpan: 2, yOff: 42, h: 128, fill: PALETTE.ink, text: PALETTE.paper, code: '01', title: 'MATRIX', dur: '00:00–04:00' },
+              { colStart: 1, colSpan: 2, yOff: 215, h: 142, fill: PALETTE.swissRed, text: PALETTE.white, code: '02', title: 'HIERARCHY', dur: '04:00–08:00' },
+              { colStart: 2, colSpan: 2, yOff: 405, h: 136, fill: PALETTE.slate, text: PALETTE.ink, code: '03', title: 'COUNTERPOINT', dur: '08:00–12:00' },
+              { colStart: 0, colSpan: 3, yOff: 590, h: 148, fill: PALETTE.swissRed, text: PALETTE.white, code: '04', title: 'KINETIC TIMELINE', dur: '12:00–16:00' },
+              { colStart: 1, colSpan: 3, yOff: 785, h: 132, fill: PALETTE.ink, text: PALETTE.paper, code: '05', title: 'SYNCHRONIZED LOOP', dur: '60 FPS · 16.0S' },
+              { colStart: 0, colSpan: 4, yOff: 965, h: 135, fill: PALETTE.white, text: PALETTE.ink, code: '06', title: 'SWISS SYSTEM', dur: 'MODULAR CONTINUUM' }
+            ];
+
+            for (let i = 0; i < tracks.length; i++) {
+              const tr = tracks[i];
+              const stagger = i * 0.075;
+              const blockEase = easeSpring(clamp((t - stagger) / 0.32, 0, 1));
+
+              const bx = colX[tr.colStart] + 10;
+              const by = sy + tr.yOff;
+              const fullW = (colX[tr.colStart + tr.colSpan] - colX[tr.colStart]) - 20;
+              const bw = Math.max(0, fullW * blockEase);
+              const bh = tr.h;
+
+              if (bw > 4) {
+                // Crisp offset drop shadow
+                ctx.fillStyle = 'rgba(14, 14, 14, 0.14)';
+                ctx.fillRect(bx + 8, by + 8, bw, bh);
+
+                // Block surface
+                ctx.fillStyle = tr.fill;
+                ctx.fillRect(bx, by, bw, bh);
+
+                // Jet-black Swiss border rule
+                ctx.strokeStyle = PALETTE.ink;
+                ctx.lineWidth = 2.5;
+                ctx.strokeRect(bx, by, bw, bh);
+
+                // Block typography
+                if (blockEase > 0.52) {
+                  ctx.save();
+                  ctx.beginPath();
+                  ctx.rect(bx + 4, by + 4, bw - 8, bh - 8);
+                  ctx.clip();
+
+                  ctx.fillStyle = tr.text;
+                  ctx.font = `900 38px ${FONT_STACK}`;
+                  ctx.textAlign = 'left';
+                  ctx.textBaseline = 'top';
+                  ctx.fillText(tr.code, bx + 18, by + 16);
+
+                  ctx.font = `900 32px ${FONT_STACK}`;
+                  ctx.fillText(tr.title, bx + 84, by + 19);
+
+                  ctx.font = `700 17px ${FONT_STACK}`;
+                  ctx.textBaseline = 'bottom';
+                  ctx.fillText(tr.dur, bx + 18, by + bh - 16);
+
+                  // Geometric black/white circle indicator on right edge of block
+                  const dotR = 14;
+                  ctx.fillStyle = tr.fill === PALETTE.ink ? PALETTE.swissRed : PALETTE.ink;
+                  ctx.beginPath();
+                  ctx.arc(bx + bw - 28, by + bh * 0.5, dotR, 0, Math.PI * 2);
+                  ctx.fill();
+
+                  ctx.restore();
+                }
+              }
+            }
+
+            // Live Vertical Swiss-Red & Black Playhead Rule sweeping across the stage
+            const sweepNorm = easeInOutCubic(clamp(t / 0.85, 0, 1));
+            const playheadX = lerp(sx + 18, sx + sw - 18, sweepNorm);
+
+            ctx.strokeStyle = PALETTE.swissRed;
+            ctx.lineWidth = 4.0;
+            ctx.beginPath();
+            ctx.moveTo(playheadX, sy + 6);
+            ctx.lineTo(playheadX, sy + sh - 6);
+            ctx.stroke();
+
+            // Top & bottom playhead registration markers
+            ctx.fillStyle = PALETTE.ink;
+            ctx.beginPath();
+            ctx.arc(playheadX, sy + 14, 9, 0, Math.PI * 2);
+            ctx.arc(playheadX, sy + sh - 14, 9, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+          }
+        }
+
+        ctx.restore(); // End focal stage clip
+      }
+
+      // =========================================================================
+      // 9. MASTER ANIMATION LOOP & CLICK/TAP PAUSE-RESUME INTERACTION
+      // =========================================================================
+      let isPlaying = true;
+      let elapsed = 0;
+      let lastTimestamp = null;
+
+      // Full-canvas click/tap toggles play/pause cleanly with zero UI buttons
+      canvas.addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastTimestamp = performance.now();
+        }
+      });
+
+      function renderLoop(timestamp) {
+        if (lastTimestamp === null) {
+          lastTimestamp = timestamp;
+        }
+        const dt = Math.min((timestamp - lastTimestamp) / 1000, 0.1);
+        lastTimestamp = timestamp;
+
+        if (isPlaying) {
+          elapsed = (elapsed + dt) % LOOP_DURATION;
+        }
+
+        // Determine active scene
+        let currentScene = SCENES[0];
+        for (let i = 0; i < SCENES.length; i++) {
+          if (elapsed >= SCENES[i].start && elapsed < SCENES[i].end) {
+            currentScene = SCENES[i];
+            break;
+          }
+        }
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1. Stark off-white archival paper ground (#F4F1EA)
+        renderArchivalPaperGround(ctx);
+
+        // 2. Top progress hairline, header, and 2-line kinetic karaoke subtitles
+        renderTopHeaderAndSubtitles(ctx, elapsed, currentScene);
+
+        // 3. Downward-shifted central 3D & modular focal stage (y: 495..1650, x: 115..965)
+        renderCentralModularStage(ctx, elapsed, currentScene);
+
+        ctx.restore();
+
+        requestAnimationFrame(renderLoop);
+      }
+
+      requestAnimationFrame(renderLoop);
+    })();
+  </script>
+</body>
+</html>

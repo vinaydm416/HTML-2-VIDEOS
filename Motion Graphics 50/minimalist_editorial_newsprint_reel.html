@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Minimalist Editorial Newsprint · Kinetic Serif Reel (9:16)</title>
+  <!-- Editorial Fonts: Playfair Display / Libre Baskerville for high-contrast serif, JetBrains Mono / IBM Plex Mono for metadata, Inter for crisp captions -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #1C1B19;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    #stage-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100vw;
+      height: 100vh;
+    }
+    canvas#reelCanvas {
+      display: block;
+      background: #F6F3EC;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="reelCanvas"></canvas>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL DIMENSIONS & DETERMINISTIC TIMELINE CONFIGURATION
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+      const SCENE_DURATION = 5.0; // 5 seconds per chapter
+      const TOTAL_SCENES = 5;
+      const TOTAL_DURATION = SCENE_DURATION * TOTAL_SCENES; // 25.0s seamless loop
+
+      // Editorial Color System (Strict Warm Off-White Newsprint + Deep Ink + Crimson)
+      const PALETTE = {
+        paperBg: '#F6F3EC',
+        paperWarm: '#EFECE3',
+        paperCard: '#FFFFFF',
+        paperCardBack: '#FAF8F3',
+        ink: '#141413',
+        inkSoft: '#353430',
+        slate: '#6E6A63',
+        slateLight: '#9C968B',
+        crimson: '#C81E2B',
+        crimsonBright: '#D62828',
+        crimsonSoft: 'rgba(200, 30, 43, 0.10)',
+        rule: '#D8D2C5',
+        cardBorder: '#DCD7CC',
+        pillBlack: '#141413',
+        white: '#FFFFFF'
+      };
+
+      // Font stacks with deterministic fallbacks
+      const FONTS = {
+        serif: '"Playfair Display", Georgia, "Times New Roman", serif',
+        mono: '"JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace',
+        sans: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
+      };
+
+      const canvas = document.getElementById('reelCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // Pre-rendered procedural newsprint grain pattern tile (zero external images)
+      let paperGrainPattern = null;
+      function buildPaperGrain() {
+        const tile = document.createElement('canvas');
+        tile.width = 180;
+        tile.height = 180;
+        const tctx = tile.getContext('2d');
+        const img = tctx.createImageData(tile.width, tile.height);
+        const data = img.data;
+        // Deterministic LCG PRNG for organic archival paper speckle
+        let seed = 421907;
+        const rand = () => {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+        for (let i = 0; i < data.length; i += 4) {
+          const n = rand();
+          if (n > 0.62) {
+            data[i] = 28;
+            data[i + 1] = 25;
+            data[i + 2] = 20;
+            data[i + 3] = Math.floor((n - 0.62) * 26); // subtle warm fiber speck
+          } else if (n < 0.14) {
+            data[i] = 255;
+            data[i + 1] = 253;
+            data[i + 2] = 248;
+            data[i + 3] = 16;
+          } else {
+            data[i + 3] = 0;
+          }
+        }
+        tctx.putImageData(img, 0, 0);
+        paperGrainPattern = ctx.createPattern(tile, 'repeat');
+      }
+      buildPaperGrain();
+
+      // =========================================================================
+      // 2. EASING & SPRING MATH HELPERS
+      // =========================================================================
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const invLerp = (a, b, v) => clamp((v - a) / (b - a));
+
+      function easeOutCubic(t) {
+        t = clamp(t);
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeInOutCubic(t) {
+        t = clamp(t);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function easeOutBack(t, overshoot = 1.45) {
+        t = clamp(t);
+        const c1 = overshoot;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+      }
+
+      // Damped harmonic spring for tactile press-clipping tilt & settle
+      function dampedSpring(t, freq = 11.5, damping = 6.2) {
+        t = Math.max(0, t);
+        if (t === 0) return 0;
+        const val = 1 - Math.exp(-damping * t) * Math.cos(freq * t);
+        return clamp(val, -0.25, 1.35);
+      }
+
+      // =========================================================================
+      // 3. EDITORIAL CONTENT SCRIPT (5 CHAPTERS · 25s DETERMINISTIC TIMELINE)
+      // =========================================================================
+      const SCENES = [
+        {
+          index: 0,
+          chapterTag: '01 · THE RUMOR',
+          masthead: 'THE SILICON DISPATCH',
+          pillBadge: 'EXCLUSIVE RUMOR',
+          // Max 2 lines, keywords highlighted in crimson with karaoke timing
+          headlineLines: [
+            [
+              { text: 'Whispers of a ', highlight: false, start: 0.05, end: 0.24 },
+              { text: 'Zero-Copper', highlight: true, start: 0.24, end: 0.50 }
+            ],
+            [
+              { text: 'Optical Interconnect', highlight: true, start: 0.50, end: 0.78 },
+              { text: ' Surface.', highlight: false, start: 0.78, end: 0.96 }
+            ]
+          ],
+          captionPill: 'SUPPLY CHAIN WHISPERS POINT TO SILICON PHOTONICS',
+          cardMetaLeft: 'DISPATCH ARCHIVE · VOL. IV',
+          cardMetaRight: 'REF // 09-PHOTON',
+          cardTiltStart: -6.5,
+          cardTiltEnd: -2.1
+        },
+        {
+          index: 1,
+          chapterTag: '02 · THE LEAK',
+          masthead: 'THE SILICON DISPATCH',
+          pillBadge: 'INTERNAL MEMO',
+          headlineLines: [
+            [
+              { text: 'Leaked ', highlight: false, start: 0.05, end: 0.22 },
+              { text: 'Foundry Logs', highlight: true, start: 0.22, end: 0.52 },
+              { text: ' Reveal', highlight: false, start: 0.52, end: 0.68 }
+            ],
+            [
+              { text: 'Record ', highlight: false, start: 0.68, end: 0.80 },
+              { text: '94.2% Wafer Yield.', highlight: true, start: 0.80, end: 1.0 }
+            ]
+          ],
+          captionPill: 'UNREDACTED FAB REPORT CONFIRMS PILOT PRODUCTION',
+          cardMetaLeft: 'FAB AUDIT · LINE 04',
+          cardMetaRight: 'YIELD // 94.2%',
+          cardTiltStart: 5.8,
+          cardTiltEnd: 1.95
+        },
+        {
+          index: 2,
+          chapterTag: '03 · THE SPEC SHEET',
+          masthead: 'THE SILICON DISPATCH',
+          pillBadge: 'BENCHMARK AUDIT',
+          headlineLines: [
+            [
+              { text: 'Thermal', highlight: true, start: 0.06, end: 0.34 },
+              { text: ' Draw Drops Below', highlight: false, start: 0.34, end: 0.66 }
+            ],
+            [
+              { text: 'Standard ', highlight: false, start: 0.66, end: 0.80 },
+              { text: 'Copper Limits.', highlight: true, start: 0.80, end: 1.0 }
+            ]
+          ],
+          captionPill: 'THERMAL & BANDWIDTH METRICS BEAT COPPER BY 4.8X',
+          cardMetaLeft: 'TECHNICAL BROADSHEET',
+          cardMetaRight: 'SPEC // REV 3.1',
+          cardTiltStart: -5.4,
+          cardTiltEnd: -1.75
+        },
+        {
+          index: 3,
+          chapterTag: '04 · THE SHIFT',
+          masthead: 'THE SILICON DISPATCH',
+          pillBadge: 'ARCHITECTURAL SHIFT',
+          headlineLines: [
+            [
+              { text: 'Light Replaces ', highlight: false, start: 0.06, end: 0.38 },
+              { text: 'Electrical Pins', highlight: true, start: 0.38, end: 0.68 }
+            ],
+            [
+              { text: 'Slashing ', highlight: false, start: 0.68, end: 0.82 },
+              { text: 'Die Latency.', highlight: true, start: 0.82, end: 1.0 }
+            ]
+          ],
+          captionPill: 'INTER-DIE LATENCY PLUNGES FROM 18.4NS TO 1.2NS',
+          cardMetaLeft: 'COMPARATIVE BRIEFING',
+          cardMetaRight: 'DELTA // -93.4%',
+          cardTiltStart: 5.6,
+          cardTiltEnd: 2.15
+        },
+        {
+          index: 4,
+          chapterTag: '05 · THE VERDICT',
+          masthead: 'THE SILICON DISPATCH',
+          pillBadge: 'FINAL EDITION',
+          headlineLines: [
+            [
+              { text: 'Mass Shipment ', highlight: false, start: 0.06, end: 0.36 },
+              { text: 'Locked In', highlight: true, start: 0.36, end: 0.66 }
+            ],
+            [
+              { text: 'For ', highlight: false, start: 0.66, end: 0.78 },
+              { text: 'Next-Quarter', highlight: true, start: 0.78, end: 0.92 },
+              { text: ' Flagships.', highlight: false, start: 0.92, end: 1.0 }
+            ]
+          ],
+          captionPill: 'EDITORIAL VERDICT: THE OPTICAL ERA ARRIVES ON SCHEDULE',
+          cardMetaLeft: 'FRONT PAGE · FINAL',
+          cardMetaRight: 'VERIFIED // 2026',
+          cardTiltStart: -4.2,
+          cardTiltEnd: 0.0
+        }
+      ];
+
+      // =========================================================================
+      // 4. RESPONSIVE DPR SCALING & CANVAS RESIZE
+      // =========================================================================
+      let dpr = 1;
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const targetRatio = LOGICAL_W / LOGICAL_H; // 9 / 16 = 0.5625
+        let cssW, cssH;
+
+        if (vw / vh < targetRatio) {
+          cssW = vw;
+          cssH = vw / targetRatio;
+        } else {
+          cssH = vh;
+          cssW = vh * targetRatio;
+        }
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.style.width = `${Math.floor(cssW)}px`;
+        canvas.style.height = `${Math.floor(cssH)}px`;
+        canvas.width = Math.round(LOGICAL_W * dpr);
+        canvas.height = Math.round(LOGICAL_H * dpr);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 5. PLAYBACK STATE (AUTO-PLAY + TAP-TO-PAUSE/PLAY, ZERO BUTTONS, ZERO AUDIO)
+      // =========================================================================
+      let isPlaying = true;
+      let elapsedTime = 0; // seconds in [0, TOTAL_DURATION)
+      let lastFrameTs = null;
+      let pauseOverlayAlpha = 0;
+
+      function togglePlayState(e) {
+        if (e) e.preventDefault();
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastFrameTs = performance.now();
+        }
+      }
+
+      canvas.addEventListener('pointerdown', togglePlayState, { passive: false });
+
+      // =========================================================================
+      // 6. DRAWING PRIMITIVES (ROUNDED RECTS, PILLS, RULES, STAMPS)
+      // =========================================================================
+      function roundRectPath(c, x, y, w, h, r) {
+        const radius = Math.min(r, w * 0.5, h * 0.5);
+        c.beginPath();
+        c.moveTo(x + radius, y);
+        c.lineTo(x + w - radius, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + radius);
+        c.lineTo(x + w, y + h - radius);
+        c.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        c.lineTo(x + radius, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - radius);
+        c.lineTo(x, y + radius);
+        c.quadraticCurveTo(x, y, x + radius, y);
+        c.closePath();
+      }
+
+      function drawEditorialBackdrop(globalProgress) {
+        // Warm off-white newsprint base
+        ctx.fillStyle = PALETTE.paperBg;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Subtle archival paper grain texture
+        if (paperGrainPattern) {
+          ctx.fillStyle = paperGrainPattern;
+          ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+        }
+
+        // Faint editorial broadsheet grid lines & registration marks
+        ctx.save();
+        ctx.strokeStyle = 'rgba(20, 20, 19, 0.045)';
+        ctx.lineWidth = 1;
+
+        // Subtle vertical column guides (x: 96, 540, 984)
+        const cols = [96, 540, 984];
+        for (const cx of cols) {
+          ctx.beginPath();
+          ctx.moveTo(cx, 155);
+          ctx.lineTo(cx, 1835);
+          ctx.stroke();
+        }
+
+        // Subtle corner editorial crop marks (inside safe margins)
+        ctx.strokeStyle = 'rgba(110, 106, 99, 0.25)';
+        ctx.lineWidth = 1.2;
+        const m = 44;
+        const tick = 14;
+        // Top-left
+        ctx.beginPath();
+        ctx.moveTo(m, m + tick); ctx.lineTo(m, m); ctx.lineTo(m + tick, m);
+        // Top-right
+        ctx.moveTo(LOGICAL_W - m - tick, m); ctx.lineTo(LOGICAL_W - m, m); ctx.lineTo(LOGICAL_W - m, m + tick);
+        // Bottom-left
+        ctx.beginPath();
+        ctx.moveTo(m, LOGICAL_H - m - tick); ctx.lineTo(m, LOGICAL_H - m); ctx.lineTo(m + tick, LOGICAL_H - m);
+        // Bottom-right
+        ctx.beginPath();
+        ctx.moveTo(LOGICAL_W - m - tick, LOGICAL_H - m); ctx.lineTo(LOGICAL_W - m, LOGICAL_H - m); ctx.lineTo(LOGICAL_W - m, LOGICAL_H - m - tick);
+        ctx.stroke();
+        ctx.restore();
+
+        // Top Hairline Progress Bar (y: 0–5px)
+        ctx.fillStyle = 'rgba(20, 20, 19, 0.08)';
+        ctx.fillRect(0, 0, LOGICAL_W, 5);
+
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.fillRect(0, 0, LOGICAL_W * clamp(globalProgress, 0, 1), 5);
+      }
+
+      // =========================================================================
+      // 7. TOP EDITORIAL HEADER & CHAPTER METADATA (y: 52–146px, x: 96–984px)
+      // =========================================================================
+      function drawChapterHeader(scene, sceneT, globalTime) {
+        const leftX = 96;
+        const rightX = 984;
+        const width = rightX - leftX;
+        const rowY = 92;
+        const ruleY = 132;
+
+        // Smooth entrance fade/slide on chapter transition
+        const enterT = easeOutCubic(invLerp(0.0, 0.35, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(4.68, 5.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Pulsing crimson live indicator dot
+        const pulse = 0.5 + 0.5 * Math.sin(globalTime * 5.2);
+        const dotX = leftX + 10;
+        const dotY = rowY - 7;
+
+        // Soft outer ring pulse
+        ctx.beginPath();
+        ctx.arc(dotX, dotY, 7 + pulse * 5, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(200, 30, 43, ${0.24 * (1 - pulse)})`;
+        ctx.fill();
+
+        // Solid crimson dot
+        ctx.beginPath();
+        ctx.arc(dotX, dotY, 6.5, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.fill();
+
+        // Uppercase monospace chapter tag (e.g., `01 · THE RUMOR`)
+        ctx.font = `700 22px ${FONTS.mono}`;
+        ctx.fillStyle = PALETTE.ink;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        const slideOffset = (1 - enterT) * 14;
+        ctx.fillText(scene.chapterTag, leftX + 28, rowY + slideOffset);
+
+        // Right-aligned masthead label (`THE SILICON DISPATCH`) — guaranteed non-overlapping
+        ctx.font = `600 18px ${FONTS.mono}`;
+        ctx.fillStyle = PALETTE.slate;
+        ctx.textAlign = 'right';
+        ctx.fillText(scene.masthead, rightX, rowY);
+
+        ctx.restore();
+
+        // Thin structural rule + animated chapter progress underline across x: 96–984px
+        ctx.fillStyle = PALETTE.rule;
+        ctx.fillRect(leftX, ruleY, width, 1.5);
+
+        const chapterProgress = clamp(sceneT / SCENE_DURATION, 0, 1);
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.fillRect(leftX, ruleY - 0.5, width * chapterProgress, 2.5);
+      }
+
+      // =========================================================================
+      // 8. TOP-ZONE KINETIC SERIF HEADLINE & KARAOKE EMPHASIS (y: 215–415px)
+      // =========================================================================
+      function drawKineticHeadline(scene, sceneT) {
+        const leftX = 96;
+        const maxW = 984 - 96; // 888px safe width
+        const startY = 278;
+        const lineHeight = 68;
+
+        // Karaoke clock runs across the first 2.75s of each 5s scene so viewers can read effortlessly
+        const karaokeProgress = clamp((sceneT - 0.12) / 2.65, 0, 1);
+        const exitAlpha = 1 - easeInOutCubic(invLerp(4.65, 5.0, sceneT));
+
+        ctx.save();
+        ctx.globalAlpha = exitAlpha;
+
+        scene.headlineLines.forEach((segments, lineIdx) => {
+          // Dynamically measure full line width and auto-scale font if needed so zero clipping occurs
+          let fontSize = 52;
+          const fullText = segments.map(s => s.text).join('');
+          ctx.font = `700 ${fontSize}px ${FONTS.serif}`;
+          let totalW = ctx.measureText(fullText).width;
+          if (totalW > maxW) {
+            fontSize = Math.floor(fontSize * (maxW / totalW));
+            ctx.font = `700 ${fontSize}px ${FONTS.serif}`;
+            totalW = ctx.measureText(fullText).width;
+          }
+
+          // Line entrance stagger
+          const lineEnter = easeOutCubic(invLerp(lineIdx * 0.14, lineIdx * 0.14 + 0.42, sceneT));
+          const yOffset = (1 - lineEnter) * 22;
+          const baseY = startY + lineIdx * lineHeight + yOffset;
+
+          // Left-aligned editorial typography locked to x: 96
+          let cursorX = leftX;
+
+          segments.forEach((seg) => {
+            const segW = ctx.measureText(seg.text).width;
+            const segT = invLerp(seg.start, seg.end, karaokeProgress);
+
+            if (seg.highlight) {
+              // Subtle warm crimson highlighter wash behind active highlighted phrase
+              if (segT > 0.01) {
+                const washAlpha = 0.09 * easeOutCubic(segT);
+                ctx.fillStyle = `rgba(200, 30, 43, ${washAlpha})`;
+                roundRectPath(ctx, cursorX - 4, baseY - fontSize * 0.84, segW * easeOutCubic(segT) + 8, fontSize * 1.06, 6);
+                ctx.fill();
+
+                // Crisp crimson underline rule sweeping left-to-right
+                ctx.fillStyle = PALETTE.crimson;
+                ctx.fillRect(cursorX, baseY + 11, segW * easeOutCubic(segT), 3.5);
+              }
+
+              // Base ink text + clipped crimson karaoke sweep reveal
+              ctx.fillStyle = `rgba(20, 20, 19, ${0.35 + 0.65 * lineEnter})`;
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'alphabetic';
+              ctx.fillText(seg.text, cursorX, baseY);
+
+              if (segT > 0) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(cursorX - 2, baseY - fontSize - 8, (segW + 4) * easeOutCubic(segT), fontSize + 24);
+                ctx.clip();
+                ctx.fillStyle = PALETTE.crimson;
+                ctx.fillText(seg.text, cursorX, baseY);
+                ctx.restore();
+              }
+            } else {
+              // Deep editorial ink for standard serif words
+              const inkAlpha = (0.38 + 0.62 * easeOutCubic(segT)) * lineEnter;
+              ctx.fillStyle = `rgba(20, 20, 19, ${inkAlpha})`;
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'alphabetic';
+              ctx.fillText(seg.text, cursorX, baseY);
+            }
+
+            cursorX += segW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. CENTERED CRIMSON PILL BADGE (y: ~525px, inside Downward-Shifted Stage)
+      // =========================================================================
+      function drawCrimsonPillBadge(label, sceneT, globalTime) {
+        const centerX = LOGICAL_W * 0.5;
+        const centerY = 532;
+
+        const popT = easeOutBack(invLerp(0.18, 0.62, sceneT), 1.55);
+        const exitT = 1 - easeInOutCubic(invLerp(4.65, 5.0, sceneT));
+        const scale = popT * (0.94 + 0.06 * exitT);
+        if (scale <= 0.01) return;
+
+        // Subtle breathing micro-pulse
+        const breath = 1 + 0.014 * Math.sin(globalTime * 4.0);
+
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.scale(scale * breath, scale * breath);
+        ctx.globalAlpha = clamp(invLerp(0.18, 0.36, sceneT) * exitT);
+
+        ctx.font = `700 21px ${FONTS.mono}`;
+        const textW = ctx.measureText(label).width;
+        const padX = 34;
+        const pillW = textW + padX * 2 + 22;
+        const pillH = 52;
+
+        // Soft editorial shadow
+        ctx.shadowColor = 'rgba(200, 30, 43, 0.24)';
+        ctx.shadowBlur = 20;
+        ctx.shadowOffsetY = 8;
+
+        ctx.fillStyle = PALETTE.crimson;
+        roundRectPath(ctx, -pillW * 0.5, -pillH * 0.5, pillW, pillH, 999);
+        ctx.fill();
+
+        // Reset shadow for crisp text
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+
+        // Small white status dot inside left of pill
+        ctx.beginPath();
+        ctx.arc(-pillW * 0.5 + 26, 0, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.white;
+        ctx.fill();
+
+        // Crisp white uppercase monospace text
+        ctx.fillStyle = PALETTE.white;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, 8, 1);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. EDITORIAL PRESS-CLIPPING CARD SHELL (SHARED CHROME + SCENE CONTENT)
+      // =========================================================================
+      function drawPressClippingBase(c, w, h, metaLeft, metaRight, isBackCard = false) {
+        // Card surface with archival drop shadow
+        c.save();
+        c.shadowColor = isBackCard ? 'rgba(20, 20, 19, 0.07)' : 'rgba(20, 20, 19, 0.13)';
+        c.shadowBlur = isBackCard ? 18 : 38;
+        c.shadowOffsetY = isBackCard ? 8 : 18;
+
+        c.fillStyle = isBackCard ? PALETTE.paperCardBack : PALETTE.paperCard;
+        roundRectPath(c, -w * 0.5, -h * 0.5, w, h, 14);
+        c.fill();
+
+        c.shadowColor = 'transparent';
+        c.strokeStyle = PALETTE.cardBorder;
+        c.lineWidth = 1.5;
+        c.stroke();
+
+        // Subtle paper grain inside card
+        if (paperGrainPattern && !isBackCard) {
+          c.save();
+          roundRectPath(c, -w * 0.5, -h * 0.5, w, h, 14);
+          c.clip();
+          c.globalAlpha = 0.45;
+          c.fillStyle = paperGrainPattern;
+          c.fillRect(-w * 0.5, -h * 0.5, w, h);
+          c.restore();
+        }
+
+        const padX = 48;
+        const topY = -h * 0.5 + 46;
+
+        // Thin crisp top editorial double-rule (crimson accent + deep ink hairline)
+        c.fillStyle = PALETTE.crimson;
+        c.fillRect(-w * 0.5 + padX, topY, 96, 3);
+        c.fillStyle = PALETTE.ink;
+        c.fillRect(-w * 0.5 + padX + 104, topY + 0.75, w - padX * 2 - 104, 1.5);
+
+        // Publication masthead metadata row
+        c.font = `600 18px ${FONTS.mono}`;
+        c.fillStyle = PALETTE.slate;
+        c.textAlign = 'left';
+        c.textBaseline = 'alphabetic';
+        c.fillText(metaLeft, -w * 0.5 + padX, topY + 34);
+
+        c.textAlign = 'right';
+        c.fillStyle = PALETTE.crimson;
+        c.fillText(metaRight, w * 0.5 - padX, topY + 34);
+
+        // Bottom hairline rule under metadata
+        c.fillStyle = PALETTE.rule;
+        c.fillRect(-w * 0.5 + padX, topY + 50, w - padX * 2, 1);
+
+        // Bottom archival folio footer inside card
+        const botY = h * 0.5 - 34;
+        c.fillStyle = PALETTE.rule;
+        c.fillRect(-w * 0.5 + padX, botY - 26, w - padX * 2, 1);
+
+        c.font = `500 16px ${FONTS.mono}`;
+        c.fillStyle = PALETTE.slateLight;
+        c.textAlign = 'left';
+        c.fillText('PRESS CLIPPING · ARCHIVAL COPY', -w * 0.5 + padX, botY);
+
+        c.textAlign = 'right';
+        c.fillText('9:16 DISPATCH', w * 0.5 - padX, botY);
+
+        c.restore();
+      }
+
+      function drawCrimsonQuoteBlock(c, x, y, width, lines, revealT, quoteBarHeight) {
+        const barH = quoteBarHeight || lines.length * 46 + 10;
+        const barAnim = easeOutCubic(clamp(revealT * 1.4, 0, 1));
+
+        // 5px wide bold crimson vertical quote bar
+        c.fillStyle = PALETTE.crimson;
+        roundRectPath(c, x, y - 32, 5.5, barH * barAnim, 2.5);
+        c.fill();
+
+        // High-contrast editorial serif pull-quote lines
+        c.font = `italic 600 32px ${FONTS.serif}`;
+        c.textAlign = 'left';
+        c.textBaseline = 'alphabetic';
+
+        lines.forEach((line, i) => {
+          const lineT = easeOutCubic(invLerp(i * 0.15, i * 0.15 + 0.55, revealT));
+          c.fillStyle = `rgba(20, 20, 19, ${lineT})`;
+          c.fillText(line, x + 24, y + i * 46 + (1 - lineT) * 10);
+        });
+      }
+
+      // =========================================================================
+      // 11. SCENE-SPECIFIC FOCAL STAGE ARTWORK (y: 590–1590px, centered ~1085px)
+      // =========================================================================
+      function drawStageContent(scene, sceneT, globalTime) {
+        const stageCenterX = LOGICAL_W * 0.5;
+        const stageCenterY = 1085;
+        const cardW = 830;
+        const cardH = 880;
+
+        // Spring physics entrance & smooth exit
+        const enterSpring = dampedSpring(Math.max(0, sceneT - 0.15), 10.5, 6.4);
+        const exitT = easeInOutCubic(invLerp(4.62, 5.0, sceneT));
+        const alpha = clamp(invLerp(0.12, 0.34, sceneT) * (1 - exitT));
+        if (alpha <= 0.01) return;
+
+        // Subtle continuous floating micro-sway so card feels tactile & alive
+        const microSway = Math.sin(globalTime * 1.8) * 0.35;
+        const currentAngleDeg = lerp(scene.cardTiltStart, scene.cardTiltEnd, enterSpring) + microSway - exitT * 3.0;
+        const slideY = (1 - enterSpring) * 90 + exitT * -55;
+
+        // --- BACK STACKED CARD (3D Parallax Archival Sheet) ---
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.92;
+        const backAngle = (-currentAngleDeg * 0.85 + 2.8) * (Math.PI / 180);
+        ctx.translate(stageCenterX + 16, stageCenterY + 18 + slideY * 1.15);
+        ctx.rotate(backAngle);
+        drawPressClippingBase(ctx, cardW - 14, cardH - 12, 'ARCHIVE SUPPLEMENT', 'COPY // B', true);
+        ctx.restore();
+
+        // --- FOREGROUND HERO PRESS-CLIPPING CARD ---
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(stageCenterX, stageCenterY + slideY);
+        ctx.rotate((currentAngleDeg * Math.PI) / 180);
+
+        drawPressClippingBase(ctx, cardW, cardH, scene.cardMetaLeft, scene.cardMetaRight, false);
+
+        const contentT = clamp((sceneT - 0.35) / 3.8, 0, 1);
+        const innerX = -cardW * 0.5 + 48;
+        const innerW = cardW - 96;
+
+        // Render bespoke kinetic editorial infographic inside the card per chapter
+        if (scene.index === 0) {
+          drawScene01Interior(ctx, innerX, innerW, sceneT, contentT);
+        } else if (scene.index === 1) {
+          drawScene02Interior(ctx, innerX, innerW, sceneT, contentT);
+        } else if (scene.index === 2) {
+          drawScene03Interior(ctx, innerX, innerW, sceneT, contentT);
+        } else if (scene.index === 3) {
+          drawScene04Interior(ctx, innerX, innerW, sceneT, contentT);
+        } else if (scene.index === 4) {
+          drawScene05Interior(ctx, innerX, innerW, sceneT, contentT);
+        }
+
+        ctx.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 01 INTERIOR: THE RUMOR (Pull-quote + Optical Wave Schematic + Stamp)
+      // -------------------------------------------------------------------------
+      function drawScene01Interior(c, innerX, innerW, sceneT, contentT) {
+        // Pull quote with crimson vertical quote bar
+        drawCrimsonQuoteBlock(
+          c,
+          innerX,
+          -275,
+          innerW,
+          [
+            '“Copper traces have hit their physical',
+            'wall. Silicon photonics moves data at',
+            'the speed of light with near-zero heat.”'
+          ],
+          invLerp(0.0, 0.38, contentT),
+          132
+        );
+
+        // Editorial Schematic Box: Optical Waveguide Diagram
+        const boxY = -95;
+        const boxH = 295;
+        c.fillStyle = PALETTE.paperBg;
+        roundRectPath(c, innerX, boxY, innerW, boxH, 10);
+        c.fill();
+        c.strokeStyle = PALETTE.rule;
+        c.lineWidth = 1.2;
+        c.stroke();
+
+        // Top schematic caption
+        c.font = `600 17px ${FONTS.mono}`;
+        c.fillStyle = PALETTE.slate;
+        c.textAlign = 'left';
+        c.fillText('FIG 1.0 · SILICON PHOTONIC WAVEGUIDE BUS', innerX + 24, boxY + 34);
+
+        // Animated light pulses travelling across 4 parallel optical channels
+        const waveStart = innerX + 95;
+        const waveEnd = innerX + innerW - 95;
+        const waveW = waveEnd - waveStart;
+
+        // Left & Right Silicon Die Nodes
+        c.fillStyle = PALETTE.ink;
+        roundRectPath(c, innerX + 26, boxY + 68, 62, 185, 6);
+        c.fill();
+        roundRectPath(c, innerX + innerW - 88, boxY + 68, 62, 185, 6);
+        c.fill();
+
+        c.save();
+        c.font = `700 15px ${FONTS.mono}`;
+        c.fillStyle = PALETTE.white;
+        c.textAlign = 'center';
+        c.fillText('DIE A', innerX + 57, boxY + 165);
+        c.fillText('DIE B', innerX + innerW - 57, boxY + 165);
+        c.restore();
+
+        for (let row = 0; row < 4; row++) {
+          const ly = boxY + 95 + row * 44;
+          // Guide track
+          c.strokeStyle = 'rgba(20, 20, 19, 0.16)';
+          c.lineWidth = 2;
+          c.beginPath();
+          c.moveTo(waveStart, ly);
+          c.lineTo(waveEnd, ly);
+          c.stroke();
+
+          // Travelling crimson optical photon pulse
+          const pulsePos = ((sceneT * 0.72 + row * 0.23) % 1);
+          const px = waveStart + pulsePos * waveW;
+          const grad = c.createLinearGradient(px - 65, ly, px + 18, ly);
+          grad.addColorStop(0, 'rgba(200, 30, 43, 0)');
+          grad.addColorStop(0.75, 'rgba(200, 30, 43, 0.85)');
+          grad.addColorStop(1, '#C81E2B');
+
+          c.strokeStyle = grad;
+          c.lineWidth = 4.5;
+          c.beginPath();
+          c.moveTo(Math.max(waveStart, px - 65), ly);
+          c.lineTo(px, ly);
+          c.stroke();
+
+          c.beginPath();
+          c.arc(px, ly, 4.5, 0, Math.PI * 2);
+          c.fillStyle = PALETTE.crimson;
+          c.fill();
+        }
+
+        // Bottom metric callouts + Red Ink Editorial Stamp
+        const statY = 255;
+        c.font = `700 44px ${FONTS.serif}`;
+        c.fillStyle = PALETTE.ink;
+        c.textAlign = 'left';
+        c.fillText('1.6 Tbps', innerX, statY + 38);
+
+        c.font = `600 17px ${FONTS.mono}`;
+        c.fillStyle = PALETTE.slate;
+        c.fillText('OPTICAL LANE BANDWIDTH', innerX, statY + 68);
+
+        // Crimson Ink Stamp ("RUMOR VERIFIED") slamming in at t = 1.6s
+        const stampT = easeOutBack(invLerp(1.5, 2.05, sceneT), 1.65);
+        if (stampT > 0.01) {
+          c.save();
+          c.translate(innerX + innerW - 145, statY + 34);
+          c.rotate(-0.11);
+          const s = lerp(1.55, 1.0, stampT);
+          c.scale(s, s);
+          c.globalAlpha = clamp(invLerp(1.5, 1.75, sceneT));
+
+          c.strokeStyle = PALETTE.crimson;
+          c.lineWidth = 3;
+          roundRectPath(c, -135, -30, 270, 60, 6);
+          c.stroke();
+
+          c.font = `700 21px ${FONTS.mono}`;
+          c.fillStyle = PALETTE.crimson;
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText('SOURCE: TIER-1 FAB', 0, 1);
+          c.restore();
+        }
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 02 INTERIOR: THE LEAK (Redacted Bars Sliding Open + 94.2% Counter)
+      // -------------------------------------------------------------------------
+      function drawScene02Interior(c, innerX, innerW, sceneT, contentT) {
+        drawCrimsonQuoteBlock(
+          c,
+          innerX,
+          -275,
+          innerW,
+          [
+            '“Internal batch telemetry confirms',
+            'defect density fell 61% across the',
+            '300mm silicon photonics pilot line.”'
+          ],
+          invLerp(0.0, 0.35, contentT),
+          132
+        );
+
+        // Unredacting Memo Rows
+        const memoRows = [
+          { label: 'WAFER NODE', secret: '3NM OPTICAL + CMOS HYBRID', delay: 0.55 },
+          { label: 'COUPLING LOSS', secret: '0.42 dB PER FACET (PASS)', delay: 1.05 },
+          { label: 'BATCH STATUS', secret: 'CLEARED FOR VOLUME RAMP', delay: 1.55 }
+        ];
+
+        memoRows.forEach((row, idx) => {
+          const ry = -95 + idx * 84;
+          c.fillStyle = PALETTE.paperBg;
+          roundRectPath(c, innerX, ry, innerW, 66, 8);
+          c.fill();
+          c.strokeStyle = PALETTE.rule;
+          c.lineWidth = 1;
+          c.stroke();
+
+          c.font = `600 17px ${FONTS.mono}`;
+          c.fillStyle = PALETTE.slate;
+          c.textAlign = 'left';
+          c.fillText(row.label, innerX + 20, ry + 40);
+
+          const unredactT = easeInOutCubic(invLerp(row.delay, row.delay + 0.65, sceneT));
+          const valX = innerX + 235;
+          const valW = innerW - 255;
+
+          // Revealed text underneath
+          c.font = `700 20px ${FONTS.mono}`;
+          c.fillStyle = idx === 2 ? PALETTE.crimson : PALETTE.ink;
+          c.textAlign = 'right';
+          c.fillText(row.secret, innerX + innerW - 20, ry + 41);
+
+          // Sliding black ink redaction bar peeling away to the right
+          if (unredactT < 0.999) {
+            const barW = valW * (1 - unredactT);
+            const barX = valX + valW * unredactT;
+            c.fillStyle = PALETTE.ink;
+            roundRectPath(c, barX, ry + 16, barW, 34, 4);
+            c.fill();
+          }
+        });
+
+        // Big Animated Yield Counter Box
+        const countBoxY = 175;
+        c.fillStyle = PALETTE.crimsonSoft;
+        roundRectPath(c, innerX, countBoxY, innerW, 165, 10);
+        c.fill();
+        c.strokeStyle = 'rgba(200, 30, 43, 0.28)';
+        c.lineWidth = 1.5;
+        c.stroke();
+
+        const countT = easeOutCubic(invLerp(0.8, 2.6, sceneT));
+        const yieldVal = (94.2 * countT).toFixed(1);
+
+        c.font = `800 84px ${FONTS.serif}`;
+        c.fillStyle = PALETTE.crimson;
+        c.textAlign = 'left';
+        c.fillText(`${yieldVal}%`, innerX + 28, countBoxY + 105);
+
+        c.font = `700 19px ${FONTS.mono}`;
+        c.fillStyle = PALETTE.ink;
+        c.textAlign = 'right';
+        c.fillText('VERIFIED PILOT YIELD', innerX + innerW - 28, countBoxY + 72);
+
+        c.font = `500 17px ${FONTS.mono}`;
+        c.fillStyle = PALETTE.slate;
+        c.fillText('TARGET THRESHOLD: 85.0%', innerX + innerW - 28, countBoxY + 104);
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 03 INTERIOR: THE SPEC SHEET (Editorial Broadsheet Comparison Bars)
+      // -------------------------------------------------------------------------
+      function drawScene03Interior(c, innerX, innerW, sceneT, contentT) {
+        c.font = `700 34px ${FONTS.serif}`;
+        c.fillStyle = PALETTE.ink;
+        c.textAlign = 'left';
+        c.fillText('Copper vs. Silicon Photonics Audit', innerX, -275);
+
+        c.font = `500 18px ${FONTS.mono}`;
+        c.fillStyle = PALETTE.slate;
+        c.fillText('NORMALIZED PER TERABIT / SECOND · LAB BENCHMARK', innerX, -242);
+
+        const metrics = [
+          {
+            title: 'BANDWIDTH DENSITY',
+            legacyLabel: 'COPPER: 1.0x',
+            newLabel: 'OPTICAL: 4.8x',
+            legacyPct: 0.22,
+            newPct: 0.96,
+            delay: 0.45
+          },
+          {
+            title: 'ENERGY PER BIT (pJ/bit)',
+            legacyLabel: 'COPPER: 3.4 pJ',
+            newLabel: 'OPTICAL: 0.55 pJ (-84%)',
+            legacyPct: 0.88,
+            newPct: 0.18,
+            delay: 0.95
+          },
+          {
+            title: 'MAX REACH WITHOUT RETIMER',
+            legacyLabel: 'COPPER: 0.3m',
+            newLabel: 'OPTICAL: 100m+',
+            legacyPct: 0.12,
+            newPct: 1.0,
+            delay: 1.45
+          }
+        ];
+
+        metrics.forEach((m, idx) => {
+          const my = -185 + idx * 175;
+          const barT = easeOutCubic(invLerp(m.delay, m.delay + 0.85, sceneT));
+
+          // Hairline rule above metric
+          c.fillStyle = PALETTE.rule;
+          c.fillRect(innerX, my, innerW, 1);
+
+          c.font = `700 19px ${FONTS.mono}`;
+          c.fillStyle = PALETTE.ink;
+          c.textAlign = 'left';
+          c.fillText(m.title, innerX, my + 32);
+
+          // Legacy bar (warm slate)
+          c.fillStyle = PALETTE.paperWarm;
+          roundRectPath(c, innerX, my + 48, innerW, 30, 5);
+          c.fill();
+
+          c.fillStyle = PALETTE.slate;
+          roundRectPath(c, innerX, my + 48, Math.max(12, innerW * m.legacyPct * barT), 30, 5);
+          c.fill();
+
+          c.font = `600 15px ${FONTS.mono}`;
+          c.fillStyle = PALETTE.ink;
+          c.textAlign = 'right';
+          c.fillText(m.legacyLabel, innerX + innerW - 12, my + 68);
+
+          // Optical bar (crimson)
+          c.fillStyle = PALETTE.crimsonSoft;
+          roundRectPath(c, innerX, my + 88, innerW, 34, 5);
+          c.fill();
+
+          c.fillStyle = PALETTE.crimson;
+          roundRectPath(c, innerX, my + 88, Math.max(14, innerW * m.newPct * barT), 34, 5);
+          c.fill();
+
+          c.font = `700 15px ${FONTS.mono}`;
+          c.fillStyle = m.newPct > 0.55 ? PALETTE.white : PALETTE.crimson;
+          const labelX = m.newPct > 0.55 ? innerX + innerW * m.newPct * barT - 14 : innerX + innerW - 12;
+          c.textAlign = 'right';
+          c.fillText(m.newLabel, labelX, my + 110);
+        });
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 04 INTERIOR: THE SHIFT (Split Comparison + 18.4ns -> 1.2ns Counter)
+      // -------------------------------------------------------------------------
+      function drawScene04Interior(c, innerX, innerW, sceneT, contentT) {
+        drawCrimsonQuoteBlock(
+          c,
+          innerX,
+          -275,
+          innerW,
+          [
+            '“Eliminating serialization bottlenecks',
+            'allows distributed compute clusters',
+            'to behave as a single unified die.”'
+          ],
+          invLerp(0.0, 0.35, contentT),
+          132
+        );
+
+        const colGap = 24;
+        const colW = (innerW - colGap) * 0.5;
+        const boxY = -95;
+        const boxH = 270;
+
+        // Left Box: Legacy Bus
+        c.fillStyle = PALETTE.paperBg;
+        roundRectPath(c, innerX, boxY, colW, boxH, 10);
+        c.fill();
+        c.strokeStyle = PALETTE.rule;
+        c.lineWidth = 1.2;
+        c.stroke();
+
+        c.font = `700 17px ${FONTS.mono}`;
+        c.fillStyle = PALETTE.slate;
+        c.textAlign = 'left';
+        c.fillText('LEGACY COPPER BUS', innerX + 24, boxY + 42);
+
+        c.font = `700 62px ${FONTS.serif}`;
+        c.fillStyle = PALETTE.slate;
+        c.fillText('18.4ns', innerX + 24, boxY + 135);
+
+        // Strike-through line animating across legacy 18.4ns
+        const strikeT = easeOutCubic(invLerp(0.85, 1.45, sceneT));
+        if (strikeT > 0) {
+          c.fillStyle = PALETTE.crimson;
+          c.fillRect(innerX + 22, boxY + 114, 195 * strikeT, 4.5);
+        }
+
+        c.font = `500 17px ${FONTS.mono}`;
+        c.fillStyle = PALETTE.slate;
+        c.fillText('HIGH SERIALIZATION', innerX + 24, boxY + 195);
+        c.fillText('THERMAL THROTTLING', innerX + 24, boxY + 224);
+
+        // Right Box: Photonic Link (Active Crimson Highlight)
+        const rightX = innerX + colW + colGap;
+        const popRight = easeOutCubic(invLerp(0.65, 1.35, sceneT));
+        c.save();
+        c.globalAlpha = 0.35 + 0.65 * popRight;
+        c.fillStyle = PALETTE.paperCard;
+        roundRectPath(c, rightX, boxY, colW, boxH, 10);
+        c.fill();
+        c.strokeStyle = PALETTE.crimson;
+        c.lineWidth = 2.2;
+        c.stroke();
+
+        c.font = `700 17px ${FONTS.mono}`;
+        c.fillStyle = PALETTE.crimson;
+        c.textAlign = 'left';
+        c.fillText('PHOTONIC LINK', rightX + 24, boxY + 42);
+
+        const latT = easeOutCubic(invLerp(0.9, 2.4, sceneT));
+        const currentNs = lerp(18.4, 1.2, latT).toFixed(1);
+
+        c.font = `800 66px ${FONTS.serif}`;
+        c.fillStyle = PALETTE.ink;
+        c.fillText(`${currentNs}ns`, rightX + 24, boxY + 135);
+
+        c.font = `700 17px ${FONTS.mono}`;
+        c.fillStyle = PALETTE.crimson;
+        c.fillText('93.4% LATENCY DROP', rightX + 24, boxY + 195);
+        c.fillStyle = PALETTE.ink;
+        c.fillText('DIRECT OPTICAL PATH', rightX + 24, boxY + 224);
+        c.restore();
+
+        // Bottom summary strip
+        const stripY = 212;
+        c.fillStyle = PALETTE.ink;
+        roundRectPath(c, innerX, stripY, innerW, 122, 10);
+        c.fill();
+
+        c.font = `600 18px ${FONTS.mono}`;
+        c.fillStyle = PALETTE.slateLight;
+        c.textAlign = 'left';
+        c.fillText('ARCHITECTURAL IMPACT', innerX + 28, stripY + 46);
+
+        c.font = `700 28px ${FONTS.serif}`;
+        c.fillStyle = PALETTE.white;
+        c.fillText('15.3x Faster Inter-Chip Synchronization', innerX + 28, stripY + 90);
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 05 INTERIOR: THE VERDICT (Front-Page Editorial Summary + Confirmed Stamp)
+      // -------------------------------------------------------------------------
+      function drawScene05Interior(c, innerX, innerW, sceneT, contentT) {
+        // Bold Front-Page Edition Subhead
+        c.font = `800 40px ${FONTS.serif}`;
+        c.fillStyle = PALETTE.ink;
+        c.textAlign = 'left';
+        c.fillText('The Post-Copper Era Begins.', innerX, -268);
+
+        drawCrimsonQuoteBlock(
+          c,
+          innerX,
+          -192,
+          innerW,
+          [
+            '“What started as a quiet supply-chain',
+            'whisper is now locked into silicon:',
+            'optical interconnects are shipping.”'
+          ],
+          invLerp(0.0, 0.35, contentT),
+          132
+        );
+
+        // Three Key Takeaways Checklist
+        const bullets = [
+          { num: '01', text: '94.2% verified pilot wafer yield across tier-1 fabs' },
+          { num: '02', text: '4.8x higher bandwidth density at 84% lower power' },
+          { num: '03', text: '1.2ns ultra-low latency shipping next quarter' }
+        ];
+
+        bullets.forEach((b, idx) => {
+          const by = -18 + idx * 74;
+          const bT = easeOutCubic(invLerp(0.4 + idx * 0.25, 0.9 + idx * 0.25, sceneT));
+          c.save();
+          c.globalAlpha = bT;
+          c.fillStyle = PALETTE.paperBg;
+          roundRectPath(c, innerX, by, innerW, 56, 8);
+          c.fill();
+
+          c.font = `700 18px ${FONTS.mono}`;
+          c.fillStyle = PALETTE.crimson;
+          c.textAlign = 'left';
+          c.fillText(b.num, innerX + 20, by + 35);
+
+          c.font = `600 22px ${FONTS.sans}`;
+          c.fillStyle = PALETTE.ink;
+          c.fillText(b.text, innerX + 68, by + 35);
+          c.restore();
+        });
+
+        // Bold Crimson "CONFIRMED · EDITION 2026" Stamp Seal
+        const stampT = easeOutBack(invLerp(1.35, 1.95, sceneT), 1.6);
+        if (stampT > 0.01) {
+          c.save();
+          c.translate(innerX + innerW * 0.5, 272);
+          c.rotate(-0.045);
+          const s = lerp(1.45, 1.0, stampT);
+          c.scale(s, s);
+          c.globalAlpha = clamp(invLerp(1.35, 1.6, sceneT));
+
+          c.fillStyle = PALETTE.crimsonSoft;
+          roundRectPath(c, -235, -42, 470, 84, 10);
+          c.fill();
+
+          c.strokeStyle = PALETTE.crimson;
+          c.lineWidth = 4;
+          roundRectPath(c, -235, -42, 470, 84, 10);
+          c.stroke();
+
+          c.font = `700 28px ${FONTS.mono}`;
+          c.fillStyle = PALETTE.crimson;
+          c.textAlign = 'center';
+          c.textBaseline = 'middle';
+          c.fillText('DISPATCH CONFIRMED · 2026', 0, 2);
+          c.restore();
+        }
+      }
+
+      // =========================================================================
+      // 12. BOTTOM ROUNDED BLACK PILL CAPTION BOXES (y: 1650–1790px, Safe Margins)
+      // =========================================================================
+      function drawBottomCaptionPill(captionText, sceneT) {
+        const centerX = LOGICAL_W * 0.5;
+        const centerY = 1722; // Comfortably inside y: 1650–1790px, well above 1920px bottom
+
+        const enterT = easeOutBack(invLerp(0.28, 0.72, sceneT), 1.35);
+        const exitT = 1 - easeInOutCubic(invLerp(4.65, 5.0, sceneT));
+        const alpha = clamp(invLerp(0.28, 0.45, sceneT) * exitT);
+        if (alpha <= 0.01) return;
+
+        const slideY = (1 - enterT) * 28 + (1 - exitT) * 18;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(centerX, centerY + slideY);
+
+        // Auto-fit font size so pill stays well inside x: 72–1008px safe margins
+        const maxPillW = 920;
+        let fontSize = 21;
+        ctx.font = `600 ${fontSize}px ${FONTS.mono}`;
+        let textW = ctx.measureText(captionText).width;
+        const padLeft = 46;
+        const padRight = 32;
+        if (textW + padLeft + padRight > maxPillW) {
+          fontSize = Math.floor(fontSize * ((maxPillW - padLeft - padRight) / textW));
+          ctx.font = `600 ${fontSize}px ${FONTS.mono}`;
+          textW = ctx.measureText(captionText).width;
+        }
+
+        const pillW = textW + padLeft + padRight;
+        const pillH = 64;
+
+        // Crisp drop shadow under rounded black caption pill
+        ctx.shadowColor = 'rgba(20, 20, 19, 0.22)';
+        ctx.shadowBlur = 24;
+        ctx.shadowOffsetY = 10;
+
+        ctx.fillStyle = PALETTE.pillBlack;
+        roundRectPath(ctx, -pillW * 0.5, -pillH * 0.5, pillW, pillH, 999);
+        ctx.fill();
+
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+
+        // Small crimson editorial bullet dot inside left of black pill
+        ctx.beginPath();
+        ctx.arc(-pillW * 0.5 + 24, 0, 5, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.crimsonBright;
+        ctx.fill();
+
+        // Crisp white uppercase monospace caption text
+        ctx.fillStyle = PALETTE.white;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(captionText, -pillW * 0.5 + padLeft, 1);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 13. SUBTLE PAUSE INDICATOR (ONLY VISIBLE WHEN USER TAPS TO PAUSE)
+      // =========================================================================
+      function drawPauseBadge(alpha) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const cx = LOGICAL_W * 0.5;
+        const cy = LOGICAL_H * 0.5;
+
+        ctx.fillStyle = 'rgba(20, 20, 19, 0.84)';
+        roundRectPath(ctx, cx - 120, cy - 34, 240, 68, 999);
+        ctx.fill();
+
+        // Minimalist editorial pause bars + label
+        ctx.fillStyle = PALETTE.crimsonBright;
+        ctx.fillRect(cx - 82, cy - 11, 6, 22);
+        ctx.fillRect(cx - 70, cy - 11, 6, 22);
+
+        ctx.font = `700 20px ${FONTS.mono}`;
+        ctx.fillStyle = PALETTE.white;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED · TAP', cx - 50, cy + 1);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 14. MAIN DETERMINISTIC ANIMATION LOOP (60FPS+)
+      // =========================================================================
+      function renderFrame(now) {
+        if (lastFrameTs === null) {
+          lastFrameTs = now;
+        }
+        const dt = Math.min((now - lastFrameTs) / 1000, 0.1);
+        lastFrameTs = now;
+
+        if (isPlaying) {
+          elapsedTime = (elapsedTime + dt) % TOTAL_DURATION;
+          pauseOverlayAlpha = Math.max(0, pauseOverlayAlpha - dt * 5);
+        } else {
+          pauseOverlayAlpha = Math.min(1, pauseOverlayAlpha + dt * 6);
+        }
+
+        const sceneIndex = Math.floor(elapsedTime / SCENE_DURATION) % TOTAL_SCENES;
+        const sceneT = elapsedTime - sceneIndex * SCENE_DURATION;
+        const globalProgress = elapsedTime / TOTAL_DURATION;
+        const currentScene = SCENES[sceneIndex];
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1. Warm Off-White Newsprint Backdrop + Top Crimson Hairline Progress Bar
+        drawEditorialBackdrop(globalProgress);
+
+        // 2. Top-Left Pulsing Red Dot + Chapter Tag + Progress Underline (y: 52–146px)
+        drawChapterHeader(currentScene, sceneT, elapsedTime);
+
+        // 3. Top-Zone Kinetic Serif Headline & Karaoke Typography (y: 215–415px)
+        drawKineticHeadline(currentScene, sceneT);
+
+        // 4. Centered Crimson Pill Badge (y: ~532px)
+        drawCrimsonPillBadge(currentScene.pillBadge, sceneT, elapsedTime);
+
+        // 5. Downward-Shifted Slightly Tilted Press-Clipping Card Stage (y: 590–1590px)
+        drawStageContent(currentScene, sceneT, elapsedTime);
+
+        // 6. Bottom Rounded Black Pill Caption Box (y: 1650–1790px)
+        drawBottomCaptionPill(currentScene.captionPill, sceneT);
+
+        // 7. Subtle Pause Badge when user taps canvas to pause
+        drawPauseBadge(pauseOverlayAlpha);
+
+        ctx.restore();
+        requestAnimationFrame(renderFrame);
+      }
+
+      // Auto-start immediately on load
+      requestAnimationFrame(renderFrame);
+    })();
+  </script>
+</body>
+</html>

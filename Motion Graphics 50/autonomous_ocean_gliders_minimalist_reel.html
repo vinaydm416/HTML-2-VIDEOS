@@ -1,0 +1,1486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Autonomous Ocean Gliders · 2026 — Flat Geometric Minimalist Reel (9:16)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #050E12;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    #stage-container {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+    canvas#oceanReel {
+      display: block;
+      background: #0B1E26;
+      box-shadow: 0 32px 96px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(78, 230, 184, 0.14);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-container">
+    <canvas id="oceanReel"></canvas>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL CANVAS DIMENSIONS & MASTER TIMELINE CONSTANTS
+      // =========================================================================
+      const LOGICAL_W = 1080;
+      const LOGICAL_H = 1920;
+      const SCENE_DURATION = 6.0; // 6.0 seconds per scene
+      const TOTAL_SCENES = 4;
+      const TOTAL_DURATION = SCENE_DURATION * TOTAL_SCENES; // 24.0s seamless loop
+
+      // Flat Geometric Minimalist Palette (Deep Teal-Slate + Luminous Mint + Coral + Amber)
+      const COLORS = {
+        bgTop: '#0B1E26',
+        bgMid: '#102D38',
+        bgBot: '#08161C',
+        slateTeal: '#163E4D',
+        slateMid: '#1D4E60',
+        mint: '#4EE6B8',
+        mintDim: 'rgba(78, 230, 184, 0.22)',
+        mintGlow: 'rgba(78, 230, 184, 0.10)',
+        coral: '#FF7A59',
+        coralGold: '#FF8F6B',
+        coralDim: 'rgba(255, 122, 89, 0.22)',
+        amber: '#FFD166',
+        amberDim: 'rgba(255, 209, 102, 0.22)',
+        alabaster: '#F4FAFA',
+        mist: '#94B8C4',
+        mistDim: 'rgba(148, 184, 196, 0.25)'
+      };
+
+      const FONTS = {
+        display: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        mono: '"JetBrains Mono", Menlo, Monaco, Consolas, monospace'
+      };
+
+      const canvas = document.getElementById('oceanReel');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // =========================================================================
+      // 2. EASING & DETERMINISTIC MATH UTILITIES
+      // =========================================================================
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const invLerp = (a, b, v) => clamp((v - a) / (b - a));
+
+      function easeOutCubic(t) {
+        t = clamp(t);
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeInOutCubic(t) {
+        t = clamp(t);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function easeOutBack(t, overshoot = 1.38) {
+        t = clamp(t);
+        const c3 = overshoot + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + overshoot * Math.pow(t - 1, 2);
+      }
+
+      // =========================================================================
+      // 3. FOUR-SCENE EDITORIAL SCRIPT (24.0s SEAMLESS LOOP)
+      // =========================================================================
+      const SCENES = [
+        {
+          id: 0,
+          topicHeader: 'OCEAN GLIDER SWARMS · 2026',
+          sceneLine: 'Scene 01 · Buoyancy Engine',
+          // Top-left kinetic display headline (2 lines max, auto-scaled 44..64px within maxWidth 888px)
+          headlineLines: [
+            [
+              { text: 'Variable ', highlight: false, start: 0.04, end: 0.24 },
+              { text: 'buoyancy wings', highlight: true, start: 0.24, end: 0.52 }
+            ],
+            [
+              { text: 'glide silently across ', highlight: false, start: 0.52, end: 0.78 },
+              { text: 'abyssal depths.', highlight: true, start: 0.78, end: 1.0 }
+            ]
+          ],
+          // Bottom kinetic captions with synchronized active word underline
+          captionLines: [
+            [
+              { word: 'Internal', start: 0.04, end: 0.16 },
+              { word: 'ballast', start: 0.16, end: 0.28 },
+              { word: 'pistons', start: 0.28, end: 0.40 },
+              { word: 'pitch', start: 0.40, end: 0.52 },
+              { word: 'the', start: 0.52, end: 0.60 }
+            ],
+            [
+              { word: 'hydro-glider', start: 0.60, end: 0.76 },
+              { word: 'with', start: 0.76, end: 0.86 },
+              { word: 'zero', start: 0.86, end: 0.94 },
+              { word: 'propellers.', start: 0.94, end: 1.0 }
+            ]
+          ]
+        },
+        {
+          id: 1,
+          topicHeader: 'OCEAN GLIDER SWARMS · 2026',
+          sceneLine: 'Scene 02 · Thermal Currents',
+          headlineLines: [
+            [
+              { text: 'Autonomous ', highlight: false, start: 0.04, end: 0.26 },
+              { text: 'koi-form hulls', highlight: true, start: 0.26, end: 0.54 }
+            ],
+            [
+              { text: 'surf ', highlight: false, start: 0.54, end: 0.66 },
+              { text: 'deep ocean eddies.', highlight: true, start: 0.66, end: 1.0 }
+            ]
+          ],
+          captionLines: [
+            [
+              { word: 'Three', start: 0.04, end: 0.16 },
+              { word: 'depth-layered', start: 0.16, end: 0.34 },
+              { word: 'gliders', start: 0.34, end: 0.48 },
+              { word: 'ride', start: 0.48, end: 0.58 }
+            ],
+            [
+              { word: 'thermal', start: 0.58, end: 0.72 },
+              { word: 'currents', start: 0.72, end: 0.86 },
+              { word: 'for', start: 0.86, end: 0.92 },
+              { word: 'months.', start: 0.92, end: 1.0 }
+            ]
+          ]
+        },
+        {
+          id: 2,
+          topicHeader: 'OCEAN GLIDER SWARMS · 2026',
+          sceneLine: 'Scene 03 · Acoustic Mesh',
+          headlineLines: [
+            [
+              { text: 'Synchronized ', highlight: false, start: 0.04, end: 0.28 },
+              { text: 'sonar ripples', highlight: true, start: 0.28, end: 0.56 }
+            ],
+            [
+              { text: 'link ', highlight: false, start: 0.56, end: 0.68 },
+              { text: 'the entire swarm.', highlight: true, start: 0.68, end: 1.0 }
+            ]
+          ],
+          captionLines: [
+            [
+              { word: 'Acoustic', start: 0.04, end: 0.18 },
+              { word: 'pulses', start: 0.18, end: 0.32 },
+              { word: 'align', start: 0.32, end: 0.46 },
+              { word: 'every', start: 0.46, end: 0.58 }
+            ],
+            [
+              { word: 'glider', start: 0.58, end: 0.72 },
+              { word: 'in', start: 0.72, end: 0.80 },
+              { word: 'a', start: 0.80, end: 0.86 },
+              { word: 'living', start: 0.86, end: 0.94 },
+              { word: 'grid.', start: 0.94, end: 1.0 }
+            ]
+          ]
+        },
+        {
+          id: 3,
+          topicHeader: 'OCEAN GLIDER SWARMS · 2026',
+          sceneLine: 'Scene 04 · Live Ocean Map',
+          headlineLines: [
+            [
+              { text: 'Surfacing ', highlight: false, start: 0.04, end: 0.24 },
+              { text: 'relay buoys', highlight: true, start: 0.24, end: 0.52 }
+            ],
+            [
+              { text: 'beam ', highlight: false, start: 0.52, end: 0.66 },
+              { text: 'climate telemetry.', highlight: true, start: 0.66, end: 1.0 }
+            ]
+          ],
+          captionLines: [
+            [
+              { word: 'Real-time', start: 0.04, end: 0.18 },
+              { word: 'salinity', start: 0.18, end: 0.34 },
+              { word: 'and', start: 0.34, end: 0.42 },
+              { word: 'thermal', start: 0.42, end: 0.56 }
+            ],
+            [
+              { word: 'arcs', start: 0.56, end: 0.70 },
+              { word: 'stream', start: 0.70, end: 0.84 },
+              { word: 'to', start: 0.84, end: 0.91 },
+              { word: 'orbit.', start: 0.91, end: 1.0 }
+            ]
+          ]
+        }
+      ];
+
+      // =========================================================================
+      // 4. RESPONSIVE RETINA / DPR SCALING (EXACT 1080x1920 ASPECT PRESERVED)
+      // =========================================================================
+      let dpr = 1;
+      function resizeCanvas() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const aspect = LOGICAL_W / LOGICAL_H; // 9 / 16 = 0.5625
+        let displayW, displayH;
+
+        if (vw / vh < aspect) {
+          displayW = vw;
+          displayH = vw / aspect;
+        } else {
+          displayH = vh;
+          displayW = vh * aspect;
+        }
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        canvas.style.width = `${Math.floor(displayW)}px`;
+        canvas.style.height = `${Math.floor(displayH)}px`;
+        canvas.width = Math.round(LOGICAL_W * dpr);
+        canvas.height = Math.round(LOGICAL_H * dpr);
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 5. SILENT AUTO-PLAY & TAP-TO-PAUSE STATE (ZERO BUTTONS, ZERO AUDIO)
+      // =========================================================================
+      let isPlaying = true;
+      let elapsedTime = 0;
+      let lastFrameTs = null;
+      let pauseOverlayAlpha = 0;
+
+      canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastFrameTs = performance.now();
+        }
+      }, { passive: false });
+
+      // =========================================================================
+      // 6. VECTOR PRIMITIVE HELPERS
+      // =========================================================================
+      function roundRect(c, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        c.beginPath();
+        c.moveTo(x + rad, y);
+        c.lineTo(x + w - rad, y);
+        c.quadraticCurveTo(x + w, y, x + w, y + rad);
+        c.lineTo(x + w, y + h - rad);
+        c.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+        c.lineTo(x + rad, y + h);
+        c.quadraticCurveTo(x, y + h, x, y + h - rad);
+        c.lineTo(x, y + rad);
+        c.quadraticCurveTo(x, y, x + rad, y);
+        c.closePath();
+      }
+
+      // Draw crisp concentric geometric ripple rings
+      function drawConcentricRipples(c, cx, cy, baseRadius, ringCount, progress, colorRGB, maxAlpha = 0.42, lineWidth = 1.75) {
+        c.save();
+        for (let i = 0; i < ringCount; i++) {
+          const phase = (progress + i / ringCount) % 1;
+          const r = 12 + phase * baseRadius;
+          const fade = Math.sin(phase * Math.PI) * maxAlpha;
+          if (fade <= 0.005) continue;
+
+          c.beginPath();
+          c.arc(cx, cy, r, 0, Math.PI * 2);
+          c.strokeStyle = `rgba(${colorRGB}, ${fade.toFixed(3)})`;
+          c.lineWidth = lineWidth * (1 - phase * 0.35);
+          c.stroke();
+        }
+        c.restore();
+      }
+
+      // Draw minimalist geometric callout tag clamped inside stage bounds (x: 115..965, y: 495..1560)
+      function drawStageCalloutTag(c, x, y, label, value, accentColor, alpha = 1) {
+        if (alpha <= 0.01) return;
+        c.save();
+        c.globalAlpha = alpha;
+        c.font = `700 17px ${FONTS.mono}`;
+        const fullStr = `${label} · ${value}`;
+        const textW = c.measureText(fullStr).width;
+        const padX = 22;
+        const boxW = textW + padX * 2 + 16;
+        const boxH = 40;
+
+        // Clamp strictly inside stage x: 115..965, y: 495..1560
+        const clampedX = clamp(x - boxW * 0.5, 118, 962 - boxW);
+        const clampedY = clamp(y - boxH * 0.5, 498, 1556 - boxH);
+
+        c.fillStyle = 'rgba(11, 30, 38, 0.82)';
+        roundRect(c, clampedX, clampedY, boxW, boxH, 999);
+        c.fill();
+
+        c.strokeStyle = accentColor;
+        c.lineWidth = 1.5;
+        roundRect(c, clampedX, clampedY, boxW, boxH, 999);
+        c.stroke();
+
+        // Colored indicator dot
+        c.beginPath();
+        c.arc(clampedX + 18, clampedY + boxH * 0.5, 4, 0, Math.PI * 2);
+        c.fillStyle = accentColor;
+        c.fill();
+
+        // Text
+        c.textAlign = 'left';
+        c.textBaseline = 'middle';
+        c.fillStyle = COLORS.mist;
+        c.fillText(label, clampedX + 30, clampedY + boxH * 0.5 + 1);
+
+        const labelW = c.measureText(`${label} `).width;
+        c.fillStyle = COLORS.alabaster;
+        c.fillText(`· ${value}`, clampedX + 30 + labelW, clampedY + boxH * 0.5 + 1);
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 7. DEEP TEAL-SLATE GRADIENT BACKDROP & TOPOGRAPHIC SONAR CONTOURS
+      // =========================================================================
+      function drawBackdrop(globalProgress, elapsed) {
+        // Deep teal-slate vertical gradient (#0B1E26 -> #102D38 -> #08161C)
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_H);
+        bgGrad.addColorStop(0.0, COLORS.bgTop);
+        bgGrad.addColorStop(0.52, COLORS.bgMid);
+        bgGrad.addColorStop(1.0, COLORS.bgBot);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+
+        // Soft ambient radial illumination centered on stage (x: 540, y: 1030)
+        const rad = ctx.createRadialGradient(540, 1030, 40, 540, 1030, 620);
+        rad.addColorStop(0, 'rgba(78, 230, 184, 0.085)');
+        rad.addColorStop(0.55, 'rgba(22, 62, 77, 0.16)');
+        rad.addColorStop(1, 'rgba(8, 22, 28, 0)');
+        ctx.fillStyle = rad;
+        ctx.fillRect(0, 440, LOGICAL_W, 1180);
+
+        // Subtle topographic sonar depth contours & flat geometric vector circles
+        ctx.save();
+        ctx.strokeStyle = 'rgba(78, 230, 184, 0.055)';
+        ctx.lineWidth = 1.25;
+
+        // Concentric bathymetric contour circles around stage focal area
+        const contourRadii = [210, 340, 470, 600];
+        contourRadii.forEach((r, idx) => {
+          const breathe = Math.sin(elapsed * 0.7 + idx * 0.9) * 8;
+          ctx.beginPath();
+          ctx.arc(540, 1030, r + breathe, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+
+        // Subtle topographic bathymetry wave lines across the lower-mid water column
+        const loopPhase = (elapsed % TOTAL_DURATION) / TOTAL_DURATION;
+        for (let row = 0; row < 5; row++) {
+          const baseY = 580 + row * 215;
+          ctx.beginPath();
+          for (let x = 0; x <= LOGICAL_W; x += 36) {
+            const wave =
+              Math.sin((x / LOGICAL_W) * Math.PI * 2 + loopPhase * Math.PI * 2 + row * 1.1) * 22 +
+              Math.cos((x / LOGICAL_W) * Math.PI * 4 - loopPhase * Math.PI * 2) * 9;
+            const y = baseY + wave;
+            if (x === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = row % 2 === 0 ? 'rgba(78, 230, 184, 0.045)' : 'rgba(148, 184, 196, 0.04)';
+          ctx.stroke();
+        }
+
+        // Minimalist vertical depth ruler ticks inside left/right stage edges (x: 118 and x: 962)
+        ctx.strokeStyle = 'rgba(148, 184, 196, 0.16)';
+        ctx.lineWidth = 1;
+        for (let y = 520; y <= 1520; y += 50) {
+          const isMajor = (y - 520) % 200 === 0;
+          const tickLen = isMajor ? 14 : 6;
+          ctx.beginPath();
+          ctx.moveTo(118, y);
+          ctx.lineTo(118 + tickLen, y);
+          ctx.moveTo(962, y);
+          ctx.lineTo(962 - tickLen, y);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Top Hairline Progress Bar (y: 0..4px) in Mint (#4EE6B8) and Coral-Gold (#FF8F6B)
+        ctx.fillStyle = 'rgba(244, 250, 250, 0.08)';
+        ctx.fillRect(0, 0, LOGICAL_W, 4);
+
+        const progGrad = ctx.createLinearGradient(0, 0, LOGICAL_W, 0);
+        progGrad.addColorStop(0, COLORS.mint);
+        progGrad.addColorStop(0.65, COLORS.mint);
+        progGrad.addColorStop(1, COLORS.coralGold);
+        ctx.fillStyle = progGrad;
+        ctx.fillRect(0, 0, LOGICAL_W * clamp(globalProgress, 0, 1), 4);
+      }
+
+      // =========================================================================
+      // 8. TOP-LEFT HEADER & SCENE METADATA (y: 52..146px, x: 96..984px)
+      // =========================================================================
+      function drawTopHeader(scene, sceneT, elapsed) {
+        const leftX = 96;
+        const rightX = 984;
+        const maxW = rightX - leftX; // 888px
+
+        const enterT = easeOutCubic(invLerp(0.0, 0.35, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Topic Header (y: 52..98px, left-aligned at x: 96px): 'OCEAN GLIDER SWARMS · 2026'
+        let topicFontSize = 26;
+        ctx.font = `700 ${topicFontSize}px ${FONTS.mono}`;
+        const topicW = ctx.measureText(scene.topicHeader).width;
+        if (topicW > maxW) {
+          topicFontSize = Math.floor(topicFontSize * (maxW / topicW));
+          ctx.font = `700 ${topicFontSize}px ${FONTS.mono}`;
+        }
+        ctx.fillStyle = COLORS.alabaster;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillText(scene.topicHeader, leftX, 86);
+
+        // Pulsing mint status dot + Scene Line (y: 106..146px, left-aligned at x: 96px)
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5.0);
+        const dotX = leftX + 7;
+        const dotY = 124;
+
+        ctx.beginPath();
+        ctx.arc(dotX, dotY, 6 + pulse * 4, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(78, 230, 184, ${0.26 * (1 - pulse)})`;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(dotX, dotY, 5.5, 0, Math.PI * 2);
+        ctx.fillStyle = COLORS.mint;
+        ctx.fill();
+
+        const slideY = (1 - enterT) * 10;
+        ctx.font = `700 24px ${FONTS.display}`;
+        ctx.fillStyle = COLORS.mint;
+        ctx.fillText(scene.sceneLine, leftX + 24, 132 + slideY);
+
+        // Right-aligned chapter index (`01 / 04`) in clean monospace
+        ctx.font = `600 20px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.mist;
+        ctx.textAlign = 'right';
+        ctx.fillText(`0${scene.id + 1} / 0${TOTAL_SCENES}`, rightX, 132);
+
+        // Subtle horizontal divider rule at y: 146px with scene progress bar
+        ctx.fillStyle = 'rgba(148, 184, 196, 0.18)';
+        ctx.fillRect(leftX, 146, maxW, 1.5);
+
+        const sceneProgress = clamp(sceneT / SCENE_DURATION, 0, 1);
+        ctx.fillStyle = COLORS.mint;
+        ctx.fillRect(leftX, 145.5, maxW * sceneProgress, 2.5);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. TOP-LEFT OVERSIZED KINETIC DISPLAY HEADLINE (y: 215..415px, maxWidth 888px)
+      // =========================================================================
+      function drawTopHeadline(scene, sceneT) {
+        const leftX = 96;
+        const maxW = 888; // x: 96..984px
+        const startY = 282;
+        const lineHeight = 76;
+
+        const revealProg = clamp((sceneT - 0.12) / 2.85, 0, 1);
+        const exitAlpha = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+
+        ctx.save();
+        ctx.globalAlpha = exitAlpha;
+
+        scene.headlineLines.forEach((segments, lineIdx) => {
+          // Dynamic font-size scaling strictly within 44..64px so it never exceeds 2 lines or clips borders
+          let fontSize = 60;
+          const plainText = segments.map(s => s.text).join('');
+          ctx.font = `800 ${fontSize}px ${FONTS.display}`;
+          let measuredW = ctx.measureText(plainText).width;
+          if (measuredW > maxW) {
+            fontSize = Math.max(44, Math.floor(fontSize * (maxW / measuredW)));
+            ctx.font = `800 ${fontSize}px ${FONTS.display}`;
+          }
+
+          const lineEnter = easeOutCubic(invLerp(lineIdx * 0.14, lineIdx * 0.14 + 0.44, sceneT));
+          const yOffset = (1 - lineEnter) * 20;
+          const baseY = startY + lineIdx * lineHeight + yOffset;
+
+          let cursorX = leftX;
+
+          segments.forEach((seg) => {
+            const segW = ctx.measureText(seg.text).width;
+            const segT = invLerp(seg.start, seg.end, revealProg);
+
+            if (seg.highlight) {
+              // Subtle mint geometric underline & luminous highlight wash
+              if (segT > 0.01) {
+                const easeP = easeOutCubic(segT);
+                ctx.fillStyle = 'rgba(78, 230, 184, 0.10)';
+                roundRect(ctx, cursorX - 4, baseY - fontSize * 0.84, segW * easeP + 8, fontSize * 1.06, 8);
+                ctx.fill();
+
+                ctx.fillStyle = COLORS.mint;
+                roundRect(ctx, cursorX, baseY + 12, segW * easeP, 4, 2);
+                ctx.fill();
+              }
+
+              // Unhighlighted alabaster base text
+              ctx.fillStyle = `rgba(244, 250, 250, ${0.35 + 0.65 * lineEnter})`;
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'alphabetic';
+              ctx.fillText(seg.text, cursorX, baseY);
+
+              // Clipped mint sweep fill
+              if (segT > 0) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(cursorX - 2, baseY - fontSize - 8, (segW + 4) * easeOutCubic(segT), fontSize + 24);
+                ctx.clip();
+                ctx.fillStyle = COLORS.mint;
+                ctx.fillText(seg.text, cursorX, baseY);
+                ctx.restore();
+              }
+            } else {
+              // Crisp alabaster white sans-serif
+              const alpha = (0.38 + 0.62 * easeOutCubic(segT)) * lineEnter;
+              ctx.fillStyle = `rgba(244, 250, 250, ${alpha})`;
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'alphabetic';
+              ctx.fillText(seg.text, cursorX, baseY);
+            }
+
+            cursorX += segW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. ARTICULATED FLAT GEOMETRIC VECTOR KOI / HYDRO-GLIDER RENDERER
+      // =========================================================================
+      /**
+       * Renders a multi-segment articulated flat geometric vector Koi-Glider:
+       * - Sweeping split caudal tail ribbons (two-tone geometric crescents)
+       * - Articulated spine segments (overlapping geometric teardrops & chevrons)
+       * - Geometric pectoral hydrofoil fins (swept delta wings that flare/bank smoothly)
+       * - Semicircular dorsal fin ridge & internal buoyancy ballast indicator
+       * - Sleek nose cone sensor ring
+       */
+      function drawGeometricKoiGlider(c, opts) {
+        const {
+          x,
+          y,
+          angle = 0,
+          scale = 1,
+          swimPhase = 0,
+          palette = 'coralMint', // 'coralMint' | 'mintAmber' | 'alabasterCoral'
+          ballastRatio = 0.5, // 0..1 internal piston position
+          alpha = 1
+        } = opts;
+
+        // Color assignments for vibrant multi-hue flat geometric vector styling
+        let primary, secondary, accent, bodyDark;
+        if (palette === 'mintAmber') {
+          primary = COLORS.mint;
+          secondary = COLORS.amber;
+          accent = COLORS.alabaster;
+          bodyDark = COLORS.slateTeal;
+        } else if (palette === 'alabasterCoral') {
+          primary = COLORS.alabaster;
+          secondary = COLORS.coral;
+          accent = COLORS.mint;
+          bodyDark = COLORS.slateMid;
+        } else {
+          // Default hero: Coral-Orange + Luminous Mint + Alabaster + Amber
+          primary = COLORS.coral;
+          secondary = COLORS.mint;
+          accent = COLORS.amber;
+          bodyDark = COLORS.slateTeal;
+        }
+
+        c.save();
+        c.globalAlpha = alpha;
+        c.translate(x, y);
+        c.rotate(angle);
+        c.scale(scale, scale);
+
+        // Articulated spine spine points from nose (+85) to tail (-145)
+        const segCount = 7;
+        const spine = [];
+        for (let i = 0; i < segCount; i++) {
+          const u = i / (segCount - 1); // 0 at head, 1 at tail peduncle
+          const sx = lerp(82, -96, u);
+          // Progressive sinusoidal wave amplitude increases toward the tail
+          const amp = Math.pow(u, 1.45) * 22;
+          const sy = Math.sin(swimPhase - u * 3.1) * amp;
+          spine.push({ x: sx, y: sy, u });
+        }
+
+        const head = spine[0];
+        const shoulder = spine[1];
+        const midBody = spine[2];
+        const peduncle = spine[segCount - 1];
+        const tailSway = Math.sin(swimPhase - 3.6) * 32;
+        const tailSway2 = Math.sin(swimPhase - 4.2) * 40;
+
+        // 1. SWEPT GEOMETRIC PECTORAL HYDROFOILS (Left & Right Delta Fins)
+        const finFlap = Math.sin(swimPhase * 0.85) * 5;
+        // Upper (Port) Pectoral Wing
+        c.fillStyle = secondary;
+        c.beginPath();
+        c.moveTo(shoulder.x + 14, shoulder.y - 16);
+        c.lineTo(shoulder.x - 42, shoulder.y - 84 - finFlap);
+        c.lineTo(shoulder.x - 66, shoulder.y - 66 - finFlap * 0.6);
+        c.lineTo(midBody.x - 8, midBody.y - 14);
+        c.closePath();
+        c.fill();
+
+        // Accent inner stripe on upper hydrofoil
+        c.fillStyle = accent;
+        c.beginPath();
+        c.moveTo(shoulder.x + 4, shoulder.y - 18);
+        c.lineTo(shoulder.x - 36, shoulder.y - 68 - finFlap * 0.85);
+        c.lineTo(shoulder.x - 46, shoulder.y - 60 - finFlap * 0.7);
+        c.lineTo(shoulder.x - 8, shoulder.y - 18);
+        c.closePath();
+        c.fill();
+
+        // Lower (Starboard) Pectoral Wing
+        c.fillStyle = secondary;
+        c.beginPath();
+        c.moveTo(shoulder.x + 14, shoulder.y + 16);
+        c.lineTo(shoulder.x - 42, shoulder.y + 84 + finFlap);
+        c.lineTo(shoulder.x - 66, shoulder.y + 66 + finFlap * 0.6);
+        c.lineTo(midBody.x - 8, midBody.y + 14);
+        c.closePath();
+        c.fill();
+
+        // Accent inner stripe on lower hydrofoil
+        c.fillStyle = accent;
+        c.beginPath();
+        c.moveTo(shoulder.x + 4, shoulder.y + 18);
+        c.lineTo(shoulder.x - 36, shoulder.y + 68 + finFlap * 0.85);
+        c.lineTo(shoulder.x - 46, shoulder.y + 60 + finFlap * 0.7);
+        c.lineTo(shoulder.x - 8, shoulder.y + 18);
+        c.closePath();
+        c.fill();
+
+        // 2. PELVIC STABILIZER FINS (Rear Small Geometric Triangles)
+        const rearNode = spine[4];
+        c.fillStyle = bodyDark;
+        c.beginPath();
+        c.moveTo(rearNode.x + 6, rearNode.y - 10);
+        c.lineTo(rearNode.x - 24, rearNode.y - 36);
+        c.lineTo(rearNode.x - 30, rearNode.y - 10);
+        c.closePath();
+        c.fill();
+
+        c.beginPath();
+        c.moveTo(rearNode.x + 6, rearNode.y + 10);
+        c.lineTo(rearNode.x - 24, rearNode.y + 36);
+        c.lineTo(rearNode.x - 30, rearNode.y + 10);
+        c.closePath();
+        c.fill();
+
+        // 3. SWEEPING CAUDAL TAIL RIBBONS (Split Geometric Koi Tail)
+        // Upper Tail Ribbon
+        c.fillStyle = primary;
+        c.beginPath();
+        c.moveTo(peduncle.x + 6, peduncle.y - 4);
+        c.quadraticCurveTo(peduncle.x - 38, peduncle.y - 34 + tailSway * 0.5, peduncle.x - 84, peduncle.y - 46 + tailSway2);
+        c.quadraticCurveTo(peduncle.x - 58, peduncle.y - 12 + tailSway * 0.6, peduncle.x - 26, peduncle.y);
+        c.closePath();
+        c.fill();
+
+        // Lower Tail Ribbon
+        c.fillStyle = secondary;
+        c.beginPath();
+        c.moveTo(peduncle.x + 6, peduncle.y + 4);
+        c.quadraticCurveTo(peduncle.x - 38, peduncle.y + 34 + tailSway * 0.5, peduncle.x - 84, peduncle.y + 46 + tailSway2);
+        c.quadraticCurveTo(peduncle.x - 58, peduncle.y + 12 + tailSway * 0.6, peduncle.x - 26, peduncle.y);
+        c.closePath();
+        c.fill();
+
+        // 4. ARTICULATED MULTI-SEGMENT TEARDROP / CAPSULE HULL
+        const radii = [24, 34, 32, 26, 20, 14, 9];
+        for (let i = segCount - 1; i >= 0; i--) {
+          const pt = spine[i];
+          const r = radii[i];
+          // Alternating Koi-inspired geometric color blocking
+          if (i === 0) c.fillStyle = primary;
+          else if (i === 1) c.fillStyle = COLORS.alabaster;
+          else if (i === 2) c.fillStyle = primary;
+          else if (i === 3) c.fillStyle = secondary;
+          else if (i === 4) c.fillStyle = COLORS.alabaster;
+          else c.fillStyle = primary;
+
+          c.beginPath();
+          c.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+          c.fill();
+        }
+
+        // Sleek geometric nose cone triangle
+        c.fillStyle = primary;
+        c.beginPath();
+        c.moveTo(head.x + 34, head.y);
+        c.lineTo(head.x - 2, head.y - 23);
+        c.lineTo(head.x - 2, head.y + 23);
+        c.closePath();
+        c.fill();
+
+        // 5. GEOMETRIC CHEVRON MARKINGS & INTERNAL BUOYANCY BALLAST INDICATOR
+        // Crisp slate-teal dorsal core pill showing live ballast piston shift
+        c.fillStyle = COLORS.bgTop;
+        roundRect(c, midBody.x - 22, midBody.y - 10, 56, 20, 10);
+        c.fill();
+
+        // Animated ballast piston slug inside core
+        const pistonX = lerp(midBody.x - 16, midBody.x + 12, clamp(ballastRatio, 0, 1));
+        c.fillStyle = accent;
+        roundRect(c, pistonX, midBody.y - 6, 18, 12, 6);
+        c.fill();
+
+        // Geometric chevron stripe behind ballast chamber
+        const chevNode = spine[3];
+        c.strokeStyle = COLORS.bgTop;
+        c.lineWidth = 4;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(chevNode.x + 8, chevNode.y - 14);
+        c.lineTo(chevNode.x - 6, chevNode.y);
+        c.lineTo(chevNode.x + 8, chevNode.y + 14);
+        c.stroke();
+
+        // 6. SEMICIRCULAR DORSAL FIN CREST (Wave-animated along spine)
+        const dorsalSway = Math.sin(swimPhase - 1.4) * 5;
+        c.fillStyle = accent;
+        c.beginPath();
+        c.arc(midBody.x + 2, midBody.y + dorsalSway * 0.4, 15, Math.PI * 0.85, Math.PI * 2.15);
+        c.closePath();
+        c.fill();
+
+        // 7. MINIMALIST SENSOR EYES / OPTICAL DOTS ON HEAD
+        c.fillStyle = COLORS.bgTop;
+        c.beginPath();
+        c.arc(head.x + 10, head.y - 11, 3.6, 0, Math.PI * 2);
+        c.arc(head.x + 10, head.y + 11, 3.6, 0, Math.PI * 2);
+        c.fill();
+
+        c.fillStyle = COLORS.mint;
+        c.beginPath();
+        c.arc(head.x + 11, head.y - 11, 1.6, 0, Math.PI * 2);
+        c.arc(head.x + 11, head.y + 11, 1.6, 0, Math.PI * 2);
+        c.fill();
+
+        c.restore();
+      }
+
+      // =========================================================================
+      // 11. DOWNWARD-SHIFTED FOCAL STAGE (y: 495..1560px, x: 115..965px)
+      // =========================================================================
+      function drawStage(scene, sceneT, elapsed) {
+        const enterT = easeOutCubic(invLerp(0.0, 0.45, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.55, 6.0, sceneT));
+        const stageAlpha = clamp(enterT * exitT);
+        if (stageAlpha <= 0.005) return;
+
+        ctx.save();
+        ctx.globalAlpha = stageAlpha;
+
+        // Clip all stage vector artwork strictly inside x: 115..965px, y: 495..1560px
+        ctx.beginPath();
+        ctx.rect(115, 495, 850, 1065);
+        ctx.clip();
+
+        if (scene.id === 0) {
+          renderScene01BuoyancyEngine(ctx, sceneT, elapsed);
+        } else if (scene.id === 1) {
+          renderScene02ThermalCurrents(ctx, sceneT, elapsed);
+        } else if (scene.id === 2) {
+          renderScene03AcousticMesh(ctx, sceneT, elapsed);
+        } else {
+          renderScene04LiveOceanMap(ctx, sceneT, elapsed);
+        }
+
+        ctx.restore();
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 01 (00:00–00:06): BUOYANCY ENGINE — S-CURVE DIVE & RIPPLE RINGS
+      // -------------------------------------------------------------------------
+      function renderScene01BuoyancyEngine(c, sceneT, elapsed) {
+        const norm = sceneT / SCENE_DURATION; // 0..1
+
+        // Background depth glider for subtle 3D parallax
+        const bgX = lerp(880, 190, norm);
+        const bgY = 670 + Math.sin(norm * Math.PI * 2) * 38;
+        drawGeometricKoiGlider(c, {
+          x: bgX,
+          y: bgY,
+          angle: Math.PI + Math.cos(norm * Math.PI * 2) * 0.14,
+          scale: 0.56,
+          swimPhase: elapsed * 6.5,
+          palette: 'mintAmber',
+          ballastRatio: 0.35,
+          alpha: 0.42
+        });
+
+        // Sawtooth / S-curve buoyancy dive trajectory centered around y: 1030
+        const pathPoints = [];
+        const steps = 64;
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps;
+          const px = lerp(195, 885, u);
+          const py = 1045 + Math.sin(u * Math.PI * 2) * 215;
+          pathPoints.push({ x: px, y: py });
+        }
+
+        // Draw dashed vector glide path trajectory
+        c.save();
+        c.strokeStyle = 'rgba(78, 230, 184, 0.28)';
+        c.lineWidth = 2.5;
+        c.setLineDash([8, 10]);
+        c.beginPath();
+        pathPoints.forEach((pt, idx) => (idx === 0 ? c.moveTo(pt.x, pt.y) : c.lineTo(pt.x, pt.y)));
+        c.stroke();
+        c.setLineDash([]);
+
+        // Draw solid progress wake up to current glider position
+        const progIdx = Math.floor(norm * steps);
+        c.strokeStyle = COLORS.mint;
+        c.lineWidth = 3.5;
+        c.beginPath();
+        for (let i = 0; i <= progIdx; i++) {
+          const pt = pathPoints[i];
+          if (i === 0) c.moveTo(pt.x, pt.y);
+          else c.lineTo(pt.x, pt.y);
+        }
+        c.stroke();
+        c.restore();
+
+        // Inflection points where ballast piston shifts (peak & trough of S-curve)
+        const inflectionNodes = [
+          { x: lerp(195, 885, 0.25), y: 1045 + 215, label: 'MAX DEPTH · 1,000M', trigger: 0.25 },
+          { x: lerp(195, 885, 0.75), y: 1045 - 215, label: 'ASCENT PITCH · +24°', trigger: 0.75 }
+        ];
+
+        inflectionNodes.forEach((node) => {
+          // Static geometric target circle
+          c.beginPath();
+          c.arc(node.x, node.y, 10, 0, Math.PI * 2);
+          c.fillStyle = COLORS.bgTop;
+          c.fill();
+          c.strokeStyle = COLORS.mint;
+          c.lineWidth = 2.5;
+          c.stroke();
+
+          // Expanding concentric mint ripple rings radiating outward at inflection points
+          const sinceTrigger = (norm - node.trigger + 1) % 1;
+          drawConcentricRipples(c, node.x, node.y, 185, 4, (elapsed * 0.42 + node.trigger) % 1, '78, 230, 184', 0.48, 2);
+
+          if (sinceTrigger < 0.55) {
+            c.beginPath();
+            c.arc(node.x, node.y, 5, 0, Math.PI * 2);
+            c.fillStyle = COLORS.coral;
+            c.fill();
+          }
+        });
+
+        // Hero Coral-and-Mint Koi-Glider swimming along S-curve
+        const hx = lerp(195, 885, norm);
+        const hy = 1045 + Math.sin(norm * Math.PI * 2) * 215;
+        const dx = 885 - 195;
+        const dy = Math.cos(norm * Math.PI * 2) * Math.PI * 2 * 215;
+        const heading = Math.atan2(dy, dx);
+        const ballastRatio = 0.5 + 0.45 * Math.cos(norm * Math.PI * 2);
+
+        // Trailing concentric ripples behind hero glider tail
+        drawConcentricRipples(c, hx - Math.cos(heading) * 65, hy - Math.sin(heading) * 65, 130, 3, (elapsed * 0.65) % 1, '255, 122, 89', 0.36, 1.6);
+
+        drawGeometricKoiGlider(c, {
+          x: hx,
+          y: hy,
+          angle: heading,
+          scale: 1.48,
+          swimPhase: elapsed * 7.8,
+          palette: 'coralMint',
+          ballastRatio,
+          alpha: 1
+        });
+
+        // Clean geometric depth telemetry callout tags clamped inside stage
+        const depthMeters = Math.round(520 + Math.sin(norm * Math.PI * 2) * 480);
+        drawStageCalloutTag(c, hx, hy - 135, 'DEPTH', `${depthMeters}M`, COLORS.mint, 0.96);
+        drawStageCalloutTag(c, 540, 1465, 'BALLAST PUMP', '0.4W ULTRA-LOW', COLORS.coral, 0.92);
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 02 (00:06–00:12): THERMAL CURRENTS — 3 LAYERED GLIDERS & EDDY RINGS
+      // -------------------------------------------------------------------------
+      function renderScene02ThermalCurrents(c, sceneT, elapsed) {
+        const norm = sceneT / SCENE_DURATION;
+
+        // Stepped geometric thermocline current ribbons across stage (y: 660..1400)
+        const currents = [
+          { yBase: 720, amp: 34, freq: 2.2, speed: 1.4, color: 'rgba(78, 230, 184, 0.14)', stroke: 'rgba(78, 230, 184, 0.38)', temp: '18.4°C' },
+          { yBase: 1030, amp: 46, freq: 1.8, speed: -1.1, color: 'rgba(255, 122, 89, 0.13)', stroke: 'rgba(255, 122, 89, 0.42)', temp: '12.1°C' },
+          { yBase: 1330, amp: 32, freq: 2.5, speed: 1.2, color: 'rgba(255, 209, 102, 0.12)', stroke: 'rgba(255, 209, 102, 0.36)', temp: '06.8°C' }
+        ];
+
+        currents.forEach((cur, idx) => {
+          c.save();
+          // Filled geometric wave band
+          c.beginPath();
+          for (let x = 115; x <= 965; x += 20) {
+            const u = (x - 115) / 850;
+            const wy = cur.yBase + Math.sin(u * Math.PI * cur.freq + elapsed * cur.speed + idx) * cur.amp;
+            if (x === 115) c.moveTo(x, wy - 28);
+            else c.lineTo(x, wy - 28);
+          }
+          for (let x = 965; x >= 115; x -= 20) {
+            const u = (x - 115) / 850;
+            const wy = cur.yBase + Math.sin(u * Math.PI * cur.freq + elapsed * cur.speed + idx) * cur.amp;
+            c.lineTo(x, wy + 28);
+          }
+          c.closePath();
+          c.fillStyle = cur.color;
+          c.fill();
+
+          // Crisp center streamline
+          c.beginPath();
+          for (let x = 115; x <= 965; x += 18) {
+            const u = (x - 115) / 850;
+            const wy = cur.yBase + Math.sin(u * Math.PI * cur.freq + elapsed * cur.speed + idx) * cur.amp;
+            if (x === 115) c.moveTo(x, wy);
+            else c.lineTo(x, wy);
+          }
+          c.strokeStyle = cur.stroke;
+          c.lineWidth = 2.2;
+          c.stroke();
+          c.restore();
+        });
+
+        // Circular flat geometric eddy vortex rings
+        const eddies = [
+          { x: 310, y: 875, r: 115, rgb: '78, 230, 184', phase: 0.1 },
+          { x: 765, y: 1185, r: 125, rgb: '255, 209, 102', phase: 0.55 }
+        ];
+        eddies.forEach((ed) => {
+          drawConcentricRipples(c, ed.x, ed.y, ed.r, 4, (elapsed * 0.38 + ed.phase) % 1, ed.rgb, 0.42, 1.6);
+          c.beginPath();
+          c.arc(ed.x, ed.y, 7, 0, Math.PI * 2);
+          c.fillStyle = COLORS.alabaster;
+          c.fill();
+        });
+
+        // 3 Depth-Layered Koi-Gliders surfing the thermocline waves
+        // Glider 1 (Background upper layer - Mint/Amber)
+        const g1u = (0.15 + norm * 0.72) % 1;
+        const g1x = lerp(175, 905, g1u);
+        const g1y = 720 + Math.sin(g1u * Math.PI * 2.2 + elapsed * 1.4) * 34;
+        const g1Ang = Math.cos(g1u * Math.PI * 2.2 + elapsed * 1.4) * 0.22;
+        drawGeometricKoiGlider(c, {
+          x: g1x,
+          y: g1y,
+          angle: g1Ang,
+          scale: 0.85,
+          swimPhase: elapsed * 7.2,
+          palette: 'mintAmber',
+          ballastRatio: 0.3,
+          alpha: 0.78
+        });
+
+        // Glider 3 (Lower layer - Alabaster/Coral)
+        const g3u = (0.25 + norm * 0.65) % 1;
+        const g3x = lerp(185, 895, g3u);
+        const g3y = 1330 + Math.sin(g3u * Math.PI * 2.5 + elapsed * 1.2 + 2) * 32;
+        const g3Ang = Math.cos(g3u * Math.PI * 2.5 + elapsed * 1.2 + 2) * 0.2;
+        drawGeometricKoiGlider(c, {
+          x: g3x,
+          y: g3y,
+          angle: g3Ang,
+          scale: 0.96,
+          swimPhase: elapsed * 6.8 + 1.4,
+          palette: 'alabasterCoral',
+          ballastRatio: 0.75,
+          alpha: 0.88
+        });
+
+        // Glider 2 (Foreground Hero Center Layer - Coral/Mint)
+        const g2u = lerp(0.18, 0.84, easeInOutCubic(norm));
+        const g2x = lerp(185, 895, g2u);
+        const g2y = 1030 + Math.sin(g2u * Math.PI * 1.8 + elapsed * -1.1 + 1) * 46;
+        const g2Ang = Math.cos(g2u * Math.PI * 1.8 + elapsed * -1.1 + 1) * 0.26;
+        drawGeometricKoiGlider(c, {
+          x: g2x,
+          y: g2y,
+          angle: g2Ang,
+          scale: 1.44,
+          swimPhase: elapsed * 8.2,
+          palette: 'coralMint',
+          ballastRatio: 0.55,
+          alpha: 1.0
+        });
+
+        drawStageCalloutTag(c, g1x, g1y - 78, 'UPPER LAYER', '18.4°C', COLORS.mint, 0.9);
+        drawStageCalloutTag(c, g2x, g2y - 125, 'THERMOCLINE', '12.1°C', COLORS.coral, 0.98);
+        drawStageCalloutTag(c, g3x, g3y + 92, 'DEEP CURRENT', '06.8°C', COLORS.amber, 0.9);
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 03 (00:12–00:18): ACOUSTIC MESH — TRIANGULAR FORMATION & SONAR RINGS
+      // -------------------------------------------------------------------------
+      function renderScene03AcousticMesh(c, sceneT, elapsed) {
+        const alignT = easeOutBack(invLerp(0.0, 0.24, sceneT / SCENE_DURATION), 1.2);
+        const breathe = Math.sin(elapsed * 2.2) * 14;
+
+        // Triangular swarm vertices centered around (540, 1020)
+        const apex = {
+          x: 540 + Math.sin(elapsed * 1.8) * 18,
+          y: lerp(650, 745, alignT) + breathe * 0.5
+        };
+        const leftWing = {
+          x: lerp(210, 305, alignT) + Math.cos(elapsed * 1.6) * 14,
+          y: lerp(1360, 1245, alignT) - breathe * 0.4
+        };
+        const rightWing = {
+          x: lerp(870, 775, alignT) - Math.cos(elapsed * 1.6) * 14,
+          y: lerp(1360, 1245, alignT) - breathe * 0.4
+        };
+
+        const nodes = [apex, leftWing, rightWing];
+
+        // Expanding concentric sonar ripple rings from all 3 glider nodes
+        drawConcentricRipples(c, apex.x, apex.y, 260, 4, (elapsed * 0.48) % 1, '78, 230, 184', 0.45, 1.8);
+        drawConcentricRipples(c, leftWing.x, leftWing.y, 220, 3, (elapsed * 0.48 + 0.33) % 1, '255, 122, 89', 0.38, 1.6);
+        drawConcentricRipples(c, rightWing.x, rightWing.y, 220, 3, (elapsed * 0.48 + 0.66) % 1, '255, 209, 102', 0.38, 1.6);
+
+        // Triangular acoustic mesh vectors & travelling data packets
+        const edges = [
+          [apex, leftWing, COLORS.mint],
+          [leftWing, rightWing, COLORS.amber],
+          [rightWing, apex, COLORS.coral]
+        ];
+
+        edges.forEach(([a, b, col], idx) => {
+          c.save();
+          c.strokeStyle = col;
+          c.globalAlpha = 0.42;
+          c.lineWidth = 2.5;
+          c.setLineDash([10, 10]);
+          c.beginPath();
+          c.moveTo(a.x, a.y);
+          c.lineTo(b.x, b.y);
+          c.stroke();
+          c.setLineDash([]);
+
+          // Travelling acoustic data pulse packet along triangle edge
+          const packetT = (elapsed * 0.65 + idx * 0.33) % 1;
+          const px = lerp(a.x, b.x, packetT);
+          const py = lerp(a.y, b.y, packetT);
+          c.globalAlpha = 1;
+          c.beginPath();
+          c.arc(px, py, 7, 0, Math.PI * 2);
+          c.fillStyle = col;
+          c.fill();
+          c.strokeStyle = COLORS.alabaster;
+          c.lineWidth = 2;
+          c.stroke();
+          c.restore();
+        });
+
+        // Central geometric acoustic centroid ring
+        const cx = (apex.x + leftWing.x + rightWing.x) / 3;
+        const cy = (apex.y + leftWing.y + rightWing.y) / 3;
+        c.beginPath();
+        c.arc(cx, cy, 38 + Math.sin(elapsed * 4) * 4, 0, Math.PI * 2);
+        c.strokeStyle = 'rgba(244, 250, 250, 0.32)';
+        c.lineWidth = 1.5;
+        c.stroke();
+
+        c.beginPath();
+        c.arc(cx, cy, 8, 0, Math.PI * 2);
+        c.fillStyle = COLORS.mint;
+        c.fill();
+
+        // Draw the 3 Koi-Gliders aligned in triangular formation
+        drawGeometricKoiGlider(c, {
+          x: leftWing.x,
+          y: leftWing.y,
+          angle: -0.32 + Math.sin(elapsed * 2) * 0.05,
+          scale: 1.04,
+          swimPhase: elapsed * 7.5 + 1.0,
+          palette: 'alabasterCoral',
+          ballastRatio: 0.45,
+          alpha: 0.95
+        });
+
+        drawGeometricKoiGlider(c, {
+          x: rightWing.x,
+          y: rightWing.y,
+          angle: -0.28 + Math.cos(elapsed * 2) * 0.05,
+          scale: 1.04,
+          swimPhase: elapsed * 7.5 + 2.2,
+          palette: 'mintAmber',
+          ballastRatio: 0.6,
+          alpha: 0.95
+        });
+
+        drawGeometricKoiGlider(c, {
+          x: apex.x,
+          y: apex.y,
+          angle: -0.18 + Math.sin(elapsed * 2.4) * 0.06,
+          scale: 1.38,
+          swimPhase: elapsed * 8.0,
+          palette: 'coralMint',
+          ballastRatio: 0.5,
+          alpha: 1.0
+        });
+
+        drawStageCalloutTag(c, cx, cy + 72, 'MESH SYNC', '14.2 KHZ ACOUSTIC', COLORS.mint, 0.96);
+        drawStageCalloutTag(c, 540, 1455, 'FORMATION', '3-NODE TRIANGULATION', COLORS.amber, 0.92);
+      }
+
+      // -------------------------------------------------------------------------
+      // SCENE 04 (00:18–00:24): LIVE OCEAN MAP — SURFACE BUOYS & TELEMETRY ARCS
+      // -------------------------------------------------------------------------
+      function renderScene04LiveOceanMap(c, sceneT, elapsed) {
+        const norm = sceneT / SCENE_DURATION;
+
+        // Ocean surface horizon line inside stage (y: 760)
+        const surfY = 760;
+        c.save();
+        c.strokeStyle = 'rgba(78, 230, 184, 0.45)';
+        c.lineWidth = 2.5;
+        c.beginPath();
+        for (let x = 115; x <= 965; x += 18) {
+          const wy = surfY + Math.sin((x / 180) + elapsed * 2.6) * 7;
+          if (x === 115) c.moveTo(x, wy);
+          else c.lineTo(x, wy);
+        }
+        c.stroke();
+
+        // Subtle above-surface orbital sky grid arcs
+        c.strokeStyle = 'rgba(255, 209, 102, 0.18)';
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.arc(540, surfY + 120, 390, Math.PI * 1.15, Math.PI * 1.85);
+        c.stroke();
+        c.restore();
+
+        // Floating flat geometric circle buoys bobbing on surface
+        const buoys = [
+          { x: 285, color: COLORS.coral, phase: 0.0, tag: 'BUOY A-01' },
+          { x: 540, color: COLORS.mint, phase: 1.2, tag: 'RELAY HUB' },
+          { x: 795, color: COLORS.amber, phase: 2.4, tag: 'BUOY A-03' }
+        ];
+
+        buoys.forEach((b, idx) => {
+          const by = surfY + Math.sin(elapsed * 2.8 + b.phase) * 8;
+
+          // Concentric surface ripple rings around each floating buoy
+          drawConcentricRipples(c, b.x, by, 145, 3, (elapsed * 0.45 + idx * 0.3) % 1, '78, 230, 184', 0.38, 1.5);
+
+          // Telemetry uplink arc from buoy up toward orbital relay apex (540, 545)
+          const arcProg = clamp(invLerp(0.15 + idx * 0.1, 0.65 + idx * 0.1, norm));
+          if (arcProg > 0.01) {
+            c.save();
+            c.strokeStyle = b.color;
+            c.lineWidth = 2.5;
+            c.globalAlpha = 0.72;
+            c.beginPath();
+            c.moveTo(b.x, by - 22);
+            const ctrlX = (b.x + 540) * 0.5 + (b.x - 540) * 0.28;
+            const ctrlY = 560;
+            c.quadraticCurveTo(ctrlX, ctrlY, lerp(b.x, 540, arcProg), lerp(by - 22, 545, arcProg));
+            c.stroke();
+            c.restore();
+          }
+
+          // Flat geometric lily-pad / circular float ring
+          c.beginPath();
+          c.arc(b.x, by, 28, 0, Math.PI * 2);
+          c.fillStyle = COLORS.slateTeal;
+          c.fill();
+          c.strokeStyle = b.color;
+          c.lineWidth = 4;
+          c.stroke();
+
+          // Beacon mast & glowing top node
+          c.fillStyle = COLORS.alabaster;
+          roundRect(c, b.x - 3, by - 34, 6, 26, 3);
+          c.fill();
+
+          c.beginPath();
+          c.arc(b.x, by - 38, 7, 0, Math.PI * 2);
+          c.fillStyle = b.color;
+          c.fill();
+        });
+
+        // Orbital satellite relay node at top of stage (540, 545)
+        c.beginPath();
+        c.arc(540, 545, 14, 0, Math.PI * 2);
+        c.fillStyle = COLORS.bgTop;
+        c.fill();
+        c.strokeStyle = COLORS.mint;
+        c.lineWidth = 3;
+        c.stroke();
+        drawConcentricRipples(c, 540, 545, 95, 3, (elapsed * 0.7) % 1, '255, 209, 102', 0.45, 1.5);
+
+        // Two supporting gliders gliding horizontally beneath the buoys
+        const gLeftX = lerp(220, 420, easeInOutCubic(norm));
+        drawGeometricKoiGlider(c, {
+          x: gLeftX,
+          y: 1275 + Math.sin(elapsed * 2.2) * 18,
+          angle: Math.cos(elapsed * 2.2) * 0.08,
+          scale: 0.92,
+          swimPhase: elapsed * 7.2,
+          palette: 'mintAmber',
+          ballastRatio: 0.25,
+          alpha: 0.85
+        });
+
+        const gRightX = lerp(860, 660, easeInOutCubic(norm));
+        drawGeometricKoiGlider(c, {
+          x: gRightX,
+          y: 1355 + Math.cos(elapsed * 2.0) * 18,
+          angle: Math.PI + Math.sin(elapsed * 2.0) * 0.08,
+          scale: 0.88,
+          swimPhase: elapsed * 7.0 + 1.5,
+          palette: 'alabasterCoral',
+          ballastRatio: 0.3,
+          alpha: 0.82
+        });
+
+        // Hero Koi-Glider surfacing beneath the central relay buoy & streaming vertical telemetry rings
+        const heroSurfY = lerp(1140, 965, easeOutCubic(invLerp(0.0, 0.55, norm))) + Math.sin(elapsed * 2.4) * 12;
+        const heroTilt = lerp(-0.42, -0.06, easeOutCubic(invLerp(0.0, 0.75, norm)));
+
+        // Vertical telemetry pulse circles rising from hero glider to central buoy
+        for (let k = 0; k < 3; k++) {
+          const p = (elapsed * 0.85 + k / 3) % 1;
+          const py = lerp(heroSurfY - 35, surfY + 25, p);
+          c.beginPath();
+          c.arc(540, py, 16 + (1 - p) * 24, 0, Math.PI * 2);
+          c.strokeStyle = `rgba(78, 230, 184, ${(Math.sin(p * Math.PI) * 0.65).toFixed(3)})`;
+          c.lineWidth = 2.2;
+          c.stroke();
+        }
+
+        drawGeometricKoiGlider(c, {
+          x: 540,
+          y: heroSurfY,
+          angle: heroTilt,
+          scale: 1.46,
+          swimPhase: elapsed * 7.6,
+          palette: 'coralMint',
+          ballastRatio: 0.15,
+          alpha: 1.0
+        });
+
+        drawStageCalloutTag(c, 540, 1485, 'UPLINK STREAM', '100% TELEMETRY SYNCED', COLORS.mint, 0.96);
+      }
+
+      // =========================================================================
+      // 12. BOTTOM KINETIC CAPTIONS WITH SLIDING MINT UNDERLINE (y: 1620..1760px)
+      // =========================================================================
+      function drawBottomKineticCaptions(scene, sceneT) {
+        const centerX = LOGICAL_W * 0.5;
+        const maxW = 888; // Strictly inside x: 96..984px
+        const firstLineY = 1668;
+        const lineStep = 56;
+
+        // Caption karaoke sweep across 0.15s..4.85s of the 6.0s scene
+        const captionProg = clamp((sceneT - 0.15) / 4.65, 0, 1);
+        const enterT = easeOutCubic(invLerp(0.10, 0.42, sceneT));
+        const exitT = 1 - easeInOutCubic(invLerp(5.65, 6.0, sceneT));
+        const alpha = clamp(enterT * exitT);
+        if (alpha <= 0.01) return;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        scene.captionLines.forEach((words, lineIdx) => {
+          let fontSize = 36;
+          const spaceStr = ' ';
+          const fullLineText = words.map(w => w.word).join(spaceStr);
+
+          ctx.font = `700 ${fontSize}px ${FONTS.display}`;
+          let totalW = ctx.measureText(fullLineText).width;
+          if (totalW > maxW) {
+            fontSize = Math.floor(fontSize * (maxW / totalW));
+            ctx.font = `700 ${fontSize}px ${FONTS.display}`;
+            totalW = ctx.measureText(fullLineText).width;
+          }
+
+          const spaceW = ctx.measureText(spaceStr).width;
+          const baseY = firstLineY + lineIdx * lineStep + (1 - enterT) * 14;
+          let cursorX = centerX - totalW * 0.5;
+
+          // Compute word layout & find active word for smooth sliding mint underline
+          const laidOut = words.map((wObj) => {
+            const wWidth = ctx.measureText(wObj.word).width;
+            const item = { ...wObj, x: cursorX, w: wWidth };
+            cursorX += wWidth + spaceW;
+            return item;
+          });
+
+          // Determine if any word on this line is currently active or recently spoken
+          let activeWord = null;
+          for (let i = 0; i < laidOut.length; i++) {
+            const item = laidOut[i];
+            if (captionProg >= item.start && captionProg <= item.end) {
+              activeWord = item;
+              break;
+            }
+          }
+
+          // Draw crisp sliding mint (#4EE6B8) underline beneath the active word
+          if (activeWord) {
+            const localT = invLerp(activeWord.start, activeWord.end, captionProg);
+            const barScale = 0.25 + 0.75 * easeOutCubic(Math.min(1, localT * 2.2));
+            const barW = activeWord.w * barScale;
+            const barX = activeWord.x + (activeWord.w - barW) * 0.5;
+
+            ctx.fillStyle = COLORS.mint;
+            roundRect(ctx, barX, baseY + 10, barW, 4.5, 2.25);
+            ctx.fill();
+          }
+
+          // Render bold white sans-serif words
+          laidOut.forEach((item) => {
+            const isSpoken = captionProg >= item.start;
+            const isCurrent = captionProg >= item.start && captionProg <= item.end;
+
+            ctx.font = `700 ${fontSize}px ${FONTS.display}`;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'alphabetic';
+
+            if (isCurrent) {
+              ctx.fillStyle = COLORS.mint;
+            } else if (isSpoken) {
+              ctx.fillStyle = COLORS.alabaster;
+            } else {
+              ctx.fillStyle = 'rgba(244, 250, 250, 0.45)';
+            }
+
+            ctx.fillText(item.word, item.x, baseY);
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 13. SUBTLE PAUSE INDICATOR (ONLY VISIBLE WHEN USER TAPS CANVAS TO PAUSE)
+      // =========================================================================
+      function drawPauseBadge(alpha) {
+        if (alpha <= 0.01) return;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        const cx = LOGICAL_W * 0.5;
+        const cy = LOGICAL_H * 0.5;
+
+        ctx.fillStyle = 'rgba(8, 22, 28, 0.88)';
+        roundRect(ctx, cx - 125, cy - 34, 250, 68, 999);
+        ctx.fill();
+
+        ctx.strokeStyle = COLORS.mint;
+        ctx.lineWidth = 1.5;
+        roundRect(ctx, cx - 125, cy - 34, 250, 68, 999);
+        ctx.stroke();
+
+        ctx.fillStyle = COLORS.mint;
+        ctx.fillRect(cx - 84, cy - 11, 6, 22);
+        ctx.fillRect(cx - 72, cy - 11, 6, 22);
+
+        ctx.font = `700 20px ${FONTS.mono}`;
+        ctx.fillStyle = COLORS.alabaster;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED · TAP', cx - 50, cy + 1);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 14. MAIN 60FPS+ DETERMINISTIC ANIMATION LOOP
+      // =========================================================================
+      function renderLoop(now) {
+        if (lastFrameTs === null) {
+          lastFrameTs = now;
+        }
+        const dt = Math.min((now - lastFrameTs) / 1000, 0.1);
+        lastFrameTs = now;
+
+        if (isPlaying) {
+          elapsedTime = (elapsedTime + dt) % TOTAL_DURATION;
+          pauseOverlayAlpha = Math.max(0, pauseOverlayAlpha - dt * 5);
+        } else {
+          pauseOverlayAlpha = Math.min(1, pauseOverlayAlpha + dt * 6);
+        }
+
+        const sceneIndex = Math.floor(elapsedTime / SCENE_DURATION) % TOTAL_SCENES;
+        const sceneT = elapsedTime - sceneIndex * SCENE_DURATION;
+        const globalProgress = elapsedTime / TOTAL_DURATION;
+        const activeScene = SCENES[sceneIndex];
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1. Deep Teal-Slate Gradient Backdrop & Topographic Sonar Contours
+        drawBackdrop(globalProgress, elapsedTime);
+
+        // 2. Top-Left Header & Scene Metadata (y: 52..146px)
+        drawTopHeader(activeScene, sceneT, elapsedTime);
+
+        // 3. Top-Left Oversized Bold White & Mint Display Headline (y: 215..415px)
+        drawTopHeadline(activeScene, sceneT);
+
+        // 4. Downward-Shifted Central Stage: Articulated Koi-Gliders & Concentric Ripples (y: 495..1560px)
+        drawStage(activeScene, sceneT, elapsedTime);
+
+        // 5. Bottom Bold White Kinetic Captions with Sliding Mint Underline (y: 1620..1760px)
+        drawBottomKineticCaptions(activeScene, sceneT);
+
+        // 6. Subtle Pause Toast when user taps canvas
+        drawPauseBadge(pauseOverlayAlpha);
+
+        ctx.restore();
+        requestAnimationFrame(renderLoop);
+      }
+
+      requestAnimationFrame(renderLoop);
+    })();
+  </script>
+</body>
+</html>
