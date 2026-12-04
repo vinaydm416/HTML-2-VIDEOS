@@ -1,0 +1,2138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SYNAPTIC SIGNALING · INSIDE THE NEURON — Scientific Visualization Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700;800&family=Space+Grotesk:wght@600;700;800&display=swap');
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #03060E;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Full-bleed responsive stage centering the 9:16 Scientific Visualization frame */
+    #stage-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 42%, #0F1D3A 0%, #03060E 88%);
+      overflow: hidden;
+    }
+
+    /* 9:16 portrait container scaling cleanly across mobile, tablet, and desktop */
+    #reel-frame {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      height: 100vh;
+      max-width: 100vw;
+      max-height: calc(100vw * 16 / 9);
+      overflow: hidden;
+      background-color: #060B18;
+      box-shadow: 0 36px 96px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0, 240, 255, 0.22);
+      cursor: pointer;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Hairline top progress bar (y: 0..6px, Cyan -> Emerald -> Solar Gold gradient) */
+    #top-progress-track {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    #top-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #00F0FF 0%, #06D6A0 50%, #FFB703 100%);
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.75);
+      transition: width 50ms linear;
+    }
+
+    .scene-segment-tick {
+      position: absolute;
+      top: 0;
+      width: 2px;
+      height: 6px;
+      background: #060B18;
+      z-index: 22;
+    }
+
+    /* Clean non-<button> floating pill cue */
+    #voice-cue-pill {
+      position: absolute;
+      bottom: 42px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 22px;
+      border-radius: 9999px;
+      background: rgba(10, 19, 38, 0.92);
+      border: 1.5px solid rgba(0, 240, 255, 0.55);
+      color: #F4F9FF;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.6), 0 0 18px rgba(0, 240, 255, 0.25);
+      opacity: 0;
+      transition: opacity 240ms ease, transform 240ms ease;
+      white-space: nowrap;
+    }
+
+    #voice-cue-pill.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-4px);
+    }
+
+    #voice-cue-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 9999px;
+      background-color: #00F0FF;
+      box-shadow: 0 0 10px #00F0FF;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-shell">
+    <div id="reel-frame" role="region" aria-label="Synaptic Signaling Inside The Neuron Scientific Visualization Reel">
+      <div id="top-progress-track">
+        <div id="top-progress-fill"></div>
+        <div class="scene-segment-tick" style="left: 22.72%;"></div>
+        <div class="scene-segment-tick" style="left: 47.72%;"></div>
+        <div class="scene-segment-tick" style="left: 72.72%;"></div>
+      </div>
+      <canvas id="reel-canvas"></canvas>
+      <div id="voice-cue-pill" aria-live="polite">
+        <span id="voice-cue-dot"></span>
+        <span id="voice-cue-text">Tap anywhere to enable female voice</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * SYNAPTIC SIGNALING · INSIDE THE NEURON
+     * Scientific Visualization Motion Graphics Reel
+     * Logical Resolution: 1080 x 1920 (9:16 Vertical)
+     *
+     * Architectural Blueprint:
+     * 1. FemaleVoiceNarrator (window.speechSynthesis only — zero Web Audio/SFX):
+     *    - Strictly English female voice selection, rejecting all male voices.
+     *    - lang: 'en-US', rate: 1.0, pitch: 1.05, volume: 1.0.
+     *    - Active utterances retained in window.__activeUtterances until onend/onerror.
+     *    - Safe cancel() guard (only when speaking || pending) + 10s keep-alive.
+     *    - Synchronous first-gesture unlock + non-<button> floating pill cue.
+     * 2. Layout & Typography Zone Architecture (1080x1920):
+     *    - y: 0..6px                  -> Hairline top progress bar
+     *    - y: 52..98px, x: 96..984    -> Topic header: "SYNAPTIC SIGNALING · INSIDE THE NEURON"
+     *    - y: 106..146px, x: 96..984  -> Scene indicator: "Scene 01 · Resting Potential"
+     *    - y: 146..215px              -> Deliberate vertical spacing gap
+     *    - y: 215..415px, x: 96..984  -> Kinetic karaoke captions (strict maxLines = 2)
+     *    - y: 415..495px              -> Second clean vertical spacing gap
+     *    - y: 495..1650px, x: 115..965 -> Downward-shifted 3D Scientific Visualization
+     *                                     stage (zero border clipping, zero overlap)
+     * 3. Scientific Visualization Multi-Hue System:
+     *    - Deep obsidian-indigo laboratory backdrop (#060B18 to #0C162D) with
+     *      microscopic calibration grid lines, bokeh cellular motes, technical
+     *      leader-line callouts, and monospace telemetry (-70 mV, +40 mV, Ca²⁺, 0.5 ms).
+     *    - Bioluminescent cyan (#00F0FF), electric violet (#9D4EDD), emerald ion
+     *      green (#06D6A0), solar amber/gold (#FFB703), and coral-crimson (#FF4D6D).
+     * =========================================================================
+     */
+
+    (function () {
+      'use strict';
+
+      const VIRTUAL_W = 1080;
+      const VIRTUAL_H = 1920;
+      const TOTAL_DURATION = 44.0; // 10s + 11s + 11s + 12s = 44.0s
+
+      // Bioluminescent Scientific Visualization Palette
+      const PALETTE = {
+        bgDeep: '#060B18',
+        bgMid: '#0A1328',
+        bgLight: '#0E1B36',
+        panelSurface: 'rgba(11, 21, 44, 0.86)',
+        panelBorder: 'rgba(0, 240, 255, 0.24)',
+        gridMinor: 'rgba(0, 240, 255, 0.045)',
+        gridMajor: 'rgba(0, 240, 255, 0.11)',
+        cyan: '#00F0FF',
+        cyanDim: 'rgba(0, 240, 255, 0.22)',
+        violet: '#9D4EDD',
+        violetDim: 'rgba(157, 78, 221, 0.25)',
+        emerald: '#06D6A0',
+        emeraldDim: 'rgba(6, 214, 160, 0.22)',
+        gold: '#FFB703',
+        goldDim: 'rgba(255, 183, 3, 0.24)',
+        coral: '#FF4D6D',
+        coralDim: 'rgba(255, 77, 109, 0.24)',
+        textPrimary: '#F4F9FF',
+        textMuted: '#8DA4C7',
+        textSubtle: 'rgba(244, 249, 255, 0.36)'
+      };
+
+      // Four timeline-synchronized scientific visualization scenes (00:00 to 00:44)
+      const SCENES = [
+        {
+          id: 1,
+          label: 'Scene 01 · Resting Potential',
+          start: 0.0,
+          end: 10.0,
+          narration:
+            'At rest, ion pumps actively transport sodium outward and potassium inward, maintaining a polarized charge of minus seventy millivolts.'
+        },
+        {
+          id: 2,
+          label: 'Scene 02 · Action Potential',
+          start: 10.0,
+          end: 21.0,
+          narration:
+            'When stimulation crosses threshold, voltage-gated sodium channels snap open, igniting a rapid plus forty millivolt spike down the axon.'
+        },
+        {
+          id: 3,
+          label: 'Scene 03 · Calcium Influx',
+          start: 21.0,
+          end: 32.0,
+          narration:
+            'At the axon terminal, incoming voltage opens calcium channels, prompting synaptic vesicles to dock and fuse with the membrane.'
+        },
+        {
+          id: 4,
+          label: 'Scene 04 · Neurotransmitter Binding',
+          start: 32.0,
+          end: 44.0,
+          narration:
+            'Released neurotransmitters cross the twenty-nanometer synaptic cleft and bind to receptors, triggering a fresh electrical signal downstream.'
+        }
+      ];
+
+      // DOM References
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+      const reelFrame = document.getElementById('reel-frame');
+      const progressFill = document.getElementById('top-progress-fill');
+      const voiceCuePill = document.getElementById('voice-cue-pill');
+      const voiceCueText = document.getElementById('voice-cue-text');
+
+      // Master playback state
+      let masterTime = 0.0;
+      let isPlaying = true;
+      let lastRafTimestamp = null;
+      let currentSceneIndex = -1;
+      let lastSpokenSceneIndex = -1;
+
+      // Global utterance retention array preventing Chromium GC muting
+      window.__activeUtterances = window.__activeUtterances || [];
+
+      // =========================================================================
+      // 1. FEMALE VOICE NARRATOR (Strict English Female SpeechSynthesis Only)
+      // =========================================================================
+
+      const FemaleVoiceNarrator = (function () {
+        const PREFERRED_FEMALE = [
+          'samantha', 'victoria', 'karen', 'moira', 'tessa', 'aria', 'jenny',
+          'zira', 'sonia', 'libby', 'google us english', 'google uk english female',
+          'female', 'ava', 'allison', 'susan', 'serena', 'fiona', 'kate', 'hazel',
+          'natasha', 'claire', 'emma', 'olivia', 'charlotte'
+        ];
+
+        const REJECTED_MALE = [
+          'daniel', 'alex', 'david', 'mark', 'fred', 'thomas', 'oliver',
+          'arthur', 'george', 'guy', 'ryan', 'aaron', 'male', 'jorge',
+          'diego', 'lee', 'tom', 'ralph', 'rishi', 'arvind'
+        ];
+
+        let selectedVoice = null;
+        let speechUnlocked = false;
+        let blockedNeedsGesture = false;
+        let isSpeaking = false;
+        let activeSceneIdx = -1;
+        let boundaryWordIdx = -1;
+        let boundaryUpdatedAt = 0;
+
+        function isMaleVoice(lowerName) {
+          for (let i = 0; i < REJECTED_MALE.length; i++) {
+            const token = REJECTED_MALE[i];
+            if (token === 'male') {
+              if (/\bmale\b/.test(lowerName) && !lowerName.includes('female')) {
+                return true;
+              }
+            } else if (lowerName.includes(token)) {
+              return true;
+            }
+          }
+          return false;
+        }
+
+        function scoreVoice(voice) {
+          if (!voice) return -1;
+          const lang = (voice.lang || '').toLowerCase();
+          const name = (voice.name || '').toLowerCase();
+
+          if (!lang.startsWith('en')) return -1;
+          if (isMaleVoice(name)) return -1;
+
+          let score = 0;
+          if (lang === 'en-us') score += 15;
+          else if (lang === 'en-gb') score += 12;
+          else score += 6;
+
+          for (let i = 0; i < PREFERRED_FEMALE.length; i++) {
+            if (name.includes(PREFERRED_FEMALE[i])) {
+              score += 42;
+            }
+          }
+
+          if (
+            name.includes('natural') ||
+            name.includes('neural') ||
+            name.includes('enhanced') ||
+            name.includes('premium')
+          ) {
+            score += 12;
+          }
+
+          return score;
+        }
+
+        function selectFemaleVoice() {
+          if (!('speechSynthesis' in window)) return null;
+          const voices = window.speechSynthesis.getVoices() || [];
+          if (voices.length === 0) return null;
+
+          let best = null;
+          let bestScore = -1;
+
+          for (let i = 0; i < voices.length; i++) {
+            const s = scoreVoice(voices[i]);
+            if (s > bestScore) {
+              bestScore = s;
+              best = voices[i];
+            }
+          }
+
+          if (!best) {
+            for (let i = 0; i < voices.length; i++) {
+              const v = voices[i];
+              const lang = (v.lang || '').toLowerCase();
+              const name = (v.name || '').toLowerCase();
+              if (lang.startsWith('en') && !isMaleVoice(name)) {
+                best = v;
+                break;
+              }
+            }
+          }
+
+          selectedVoice = best;
+          return selectedVoice;
+        }
+
+        function updateCuePill() {
+          if (blockedNeedsGesture && !speechUnlocked) {
+            voiceCueText.textContent = 'Tap anywhere to enable female voice';
+            voiceCuePill.classList.add('visible');
+          } else if (!isPlaying) {
+            voiceCueText.textContent = 'Paused · Tap anywhere to resume';
+            voiceCuePill.classList.add('visible');
+          } else {
+            voiceCuePill.classList.remove('visible');
+          }
+        }
+
+        function speakScene(sceneIdx, fromUserGesture) {
+          if (!('speechSynthesis' in window)) return;
+          const scene = SCENES[sceneIdx];
+          if (!scene || !scene.narration) return;
+
+          if (fromUserGesture) {
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+          }
+
+          selectFemaleVoice();
+
+          // Never call speechSynthesis.cancel() unless speaking || pending
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (e) {}
+
+          const utter = new SpeechSynthesisUtterance(scene.narration);
+          utter.lang = 'en-US';
+          if (selectedVoice) {
+            utter.voice = selectedVoice;
+          }
+          utter.rate = 1.0;
+          utter.pitch = 1.05;
+          utter.volume = 1.0;
+
+          activeSceneIdx = sceneIdx;
+          boundaryWordIdx = -1;
+          boundaryUpdatedAt = performance.now();
+
+          utter.onstart = function () {
+            isSpeaking = true;
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+            updateCuePill();
+          };
+
+          utter.onboundary = function (event) {
+            if (!event) return;
+            if (event.name === 'word' || typeof event.charIndex === 'number') {
+              const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+              const slice = scene.narration.slice(0, charIdx + 1);
+              const tokens = slice.trim().split(/\s+/).filter(Boolean);
+              boundaryWordIdx = Math.max(0, tokens.length - 1);
+              activeSceneIdx = sceneIdx;
+              boundaryUpdatedAt = performance.now();
+            }
+          };
+
+          utter.onend = function () {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+          };
+
+          utter.onerror = function (err) {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+            if (err && (err.error === 'not-allowed' || err.error === 'audio-busy')) {
+              if (!speechUnlocked) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }
+          };
+
+          window.__activeUtterances.push(utter);
+
+          try {
+            window.speechSynthesis.speak(utter);
+            setTimeout(function () {
+              if (!speechUnlocked && !window.speechSynthesis.speaking && !isSpeaking) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }, 380);
+          } catch (e) {
+            blockedNeedsGesture = true;
+            updateCuePill();
+          }
+        }
+
+        function getSyncedWordIndex(scene, sceneIdx, localT, totalWords) {
+          if (totalWords <= 0) return 0;
+          const sceneDur = Math.max(0.1, scene.end - scene.start);
+          const norm = Math.max(0, Math.min(0.999, localT / (sceneDur * 0.85)));
+          const clockWord = Math.min(totalWords - 1, Math.floor(norm * totalWords));
+
+          if (
+            activeSceneIdx === sceneIdx &&
+            boundaryWordIdx >= 0 &&
+            performance.now() - boundaryUpdatedAt < 2400
+          ) {
+            const clamped = Math.min(totalWords - 1, boundaryWordIdx);
+            return Math.max(
+              clamped,
+              Math.min(totalWords - 1, Math.round((clamped + clockWord) * 0.5))
+            );
+          }
+          return clockWord;
+        }
+
+        // 10-second pause()/resume() keep-alive interval while speaking && !paused
+        setInterval(function () {
+          if (!('speechSynthesis' in window)) return;
+          if (
+            isPlaying &&
+            !window.speechSynthesis.paused &&
+            (window.speechSynthesis.speaking || isSpeaking)
+          ) {
+            try {
+              window.speechSynthesis.pause();
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+        }, 10000);
+
+        if ('speechSynthesis' in window) {
+          selectFemaleVoice();
+          window.speechSynthesis.addEventListener('voiceschanged', function () {
+            selectFemaleVoice();
+            if (isPlaying && currentSceneIndex >= 0 && lastSpokenSceneIndex !== currentSceneIndex) {
+              lastSpokenSceneIndex = currentSceneIndex;
+              speakScene(currentSceneIndex, false);
+            }
+          });
+        }
+
+        return {
+          speakScene: speakScene,
+          getSyncedWordIndex: getSyncedWordIndex,
+          updateCuePill: updateCuePill,
+          isUnlocked: function () {
+            return speechUnlocked;
+          }
+        };
+      })();
+
+      // =========================================================================
+      // 2. SYNCHRONOUS USER GESTURE UNLOCK & PLAY/PAUSE INTERACTION
+      // =========================================================================
+
+      let lastGestureTimestamp = 0;
+
+      function handleUserGesture(event) {
+        const now = performance.now();
+        if (now - lastGestureTimestamp < 220) return;
+        lastGestureTimestamp = now;
+
+        const wasUnlocked = FemaleVoiceNarrator.isUnlocked();
+
+        if (!isPlaying) {
+          isPlaying = true;
+          lastRafTimestamp = performance.now();
+          if ('speechSynthesis' in window && window.speechSynthesis.paused) {
+            try {
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else if (!wasUnlocked || lastSpokenSceneIndex !== currentSceneIndex) {
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else {
+          isPlaying = false;
+          if (
+            'speechSynthesis' in window &&
+            (window.speechSynthesis.speaking || window.speechSynthesis.pending)
+          ) {
+            try {
+              window.speechSynthesis.pause();
+            } catch (e) {}
+          }
+        }
+
+        FemaleVoiceNarrator.updateCuePill();
+      }
+
+      window.addEventListener('pointerdown', handleUserGesture);
+      window.addEventListener('touchstart', handleUserGesture, { passive: true });
+      window.addEventListener('click', handleUserGesture);
+      window.addEventListener('keydown', function (e) {
+        if (e.code === 'Space' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleUserGesture(e);
+        }
+      });
+
+      // =========================================================================
+      // 3. HIGH-DPI RESPONSIVE CANVAS & SCIENTIFIC VISUALIZATION HELPERS
+      // =========================================================================
+
+      function resizeCanvas() {
+        const rect = reelFrame.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const targetW = Math.max(1, Math.round(rect.width * dpr));
+        const targetH = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Pre-seeded deterministic cellular bokeh motes for ambient optical microscope depth
+      const BOKEH_MOTES = [];
+      (function initBokehMotes() {
+        let seed = 884129;
+        for (let i = 0; i < 34; i++) {
+          seed = (seed * 16807) % 2147483647;
+          const x = (seed % 1080);
+          seed = (seed * 16807) % 2147483647;
+          const y = 460 + (seed % 1420);
+          seed = (seed * 16807) % 2147483647;
+          const r = 3 + (seed % 14);
+          seed = (seed * 16807) % 2147483647;
+          const speed = 6 + (seed % 14);
+          const hues = [PALETTE.cyan, PALETTE.violet, PALETTE.emerald, PALETTE.gold];
+          BOKEH_MOTES.push({
+            x: x,
+            y: y,
+            r: r,
+            speed: speed,
+            phase: i * 0.73,
+            color: hues[i % hues.length]
+          });
+        }
+      })();
+
+      function easeOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function easeOutBack(t) {
+        const x = Math.max(0, Math.min(1, t));
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      // Draw glowing 3D-shaded ion/molecule sphere
+      function drawIonSphere(ctx, x, y, r, coreColor, glowColor, label) {
+        ctx.save();
+        ctx.shadowColor = glowColor || coreColor;
+        ctx.shadowBlur = r * 1.6;
+
+        const grad = ctx.createRadialGradient(
+          x - r * 0.32,
+          y - r * 0.32,
+          r * 0.1,
+          x,
+          y,
+          r
+        );
+        grad.addColorStop(0, '#FFFFFF');
+        grad.addColorStop(0.35, coreColor);
+        grad.addColorStop(1, 'rgba(6, 11, 24, 0.9)');
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        if (label) {
+          ctx.font = `800 ${Math.max(11, Math.round(r * 0.82))}px "JetBrains Mono", monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#040812';
+          ctx.fillText(label, x, y + 0.5);
+        }
+        ctx.restore();
+      }
+
+      // Technical Scientific Callout Badge with elbow leader line
+      function drawScientificCallout(ctx, anchorX, anchorY, boxX, boxY, boxW, boxH, tag, telemetry, accentColor, alignRight) {
+        ctx.save();
+
+        // Target reticle ring
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(anchorX, anchorY, 12, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = accentColor;
+        ctx.beginPath();
+        ctx.arc(anchorX, anchorY, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Elbow leader line
+        const edgeX = alignRight ? boxX + boxW : boxX;
+        const edgeY = boxY + boxH * 0.5;
+        const elbowX = anchorX + (edgeX - anchorX) * 0.55;
+
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(anchorX, anchorY);
+        ctx.lineTo(elbowX, edgeY);
+        ctx.lineTo(edgeX, edgeY);
+        ctx.stroke();
+
+        // Translucent dark telemetry card
+        ctx.fillStyle = 'rgba(7, 14, 30, 0.92)';
+        roundRectPath(ctx, boxX, boxY, boxW, boxH, 10);
+        ctx.fill();
+
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Left luminous bar
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(boxX + 8, boxY + 10, 4, boxH - 20);
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 14px "Inter", sans-serif';
+        ctx.fillStyle = PALETTE.textMuted;
+        ctx.fillText(tag, boxX + 20, boxY + 10);
+
+        ctx.font = '800 20px "JetBrains Mono", monospace';
+        ctx.fillStyle = accentColor;
+        ctx.fillText(telemetry, boxX + 20, boxY + 31);
+
+        ctx.restore();
+      }
+
+      // Draw Phospholipid Bilayer segment helper
+      function drawPhospholipidBilayer(ctx, startX, endX, centerY, gapHalfH, gapZones) {
+        const spacing = 22;
+        const headR = 7.5;
+        const tailLen = 22;
+
+        for (let x = startX; x <= endX; x += spacing) {
+          let skip = false;
+          if (gapZones) {
+            for (let g = 0; g < gapZones.length; g++) {
+              if (x >= gapZones[g].x0 && x <= gapZones[g].x1) {
+                skip = true;
+                break;
+              }
+            }
+          }
+          if (skip) continue;
+
+          const topY = centerY - gapHalfH;
+          const botY = centerY + gapHalfH;
+
+          // Hydrophobic lipid tails
+          ctx.strokeStyle = 'rgba(141, 164, 199, 0.34)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x - 3, topY + headR);
+          ctx.lineTo(x - 4, topY + headR + tailLen);
+          ctx.moveTo(x + 3, topY + headR);
+          ctx.lineTo(x + 4, topY + headR + tailLen);
+
+          ctx.moveTo(x - 3, botY - headR);
+          ctx.lineTo(x - 4, botY - headR - tailLen);
+          ctx.moveTo(x + 3, botY - headR);
+          ctx.lineTo(x + 4, botY - headR - tailLen);
+          ctx.stroke();
+
+          // Hydrophilic polar phosphate heads
+          const headGradTop = ctx.createRadialGradient(x - 2, topY - 2, 1, x, topY, headR);
+          headGradTop.addColorStop(0, '#A6E1FA');
+          headGradTop.addColorStop(1, '#2D6A9F');
+          ctx.fillStyle = headGradTop;
+          ctx.beginPath();
+          ctx.arc(x, topY, headR, 0, Math.PI * 2);
+          ctx.fill();
+
+          const headGradBot = ctx.createRadialGradient(x - 2, botY - 2, 1, x, botY, headR);
+          headGradBot.addColorStop(0, '#A6E1FA');
+          headGradBot.addColorStop(1, '#2D6A9F');
+          ctx.fillStyle = headGradBot;
+          ctx.beginPath();
+          ctx.arc(x, botY, headR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Draw Laboratory Stage Frame & Microscopic Calibration Scale inside safe zone
+      function drawScientificStageChrome(ctx, figCode, scaleLabel, liveTelemetry) {
+        // Inner dark laboratory plate
+        ctx.fillStyle = PALETTE.panelSurface;
+        roundRectPath(ctx, 115, 495, 850, 1155, 24);
+        ctx.fill();
+
+        // Microscopic calibration grid inside plate
+        ctx.save();
+        roundRectPath(ctx, 115, 495, 850, 1155, 24);
+        ctx.clip();
+
+        ctx.strokeStyle = PALETTE.gridMinor;
+        ctx.lineWidth = 1;
+        for (let gx = 115; gx <= 965; gx += 42.5) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 495);
+          ctx.lineTo(gx, 1650);
+          ctx.stroke();
+        }
+        for (let gy = 495; gy <= 1650; gy += 42.5) {
+          ctx.beginPath();
+          ctx.moveTo(115, gy);
+          ctx.lineTo(965, gy);
+          ctx.stroke();
+        }
+
+        // Corner optical crosshairs
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.35)';
+        ctx.lineWidth = 2;
+        const corners = [
+          [142, 522],
+          [938, 522],
+          [142, 1623],
+          [938, 1623]
+        ];
+        for (let c = 0; c < corners.length; c++) {
+          const cx = corners[c][0];
+          const cy = corners[c][1];
+          ctx.beginPath();
+          ctx.moveTo(cx - 10, cy);
+          ctx.lineTo(cx + 10, cy);
+          ctx.moveTo(cx, cy - 10);
+          ctx.lineTo(cx, cy + 10);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Top-left plate header telemetry bar
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 17px "JetBrains Mono", monospace';
+        ctx.fillStyle = PALETTE.cyan;
+        ctx.fillText(figCode, 165, 534);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = PALETTE.emerald;
+        ctx.fillText(liveTelemetry, 915, 534);
+
+        // Top hairline divider
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.18)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(155, 558);
+        ctx.lineTo(925, 558);
+        ctx.stroke();
+
+        // Bottom scale bar & calibration readout
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.18)';
+        ctx.beginPath();
+        ctx.moveTo(155, 1592);
+        ctx.lineTo(925, 1592);
+        ctx.stroke();
+
+        // Scale ruler tick graphic
+        ctx.strokeStyle = PALETTE.textMuted;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(165, 1612);
+        ctx.lineTo(165, 1622);
+        ctx.lineTo(265, 1622);
+        ctx.lineTo(265, 1612);
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = '600 16px "JetBrains Mono", monospace';
+        ctx.fillStyle = PALETTE.textMuted;
+        ctx.fillText(scaleLabel, 280, 1617);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = PALETTE.cyan;
+        ctx.fillText('3D BIOPHYSICAL SIMULATION', 915, 1617);
+      }
+
+      // =========================================================================
+      // 4. SCENE 01 (00:00–00:10): RESTING POTENTIAL (-70 mV)
+      //    3D Multipolar Neuron + Zoomed Na+/K+ ATPase Bilayer Pump
+      // =========================================================================
+
+      function renderScene01(ctx, localT, sceneDur) {
+        const entry = easeOutCubic(Math.min(1, localT / 1.1));
+        const pumpCycle = (localT * 0.55) % 1.0;
+
+        ctx.save();
+        drawScientificStageChrome(
+          ctx,
+          'FIG 1.0 · MEMBRANE POLARIZATION',
+          'SCALE: 10 nm BILAYER',
+          'Vm = -70.0 mV [POLARIZED]'
+        );
+
+        // --- UPPER HALF (y: 580..990): 3D Anatomical Cutaway of Multipolar Neuron ---
+        const somaX = 335;
+        const somaY = 785;
+
+        // Ambient bioluminescent soma aura
+        const somaGlow = ctx.createRadialGradient(somaX, somaY, 15, somaX, somaY, 175);
+        somaGlow.addColorStop(0, 'rgba(157, 78, 221, 0.36)');
+        somaGlow.addColorStop(0.6, 'rgba(0, 240, 255, 0.12)');
+        somaGlow.addColorStop(1, 'rgba(6, 11, 24, 0)');
+        ctx.fillStyle = somaGlow;
+        ctx.beginPath();
+        ctx.arc(somaX, somaY, 175, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Branching Dendrites radiating from Soma
+        const dendrites = [
+          [
+            [somaX - 42, somaY - 35],
+            [somaX - 115, somaY - 95],
+            [somaX - 175, somaY - 135]
+          ],
+          [
+            [somaX - 115, somaY - 95],
+            [somaX - 135, somaY - 155]
+          ],
+          [
+            [somaX - 58, somaY + 12],
+            [somaX - 140, somaY + 25],
+            [somaX - 190, somaY + 55]
+          ],
+          [
+            [somaX - 35, somaY + 52],
+            [somaX - 95, somaY + 125],
+            [somaX - 145, somaY + 165]
+          ],
+          [
+            [somaX + 10, somaY - 58],
+            [somaX - 20, somaY - 138],
+            [somaX + 12, somaY - 180]
+          ],
+          [
+            [somaX + 25, somaY + 55],
+            [somaX + 5, somaY + 135],
+            [somaX + 42, somaY + 175]
+          ]
+        ];
+
+        ctx.lineCap = 'round';
+        for (let d = 0; d < dendrites.length; d++) {
+          const pts = dendrites[d];
+          ctx.strokeStyle = 'rgba(157, 78, 221, 0.72)';
+          ctx.lineWidth = 9;
+          ctx.beginPath();
+          for (let p = 0; p < pts.length; p++) {
+            const px = somaX + (pts[p][0] - somaX) * entry;
+            const py = somaY + (pts[p][1] - somaY) * entry;
+            if (p === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(0, 240, 255, 0.55)';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+
+        // Myelinated Axon extending rightward with Nodes of Ranvier
+        const axonStartX = somaX + 68;
+        const axonEndX = 910;
+        ctx.strokeStyle = PALETTE.violet;
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.moveTo(axonStartX, somaY);
+        ctx.lineTo(axonEndX, somaY);
+        ctx.stroke();
+
+        // 3D Myelin Sheath capsules along axon
+        const sheaths = [445, 575, 705, 825];
+        for (let s = 0; s < sheaths.length; s++) {
+          const sx = sheaths[s];
+          const sw = 98;
+          const sh = 38;
+          const myelinGrad = ctx.createLinearGradient(0, somaY - sh * 0.5, 0, somaY + sh * 0.5);
+          myelinGrad.addColorStop(0, '#00F0FF');
+          myelinGrad.addColorStop(0.45, '#19729E');
+          myelinGrad.addColorStop(1, '#0A2847');
+
+          ctx.fillStyle = myelinGrad;
+          roundRectPath(ctx, sx, somaY - sh * 0.5, sw, sh, 16);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(0, 240, 255, 0.6)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+
+        // 3D Soma Cell Body & Nucleus
+        const bodyGrad = ctx.createRadialGradient(somaX - 18, somaY - 18, 8, somaX, somaY, 74);
+        bodyGrad.addColorStop(0, '#D8A7FF');
+        bodyGrad.addColorStop(0.55, '#7B2CBF');
+        bodyGrad.addColorStop(1, '#240B42');
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.arc(somaX, somaY, 68 * entry, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.cyan;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Luminous Nucleus core
+        const nucGrad = ctx.createRadialGradient(somaX - 6, somaY - 6, 3, somaX, somaY, 26);
+        nucGrad.addColorStop(0, '#FFFFFF');
+        nucGrad.addColorStop(0.4, PALETTE.cyan);
+        nucGrad.addColorStop(1, '#0D3B66');
+        ctx.fillStyle = nucGrad;
+        ctx.beginPath();
+        ctx.arc(somaX, somaY, 24 * entry, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Zoom cone linking Axon Membrane to Detailed Bilayer Cross-Section below
+        ctx.save();
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.42)';
+        ctx.setLineDash([6, 6]);
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(558, somaY + 14);
+        ctx.lineTo(175, 1045);
+        ctx.moveTo(558, somaY + 14);
+        ctx.lineTo(905, 1045);
+        ctx.stroke();
+        ctx.restore();
+
+        // --- LOWER HALF (y: 1045..1565): Phospholipid Bilayer & Na+/K+ ATPase Pump ---
+        ctx.fillStyle = 'rgba(6, 13, 28, 0.92)';
+        roundRectPath(ctx, 165, 1045, 750, 520, 18);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Compartment labels: Extracellular (+ + +) vs Intracellular (- - -)
+        ctx.textAlign = 'left';
+        ctx.font = '700 16px "JetBrains Mono", monospace';
+        ctx.fillStyle = PALETTE.gold;
+        ctx.fillText('EXTRACELLULAR FLUID · HIGH [Na⁺]  (+ + + + +)', 195, 1078);
+
+        ctx.fillStyle = PALETTE.emerald;
+        ctx.fillText('INTRACELLULAR CYTOPLASM · HIGH [K⁺]  (- - - - -)', 195, 1418);
+
+        const bilayerY = 1235;
+        const pumpX = 540;
+        drawPhospholipidBilayer(ctx, 195, 885, bilayerY, 34, [{ x0: pumpX - 54, x1: pumpX + 54 }]);
+
+        // 3D Na+/K+ ATPase Transmembrane Protein Pump (center x = 540)
+        const pumpOpenOut = pumpCycle > 0.45 && pumpCycle < 0.85;
+        const topSpread = pumpOpenOut ? 24 : 8;
+        const botSpread = pumpOpenOut ? 8 : 24;
+
+        // Left & Right protein subunits
+        const subunits = [-1, 1];
+        for (let u = 0; u < subunits.length; u++) {
+          const dir = subunits[u];
+          const pGrad = ctx.createLinearGradient(pumpX - 45, bilayerY - 62, pumpX + 45, bilayerY + 62);
+          pGrad.addColorStop(0, '#9D4EDD');
+          pGrad.addColorStop(0.5, '#6930C3');
+          pGrad.addColorStop(1, '#3A0CA3');
+
+          ctx.fillStyle = pGrad;
+          ctx.beginPath();
+          ctx.moveTo(pumpX + dir * topSpread, bilayerY - 62);
+          ctx.quadraticCurveTo(pumpX + dir * 56, bilayerY, pumpX + dir * botSpread, bilayerY + 62);
+          ctx.lineTo(pumpX + dir * 48, bilayerY + 62);
+          ctx.quadraticCurveTo(pumpX + dir * 64, bilayerY, pumpX + dir * 48, bilayerY - 62);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.cyan;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        // Animated 3 Na+ ions pumped OUTWARD (Gold) & 2 K+ ions pumped INWARD (Emerald)
+        const naOutY = bilayerY + 45 - pumpCycle * 155;
+        drawIonSphere(ctx, pumpX - 16, naOutY, 13, PALETTE.gold, PALETTE.gold, 'Na⁺');
+        drawIonSphere(ctx, pumpX + 16, naOutY + 14, 13, PALETTE.gold, PALETTE.gold, 'Na⁺');
+        drawIonSphere(ctx, pumpX, naOutY - 16, 13, PALETTE.gold, PALETTE.gold, 'Na⁺');
+
+        const kInY = bilayerY - 45 + pumpCycle * 150;
+        drawIonSphere(ctx, pumpX - 15, kInY, 13, PALETTE.emerald, PALETTE.emerald, 'K⁺');
+        drawIonSphere(ctx, pumpX + 15, kInY + 12, 13, PALETTE.emerald, PALETTE.emerald, 'K⁺');
+
+        // Ambient floating extracellular Na+ and intracellular K+ ions
+        const ambientNa = [
+          [245, 1130], [325, 1115], [405, 1142], [685, 1122], [775, 1140], [845, 1118]
+        ];
+        for (let i = 0; i < ambientNa.length; i++) {
+          const driftX = Math.sin(localT * 1.8 + i) * 8;
+          const driftY = Math.cos(localT * 1.5 + i * 1.3) * 6;
+          drawIonSphere(ctx, ambientNa[i][0] + driftX, ambientNa[i][1] + driftY, 12, PALETTE.gold, PALETTE.gold, 'Na⁺');
+        }
+
+        const ambientK = [
+          [255, 1350], [345, 1368], [420, 1340], [670, 1355], [755, 1342], [835, 1365]
+        ];
+        for (let i = 0; i < ambientK.length; i++) {
+          const driftX = Math.cos(localT * 1.6 + i) * 8;
+          const driftY = Math.sin(localT * 1.7 + i * 1.1) * 6;
+          drawIonSphere(ctx, ambientK[i][0] + driftX, ambientK[i][1] + driftY, 12, PALETTE.emerald, PALETTE.emerald, 'K⁺');
+        }
+
+        // Live Resting Potential Readout Pill (-70 mV flatline trace at bottom of box)
+        ctx.fillStyle = 'rgba(0, 240, 255, 0.08)';
+        roundRectPath(ctx, 195, 1445, 690, 96, 12);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.28)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Flat -70 mV oscilloscope trace
+        ctx.strokeStyle = PALETTE.cyan;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        for (let sx = 220; sx <= 640; sx += 8) {
+          const ripple = Math.sin(sx * 0.08 - localT * 6) * 1.8;
+          if (sx === 220) ctx.moveTo(sx, 1493 + ripple);
+          else ctx.lineTo(sx, 1493 + ripple);
+        }
+        ctx.stroke();
+
+        ctx.textAlign = 'right';
+        ctx.font = '800 32px "JetBrains Mono", monospace';
+        ctx.fillStyle = PALETTE.cyan;
+        ctx.fillText('-70 mV', 862, 1493);
+
+        // Callout Annotation
+        drawScientificCallout(
+          ctx,
+          pumpX + 46,
+          bilayerY - 22,
+          635,
+          1155,
+          255,
+          62,
+          'Na⁺/K⁺ ATPASE PUMP',
+          '3 Na⁺ OUT · 2 K⁺ IN',
+          PALETTE.violet,
+          true
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 5. SCENE 02 (00:10–00:21): ACTION POTENTIAL (+40 mV)
+      //    Saltatory Depolarization Wave + Synchronized Oscilloscope Curve
+      // =========================================================================
+
+      function renderScene02(ctx, localT, sceneDur) {
+        const waveCycle = (localT * 0.34) % 1.0; // Repeats cleanly across the 11s scene
+        const waveX = 180 + waveCycle * 740;
+
+        ctx.save();
+        const instVoltage =
+          waveCycle < 0.25
+            ? -70 + (waveCycle / 0.25) * 110
+            : waveCycle < 0.55
+              ? 40 - ((waveCycle - 0.25) / 0.30) * 125
+              : -85 + ((waveCycle - 0.55) / 0.45) * 15;
+
+        const vStr = (instVoltage >= 0 ? '+' : '') + instVoltage.toFixed(0) + ' mV';
+        drawScientificStageChrome(
+          ctx,
+          'FIG 2.0 · SALTATORY CONDUCTION',
+          'VELOCITY: 120 m/s',
+          'PEAK Vm = ' + vStr
+        );
+
+        // --- UPPER HALF (y: 585..995): Myelinated Axon & Voltage-Gated Na+ Channels ---
+        const axonY = 795;
+
+        // Core axon cylinder
+        const axonGrad = ctx.createLinearGradient(0, axonY - 36, 0, axonY + 36);
+        axonGrad.addColorStop(0, '#1B2845');
+        axonGrad.addColorStop(0.5, '#273E6B');
+        axonGrad.addColorStop(1, '#121C33');
+        ctx.fillStyle = axonGrad;
+        roundRectPath(ctx, 165, axonY - 36, 750, 72, 20);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Three Myelinated Internodes with two exposed Nodes of Ranvier
+        const myelinBlocks = [
+          { x: 185, w: 185 },
+          { x: 445, w: 190 },
+          { x: 710, w: 185 }
+        ];
+
+        for (let m = 0; m < myelinBlocks.length; m++) {
+          const blk = myelinBlocks[m];
+          const mGrad = ctx.createLinearGradient(0, axonY - 56, 0, axonY + 56);
+          mGrad.addColorStop(0, '#00B4D8');
+          mGrad.addColorStop(0.45, '#0077B6');
+          mGrad.addColorStop(1, '#03045E');
+          ctx.fillStyle = mGrad;
+          roundRectPath(ctx, blk.x, axonY - 56, blk.w, 112, 24);
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.cyan;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+
+        // Blazing Action Potential Depolarization Pulse traveling along axon
+        const pulseGlow = ctx.createRadialGradient(waveX, axonY, 8, waveX, axonY, 130);
+        pulseGlow.addColorStop(0, 'rgba(255, 183, 3, 0.92)');
+        pulseGlow.addColorStop(0.35, 'rgba(255, 77, 109, 0.55)');
+        pulseGlow.addColorStop(0.7, 'rgba(0, 240, 255, 0.22)');
+        pulseGlow.addColorStop(1, 'rgba(6, 11, 24, 0)');
+        ctx.fillStyle = pulseGlow;
+        ctx.beginPath();
+        ctx.arc(waveX, axonY, 130, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Saltatory jumping electrical arc between Nodes of Ranvier (x=408 and x=672)
+        const nodes = [408, 672];
+        for (let n = 0; n < nodes.length; n++) {
+          const nx = nodes[n];
+          const dist = Math.abs(waveX - nx);
+          const gateOpen = dist < 95 ? 1 - dist / 95 : 0;
+
+          // Top & Bottom Voltage-Gated Sodium Channels snapping open
+          const poreGap = 5 + gateOpen * 16;
+          ctx.fillStyle = gateOpen > 0.2 ? PALETTE.gold : PALETTE.emerald;
+          roundRectPath(ctx, nx - 18, axonY - 46, 14 - poreGap * 0.3, 24, 5);
+          ctx.fill();
+          roundRectPath(ctx, nx + 4 + poreGap * 0.3, axonY - 46, 14 - poreGap * 0.3, 24, 5);
+          ctx.fill();
+
+          roundRectPath(ctx, nx - 18, axonY + 22, 14 - poreGap * 0.3, 24, 5);
+          ctx.fill();
+          roundRectPath(ctx, nx + 4 + poreGap * 0.3, axonY + 22, 14 - poreGap * 0.3, 24, 5);
+          ctx.fill();
+
+          // Rushing Na+ ions pouring into the Node of Ranvier when gate snaps open
+          if (gateOpen > 0.15) {
+            for (let k = 0; k < 4; k++) {
+              const offset = ((localT * 4 + k * 0.25) % 1.0);
+              const inYTop = axonY - 95 + offset * 85;
+              const inYBot = axonY + 95 - offset * 85;
+              drawIonSphere(ctx, nx + (k - 1.5) * 7, inYTop, 8, PALETTE.gold, PALETTE.gold);
+              drawIonSphere(ctx, nx + (k - 1.5) * 7, inYBot, 8, PALETTE.gold, PALETTE.gold);
+            }
+          }
+        }
+
+        // Saltatory arc over middle myelin sheath
+        ctx.save();
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.moveTo(408, axonY - 56);
+        ctx.quadraticCurveTo(540, axonY - 125, 672, axonY - 56);
+        ctx.stroke();
+        ctx.restore();
+
+        drawScientificCallout(
+          ctx,
+          408,
+          axonY - 42,
+          175,
+          605,
+          265,
+          62,
+          'NODE OF RANVIER',
+          'Naᵥ CHANNELS OPEN',
+          PALETTE.gold,
+          false
+        );
+
+        // --- LOWER HALF (y: 1035..1565): Real-Time Action Potential Oscilloscope ---
+        const scopeX = 165;
+        const scopeY = 1035;
+        const scopeW = 750;
+        const scopeH = 525;
+
+        ctx.fillStyle = 'rgba(6, 13, 28, 0.94)';
+        roundRectPath(ctx, scopeX, scopeY, scopeW, scopeH, 18);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.32)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        const plotX = scopeX + 95;
+        const plotY = scopeY + 58;
+        const plotW = scopeW - 135;
+        const plotH = scopeH - 125;
+
+        // Voltage Y-axis markers (+40 mV, 0 mV, -55 mV Threshold, -70 mV Resting)
+        function mvToY(mv) {
+          return plotY + ((50 - mv) / 150) * plotH;
+        }
+
+        const levels = [
+          { mv: 40, label: '+40 mV', color: PALETTE.coral, dash: false },
+          { mv: 0, label: '  0 mV', color: PALETTE.textMuted, dash: true },
+          { mv: -55, label: '-55 mV', color: PALETTE.gold, dash: true },
+          { mv: -70, label: '-70 mV', color: PALETTE.cyan, dash: false }
+        ];
+
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 16px "JetBrains Mono", monospace';
+
+        for (let i = 0; i < levels.length; i++) {
+          const lv = levels[i];
+          const ly = mvToY(lv.mv);
+          ctx.save();
+          ctx.strokeStyle = lv.dash ? 'rgba(255, 183, 3, 0.35)' : 'rgba(0, 240, 255, 0.2)';
+          if (lv.dash) ctx.setLineDash([6, 6]);
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(plotX, ly);
+          ctx.lineTo(plotX + plotW, ly);
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.fillStyle = lv.color;
+          ctx.fillText(lv.label, plotX - 12, ly);
+        }
+
+        // Canonical Action Potential Waveform Function (u in 0..1)
+        function sampleActionPotential(u) {
+          if (u < 0.14) return -70;
+          if (u < 0.22) {
+            const p = (u - 0.14) / 0.08;
+            return -70 + p * 15; // Subthreshold rise to -55 mV
+          }
+          if (u < 0.34) {
+            const p = (u - 0.22) / 0.12;
+            return -55 + Math.sin(p * Math.PI * 0.5) * 95; // Rapid depolarization to +40 mV
+          }
+          if (u < 0.52) {
+            const p = (u - 0.34) / 0.18;
+            return 40 - p * 125; // Repolarization down to -85 mV hyperpolarization
+          }
+          if (u < 0.76) {
+            const p = (u - 0.52) / 0.24;
+            return -85 + easeOutCubic(p) * 15; // Refractory recovery to -70 mV
+          }
+          return -70;
+        }
+
+        // Dim baseline ghost curve
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.18)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let s = 0; s <= 120; s++) {
+          const u = s / 120;
+          const px = plotX + u * plotW;
+          const py = mvToY(sampleActionPotential(u));
+          if (s === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+
+        // Active glowing oscilloscope trace synchronized to waveCycle
+        const traceGrad = ctx.createLinearGradient(plotX, plotY + plotH, plotX, plotY);
+        traceGrad.addColorStop(0, PALETTE.cyan);
+        traceGrad.addColorStop(0.55, PALETTE.gold);
+        traceGrad.addColorStop(1, PALETTE.coral);
+
+        ctx.strokeStyle = traceGrad;
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        const steps = Math.max(2, Math.floor(waveCycle * 140));
+        let headX = plotX;
+        let headY = mvToY(-70);
+        for (let s = 0; s <= steps; s++) {
+          const u = (s / 140);
+          headX = plotX + u * plotW;
+          headY = mvToY(sampleActionPotential(u));
+          if (s === 0) ctx.moveTo(headX, headY);
+          else ctx.lineTo(headX, headY);
+        }
+        ctx.stroke();
+
+        // Blazing oscilloscope beam dot
+        drawIonSphere(ctx, headX, headY, 10, PALETTE.coral, PALETTE.gold);
+
+        // Phase annotations
+        ctx.textAlign = 'center';
+        ctx.font = '700 15px "JetBrains Mono", monospace';
+        ctx.fillStyle = PALETTE.coral;
+        ctx.fillText('DEPOLARIZATION (+40 mV)', plotX + plotW * 0.34, plotY + 18);
+
+        ctx.fillStyle = PALETTE.emerald;
+        ctx.fillText('REPOLARIZATION (K⁺ EFFLUX)', plotX + plotW * 0.65, plotY + plotH - 22);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = PALETTE.textMuted;
+        ctx.fillText('TIME: 0.0 ms → 4.0 ms', plotX + plotW, scopeY + scopeH - 20);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. SCENE 03 (00:21–00:32): CALCIUM INFLUX & VESICLE FUSION
+      //    3D Presynaptic Axon Terminal Bulb + Ca²⁺ Channels + SNARE Docking
+      // =========================================================================
+
+      function renderScene03(ctx, localT, sceneDur) {
+        const caInflux = easeOutCubic(Math.min(1, localT / 2.2));
+        const dockProgress = easeInOutCubic(Math.max(0, Math.min(1, (localT - 1.6) / 3.2)));
+        const fuseOpen = easeOutCubic(Math.max(0, Math.min(1, (localT - 4.4) / 2.2)));
+
+        ctx.save();
+        drawScientificStageChrome(
+          ctx,
+          'FIG 3.0 · EXOCYTOSIS CASCADE',
+          'DIAMETER: 1.0 μm BOUTON',
+          'Ca²⁺ INFLUX · SNARE FUSION'
+        );
+
+        // 3D Presynaptic Terminal Bulb Cutaway (centered x = 540, y = 1040)
+        const bulbCX = 540;
+        const bulbCY = 1040;
+
+        // Ambient golden-violet synaptic glow
+        const boutonGlow = ctx.createRadialGradient(bulbCX, bulbCY + 60, 40, bulbCX, bulbCY + 40, 390);
+        boutonGlow.addColorStop(0, 'rgba(255, 183, 3, 0.22)');
+        boutonGlow.addColorStop(0.55, 'rgba(157, 78, 221, 0.14)');
+        boutonGlow.addColorStop(1, 'rgba(6, 11, 24, 0)');
+        ctx.fillStyle = boutonGlow;
+        ctx.beginPath();
+        ctx.arc(bulbCX, bulbCY + 40, 390, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Presynaptic Bouton Outer & Inner Membrane Path
+        function traceBoutonPath(ctx) {
+          ctx.beginPath();
+          ctx.moveTo(455, 610);
+          ctx.lineTo(455, 760);
+          ctx.bezierCurveTo(455, 865, 225, 920, 225, 1145);
+          ctx.bezierCurveTo(225, 1345, 365, 1435, 540, 1435);
+          ctx.bezierCurveTo(715, 1435, 855, 1345, 855, 1145);
+          ctx.bezierCurveTo(855, 920, 625, 865, 625, 760);
+          ctx.lineTo(625, 610);
+        }
+
+        // Fill terminal cytoplasm
+        ctx.save();
+        traceBoutonPath(ctx);
+        ctx.closePath();
+        const cytoGrad = ctx.createLinearGradient(0, 610, 0, 1435);
+        cytoGrad.addColorStop(0, 'rgba(26, 20, 56, 0.92)');
+        cytoGrad.addColorStop(1, 'rgba(13, 27, 54, 0.95)');
+        ctx.fillStyle = cytoGrad;
+        ctx.fill();
+
+        // Incoming electrical wavefront descending neck of axon terminal
+        const waveDescent = 630 + ((localT * 180) % 260);
+        const neckGlow = ctx.createRadialGradient(540, waveDescent, 6, 540, waveDescent, 95);
+        neckGlow.addColorStop(0, 'rgba(0, 240, 255, 0.85)');
+        neckGlow.addColorStop(1, 'rgba(0, 240, 255, 0)');
+        ctx.fillStyle = neckGlow;
+        ctx.beginPath();
+        ctx.arc(540, waveDescent, 95, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Bouton lipid membrane wall
+        ctx.save();
+        traceBoutonPath(ctx);
+        ctx.strokeStyle = PALETTE.violet;
+        ctx.lineWidth = 14;
+        ctx.stroke();
+
+        traceBoutonPath(ctx);
+        ctx.strokeStyle = PALETTE.cyan;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.restore();
+
+        // Voltage-Gated Calcium Channels embedded in Left & Right Terminal Walls
+        const caChannels = [
+          { x: 256, y: 1065, dir: 1 },
+          { x: 824, y: 1065, dir: -1 }
+        ];
+
+        for (let c = 0; c < caChannels.length; c++) {
+          const ch = caChannels[c];
+          ctx.save();
+          ctx.translate(ch.x, ch.y);
+          ctx.rotate(ch.dir * -0.28);
+
+          // Channel barrel
+          ctx.fillStyle = PALETTE.gold;
+          roundRectPath(ctx, -22, -26, 44, 18, 6);
+          ctx.fill();
+          roundRectPath(ctx, -22, 8, 44, 18, 6);
+          ctx.fill();
+
+          // Rushing golden Ca2+ ions pouring through channel into cytoplasm
+          for (let p = 0; p < 5; p++) {
+            const prog = ((localT * 0.9 + p * 0.2) % 1.0) * caInflux;
+            const ix = ch.dir * (-45 + prog * 145);
+            const iy = Math.sin(prog * Math.PI * 2 + p) * 14;
+            drawIonSphere(ctx, ix, iy, 11, PALETTE.gold, PALETTE.gold, 'Ca²⁺');
+          }
+          ctx.restore();
+        }
+
+        // Synaptic Vesicles loaded with glowing Neurotransmitter spheres
+        const vesicles = [
+          { startX: 465, startY: 985, endX: 465, endY: 1125, r: 46, isDocking: false },
+          { startX: 615, startY: 995, endX: 615, endY: 1135, r: 46, isDocking: false },
+          { startX: 540, startY: 1185, endX: 540, endY: 1384, r: 54, isDocking: true }
+        ];
+
+        for (let v = 0; v < vesicles.length; v++) {
+          const ves = vesicles[v];
+          const vx = ves.startX + (ves.endX - ves.startX) * dockProgress;
+          const vy = ves.startY + (ves.endY - ves.startY) * dockProgress;
+
+          // Vesicle lipid ring (opens at active zone when fuseOpen > 0)
+          ctx.save();
+          const vGrad = ctx.createRadialGradient(vx - 12, vy - 12, 6, vx, vy, ves.r);
+          vGrad.addColorStop(0, 'rgba(6, 214, 160, 0.35)');
+          vGrad.addColorStop(1, 'rgba(0, 240, 255, 0.14)');
+          ctx.fillStyle = vGrad;
+
+          ctx.beginPath();
+          if (ves.isDocking && fuseOpen > 0.1) {
+            const openAngle = fuseOpen * 0.68;
+            ctx.arc(vx, vy, ves.r, Math.PI * 0.5 + openAngle, Math.PI * 2.5 - openAngle, false);
+          } else {
+            ctx.arc(vx, vy, ves.r, 0, Math.PI * 2);
+          }
+          ctx.fill();
+          ctx.strokeStyle = PALETTE.emerald;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+
+          // Neurotransmitter cargo molecules inside vesicle
+          const cargoOffsets = [
+            [-16, -14], [16, -12], [0, 0], [-18, 14], [16, 15], [0, -22]
+          ];
+          for (let n = 0; n < cargoOffsets.length; n++) {
+            const spill = ves.isDocking ? fuseOpen * (45 + n * 14) : 0;
+            const nx = vx + cargoOffsets[n][0] + (ves.isDocking ? (n - 2.5) * fuseOpen * 12 : 0);
+            const ny = vy + cargoOffsets[n][1] + spill;
+            drawIonSphere(ctx, nx, ny, 8.5, PALETTE.cyan, PALETTE.emerald);
+          }
+          ctx.restore();
+        }
+
+        // Coiled SNARE Protein Complex zipping the active-zone vesicle to the membrane
+        const snareY = 1392;
+        ctx.strokeStyle = PALETTE.coral;
+        ctx.lineWidth = 4.5;
+        for (let side = -1; side <= 1; side += 2) {
+          ctx.beginPath();
+          const sx = 540 + side * (62 - dockProgress * 14);
+          ctx.moveTo(sx, snareY - 36);
+          ctx.bezierCurveTo(sx + side * 18, snareY - 18, sx - side * 18, snareY, sx, snareY + 26);
+          ctx.stroke();
+        }
+
+        // Synaptic Cleft floor line below terminal
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(190, 1525);
+        ctx.lineTo(890, 1525);
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.font = '700 16px "JetBrains Mono", monospace';
+        ctx.fillStyle = PALETTE.textMuted;
+        ctx.fillText('ACTIVE ZONE · EXOCYTOTIC FUSION PORE', 540, 1554);
+
+        // Callout badges
+        drawScientificCallout(
+          ctx,
+          256,
+          1065,
+          165,
+          705,
+          255,
+          62,
+          'VOLTAGE-GATED Ca²⁺',
+          'Ca²⁺ INFLUX TRIGGER',
+          PALETTE.gold,
+          false
+        );
+
+        drawScientificCallout(
+          ctx,
+          602,
+          1390,
+          645,
+          1275,
+          260,
+          62,
+          'SNARE COMPLEX',
+          'VESICLE DOCK & FUSE',
+          PALETTE.coral,
+          true
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. SCENE 04 (00:32–00:44): NEUROTRANSMITTER BINDING
+      //    20nm Synaptic Cleft + Ligand-Gated Ion Receptors + Downstream Impulse
+      // =========================================================================
+
+      function renderScene04(ctx, localT, sceneDur) {
+        const crossProgress = easeInOutCubic(Math.min(1, localT / 3.2));
+        const receptorOpen = easeOutCubic(Math.max(0, Math.min(1, (localT - 2.4) / 1.8)));
+        const downstreamWave = Math.max(0, Math.min(1, (localT - 3.6) / 6.0));
+
+        ctx.save();
+        drawScientificStageChrome(
+          ctx,
+          'FIG 4.0 · SYNAPTIC TRANSMISSION',
+          'CLEFT WIDTH: 20 nm',
+          receptorOpen > 0.3 ? 'EPSP IGNITED · +Na⁺ INFLUX' : 'LIGAND DIFFUSION'
+        );
+
+        // 1. Presynaptic Membrane Bilayer at top of diagram (y = 665)
+        ctx.textAlign = 'left';
+        ctx.font = '700 16px "JetBrains Mono", monospace';
+        ctx.fillStyle = PALETTE.violet;
+        ctx.fillText('PRESYNAPTIC TERMINAL MEMBRANE', 175, 608);
+
+        drawPhospholipidBilayer(ctx, 185, 895, 665, 26, [{ x0: 505, x1: 575 }]);
+
+        // Fused Omega-shaped exocytosis pore releasing ligands
+        ctx.strokeStyle = PALETTE.emerald;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(505, 691);
+        ctx.bezierCurveTo(492, 622, 588, 622, 575, 691);
+        ctx.stroke();
+
+        // 2. 20-nanometer Synaptic Cleft Dimension Bracket (y: 695..1075)
+        const cleftTop = 702;
+        const cleftBot = 1068;
+
+        // Ambient cleft glow
+        const cleftGlow = ctx.createLinearGradient(0, cleftTop, 0, cleftBot);
+        cleftGlow.addColorStop(0, 'rgba(6, 214, 160, 0.14)');
+        cleftGlow.addColorStop(0.5, 'rgba(0, 240, 255, 0.08)');
+        cleftGlow.addColorStop(1, 'rgba(157, 78, 221, 0.16)');
+        ctx.fillStyle = cleftGlow;
+        ctx.fillRect(175, cleftTop, 730, cleftBot - cleftTop);
+
+        // Right-side 20 nm precision measurement caliper
+        ctx.strokeStyle = PALETTE.cyan;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(892, cleftTop + 10);
+        ctx.lineTo(906, cleftTop + 10);
+        ctx.lineTo(906, cleftBot - 10);
+        ctx.lineTo(892, cleftBot - 10);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(925, (cleftTop + cleftBot) * 0.5);
+        ctx.rotate(Math.PI * 0.5);
+        ctx.textAlign = 'center';
+        ctx.font = '700 15px "JetBrains Mono", monospace';
+        ctx.fillStyle = PALETTE.cyan;
+        ctx.fillText('20 nm SYNAPTIC CLEFT', 0, 0);
+        ctx.restore();
+
+        // 3. Postsynaptic Membrane Bilayer (y = 1105) with 3 Ligand-Gated Ion Receptors
+        const postY = 1105;
+        const receptors = [320, 540, 760];
+        const receptorGaps = receptors.map(function (rx) {
+          return { x0: rx - 46, x1: rx + 46 };
+        });
+
+        drawPhospholipidBilayer(ctx, 185, 895, postY, 32, receptorGaps);
+
+        // Draw each 3D Ligand-Gated Receptor Channel
+        for (let r = 0; r < receptors.length; r++) {
+          const rx = receptors[r];
+          const poreOpen = receptorOpen * 16;
+
+          // Left & Right Receptor Subunit Lobes with top binding pocket
+          for (let side = -1; side <= 1; side += 2) {
+            const subX = rx + side * (22 + poreOpen * 0.5);
+            const rGrad = ctx.createLinearGradient(subX - 20, postY - 58, subX + 20, postY + 58);
+            rGrad.addColorStop(0, '#00F0FF');
+            rGrad.addColorStop(0.5, '#0096C7');
+            rGrad.addColorStop(1, '#023E8A');
+
+            ctx.fillStyle = rGrad;
+            roundRectPath(ctx, subX - 18, postY - 56, 36, 112, 14);
+            ctx.fill();
+            ctx.strokeStyle = '#90E0EF';
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+          }
+
+          // Central conductive pore channel lumen when open
+          if (receptorOpen > 0.15) {
+            const lumenGrad = ctx.createLinearGradient(0, postY - 65, 0, postY + 125);
+            lumenGrad.addColorStop(0, 'rgba(255, 183, 3, 0.55)');
+            lumenGrad.addColorStop(1, 'rgba(0, 240, 255, 0)');
+            ctx.fillStyle = lumenGrad;
+            ctx.fillRect(rx - 10 - poreOpen * 0.4, postY - 55, 20 + poreOpen * 0.8, 175);
+
+            // Rushing Na+ ions pouring through open receptor into postsynaptic dendrite
+            for (let k = 0; k < 4; k++) {
+              const ionProg = (localT * 0.85 + k * 0.25 + r * 0.15) % 1.0;
+              const iy = postY - 75 + ionProg * 210;
+              drawIonSphere(ctx, rx, iy, 10, PALETTE.gold, PALETTE.gold, 'Na⁺');
+            }
+          }
+        }
+
+        // Neurotransmitter Ligands diffusing from presynaptic pore (540, 675) to receptor pockets
+        const ligandTargets = [
+          { tx: 300, ty: postY - 62 },
+          { tx: 340, ty: postY - 62 },
+          { tx: 520, ty: postY - 62 },
+          { tx: 560, ty: postY - 62 },
+          { tx: 740, ty: postY - 62 },
+          { tx: 780, ty: postY - 62 }
+        ];
+
+        for (let l = 0; l < ligandTargets.length; l++) {
+          const tgt = ligandTargets[l];
+          const wobbleX = Math.sin(localT * 3.5 + l * 1.4) * 18 * (1 - crossProgress);
+          const lx = 540 + (tgt.tx - 540) * crossProgress + wobbleX;
+          const ly = 675 + (tgt.ty - 675) * crossProgress;
+          drawIonSphere(ctx, lx, ly, 11, PALETTE.emerald, PALETTE.cyan);
+        }
+
+        // Free-floating extra neurotransmitters in cleft
+        const freeLigands = [
+          [410, 815], [645, 795], [475, 915], [610, 935], [375, 965], [705, 895]
+        ];
+        for (let f = 0; f < freeLigands.length; f++) {
+          const fx = freeLigands[f][0] + Math.sin(localT * 2.4 + f) * 14;
+          const fy = freeLigands[f][1] + Math.cos(localT * 2.1 + f * 1.3) * 12;
+          drawIonSphere(ctx, fx, fy, 8.5, PALETTE.emerald, PALETTE.emerald);
+        }
+
+        // 4. Postsynaptic Dendrite Cytoplasm & Downstream Electrical Impulse (y: 1175..1560)
+        ctx.fillStyle = 'rgba(6, 13, 28, 0.92)';
+        roundRectPath(ctx, 175, 1245, 730, 315, 18);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.32)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = '700 16px "JetBrains Mono", monospace';
+        ctx.fillStyle = PALETTE.cyan;
+        ctx.fillText('POSTSYNAPTIC DENDRITE · EXCITATORY SIGNAL PROPAGATION', 205, 1280);
+
+        // Downstream depolarization wavefront surging across postsynaptic spine
+        const postWaveX = 205 + downstreamWave * 670;
+        if (downstreamWave > 0) {
+          const dGlow = ctx.createRadialGradient(postWaveX, 1410, 10, postWaveX, 1410, 150);
+          dGlow.addColorStop(0, 'rgba(0, 240, 255, 0.78)');
+          dGlow.addColorStop(0.5, 'rgba(6, 214, 160, 0.35)');
+          dGlow.addColorStop(1, 'rgba(6, 11, 24, 0)');
+          ctx.fillStyle = dGlow;
+          ctx.beginPath();
+          ctx.arc(postWaveX, 1410, 150, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Live EPSP (Excitatory Postsynaptic Potential) wave trace
+        ctx.strokeStyle = PALETTE.emerald;
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        for (let sx = 205; sx <= 875; sx += 6) {
+          const u = (sx - 205) / 670;
+          const distToPulse = Math.abs(u - downstreamWave);
+          const epspLift =
+            downstreamWave > 0 && distToPulse < 0.28
+              ? Math.cos((distToPulse / 0.28) * Math.PI * 0.5) * 68
+              : 0;
+          const py = 1465 - epspLift;
+          if (sx === 205) ctx.moveTo(sx, py);
+          else ctx.lineTo(sx, py);
+        }
+        ctx.stroke();
+
+        ctx.textAlign = 'right';
+        ctx.font = '800 22px "JetBrains Mono", monospace';
+        ctx.fillStyle = PALETTE.emerald;
+        ctx.fillText('NEW ACTION POTENTIAL INITIATED', 875, 1525);
+
+        // Receptor callout annotation
+        drawScientificCallout(
+          ctx,
+          560,
+          postY - 62,
+          575,
+          825,
+          285,
+          62,
+          'LIGAND-GATED RECEPTOR',
+          'ALLOSTERIC PORE OPEN',
+          PALETTE.emerald,
+          true
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. TOP TOPIC HEADER, SCENE INDICATOR & 2-LINE MAX KARAOKE CAPTIONS
+      // =========================================================================
+
+      function wrapWordsToMaxLines(ctx, wordItems, maxWidth, maxLines) {
+        const lines = [];
+        let current = [];
+
+        for (let i = 0; i < wordItems.length; i++) {
+          const item = wordItems[i];
+          const test = current.concat(item);
+          const str = test.map(function (w) { return w.text; }).join(' ');
+          if (ctx.measureText(str).width <= maxWidth || current.length === 0) {
+            current.push(item);
+          } else {
+            lines.push(current);
+            current = [item];
+            if (lines.length === maxLines) break;
+          }
+        }
+
+        if (lines.length < maxLines && current.length > 0) {
+          lines.push(current);
+        } else if (lines.length === maxLines && current.length > 0) {
+          const last = lines[maxLines - 1];
+          for (let j = 0; j < current.length; j++) {
+            last.push(current[j]);
+          }
+        }
+
+        return lines;
+      }
+
+      function renderScientificHeaderAndKaraoke(ctx, scene, sceneIndex, localT) {
+        const leftX = 96;
+        const maxW = 984 - 96; // 888px
+
+        ctx.save();
+
+        // Bioluminescent cyan vertical accent bar on left of Topic Header
+        ctx.fillStyle = PALETTE.cyan;
+        ctx.shadowColor = PALETTE.cyan;
+        ctx.shadowBlur = 12;
+        ctx.fillRect(leftX, 55, 7, 38);
+        ctx.shadowBlur = 0;
+
+        // 1. Topic header at y: 52..98px, x: 96..984px
+        ctx.font = '800 35px "Space Grotesk", "Inter", sans-serif';
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = PALETTE.textPrimary;
+        ctx.fillText('SYNAPTIC SIGNALING · INSIDE THE NEURON', leftX + 20, 54, maxW - 20);
+
+        // 2. Next-line scene indicator at y: 106..146px, x: 96..984px
+        ctx.font = '700 23px "JetBrains Mono", monospace';
+        ctx.fillStyle = PALETTE.cyan;
+        ctx.fillText(scene.label, leftX, 110, maxW);
+
+        // Subtle laboratory calibration hairline inside vertical spacing gap (y: 146..215px)
+        ctx.strokeStyle = 'rgba(0, 240, 255, 0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(leftX, 174);
+        ctx.lineTo(leftX + maxW, 174);
+        ctx.stroke();
+
+        // 3. Top-zone big-font kinetic karaoke subtitles at y: 215..415px, x: 96..984px (maxLines = 2)
+        const rawWords = scene.narration.split(/\s+/).filter(Boolean);
+        const wordItems = rawWords.map(function (txt, idx) {
+          return { text: txt, index: idx };
+        });
+
+        let fontSize = 44;
+        ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+        let lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+
+        const lastStr = lines[lines.length - 1].map(function (w) { return w.text; }).join(' ');
+        if (ctx.measureText(lastStr).width > maxW) {
+          fontSize = 38;
+          ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+          lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+        }
+
+        const activeWordIdx = FemaleVoiceNarrator.getSyncedWordIndex(
+          scene,
+          sceneIndex,
+          localT,
+          wordItems.length
+        );
+
+        const lineHeight = 68;
+        const totalBlockH = lines.length * lineHeight;
+        // Vertically centered inside y: 215..415px (midpoint y = 315px)
+        const startY = 315 - totalBlockH * 0.5 + lineHeight * 0.5;
+        const spaceW = ctx.measureText(' ').width;
+
+        for (let l = 0; l < lines.length; l++) {
+          const lineWords = lines[l];
+          const widths = lineWords.map(function (w) {
+            return ctx.measureText(w.text).width;
+          });
+          const lineTotalW =
+            widths.reduce(function (sum, w) { return sum + w; }, 0) +
+            Math.max(0, lineWords.length - 1) * spaceW;
+
+          let cursorX = leftX + (maxW - lineTotalW) * 0.5;
+          const lineCenterY = startY + l * lineHeight;
+
+          for (let w = 0; w < lineWords.length; w++) {
+            const item = lineWords[w];
+            const isActive = item.index === activeWordIdx;
+            const isSpoken = item.index < activeWordIdx;
+            const liftY = isActive ? -6 : 0;
+
+            ctx.save();
+            ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
+
+            if (isActive) {
+              // Bioluminescent cyan-emerald highlight pill behind active word
+              const padX = 14;
+              const pillH = fontSize + 18;
+              ctx.shadowColor = 'rgba(0, 240, 255, 0.55)';
+              ctx.shadowBlur = 18;
+              const pillGrad = ctx.createLinearGradient(
+                cursorX - padX,
+                lineCenterY,
+                cursorX + widths[w] + padX,
+                lineCenterY
+              );
+              pillGrad.addColorStop(0, '#00F0FF');
+              pillGrad.addColorStop(1, '#06D6A0');
+              ctx.fillStyle = pillGrad;
+              roundRectPath(
+                ctx,
+                cursorX - padX,
+                lineCenterY - pillH * 0.5 + liftY,
+                widths[w] + padX * 2,
+                pillH,
+                12
+              );
+              ctx.fill();
+              ctx.shadowBlur = 0;
+
+              ctx.fillStyle = '#040812';
+            } else if (isSpoken) {
+              ctx.fillStyle = PALETTE.textPrimary;
+            } else {
+              ctx.fillStyle = PALETTE.textSubtle;
+            }
+
+            ctx.fillText(item.text, cursorX, lineCenterY + liftY);
+            ctx.restore();
+
+            cursorX += widths[w] + spaceW;
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. AMBIENT BOKEH MOTES, STAGE BORDER & CHAPTER PILL INDICATORS
+      // =========================================================================
+
+      function renderBackdropAndFrame(ctx, masterT, sceneIndex) {
+        // 1. Deep Laboratory Obsidian-Indigo Backdrop
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, VIRTUAL_H);
+        bgGrad.addColorStop(0, '#060B18');
+        bgGrad.addColorStop(0.5, '#091226');
+        bgGrad.addColorStop(1, '#0C162D');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+
+        // 2. Subtle Depth-of-Field Cellular Bokeh Motes
+        ctx.save();
+        for (let i = 0; i < BOKEH_MOTES.length; i++) {
+          const m = BOKEH_MOTES[i];
+          const my = 460 + ((m.y - 460 + masterT * m.speed) % 1420);
+          const mx = m.x + Math.sin(masterT * 0.7 + m.phase) * 22;
+          const alpha = 0.08 + 0.07 * Math.sin(masterT * 1.4 + m.phase);
+
+          ctx.globalAlpha = Math.max(0.03, alpha);
+          ctx.fillStyle = m.color;
+          ctx.beginPath();
+          ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function renderStageBorderAndIndicators(ctx, sceneIndex) {
+        ctx.save();
+
+        // Crisp luminous border around downward-shifted stage (x: 115..965, y: 495..1650)
+        ctx.strokeStyle = PALETTE.panelBorder;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, 115, 495, 850, 1155, 24);
+        ctx.stroke();
+
+        // Minimal 4-chapter pill indicators at bottom margin (y: 1745px)
+        const cx = 540;
+        const y = 1745;
+        const gap = 36;
+        const startX = cx - ((SCENES.length - 1) * gap) * 0.5;
+
+        for (let i = 0; i < SCENES.length; i++) {
+          const isCur = i === sceneIndex;
+          const dx = startX + i * gap;
+          ctx.fillStyle = isCur ? PALETTE.cyan : 'rgba(244, 249, 255, 0.22)';
+          if (isCur) {
+            ctx.shadowColor = PALETTE.cyan;
+            ctx.shadowBlur = 10;
+            roundRectPath(ctx, dx - 14, y - 4, 28, 8, 4);
+          } else {
+            ctx.shadowBlur = 0;
+            roundRectPath(ctx, dx - 5, y - 4, 10, 8, 4);
+          }
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. MASTER ANIMATION LOOP & SCENE ORCHESTRATOR
+      // =========================================================================
+
+      function getSceneIndexAt(t) {
+        for (let i = 0; i < SCENES.length; i++) {
+          if (t >= SCENES[i].start && t < SCENES[i].end) {
+            return i;
+          }
+        }
+        return SCENES.length - 1;
+      }
+
+      function renderFrame(masterT) {
+        const scaleX = canvas.width / VIRTUAL_W;
+        const scaleY = canvas.height / VIRTUAL_H;
+
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const sceneIndex = getSceneIndexAt(masterT);
+        const scene = SCENES[sceneIndex];
+        const localT = Math.max(0, masterT - scene.start);
+        const sceneDur = scene.end - scene.start;
+
+        // Trigger FemaleVoiceNarrator automatically on scene entry
+        if (sceneIndex !== currentSceneIndex) {
+          currentSceneIndex = sceneIndex;
+          lastSpokenSceneIndex = sceneIndex;
+          FemaleVoiceNarrator.speakScene(sceneIndex, false);
+        }
+
+        // Smooth scientific cross-fade alpha (0.45s)
+        const fadeIn = Math.min(1, localT / 0.45);
+        const fadeOut = Math.min(1, (sceneDur - localT) / 0.45);
+        const transitionAlpha = Math.max(0.0, Math.min(1.0, Math.min(fadeIn, fadeOut)));
+
+        // 1. Deep Obsidian-Indigo Backdrop + Cellular Bokeh Motes
+        renderBackdropAndFrame(ctx, masterT, sceneIndex);
+
+        // 2. Top Topic Header, Scene Indicator & 2-Line Max Kinetic Karaoke Captions
+        renderScientificHeaderAndKaraoke(ctx, scene, sceneIndex, localT);
+
+        // 3. Downward-shifted Scientific Visualization stage inside safe zone (x: 115..965, y: 495..1650)
+        ctx.save();
+        roundRectPath(ctx, 115, 495, 850, 1155, 24);
+        ctx.clip();
+        ctx.globalAlpha = transitionAlpha;
+
+        if (sceneIndex === 0) {
+          renderScene01(ctx, localT, sceneDur);
+        } else if (sceneIndex === 1) {
+          renderScene02(ctx, localT, sceneDur);
+        } else if (sceneIndex === 2) {
+          renderScene03(ctx, localT, sceneDur);
+        } else {
+          renderScene04(ctx, localT, sceneDur);
+        }
+        ctx.restore();
+
+        // 4. Crisp luminous stage border & chapter indicators
+        renderStageBorderAndIndicators(ctx, sceneIndex);
+
+        ctx.restore();
+
+        // Update hairline 6px top progress bar
+        const pct = Math.max(0, Math.min(100, (masterT / TOTAL_DURATION) * 100));
+        progressFill.style.width = pct.toFixed(2) + '%';
+      }
+
+      function animationLoop(now) {
+        if (lastRafTimestamp === null) {
+          lastRafTimestamp = now;
+        }
+        const rawDt = (now - lastRafTimestamp) / 1000;
+        lastRafTimestamp = now;
+        const dt = Math.max(0, Math.min(0.05, rawDt));
+
+        if (isPlaying) {
+          masterTime += dt;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            currentSceneIndex = -1;
+            lastSpokenSceneIndex = -1;
+          }
+        }
+
+        renderFrame(masterTime);
+        requestAnimationFrame(animationLoop);
+      }
+
+      renderFrame(0);
+      requestAnimationFrame(animationLoop);
+    })();
+  </script>
+</body>
+</html>

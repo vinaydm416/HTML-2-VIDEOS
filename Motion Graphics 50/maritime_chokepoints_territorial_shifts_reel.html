@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maritime Chokepoints &amp; Territorial Shifts — Geopolitical Motion Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #050811;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* Fullscreen viewport container hosting the centered 9:16 vertical stage */
+    #reel-viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 25%, rgba(16, 42, 82, 0.42) 0%, rgba(5, 8, 17, 0.98) 72%),
+        linear-gradient(180deg, #070c18 0%, #04070f 100%);
+      cursor: pointer;
+    }
+
+    /* Scaled 9:16 logical stage wrapper (1080x1920 scaled cleanly) */
+    #stage-frame {
+      position: relative;
+      width: 1080px;
+      height: 1920px;
+      transform-origin: center center;
+      box-shadow:
+        0 28px 90px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(125, 211, 252, 0.14);
+      border-radius: 28px;
+      overflow: hidden;
+      background: #070d1b;
+    }
+
+    /* Full-bleed canvas inside 1080x1920 logical stage */
+    #reel-canvas {
+      display: block;
+      width: 1080px;
+      height: 1920px;
+    }
+
+    /* Non-button pill tap cue when speech synthesis requires user gesture */
+    #voice-pill {
+      position: absolute;
+      left: 50%;
+      bottom: 84px;
+      transform: translateX(-50%) translateY(0);
+      z-index: 20;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 15px 30px;
+      border-radius: 9999px;
+      background: rgba(9, 17, 34, 0.9);
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      box-shadow:
+        0 12px 34px rgba(0, 0, 0, 0.65),
+        0 0 28px rgba(56, 189, 248, 0.25);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #f0f9ff;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 240ms ease, transform 240ms ease;
+    }
+
+    #voice-pill.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-4px);
+    }
+
+    .pill-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 9999px;
+      background: #38bdf8;
+      box-shadow: 0 0 14px #38bdf8;
+      animation: pulseDot 1.4s ease-in-out infinite;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(0.9); opacity: 0.75; }
+      50% { transform: scale(1.25); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div id="reel-viewport" role="application" aria-label="Maritime Chokepoints and Territorial Shifts Geopolitical Reel">
+    <div id="stage-frame">
+      <canvas id="reel-canvas"></canvas>
+      <div id="voice-pill" aria-hidden="true">
+        <span class="pill-dot"></span>
+        <span>Tap anywhere for voice narration</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. CONSTANTS & LAYOUT ARCHITECTURE (1080 x 1920 LOGICAL STAGE)
+      // =========================================================================
+      const STAGE_W = 1080;
+      const STAGE_H = 1920;
+
+      // Exact layout coordinates mandated by prompt
+      const LAYOUT = {
+        progressBarHeight: 7,
+        headerLeftX: 96,
+        headerRightX: 984,
+        headerWidth: 888,
+        topicTopY: 52,
+        topicBottomY: 98,
+        sceneTopY: 106,
+        sceneBottomY: 146,
+        subtitleTopY: 215,
+        subtitleBottomY: 415,
+        stageTopY: 495,
+        stageBottomY: 1650,
+        stageLeftX: 115,
+        stageRightX: 965,
+        stageWidth: 850,
+        stageHeight: 1155
+      };
+
+      const TOPIC_TITLE = 'MARITIME CHOKEPOINTS & TERRITORIAL SHIFTS';
+
+      // Scene definitions with English narration, key metrics, and visual map config
+      const SCENES = [
+        {
+          id: 1,
+          code: 'Scene 01',
+          name: 'Strait of Hormuz',
+          duration: 12.2,
+          accent: '#38bdf8',
+          secondary: '#f59e0b',
+          territoryColor: 'rgba(245, 158, 11, 0.24)',
+          territoryBorder: '#fbbf24',
+          narration: 'Narrowing to twenty-one miles wide, the Strait of Hormuz channels roughly one-fifth of global petroleum trade as shifting littoral boundaries test naval transit.',
+          metricLabel: 'DAILY CRUDE SHARE',
+          metricValue: 21,
+          metricSuffix: '%',
+          widthLabel: 'MIN CHANNEL WIDTH',
+          widthValue: 34,
+          widthSuffix: ' KM'
+        },
+        {
+          id: 2,
+          code: 'Scene 02',
+          name: 'Bab el-Mandeb & Red Sea',
+          duration: 12.6,
+          accent: '#2dd4bf',
+          secondary: '#fb7185',
+          territoryColor: 'rgba(251, 113, 133, 0.22)',
+          territoryBorder: '#fda4af',
+          narration: 'At the southern gateway of the Red Sea, Bab el-Mandeb links Indian Ocean lanes toward Suez while coastal security shifts reroute tankers around southern Africa.',
+          metricLabel: 'REROUTE DETOUR',
+          metricValue: 6400,
+          metricSuffix: ' KM',
+          widthLabel: 'CHOKEPOINT SPAN',
+          widthValue: 29,
+          widthSuffix: ' KM'
+        },
+        {
+          id: 3,
+          code: 'Scene 03',
+          name: 'Malacca & South China Sea',
+          duration: 13.0,
+          accent: '#60a5fa',
+          secondary: '#a78bfa',
+          territoryColor: 'rgba(167, 139, 250, 0.24)',
+          territoryBorder: '#c4b5fd',
+          narration: 'Between Sumatra and the Malay Peninsula, Malacca funnels Pacific and Indian commerce as overlapping island claims expand artificial maritime zones.',
+          metricLabel: 'MARITIME TRADE FLOW',
+          metricValue: 38,
+          metricSuffix: '%',
+          widthLabel: 'PHILLIPS CHANNEL',
+          widthValue: 2.8,
+          widthSuffix: ' KM',
+          decimals: 1
+        },
+        {
+          id: 4,
+          code: 'Scene 04',
+          name: 'Arctic & Suez Shifts',
+          duration: 12.8,
+          accent: '#34d399',
+          secondary: '#38bdf8',
+          territoryColor: 'rgba(52, 211, 153, 0.22)',
+          territoryBorder: '#6ee7b7',
+          narration: 'Receding polar ice opens seasonal Northern Sea passages while canal expansions and continental shelf claims redraw strategic maritime corridors.',
+          metricLabel: 'ASIA-EUROPE SHORTCUT',
+          metricValue: 40,
+          metricSuffix: '%',
+          widthLabel: 'SUEZ TRANSIT SHARE',
+          widthValue: 12,
+          widthSuffix: '%'
+        }
+      ];
+
+      const TOTAL_DURATION = SCENES.reduce((acc, s) => acc + s.duration, 0);
+
+      // =========================================================================
+      // 2. EASING & MOTION TAXONOMY FUNCTIONS
+      // =========================================================================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      // Ease-in-out S-curve
+      function easeInOutSCurve(t) {
+        const c = clamp(t, 0, 1);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      }
+
+      function easeOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - c, 3);
+      }
+
+      // Underdamped spring bounce
+      function springBounce(t, damping = 0.56, frequency = 11.5) {
+        const c = clamp(t, 0, 1);
+        if (c === 0) return 0;
+        if (c === 1) return 1;
+        const decay = Math.exp(-damping * c * 6.5);
+        return 1 - decay * Math.cos(frequency * c);
+      }
+
+      // Connector pulse wave (0..1 oscillating along a progress factor)
+      function pulseWave(phase, count = 3) {
+        return 0.5 + 0.5 * Math.sin(phase * Math.PI * 2 * count);
+      }
+
+      // =========================================================================
+      // 3. STRICT ENGLISH FEMALE TEXT-TO-SPEECH ENGINE (NO AUDIO/SFX/MUSIC)
+      // =========================================================================
+      const SpeechEngine = {
+        voices: [],
+        selectedVoice: null,
+        unlocked: false,
+        isPlaying: true,
+        currentUtterance: null,
+        activeSceneIndex: -1,
+        spokenWordIndex: -1,
+        words: [],
+        keepAliveTimer: null,
+        needsGestureCue: false,
+
+        init() {
+          if (!('speechSynthesis' in window)) {
+            this.needsGestureCue = false;
+            return;
+          }
+          this.refreshVoices();
+          window.speechSynthesis.onvoiceschanged = () => {
+            this.refreshVoices();
+          };
+          // Keep-alive resume interval every 10s to prevent sandboxed speech stalls
+          this.keepAliveTimer = window.setInterval(() => {
+            try {
+              if (
+                window.speechSynthesis &&
+                this.isPlaying &&
+                this.unlocked &&
+                window.speechSynthesis.paused
+              ) {
+                window.speechSynthesis.resume();
+              }
+            } catch (err) {
+              // Ignore sandbox resume errors safely
+            }
+          }, 10000);
+        },
+
+        isEnglishVoice(voice) {
+          const lang = (voice.lang || '').toLowerCase();
+          return lang === 'en' || lang.startsWith('en-');
+        },
+
+        isExcludedMaleVoice(voice) {
+          const name = (voice.name || '').toLowerCase();
+          const maleMarkers = [
+            'male', 'man', 'daniel', 'arthur', 'george', 'oliver', 'james',
+            'david', 'mark', 'guy', 'ryan', 'christopher', 'eric', 'brian',
+            'aaron', 'alex', 'fred', 'ralph', 'jorge', 'diego', 'thomas',
+            'lee', 'rishi', 'prabhat', 'luca', 'henrik', 'hans', 'pierre'
+          ];
+          return maleMarkers.some(marker => new RegExp(`\\b${marker}\\b`, 'i').test(name));
+        },
+
+        scoreFemaleEnglishVoice(voice) {
+          const name = (voice.name || '').toLowerCase();
+          let score = 0;
+
+          if (/^en[-_](us|gb|au|ca|ie|nz)$/i.test(voice.lang || '')) {
+            score += 20;
+          } else if ((voice.lang || '').toLowerCase().startsWith('en')) {
+            score += 10;
+          }
+
+          const strongFemaleKeywords = [
+            'female', 'woman', 'aria', 'samantha', 'victoria', 'karen', 'moira',
+            'fiona', 'tessa', 'siri', 'zira', 'hazel', 'susan', 'jenny',
+            'libby', 'sonia', 'natasha', 'clara', 'emma', 'olivia', 'ava',
+            'allison', 'serena', 'google us english', 'google uk english female'
+          ];
+          for (const kw of strongFemaleKeywords) {
+            if (name.includes(kw)) score += 25;
+          }
+
+          if (name.includes('natural') || name.includes('online')) {
+            score += 12;
+          }
+
+          if (this.isExcludedMaleVoice(voice)) {
+            score -= 200;
+          }
+
+          return score;
+        },
+
+        refreshVoices() {
+          try {
+            const allVoices = window.speechSynthesis.getVoices() || [];
+            const englishOnly = allVoices.filter(v => this.isEnglishVoice(v) && !this.isExcludedMaleVoice(v));
+            this.voices = englishOnly;
+
+            if (englishOnly.length > 0) {
+              englishOnly.sort((a, b) => this.scoreFemaleEnglishVoice(b) - this.scoreFemaleEnglishVoice(a));
+              this.selectedVoice = englishOnly[0];
+            } else {
+              // Fallback filter strictly to English voices even if name heuristics are ambiguous
+              const anyEnglish = allVoices.filter(v => this.isEnglishVoice(v));
+              this.selectedVoice = anyEnglish[0] || null;
+            }
+          } catch (err) {
+            this.selectedVoice = null;
+          }
+        },
+
+        setSubtitleText(text) {
+          this.words = text.trim().split(/\s+/).filter(Boolean);
+          this.spokenWordIndex = -1;
+        },
+
+        unlockAndSpeakScene(sceneIndex, forceRestart = false) {
+          this.unlocked = true;
+          this.needsGestureCue = false;
+          updateVoicePill();
+
+          if (!('speechSynthesis' in window) || !this.isPlaying) return;
+
+          const scene = SCENES[sceneIndex];
+          if (!scene) return;
+
+          if (!forceRestart && this.activeSceneIndex === sceneIndex && window.speechSynthesis.speaking) {
+            if (window.speechSynthesis.paused) {
+              try { window.speechSynthesis.resume(); } catch (e) {}
+            }
+            return;
+          }
+
+          this.activeSceneIndex = sceneIndex;
+          this.setSubtitleText(scene.narration);
+
+          try {
+            window.speechSynthesis.cancel();
+          } catch (e) {}
+
+          this.refreshVoices();
+
+          const utterance = new SpeechSynthesisUtterance(scene.narration);
+          utterance.lang = (this.selectedVoice && this.selectedVoice.lang) ? this.selectedVoice.lang : 'en-US';
+          if (this.selectedVoice) {
+            utterance.voice = this.selectedVoice;
+          }
+          // Slightly elevated pitch and steady rate for crisp, natural female narration
+          utterance.rate = 0.98;
+          utterance.pitch = 1.08;
+          utterance.volume = 1.0;
+
+          // Retain utterance in global array to prevent garbage collection mid-speech
+          if (!Array.isArray(window.__activeUtterances)) {
+            window.__activeUtterances = [];
+          }
+          window.__activeUtterances.push(utterance);
+          if (window.__activeUtterances.length > 12) {
+            window.__activeUtterances.shift();
+          }
+
+          utterance.onboundary = (event) => {
+            if (event.name === 'word' || typeof event.charIndex === 'number') {
+              const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+              const prefix = scene.narration.slice(0, charIdx + 1);
+              const count = prefix.trim().split(/\s+/).filter(Boolean).length;
+              this.spokenWordIndex = clamp(count - 1, 0, Math.max(0, this.words.length - 1));
+            }
+          };
+
+          utterance.onend = () => {
+            this.spokenWordIndex = this.words.length - 1;
+          };
+
+          utterance.onerror = (event) => {
+            if (event && event.error === 'not-allowed') {
+              this.needsGestureCue = true;
+              updateVoicePill();
+            }
+          };
+
+          this.currentUtterance = utterance;
+
+          try {
+            window.speechSynthesis.speak(utterance);
+          } catch (err) {
+            this.needsGestureCue = true;
+            updateVoicePill();
+          }
+        },
+
+        togglePlayPause() {
+          this.unlocked = true;
+          this.needsGestureCue = false;
+
+          if (!this.isPlaying) {
+            this.isPlaying = true;
+            updateVoicePill();
+            if ('speechSynthesis' in window) {
+              try {
+                if (window.speechSynthesis.paused) {
+                  window.speechSynthesis.resume();
+                } else {
+                  this.unlockAndSpeakScene(getCurrentSceneIndex(), true);
+                }
+              } catch (e) {
+                this.unlockAndSpeakScene(getCurrentSceneIndex(), true);
+              }
+            }
+          } else {
+            this.isPlaying = false;
+            updateVoicePill();
+            if ('speechSynthesis' in window) {
+              try {
+                window.speechSynthesis.cancel();
+              } catch (e) {}
+            }
+          }
+        }
+      };
+
+      // =========================================================================
+      // 4. VIEWPORT SCALING & CANVAS SETUP
+      // =========================================================================
+      const viewportEl = document.getElementById('reel-viewport');
+      const stageFrameEl = document.getElementById('stage-frame');
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+      const voicePillEl = document.getElementById('voice-pill');
+
+      function updateVoicePill() {
+        if (!voicePillEl) return;
+        if (SpeechEngine.needsGestureCue) {
+          voicePillEl.classList.add('visible');
+        } else {
+          voicePillEl.classList.remove('visible');
+        }
+      }
+
+      function resizeStage() {
+        const vw = window.innerWidth || document.documentElement.clientWidth || STAGE_W;
+        const vh = window.innerHeight || document.documentElement.clientHeight || STAGE_H;
+        const pad = vw < 640 ? 10 : 28;
+        const scale = Math.min((vw - pad * 2) / STAGE_W, (vh - pad * 2) / STAGE_H);
+        const safeScale = Math.max(0.12, scale);
+
+        stageFrameEl.style.transform = `scale(${safeScale})`;
+
+        const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+        canvas.width = STAGE_W * dpr;
+        canvas.height = STAGE_H * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      // =========================================================================
+      // 5. TIMELINE STATE
+      // =========================================================================
+      let elapsedTime = 0;
+      let lastFrameTimestamp = null;
+      let initialSceneSpoken = false;
+
+      function getTimelineInfo() {
+        const loopedTime = elapsedTime % TOTAL_DURATION;
+        let accum = 0;
+        for (let i = 0; i < SCENES.length; i++) {
+          const dur = SCENES[i].duration;
+          if (loopedTime < accum + dur || i === SCENES.length - 1) {
+            const localTime = loopedTime - accum;
+            const localProgress = clamp(localTime / dur, 0, 1);
+            return {
+              sceneIndex: i,
+              scene: SCENES[i],
+              localTime,
+              localProgress,
+              globalProgress: loopedTime / TOTAL_DURATION
+            };
+          }
+          accum += dur;
+        }
+        return {
+          sceneIndex: 0,
+          scene: SCENES[0],
+          localTime: 0,
+          localProgress: 0,
+          globalProgress: 0
+        };
+      }
+
+      function getCurrentSceneIndex() {
+        return getTimelineInfo().sceneIndex;
+      }
+
+      // =========================================================================
+      // 6. DRAWING PRIMITIVES: TOP BAR, HEADERS & KARAOKE SUBTITLES
+      // =========================================================================
+      function drawTopProgressBar(globalProgress, accentColor) {
+        const barW = STAGE_W * clamp(globalProgress, 0, 1);
+        ctx.save();
+        ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+        ctx.fillRect(0, 0, STAGE_W, LAYOUT.progressBarHeight);
+
+        const grad = ctx.createLinearGradient(0, 0, STAGE_W, 0);
+        grad.addColorStop(0, '#38bdf8');
+        grad.addColorStop(0.55, accentColor);
+        grad.addColorStop(1, '#f8fafc');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, barW, LAYOUT.progressBarHeight);
+        ctx.restore();
+      }
+
+      function drawHeaderBlock(scene, localProgress) {
+        const enterT = springBounce(clamp(localProgress / 0.14, 0, 1), 0.6, 10);
+        const slideOffset = (1 - enterT) * -22;
+
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+
+        // Topic header: y: 52..98px, x: 96..984px
+        ctx.globalAlpha = clamp(localProgress / 0.1, 0, 1);
+        ctx.font = '800 25px "Inter", sans-serif';
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText(TOPIC_TITLE, LAYOUT.headerLeftX, 82 + slideOffset * 0.6);
+
+        // Scene number and name on next line: y: 106..146px, x: 96..984px
+        const sceneTitle = `${scene.code} · ${scene.name}`;
+        ctx.font = '800 34px "Inter", sans-serif';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(sceneTitle, LAYOUT.headerLeftX, 138 + slideOffset);
+
+        // Subtle accent underline segment under scene line
+        const lineW = Math.min(220, ctx.measureText(sceneTitle).width) * easeOutCubic(clamp(localProgress / 0.25, 0, 1));
+        ctx.fillStyle = scene.accent;
+        ctx.fillRect(LAYOUT.headerLeftX, 145, lineW, 3);
+
+        ctx.restore();
+      }
+
+      // Big-font 2-line-max kinetic karaoke subtitles (y: 215..415px, x: 96..984px)
+      function wrapTwoLines(words, maxWidth, fontSpec) {
+        ctx.save();
+        ctx.font = fontSpec;
+        const lines = [];
+        let currentLine = [];
+
+        for (let i = 0; i < words.length; i++) {
+          const word = words[i];
+          const testLine = [...currentLine, word];
+          const testText = testLine.map(w => w.text).join(' ');
+          if (ctx.measureText(testText).width <= maxWidth || currentLine.length === 0) {
+            currentLine.push(word);
+          } else {
+            lines.push(currentLine);
+            currentLine = [word];
+            if (lines.length === 2) {
+              break;
+            }
+          }
+        }
+
+        if (lines.length < 2 && currentLine.length > 0) {
+          lines.push(currentLine);
+        } else if (lines.length === 2 && currentLine.length > 0) {
+          // Merge overflow words onto line 2 so subtitle stays strictly 2 lines max
+          lines[1] = lines[1].concat(currentLine);
+        }
+        ctx.restore();
+        return lines;
+      }
+
+      function drawKaraokeSubtitles(scene, localTime, localProgress) {
+        const rawWords = scene.narration.split(/\s+/).filter(Boolean);
+        const totalWords = rawWords.length;
+
+        // Determine active word index either from speechSynthesis boundary or smooth fallback pacing
+        let activeIdx = SpeechEngine.spokenWordIndex;
+        if (activeIdx < 0 || !SpeechEngine.unlocked) {
+          const spokenWindowEnd = scene.duration * 0.86;
+          const ratio = clamp(localTime / spokenWindowEnd, 0, 1);
+          activeIdx = Math.min(totalWords - 1, Math.floor(ratio * totalWords));
+        }
+
+        // Sliding window of words so 2 lines remain crisp and readable
+        const windowSize = 11;
+        const startIdx = clamp(activeIdx - 4, 0, Math.max(0, totalWords - windowSize));
+        const sliced = rawWords.slice(startIdx, startIdx + windowSize).map((text, offset) => ({
+          text,
+          globalIndex: startIdx + offset
+        }));
+
+        const fontSpec = '800 44px "Inter", sans-serif';
+        const maxW = LAYOUT.headerRightX - LAYOUT.headerLeftX;
+        const lines = wrapTwoLines(sliced, maxW, fontSpec);
+
+        const enterAlpha = clamp(localProgress / 0.12, 0, 1);
+        const lineHeight = 64;
+        const startY = lines.length === 1 ? 302 : 272;
+
+        ctx.save();
+        ctx.globalAlpha = enterAlpha;
+        ctx.font = fontSpec;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+
+        const spaceWidth = ctx.measureText(' ').width;
+
+        lines.forEach((lineWords, lineIdx) => {
+          const y = startY + lineIdx * lineHeight;
+          const totalLineWidth = lineWords.reduce((acc, w, idx) => {
+            return acc + ctx.measureText(w.text).width + (idx > 0 ? spaceWidth : 0);
+          }, 0);
+
+          // Left-aligned within safe x: 96..984px container
+          let cursorX = LAYOUT.headerLeftX;
+          const extraSpread = lineWords.length > 1 ? Math.max(0, (maxW - totalLineWidth) * 0.04) : 0;
+
+          lineWords.forEach((wordObj, wIdx) => {
+            const wordW = ctx.measureText(wordObj.text).width;
+            const isCurrent = wordObj.globalIndex === activeIdx;
+            const isPast = wordObj.globalIndex < activeIdx;
+
+            const bounceT = isCurrent ? springBounce(clamp((localTime * 8) % 1, 0, 1), 0.5, 12) : 0;
+            const yJitter = isCurrent ? -bounceT * 5 : 0;
+
+            if (isCurrent) {
+              // Highlight pill behind current spoken word
+              ctx.save();
+              ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+              ctx.strokeStyle = scene.accent;
+              ctx.lineWidth = 2;
+              const padX = 10;
+              const padY = 6;
+              roundRect(
+                ctx,
+                cursorX - padX,
+                y + yJitter - 26 - padY,
+                wordW + padX * 2,
+                52 + padY * 2,
+                14
+              );
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+
+              ctx.fillStyle = '#ffffff';
+            } else if (isPast) {
+              ctx.fillStyle = '#e2e8f0';
+            } else {
+              ctx.fillStyle = 'rgba(148, 163, 184, 0.68)';
+            }
+
+            // Subtle dark shadow for contrast over map backdrop
+            ctx.shadowColor = 'rgba(2, 6, 15, 0.85)';
+            ctx.shadowBlur = 12;
+            ctx.shadowOffsetY = 4;
+
+            ctx.fillText(wordObj.text, cursorX, y + yJitter);
+            ctx.shadowColor = 'transparent';
+
+            cursorX += wordW + spaceWidth + (wIdx < lineWords.length - 1 ? extraSpread : 0);
+          });
+        });
+
+        ctx.restore();
+      }
+
+      function roundRect(c, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        c.beginPath();
+        c.moveTo(x + radius, y);
+        c.arcTo(x + w, y, x + w, y + h, radius);
+        c.arcTo(x + w, y + h, x, y + h, radius);
+        c.arcTo(x, y + h, x, y, radius);
+        c.arcTo(x, y, x + w, y, radius);
+        c.closePath();
+      }
+
+      // =========================================================================
+      // 7. GEOPOLITICAL MAPS STAGE RENDERER (y: 495..1650px, x: 115..965px)
+      // =========================================================================
+      function drawLatLonGrid(cx, cy, w, h, tiltAngle, depthShiftX, depthShiftY, alpha) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(cx + depthShiftX, cy + depthShiftY);
+        ctx.scale(1, Math.cos(tiltAngle));
+
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.11)';
+        ctx.lineWidth = 1.5;
+
+        const cols = 10;
+        const rows = 10;
+        const left = -w * 0.46;
+        const top = -h * 0.46;
+        const spanW = w * 0.92;
+        const spanH = h * 0.92;
+
+        for (let c = 0; c <= cols; c++) {
+          const x = left + (spanW / cols) * c;
+          ctx.beginPath();
+          ctx.moveTo(x, top);
+          ctx.lineTo(x, top + spanH);
+          ctx.stroke();
+        }
+
+        for (let r = 0; r <= rows; r++) {
+          const y = top + (spanH / rows) * r;
+          ctx.beginPath();
+          ctx.moveTo(left, y);
+          ctx.lineTo(left + spanW, y);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      // Trace a normalized path array [[nx, ny], ...] inside a map plate bounding box
+      function traceNormalizedPolygon(points, ox, oy, pw, ph, closed = true) {
+        if (!points.length) return;
+        ctx.beginPath();
+        points.forEach(([nx, ny], idx) => {
+          const px = ox + nx * pw;
+          const py = oy + ny * ph;
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        if (closed) ctx.closePath();
+      }
+
+      // Draw a partial vector path trim (drawProgress 0..1) along polyline waypoints
+      function traceTrimmedRoute(points, ox, oy, pw, ph, drawProgress) {
+        const t = clamp(drawProgress, 0, 1);
+        if (points.length < 2 || t <= 0) return [];
+
+        const worldPts = points.map(([nx, ny]) => ({
+          x: ox + nx * pw,
+          y: oy + ny * ph
+        }));
+
+        const segLengths = [];
+        let totalLen = 0;
+        for (let i = 0; i < worldPts.length - 1; i++) {
+          const dx = worldPts[i + 1].x - worldPts[i].x;
+          const dy = worldPts[i + 1].y - worldPts[i].y;
+          const len = Math.hypot(dx, dy);
+          segLengths.push(len);
+          totalLen += len;
+        }
+
+        const targetLen = totalLen * t;
+        let acc = 0;
+        const sampled = [worldPts[0]];
+
+        ctx.beginPath();
+        ctx.moveTo(worldPts[0].x, worldPts[0].y);
+
+        for (let i = 0; i < segLengths.length; i++) {
+          const segLen = segLengths[i];
+          const p0 = worldPts[i];
+          const p1 = worldPts[i + 1];
+
+          if (acc + segLen <= targetLen) {
+            ctx.lineTo(p1.x, p1.y);
+            sampled.push(p1);
+            acc += segLen;
+          } else {
+            const rem = Math.max(0, targetLen - acc);
+            const ratio = segLen > 0 ? rem / segLen : 0;
+            const partialPt = {
+              x: p0.x + (p1.x - p0.x) * ratio,
+              y: p0.y + (p1.y - p0.y) * ratio
+            };
+            ctx.lineTo(partialPt.x, partialPt.y);
+            sampled.push(partialPt);
+            break;
+          }
+        }
+
+        return sampled;
+      }
+
+      // Scene-specific geopolitical map geometries (normalized 0..1 coordinates inside plate)
+      function getSceneGeometries(sceneIndex) {
+        if (sceneIndex === 0) {
+          // Scene 01: Strait of Hormuz (Northern landmass, Arabian peninsula south, narrowing strait, shipping lane)
+          return {
+            northLand: [
+              [0.06, 0.14], [0.34, 0.10], [0.58, 0.18], [0.76, 0.34],
+              [0.92, 0.44], [0.92, 0.56], [0.70, 0.53], [0.54, 0.45],
+              [0.32, 0.36], [0.06, 0.34]
+            ],
+            southLand: [
+              [0.06, 0.68], [0.34, 0.64], [0.55, 0.58], [0.68, 0.64],
+              [0.84, 0.78], [0.92, 0.90], [0.06, 0.90]
+            ],
+            // Shifted territorial / maritime exclusion zone polygon
+            shiftedZone: [
+              [0.44, 0.43], [0.68, 0.48], [0.73, 0.62], [0.52, 0.59], [0.43, 0.52]
+            ],
+            primaryRoute: [
+              [0.14, 0.52], [0.36, 0.50], [0.55, 0.51], [0.73, 0.56], [0.90, 0.68]
+            ],
+            secondaryRoute: [
+              [0.16, 0.46], [0.38, 0.44], [0.54, 0.48], [0.76, 0.62], [0.89, 0.76]
+            ],
+            chokepointPin: [0.56, 0.51],
+            calloutA: { label: 'MUSANDAM / HORMUZ', pos: [0.56, 0.51], anchor: [0.72, 0.24] },
+            calloutB: { label: 'TERRITORIAL LIMIT +12NM', pos: [0.58, 0.56], anchor: [0.28, 0.81] }
+          };
+        }
+
+        if (sceneIndex === 1) {
+          // Scene 02: Bab el-Mandeb & Red Sea (African coast west, Arabian coast east, narrow strait, reroute around cape)
+          return {
+            northLand: [
+              [0.08, 0.10], [0.42, 0.10], [0.45, 0.34], [0.49, 0.48],
+              [0.35, 0.52], [0.08, 0.48]
+            ],
+            southLand: [
+              [0.56, 0.10], [0.92, 0.10], [0.92, 0.52], [0.64, 0.50],
+              [0.55, 0.44], [0.53, 0.26]
+            ],
+            shiftedZone: [
+              [0.42, 0.43], [0.62, 0.44], [0.66, 0.64], [0.45, 0.66]
+            ],
+            primaryRoute: [
+              [0.24, 0.15], [0.44, 0.32], [0.51, 0.48], [0.64, 0.68], [0.82, 0.86]
+            ],
+            secondaryRoute: [
+              [0.51, 0.48], [0.28, 0.68], [0.34, 0.85], [0.84, 0.88]
+            ],
+            chokepointPin: [0.51, 0.48],
+            calloutA: { label: 'BAB EL-MANDEB GATE', pos: [0.51, 0.48], anchor: [0.70, 0.22] },
+            calloutB: { label: 'CAPE DIVERSION CORRIDOR', pos: [0.31, 0.76], anchor: [0.26, 0.86] }
+          };
+        }
+
+        if (sceneIndex === 2) {
+          // Scene 03: Malacca & South China Sea (Malay peninsula upper-left, Sumatra lower-left, archipelagic shelf right)
+          return {
+            northLand: [
+              [0.08, 0.12], [0.44, 0.16], [0.52, 0.36], [0.34, 0.42], [0.08, 0.32]
+            ],
+            southLand: [
+              [0.08, 0.54], [0.32, 0.48], [0.54, 0.68], [0.72, 0.88], [0.08, 0.88]
+            ],
+            shiftedZone: [
+              [0.54, 0.22], [0.88, 0.20], [0.90, 0.62], [0.62, 0.58]
+            ],
+            primaryRoute: [
+              [0.14, 0.42], [0.38, 0.45], [0.56, 0.49], [0.76, 0.36], [0.88, 0.26]
+            ],
+            secondaryRoute: [
+              [0.56, 0.49], [0.72, 0.64], [0.86, 0.76]
+            ],
+            chokepointPin: [0.46, 0.45],
+            calloutA: { label: 'MALACCA STRAIT AXIS', pos: [0.46, 0.45], anchor: [0.26, 0.22] },
+            calloutB: { label: 'EXPANDED MARITIME CLAIM', pos: [0.74, 0.38], anchor: [0.72, 0.78] }
+          };
+        }
+
+        // Scene 04: Arctic & Suez Shifts (Polar shelf crown top, Eurasian/canal corridor mid-bottom)
+        return {
+          northLand: [
+            [0.10, 0.12], [0.90, 0.12], [0.84, 0.32], [0.64, 0.36],
+            [0.50, 0.28], [0.34, 0.36], [0.16, 0.30]
+          ],
+          southLand: [
+            [0.12, 0.68], [0.44, 0.64], [0.50, 0.54], [0.56, 0.64],
+            [0.88, 0.68], [0.88, 0.88], [0.12, 0.88]
+          ],
+          shiftedZone: [
+            [0.24, 0.22], [0.76, 0.22], [0.70, 0.44], [0.30, 0.44]
+          ],
+          primaryRoute: [
+            [0.14, 0.25], [0.38, 0.27], [0.62, 0.27], [0.86, 0.24]
+          ],
+          secondaryRoute: [
+            [0.18, 0.78], [0.50, 0.55], [0.82, 0.78]
+          ],
+          chokepointPin: [0.50, 0.55],
+          calloutA: { label: 'NORTHERN SEA ICE RETREAT', pos: [0.50, 0.27], anchor: [0.50, 0.16] },
+          calloutB: { label: 'SUEZ & SHELF REALIGNMENT', pos: [0.50, 0.55], anchor: [0.50, 0.84] }
+        };
+      }
+
+      function drawGeopoliticalStage(sceneIndex, scene, localTime, localProgress) {
+        const geom = getSceneGeometries(sceneIndex);
+
+        // Stage container bounds: y: 495..1650px, x: 115..965px
+        const stageCenterX = LAYOUT.stageLeftX + LAYOUT.stageWidth / 2; // 540
+        const stageCenterY = LAYOUT.stageTopY + LAYOUT.stageHeight / 2; // 1072.5
+
+        // Motion techniques:
+        // 1. Ease-in-out S-curve & underdamped spring bounce entrance
+        const entryRaw = clamp(localProgress / 0.2, 0, 1);
+        const sCurve = easeInOutSCurve(entryRaw);
+        const springEntry = springBounce(entryRaw, 0.54, 10.5);
+
+        // 2. Parallax depth-sweep across layers
+        const sweepPhase = Math.sin(localTime * 0.45);
+        const bgParallaxX = sweepPhase * -18;
+        const bgParallaxY = Math.cos(localTime * 0.35) * -10;
+        const midParallaxX = sweepPhase * 12;
+        const midParallaxY = Math.sin(localTime * 0.5) * 8;
+        const fgParallaxX = sweepPhase * 22;
+        const fgParallaxY = Math.cos(localTime * 0.55) * 12;
+
+        // 3. Glow intensity swell
+        const glowPulse = 0.5 + 0.5 * Math.sin(localTime * 2.8);
+
+        ctx.save();
+        // Clip strictly to the main stage zone (y: 495..1650px, x: 115..965px)
+        roundRect(ctx, LAYOUT.stageLeftX, LAYOUT.stageTopY, LAYOUT.stageWidth, LAYOUT.stageHeight, 36);
+        ctx.clip();
+
+        // Deep ocean base gradient inside stage
+        const oceanGrad = ctx.createLinearGradient(
+          LAYOUT.stageLeftX,
+          LAYOUT.stageTopY,
+          LAYOUT.stageRightX,
+          LAYOUT.stageBottomY
+        );
+        oceanGrad.addColorStop(0, '#09162b');
+        oceanGrad.addColorStop(0.5, '#0c203d');
+        oceanGrad.addColorStop(1, '#071224');
+        ctx.fillStyle = oceanGrad;
+        ctx.fillRect(LAYOUT.stageLeftX, LAYOUT.stageTopY, LAYOUT.stageWidth, LAYOUT.stageHeight);
+
+        // 3D perspective tilted grid plate
+        drawLatLonGrid(
+          stageCenterX,
+          stageCenterY - 40,
+          LAYOUT.stageWidth * 1.15,
+          LAYOUT.stageHeight * 0.72,
+          0.42,
+          bgParallaxX,
+          bgParallaxY,
+          0.85 * sCurve
+        );
+
+        // Map plate geometry dimensions inside upper/middle stage
+        const plateW = 730;
+        const plateH = 680;
+        const plateX = stageCenterX - plateW / 2 + midParallaxX + (1 - springEntry) * 44;
+        const plateY = LAYOUT.stageTopY + 56 + midParallaxY + (1 - springEntry) * 32;
+
+        // 3D extruded base plate thickness (gives layered geopolitical map depth)
+        const extrusionDepth = 24;
+        ctx.save();
+        ctx.globalAlpha = 0.72 * sCurve;
+        roundRect(ctx, plateX, plateY + extrusionDepth, plateW, plateH, 28);
+        ctx.fillStyle = '#040a14';
+        ctx.fill();
+        ctx.restore();
+
+        // Main map plate surface
+        ctx.save();
+        ctx.globalAlpha = 0.95 * sCurve;
+        roundRect(ctx, plateX, plateY, plateW, plateH, 28);
+        const plateGrad = ctx.createLinearGradient(plateX, plateY, plateX + plateW, plateY + plateH);
+        plateGrad.addColorStop(0, 'rgba(15, 34, 62, 0.92)');
+        plateGrad.addColorStop(1, 'rgba(9, 21, 41, 0.95)');
+        ctx.fillStyle = plateGrad;
+        ctx.fill();
+
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.25)';
+        ctx.stroke();
+        ctx.restore();
+
+        // Clip map features cleanly inside plate bounds
+        ctx.save();
+        roundRect(ctx, plateX, plateY, plateW, plateH, 28);
+        ctx.clip();
+
+        // Landmass polygons (north & south)
+        const landGrad = ctx.createLinearGradient(plateX, plateY, plateX + plateW, plateY + plateH);
+        landGrad.addColorStop(0, '#1e293b');
+        landGrad.addColorStop(1, '#0f172a');
+
+        ctx.save();
+        ctx.globalAlpha = sCurve;
+        traceNormalizedPolygon(geom.northLand, plateX, plateY, plateW, plateH, true);
+        ctx.fillStyle = landGrad;
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.stroke();
+
+        traceNormalizedPolygon(geom.southLand, plateX, plateY, plateW, plateH, true);
+        ctx.fillStyle = landGrad;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Territorial shift zone (animates outward expansion & animated border pulse)
+        const shiftProgress = easeInOutSCurve(clamp((localProgress - 0.14) / 0.45, 0, 1));
+        if (shiftProgress > 0.01) {
+          ctx.save();
+          const zoneAlpha = shiftProgress * (0.68 + glowPulse * 0.28);
+          ctx.globalAlpha = zoneAlpha;
+
+          // Slightly expand polygon from centroid to visualize territorial shift
+          const centroid = geom.shiftedZone.reduce(
+            (acc, [x, y]) => ({ x: acc.x + x / geom.shiftedZone.length, y: acc.y + y / geom.shiftedZone.length }),
+            { x: 0, y: 0 }
+          );
+          const scaleFactor = 0.84 + shiftProgress * 0.18 + glowPulse * 0.02;
+          const shiftedPts = geom.shiftedZone.map(([nx, ny]) => [
+            centroid.x + (nx - centroid.x) * scaleFactor,
+            centroid.y + (ny - centroid.y) * scaleFactor
+          ]);
+
+          traceNormalizedPolygon(shiftedPts, plateX, plateY, plateW, plateH, true);
+          ctx.fillStyle = scene.territoryColor;
+          ctx.fill();
+
+          // Animated dashed border marching along territorial shift boundary
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = scene.territoryBorder;
+          ctx.setLineDash([14, 10]);
+          ctx.lineDashOffset = -localTime * 36;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Vector path trim draw for primary shipping route
+        const primaryTrim = easeInOutSCurve(clamp((localProgress - 0.08) / 0.55, 0, 1));
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.shadowColor = scene.accent;
+        ctx.shadowBlur = 14 + glowPulse * 14;
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = scene.accent;
+        const sampledPrimary = traceTrimmedRoute(geom.primaryRoute, plateX, plateY, plateW, plateH, primaryTrim);
+        ctx.stroke();
+        ctx.restore();
+
+        // Vector path trim draw for secondary / diversion / shelf route
+        const secondaryTrim = easeInOutSCurve(clamp((localProgress - 0.26) / 0.55, 0, 1));
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 4.5;
+        ctx.strokeStyle = scene.secondary;
+        ctx.setLineDash([12, 10]);
+        ctx.lineDashOffset = -localTime * 48;
+        const sampledSecondary = traceTrimmedRoute(geom.secondaryRoute, plateX, plateY, plateW, plateH, secondaryTrim);
+        ctx.stroke();
+        ctx.restore();
+
+        // Connector pulse wave nodes traveling along primary shipping route
+        if (sampledPrimary.length >= 2 && primaryTrim > 0.15) {
+          const wave = pulseWave(localTime * 0.45, 2);
+          for (let i = 0; i < 3; i++) {
+            const pRatio = clamp(((localTime * 0.34 + i * 0.33) % 1) * primaryTrim, 0, primaryTrim);
+            const ptIndex = Math.min(
+              geom.primaryRoute.length - 2,
+              Math.floor(pRatio * (geom.primaryRoute.length - 1))
+            );
+            const subT = clamp(pRatio * (geom.primaryRoute.length - 1) - ptIndex, 0, 1);
+            const a = geom.primaryRoute[ptIndex];
+            const b = geom.primaryRoute[ptIndex + 1];
+            const vx = plateX + lerp(a[0], b[0], subT) * plateW;
+            const vy = plateY + lerp(a[1], b[1], subT) * plateH;
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(vx, vy, 8 + wave * 4, 0, Math.PI * 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = scene.accent;
+            ctx.shadowBlur = 16;
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        // Chokepoint beacon pulse ring
+        const pinX = plateX + geom.chokepointPin[0] * plateW + fgParallaxX * 0.35;
+        const pinY = plateY + geom.chokepointPin[1] * plateH + fgParallaxY * 0.35;
+        const ringExpand = (localTime * 0.85) % 1;
+
+        ctx.save();
+        ctx.globalAlpha = (1 - ringExpand) * 0.85 * sCurve;
+        ctx.beginPath();
+        ctx.arc(pinX, pinY, 14 + ringExpand * 46, 0, Math.PI * 2);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = scene.accent;
+        ctx.stroke();
+
+        ctx.globalAlpha = sCurve;
+        ctx.beginPath();
+        ctx.arc(pinX, pinY, 10, 0, Math.PI * 2);
+        ctx.fillStyle = scene.accent;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(pinX, pinY, 4.5, 0, Math.PI * 2);
+        ctx.fillStyle = '#070d1b';
+        ctx.fill();
+        ctx.restore();
+
+        // Callout tags inside map plate
+        drawMapCallout(geom.calloutA, plateX, plateY, plateW, plateH, scene.accent, clamp((localProgress - 0.18) / 0.25, 0, 1));
+        drawMapCallout(geom.calloutB, plateX, plateY, plateW, plateH, scene.secondary, clamp((localProgress - 0.34) / 0.25, 0, 1));
+
+        ctx.restore(); // end plate clip
+
+        // =====================================================================
+        // LOWER STAGE TELEMETRY CARDS (y: ~1270..1620px, well inside 495..1650px)
+        // =====================================================================
+        const cardY = LAYOUT.stageTopY + 785; // 1280px
+        const cardH = 315;
+        const cardGap = 26;
+        const cardW = (LAYOUT.stageWidth - 64 - cardGap) / 2;
+        const leftCardX = LAYOUT.stageLeftX + 32 + fgParallaxX * 0.4;
+        const rightCardX = leftCardX + cardW + cardGap;
+
+        const cardSpring = springBounce(clamp((localProgress - 0.22) / 0.32, 0, 1), 0.58, 10.5);
+        const cardYOffset = (1 - cardSpring) * 38 + fgParallaxY * 0.4;
+
+        // Counter roll progress
+        const counterT = easeOutCubic(clamp((localProgress - 0.25) / 0.5, 0, 1));
+        const decimals = scene.decimals || 0;
+        const currentMetricVal = (scene.metricValue * counterT).toFixed(decimals);
+        const currentWidthVal = (scene.widthValue * counterT).toFixed(0);
+
+        // Left Card: Primary Trade / Shift Metric
+        drawTelemetryCard(
+          leftCardX,
+          cardY + cardYOffset,
+          cardW,
+          cardH,
+          scene.metricLabel,
+          `${currentMetricVal}${scene.metricSuffix}`,
+          scene.accent,
+          sCurve,
+          glowPulse
+        );
+
+        // Right Card: Chokepoint / Corridor Span
+        drawTelemetryCard(
+          rightCardX,
+          cardY + cardYOffset,
+          cardW,
+          cardH,
+          scene.widthLabel,
+          `${currentWidthVal}${scene.widthSuffix}`,
+          scene.secondary,
+          sCurve,
+          glowPulse
+        );
+
+        ctx.restore(); // end main stage clip
+      }
+
+      function drawMapCallout(callout, ox, oy, pw, ph, accentColor, visibility) {
+        const t = easeOutCubic(clamp(visibility, 0, 1));
+        if (t <= 0.01) return;
+
+        const px = ox + callout.pos[0] * pw;
+        const py = oy + callout.pos[1] * ph;
+        const ax = ox + callout.anchor[0] * pw;
+        const ay = oy + callout.anchor[1] * ph;
+
+        ctx.save();
+        ctx.globalAlpha = t;
+
+        // Leader line
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(ax, ay);
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Badge pill
+        ctx.font = '700 20px "Inter", sans-serif';
+        const textW = ctx.measureText(callout.label).width;
+        const pillW = textW + 28;
+        const pillH = 40;
+        const pillX = clamp(ax - pillW / 2, ox + 16, ox + pw - pillW - 16);
+        const pillY = clamp(ay - pillH / 2, oy + 16, oy + ph - pillH - 16);
+
+        roundRect(ctx, pillX, pillY, pillW, pillH, 12);
+        ctx.fillStyle = 'rgba(7, 13, 27, 0.9)';
+        ctx.fill();
+        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = accentColor;
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(callout.label, pillX + pillW / 2, pillY + pillH / 2 + 1);
+
+        ctx.restore();
+      }
+
+      function drawTelemetryCard(x, y, w, h, label, valueText, accentColor, alpha, glowPulse) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        roundRect(ctx, x, y, w, h, 26);
+        const bgGrad = ctx.createLinearGradient(x, y, x, y + h);
+        bgGrad.addColorStop(0, 'rgba(15, 29, 54, 0.92)');
+        bgGrad.addColorStop(1, 'rgba(8, 16, 32, 0.95)');
+        ctx.fillStyle = bgGrad;
+        ctx.fill();
+
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = `rgba(148, 163, 184, ${0.22 + glowPulse * 0.16})`;
+        ctx.stroke();
+
+        // Top accent bar inside card
+        ctx.fillStyle = accentColor;
+        roundRect(ctx, x + 28, y + 26, 64, 6, 3);
+        ctx.fill();
+
+        // Label
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 22px "Inter", sans-serif';
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText(label, x + 28, y + 54);
+
+        // Counter roll value
+        ctx.font = '900 76px "Inter", sans-serif';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(valueText, x + 28, y + 104);
+
+        // Subtle status footer inside card
+        ctx.font = '600 20px "Inter", sans-serif';
+        ctx.fillStyle = accentColor;
+        ctx.fillText('ACTIVE ROUTE TELEMETRY', x + 28, y + h - 54);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. MAIN RENDER & ANIMATION LOOP
+      // =========================================================================
+      function renderFrame() {
+        const info = getTimelineInfo();
+
+        // Trigger speech narration when scene changes while playing & unlocked
+        if (SpeechEngine.isPlaying && SpeechEngine.unlocked && SpeechEngine.activeSceneIndex !== info.sceneIndex) {
+          SpeechEngine.unlockAndSpeakScene(info.sceneIndex, false);
+        }
+
+        // Clear full logical stage
+        ctx.save();
+        ctx.clearRect(0, 0, STAGE_W, STAGE_H);
+
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, STAGE_H);
+        bgGrad.addColorStop(0, '#060b16');
+        bgGrad.addColorStop(0.5, '#091224');
+        bgGrad.addColorStop(1, '#050912');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+
+        // Hairline top progress bar only (zero HUD clutter)
+        drawTopProgressBar(info.globalProgress, info.scene.accent);
+
+        // Top-left topic & scene header (y: 52..146px, x: 96..984px)
+        drawHeaderBlock(info.scene, info.localProgress);
+
+        // Vertical gap y: 146..215px before kinetic karaoke subtitles (y: 215..415px, x: 96..984px)
+        drawKaraokeSubtitles(info.scene, info.localTime, info.localProgress);
+
+        // Second vertical gap y: 415..495px before downward-shifted main stage (y: 495..1650px, x: 115..965px)
+        drawGeopoliticalStage(info.sceneIndex, info.scene, info.localTime, info.localProgress);
+
+        ctx.restore();
+      }
+
+      function tick(timestamp) {
+        if (lastFrameTimestamp === null) {
+          lastFrameTimestamp = timestamp;
+        }
+        const dt = Math.min(0.1, Math.max(0, (timestamp - lastFrameTimestamp) / 1000));
+        lastFrameTimestamp = timestamp;
+
+        if (SpeechEngine.isPlaying) {
+          elapsedTime += dt;
+        }
+
+        renderFrame();
+        window.requestAnimationFrame(tick);
+      }
+
+      // =========================================================================
+      // 9. FULL-CANVAS / VIEWPORT POINTER & KEYBOARD INTERACTION (ZERO <button>)
+      // =========================================================================
+      function handleUserGesture(event) {
+        if (event && event.type === 'keydown') {
+          const code = event.code || event.key;
+          if (code === 'Space' || code === 'Enter') {
+            event.preventDefault();
+          } else {
+            return;
+          }
+        }
+
+        if (!SpeechEngine.unlocked) {
+          SpeechEngine.unlocked = true;
+          SpeechEngine.isPlaying = true;
+          SpeechEngine.needsGestureCue = false;
+          updateVoicePill();
+          SpeechEngine.unlockAndSpeakScene(getCurrentSceneIndex(), true);
+          return;
+        }
+
+        SpeechEngine.togglePlayPause();
+      }
+
+      function init() {
+        resizeStage();
+        SpeechEngine.init();
+
+        // Attempt immediate speech unlock; if blocked by browser sandbox, show non-button pill cue
+        if ('speechSynthesis' in window) {
+          try {
+            SpeechEngine.unlockAndSpeakScene(0, true);
+            window.setTimeout(() => {
+              if (!window.speechSynthesis.speaking && !initialSceneSpoken) {
+                SpeechEngine.needsGestureCue = true;
+                updateVoicePill();
+              } else {
+                initialSceneSpoken = true;
+              }
+            }, 350);
+          } catch (err) {
+            SpeechEngine.needsGestureCue = true;
+            updateVoicePill();
+          }
+        }
+
+        window.addEventListener('resize', resizeStage);
+        viewportEl.addEventListener('pointerup', handleUserGesture);
+        window.addEventListener('keydown', handleUserGesture);
+
+        window.requestAnimationFrame(tick);
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>

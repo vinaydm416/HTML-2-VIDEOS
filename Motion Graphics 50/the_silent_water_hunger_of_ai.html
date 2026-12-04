@@ -1,0 +1,1863 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Silent Water Hunger of AI — Editorial Newspaper Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Classic Broadsheet Editorial Serif, Condensed Display & Typewriter Monospace */
+    @import url('https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,700;0,800;0,900;1,700;1,900&family=Source+Serif+4:ital,opsz,wght@0,8..60,600;0,8..60,700;0,8..60,800;1,8..60,600&display=swap');
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #161412;
+      font-family: 'Source Serif 4', Georgia, serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Full-screen edge-to-edge 9:16 viewport with zero outer borders */
+    #reel-viewport {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #efe7d6;
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Non-button floating pill cue when browser blocks autoplay speech */
+    #voice-cue {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 20px;
+      border-radius: 9999px;
+      background: rgba(24, 21, 18, 0.94);
+      border: 2px solid #c83228;
+      color: #f7f1e3;
+      font-family: 'Courier Prime', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    #voice-cue.hidden-cue {
+      opacity: 0;
+      transform: translate(-50%, 12px);
+    }
+
+    #voice-cue-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 9999px;
+      background: #c83228;
+      box-shadow: 0 0 10px #c83228;
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-screen 9:16 vertical editorial stage (zero <button> elements anywhere in DOM) -->
+  <div id="reel-viewport" aria-label="The Silent Water Hunger of AI Editorial Reel">
+    <canvas id="reel-canvas"></canvas>
+  </div>
+
+  <!-- Non-button floating pill cue for autoplay voice activation -->
+  <div id="voice-cue" role="status" aria-live="polite">
+    <span id="voice-cue-dot"></span>
+    <span id="voice-cue-text">Tap anywhere to enable female voice</span>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL DIMENSIONS, TIMELINE & EDITORIAL BROADSHEET SCRIPT
+      // =========================================================================
+      const LOGICAL_WIDTH = 1080;
+      const LOGICAL_HEIGHT = 1920;
+      const TOTAL_DURATION = 28.0; // 28-second seamless 4-scene loop
+
+      const SCENES = [
+        {
+          id: 1,
+          label: 'Scene 01 · The Evaporation Engine',
+          start: 0.0,
+          end: 7.0,
+          narration:
+            'Behind every artificial intelligence query sit towering cooling towers evaporating clean water into the sky.',
+          words: [
+            'Behind', 'every', 'artificial', 'intelligence', 'query', 'sit',
+            'towering', 'cooling', 'towers', 'evaporating', 'clean', 'water',
+            'into', 'the', 'sky.'
+          ]
+        },
+        {
+          id: 2,
+          label: 'Scene 02 · Million-Gallon Thirst',
+          start: 7.0,
+          end: 14.0,
+          narration:
+            'A single hyperscale campus can evaporate up to five million gallons of fresh water every day.',
+          words: [
+            'A', 'single', 'hyperscale', 'campus', 'can', 'evaporate',
+            'up', 'to', 'five', 'million', 'gallons', 'of', 'fresh',
+            'water', 'every', 'day.'
+          ]
+        },
+        {
+          id: 3,
+          label: 'Scene 03 · Training vs. Prompts',
+          start: 14.0,
+          end: 21.0,
+          narration:
+            'Training giant models drinks millions of liters upfront, while billions of daily prompts steadily drain local basins.',
+          words: [
+            'Training', 'giant', 'models', 'drinks', 'millions', 'of', 'liters',
+            'upfront,', 'while', 'billions', 'of', 'daily', 'prompts',
+            'steadily', 'drain', 'local', 'basins.'
+          ]
+        },
+        {
+          id: 4,
+          label: 'Scene 04 · Closed-Loop Future',
+          start: 21.0,
+          end: 28.0,
+          narration:
+            'Next-generation closed-loop radiators recirculate cool liquid continuously, cutting evaporative water loss to near zero.',
+          words: [
+            'Next-generation', 'closed-loop', 'radiators', 'recirculate', 'cool',
+            'liquid', 'continuously,', 'cutting', 'evaporative', 'water',
+            'loss', 'to', 'near', 'zero.'
+          ]
+        }
+      ];
+
+      // Editorial Newspaper Ink & Newsprint Color Palette
+      const INK = {
+        paperBase: '#efe7d6',
+        paperWarm: '#e6dbc4',
+        paperShade: '#d8cbb0',
+        cutoutMat: '#f7f2e7',
+        charcoal: '#191715',
+        charcoalSoft: '#3a3530',
+        mutedInk: '#635b52',
+        ruleLine: 'rgba(25, 23, 21, 0.28)',
+        ruleBold: '#191715',
+        vermilion: '#c83228',
+        vermilionSoft: 'rgba(200, 50, 40, 0.14)',
+        pressCyan: '#0e6982',
+        pressCyanLight: '#2894b3',
+        halftoneInk: '#23201d'
+      };
+
+      // =========================================================================
+      // 2. EASING & DETERMINISTIC MOTION HELPERS
+      // =========================================================================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeInOutSCurve(t) {
+        const c = clamp(t, 0, 1);
+        return c * c * (3 - 2 * c);
+      }
+
+      function cubicOutExpoRamp(t) {
+        const c = clamp(t, 0, 1);
+        return c === 1 ? 1 : 1 - Math.pow(2, -10 * c);
+      }
+
+      function stampSpring(t) {
+        const c = clamp(t, 0, 1);
+        if (c < 0.65) {
+          return easeInOutSCurve(c / 0.65) * 1.12;
+        }
+        return lerp(1.12, 1.0, (c - 0.65) / 0.35);
+      }
+
+      function getLoopEnvelope(t) {
+        const fadeIn = easeInOutSCurve(clamp(t / 0.4, 0, 1));
+        const fadeOut = easeInOutSCurve(clamp((TOTAL_DURATION - t) / 0.4, 0, 1));
+        return fadeIn * fadeOut;
+      }
+
+      // =========================================================================
+      // 3. STRICT ENGLISH FEMALE VOICE NARRATOR ENGINE (NO MUSIC / NO SFX)
+      // =========================================================================
+      class FemaleVoiceNarrator {
+        constructor() {
+          this.supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+          this.selectedVoice = null;
+          this.voiceUnlocked = false;
+          this.activeSceneIndex = -1;
+          this.spokenWordIndex = 0;
+          this.lastBoundaryTime = 0;
+          this.keepAliveTimer = null;
+
+          if (!window.__activeUtterances) {
+            window.__activeUtterances = [];
+          }
+
+          this.cueEl = document.getElementById('voice-cue');
+          this.cueTextEl = document.getElementById('voice-cue-text');
+
+          if (this.supported) {
+            this.refreshVoices();
+            window.speechSynthesis.addEventListener('voiceschanged', () => {
+              this.refreshVoices();
+            });
+
+            // 10-second pause/resume keep-alive while actively speaking
+            this.keepAliveTimer = window.setInterval(() => {
+              try {
+                if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+                  window.speechSynthesis.pause();
+                  window.speechSynthesis.resume();
+                }
+              } catch (_) {}
+            }, 10000);
+          } else {
+            this.updateCueState(false);
+          }
+        }
+
+        isMaleVoice(nameLower) {
+          const maleTokens = [
+            'daniel', 'alex', 'david', 'mark', 'fred', 'thomas',
+            'oliver', 'arthur', 'george', 'guy', 'ryan', 'aaron', 'male'
+          ];
+          return maleTokens.some((token) => nameLower.includes(token));
+        }
+
+        isPreferredFemaleVoice(voice) {
+          if (!voice) return false;
+          const lang = (voice.lang || '').toLowerCase();
+          const name = (voice.name || '').toLowerCase();
+
+          const isEnglish = lang === 'en-us' || lang === 'en-gb' || lang.startsWith('en');
+          if (!isEnglish) return false;
+          if (this.isMaleVoice(name)) return false;
+
+          const femaleTokens = [
+            'samantha', 'victoria', 'karen', 'moira', 'tessa',
+            'aria', 'jenny', 'zira', 'sonia', 'libby',
+            'google us english', 'google uk english female', 'female'
+          ];
+          return femaleTokens.some((token) => name.includes(token));
+        }
+
+        refreshVoices() {
+          try {
+            const voices = window.speechSynthesis.getVoices() || [];
+            const femaleMatches = voices.filter((v) => this.isPreferredFemaleVoice(v));
+            if (femaleMatches.length > 0) {
+              femaleMatches.sort((a, b) => {
+                const aScore = (a.lang || '').toLowerCase().startsWith('en-us') ? 2 :
+                               (a.lang || '').toLowerCase().startsWith('en-gb') ? 1 : 0;
+                const bScore = (b.lang || '').toLowerCase().startsWith('en-us') ? 2 :
+                               (b.lang || '').toLowerCase().startsWith('en-gb') ? 1 : 0;
+                return bScore - aScore;
+              });
+              this.selectedVoice = femaleMatches[0];
+            } else {
+              const nonMaleEn = voices.find((v) => {
+                const lang = (v.lang || '').toLowerCase();
+                const name = (v.name || '').toLowerCase();
+                return lang.startsWith('en') && !this.isMaleVoice(name);
+              });
+              this.selectedVoice = nonMaleEn || null;
+            }
+          } catch (_) {
+            this.selectedVoice = null;
+          }
+        }
+
+        updateCueState(unlocked) {
+          this.voiceUnlocked = unlocked;
+          if (!this.cueEl) return;
+          if (unlocked) {
+            this.cueEl.classList.add('hidden-cue');
+          } else {
+            this.cueEl.classList.remove('hidden-cue');
+            if (this.cueTextEl) {
+              this.cueTextEl.textContent = 'Tap anywhere to enable female voice';
+            }
+          }
+        }
+
+        safeCancelIfNeeded() {
+          if (!this.supported) return;
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (_) {}
+        }
+
+        speakScene(sceneIndex, fromUserGesture) {
+          if (!this.supported) return;
+          const scene = SCENES[sceneIndex];
+          if (!scene) return;
+
+          this.refreshVoices();
+
+          try {
+            this.safeCancelIfNeeded();
+
+            const utterance = new SpeechSynthesisUtterance(scene.narration);
+            utterance.lang = 'en-US';
+            utterance.rate = 1.0;
+            utterance.pitch = 1.04;
+            utterance.volume = 1.0;
+            if (this.selectedVoice) {
+              utterance.voice = this.selectedVoice;
+            }
+
+            this.spokenWordIndex = 0;
+            this.lastBoundaryTime = performance.now();
+
+            utterance.onboundary = (event) => {
+              if (event.name === 'word') {
+                const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+                const prefix = scene.narration.slice(0, charIdx).trim();
+                const wordCount = prefix.length === 0 ? 0 : prefix.split(/\s+/).length;
+                this.spokenWordIndex = clamp(wordCount, 0, scene.words.length - 1);
+                this.lastBoundaryTime = performance.now();
+                if (!this.voiceUnlocked) {
+                  this.updateCueState(true);
+                }
+              }
+            };
+
+            utterance.onstart = () => {
+              this.updateCueState(true);
+            };
+
+            utterance.onend = () => {
+              const idx = window.__activeUtterances.indexOf(utterance);
+              if (idx !== -1) {
+                window.__activeUtterances.splice(idx, 1);
+              }
+            };
+
+            utterance.onerror = (ev) => {
+              const idx = window.__activeUtterances.indexOf(utterance);
+              if (idx !== -1) {
+                window.__activeUtterances.splice(idx, 1);
+              }
+              if (ev && (ev.error === 'not-allowed' || ev.error === 'audio-busy')) {
+                if (!fromUserGesture) {
+                  this.updateCueState(false);
+                }
+              }
+            };
+
+            window.__activeUtterances.push(utterance);
+            window.speechSynthesis.speak(utterance);
+
+            if (fromUserGesture) {
+              this.updateCueState(true);
+            }
+          } catch (_) {
+            if (!fromUserGesture) {
+              this.updateCueState(false);
+            }
+          }
+        }
+
+        onSceneChange(sceneIndex, isPlaying, fromUserGesture) {
+          this.activeSceneIndex = sceneIndex;
+          this.spokenWordIndex = 0;
+          if (isPlaying) {
+            this.speakScene(sceneIndex, Boolean(fromUserGesture));
+          }
+        }
+
+        unlockAndStart(currentSceneIndex, isPlaying) {
+          if (!this.supported) return;
+          try {
+            if (window.speechSynthesis.paused) {
+              window.speechSynthesis.resume();
+            }
+          } catch (_) {}
+          this.updateCueState(true);
+          if (isPlaying) {
+            this.speakScene(currentSceneIndex, true);
+          }
+        }
+
+        setPaused(paused, currentSceneIndex) {
+          if (!this.supported) return;
+          try {
+            if (paused) {
+              if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                window.speechSynthesis.cancel();
+              }
+            } else {
+              this.speakScene(currentSceneIndex, true);
+            }
+          } catch (_) {}
+        }
+      }
+
+      // =========================================================================
+      // 4. FULL-SCREEN 9:16 CANVAS SCALING & PROCEDURAL NEWSPRINT TEXTURE
+      // =========================================================================
+      const viewportEl = document.getElementById('reel-viewport');
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+
+      let dpr = 1;
+
+      // Pre-render tactile newsprint grain & halftone dot patterns on offscreen canvases
+      const paperGrainCanvas = document.createElement('canvas');
+      paperGrainCanvas.width = 256;
+      paperGrainCanvas.height = 256;
+      (function buildNewsprintGrain() {
+        const pCtx = paperGrainCanvas.getContext('2d');
+        const img = pCtx.createImageData(256, 256);
+        const data = img.data;
+        for (let i = 0; i < data.length; i += 4) {
+          const idx = i / 4;
+          const n = Math.sin(idx * 12.9898) * 43758.5453;
+          const frac = n - Math.floor(n);
+          const isDarkFleck = frac > 0.72;
+          const isLightFiber = frac < 0.18;
+          if (isDarkFleck) {
+            data[i] = 48;
+            data[i + 1] = 40;
+            data[i + 2] = 32;
+            data[i + 3] = 20;
+          } else if (isLightFiber) {
+            data[i] = 255;
+            data[i + 1] = 252;
+            data[i + 2] = 244;
+            data[i + 3] = 32;
+          } else {
+            data[i + 3] = 0;
+          }
+        }
+        pCtx.putImageData(img, 0, 0);
+      })();
+
+      const halftoneCanvas = document.createElement('canvas');
+      halftoneCanvas.width = 16;
+      halftoneCanvas.height = 16;
+      (function buildHalftonePattern() {
+        const hCtx = halftoneCanvas.getContext('2d');
+        hCtx.fillStyle = 'rgba(25, 23, 21, 0.22)';
+        hCtx.beginPath();
+        hCtx.arc(4, 4, 2.1, 0, Math.PI * 2);
+        hCtx.arc(12, 12, 2.1, 0, Math.PI * 2);
+        hCtx.fill();
+      })();
+
+      let paperGrainPattern = null;
+      let halftonePattern = null;
+
+      function resizeViewport() {
+        const availW = window.innerWidth;
+        const availH = window.innerHeight;
+        const targetRatio = LOGICAL_WIDTH / LOGICAL_HEIGHT; // 9:16 = 0.5625
+
+        let displayW = availW;
+        let displayH = displayW / targetRatio;
+
+        if (displayH > availH) {
+          displayH = availH;
+          displayW = displayH * targetRatio;
+        }
+
+        viewportEl.style.width = `${Math.floor(displayW)}px`;
+        viewportEl.style.height = `${Math.floor(displayH)}px`;
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(LOGICAL_WIDTH * dpr);
+        canvas.height = Math.round(LOGICAL_HEIGHT * dpr);
+
+        paperGrainPattern = ctx.createPattern(paperGrainCanvas, 'repeat');
+        halftonePattern = ctx.createPattern(halftoneCanvas, 'repeat');
+      }
+
+      window.addEventListener('resize', resizeViewport);
+      resizeViewport();
+
+      // =========================================================================
+      // 5. DETERMINISTIC MASTER TIMELINE
+      // =========================================================================
+      const narrator = new FemaleVoiceNarrator();
+
+      let masterTime = 0;
+      let lastFrameTimestamp = null;
+      let isPlaying = true;
+      let currentSceneIdx = 0;
+
+      function getSceneAtTime(t) {
+        const wrapped = ((t % TOTAL_DURATION) + TOTAL_DURATION) % TOTAL_DURATION;
+        for (let i = 0; i < SCENES.length; i++) {
+          if (wrapped >= SCENES[i].start && wrapped < SCENES[i].end) {
+            return {
+              index: i,
+              scene: SCENES[i],
+              localTime: wrapped - SCENES[i].start,
+              progress: (wrapped - SCENES[i].start) / (SCENES[i].end - SCENES[i].start),
+              wrappedTime: wrapped
+            };
+          }
+        }
+        const last = SCENES[SCENES.length - 1];
+        return {
+          index: SCENES.length - 1,
+          scene: last,
+          localTime: last.end - last.start,
+          progress: 1,
+          wrappedTime: wrapped
+        };
+      }
+
+      function computeActiveWordIndex(sceneInfo, nowMs) {
+        const words = sceneInfo.scene.words;
+        const sceneDuration = sceneInfo.scene.end - sceneInfo.scene.start;
+        const speakingSpan = sceneDuration * 0.85;
+        const clockWordIdx = clamp(
+          Math.floor((sceneInfo.localTime / speakingSpan) * words.length),
+          0,
+          words.length - 1
+        );
+
+        const timeSinceBoundary = (nowMs - narrator.lastBoundaryTime) / 1000;
+        if (narrator.voiceUnlocked && isPlaying && timeSinceBoundary < 1.2) {
+          const diff = Math.abs(narrator.spokenWordIndex - clockWordIdx);
+          if (diff <= 2) {
+            return narrator.spokenWordIndex;
+          }
+          return Math.round(lerp(narrator.spokenWordIndex, clockWordIdx, 0.45));
+        }
+
+        return clockWordIdx;
+      }
+
+      // =========================================================================
+      // 6. FULL-SCREEN AGED NEWSPRINT SHEET & REGISTRATION MARKS
+      // =========================================================================
+      function drawFullScreenNewsprintSheet() {
+        // Warm aged broadsheet base
+        const paperGrad = ctx.createLinearGradient(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+        paperGrad.addColorStop(0, '#f3ecdc');
+        paperGrad.addColorStop(0.5, '#ede3ce');
+        paperGrad.addColorStop(1, '#e3d6bc');
+        ctx.fillStyle = paperGrad;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // Tactile paper grain overlay
+        if (paperGrainPattern) {
+          ctx.fillStyle = paperGrainPattern;
+          ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+        }
+
+        // Subtle horizontal newspaper fold crease across center
+        const foldY = 960;
+        const foldGrad = ctx.createLinearGradient(0, foldY - 14, 0, foldY + 14);
+        foldGrad.addColorStop(0, 'rgba(25, 23, 21, 0)');
+        foldGrad.addColorStop(0.48, 'rgba(25, 23, 21, 0.08)');
+        foldGrad.addColorStop(0.52, 'rgba(255, 253, 248, 0.45)');
+        foldGrad.addColorStop(1, 'rgba(25, 23, 21, 0)');
+        ctx.fillStyle = foldGrad;
+        ctx.fillRect(0, foldY - 14, LOGICAL_WIDTH, 28);
+
+        // Subtle press edge vignette
+        const edgeVig = ctx.createRadialGradient(
+          LOGICAL_WIDTH / 2,
+          LOGICAL_HEIGHT / 2,
+          420,
+          LOGICAL_WIDTH / 2,
+          LOGICAL_HEIGHT / 2,
+          1150
+        );
+        edgeVig.addColorStop(0, 'rgba(25, 23, 21, 0)');
+        edgeVig.addColorStop(1, 'rgba(56, 44, 28, 0.14)');
+        ctx.fillStyle = edgeVig;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // Printer registration targets & CMYK press swatches in subtle outer margins
+        drawRegistrationTarget(48, 48);
+        drawRegistrationTarget(LOGICAL_WIDTH - 48, 48);
+        drawRegistrationTarget(48, LOGICAL_HEIGHT - 48);
+        drawRegistrationTarget(LOGICAL_WIDTH - 48, LOGICAL_HEIGHT - 48);
+      }
+
+      function drawRegistrationTarget(x, y) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(25, 23, 21, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(x, y, 10, 0, Math.PI * 2);
+        ctx.moveTo(x - 15, y);
+        ctx.lineTo(x + 15, y);
+        ctx.moveTo(x, y - 15);
+        ctx.lineTo(x, y + 15);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. TOP BROADSHEET MASTHEAD HEADER & 2-LINE KARAOKE SUBTITLES (y: 0–415px)
+      // =========================================================================
+      function drawTopMastheadAndSubtitles(sceneInfo, activeWordIdx) {
+        const { wrappedTime, scene } = sceneInfo;
+
+        ctx.save();
+
+        // 1) Top hairline progress bar (y: 0–6px)
+        ctx.fillStyle = 'rgba(25, 23, 21, 0.14)';
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, 6);
+
+        const totalProgress = clamp(wrappedTime / TOTAL_DURATION, 0, 1);
+        ctx.fillStyle = INK.vermilion;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH * totalProgress, 6);
+
+        // 2) Top topic header at y: 52–98px, x: 96–984px ('THE GLOBAL WATER DISPATCH')
+        ctx.fillStyle = INK.charcoal;
+        ctx.font = '900 35px "Playfair Display", Georgia, serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText('THE GLOBAL WATER DISPATCH', 96, 52);
+
+        // Right-aligned edition stamp
+        ctx.font = '700 18px "Courier Prime", monospace';
+        ctx.textAlign = 'right';
+        ctx.fillStyle = isPlaying ? INK.vermilion : INK.charcoalSoft;
+        ctx.fillText(isPlaying ? 'SPECIAL EDITION · NO. 04' : 'EDITION PAUSED · TAP', 984, 62);
+
+        // Crisp double hairline rule between masthead title and scene subhead
+        ctx.strokeStyle = INK.charcoal;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(96, 98);
+        ctx.lineTo(984, 98);
+        ctx.stroke();
+
+        // 3) Next-line scene number and name at y: 106–146px, x: 96–984px
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 24px "Courier Prime", monospace';
+        ctx.fillStyle = INK.charcoalSoft;
+        ctx.fillText(scene.label.toUpperCase(), 96, 108);
+
+        // Deliberate vertical gap (y: 146–215px)
+        // Subtle editorial double-rule divider just above subtitle zone
+        ctx.strokeStyle = 'rgba(25, 23, 21, 0.22)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(96, 198);
+        ctx.lineTo(984, 198);
+        ctx.stroke();
+
+        // 4) Big-font 2-line max kinetic karaoke subtitles at y: 215–415px, x: 96–984px
+        drawEditorialKaraokeSubtitles(scene.words, activeWordIdx);
+
+        // Second clean vertical spacing gap (y: 415–495px) with broadsheet rule
+        ctx.strokeStyle = INK.charcoal;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(96, 442);
+        ctx.lineTo(984, 442);
+        ctx.stroke();
+
+        ctx.strokeStyle = INK.charcoal;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(96, 449);
+        ctx.lineTo(984, 449);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawEditorialKaraokeSubtitles(words, activeWordIdx) {
+        const maxWidth = 984 - 96; // 888px
+        const startX = 96;
+        const zoneTop = 215;
+        const zoneHeight = 200; // y: 215–415px
+        const fontSize = 46;
+        const lineHeight = 62;
+        const spaceWidth = 14;
+
+        ctx.font = `900 ${fontSize}px "Playfair Display", Georgia, serif`;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+
+        function buildLinesFrom(startIdx) {
+          const built = [];
+          let currentLine = [];
+          let currentWidth = 0;
+
+          for (let i = startIdx; i < words.length; i++) {
+            const w = words[i];
+            const wWidth = ctx.measureText(w).width;
+            const addedWidth = currentLine.length === 0 ? wWidth : spaceWidth + wWidth;
+
+            if (currentWidth + addedWidth <= maxWidth) {
+              currentLine.push({ text: w, index: i, width: wWidth });
+              currentWidth += addedWidth;
+            } else {
+              if (currentLine.length > 0) {
+                built.push({ items: currentLine, totalWidth: currentWidth });
+              }
+              if (built.length >= 2) {
+                return { lines: built, coveredUntil: i - 1, overflowed: true };
+              }
+              currentLine = [{ text: w, index: i, width: wWidth }];
+              currentWidth = wWidth;
+            }
+          }
+
+          if (currentLine.length > 0 && built.length < 2) {
+            built.push({ items: currentLine, totalWidth: currentWidth });
+          }
+          return { lines: built, coveredUntil: words.length - 1, overflowed: false };
+        }
+
+        let result = buildLinesFrom(0);
+        if (result.overflowed && activeWordIdx > result.coveredUntil) {
+          for (let candidate = 1; candidate < words.length; candidate++) {
+            const testRes = buildLinesFrom(candidate);
+            const firstIdx = testRes.lines[0]?.items[0]?.index ?? candidate;
+            const lastIdx =
+              testRes.lines[testRes.lines.length - 1]?.items.slice(-1)[0]?.index ?? candidate;
+            if ((activeWordIdx >= firstIdx && activeWordIdx <= lastIdx) || !testRes.overflowed) {
+              result = testRes;
+              break;
+            }
+          }
+        }
+
+        const lines = result.lines.slice(0, 2);
+        const totalBlockHeight = lines.length * lineHeight;
+        const blockTop = zoneTop + (zoneHeight - totalBlockHeight) / 2;
+
+        lines.forEach((line, lineIdx) => {
+          const yCenter = blockTop + lineIdx * lineHeight + lineHeight / 2;
+          let cursorX = startX;
+
+          line.items.forEach((wordObj) => {
+            const isActive = wordObj.index === activeWordIdx;
+            const isPast = wordObj.index < activeWordIdx;
+
+            if (isActive) {
+              // Crisp vermilion-red editorial ink highlight box behind active spoken word
+              ctx.fillStyle = INK.vermilion;
+              ctx.fillRect(
+                cursorX - 7,
+                yCenter - fontSize * 0.56,
+                wordObj.width + 14,
+                fontSize * 1.12
+              );
+              ctx.fillStyle = '#fbf7ee';
+            } else if (isPast) {
+              ctx.fillStyle = INK.charcoal;
+            } else {
+              ctx.fillStyle = 'rgba(25, 23, 21, 0.45)';
+            }
+
+            ctx.fillText(wordObj.text, cursorX, yCenter);
+            cursorX += wordObj.width + spaceWidth;
+          });
+        });
+      }
+
+      // =========================================================================
+      // 8. EDITORIAL CUTOUT PHOTOGRAPH & HALFTONE PLATE HELPERS
+      // =========================================================================
+      function drawCutoutPhotoMat(x, y, w, h, angle, drawSubjectFn) {
+        ctx.save();
+        ctx.translate(x + w / 2, y + h / 2);
+        ctx.rotate(angle);
+
+        // Paper cutout drop shadow
+        ctx.fillStyle = 'rgba(25, 23, 21, 0.22)';
+        ctx.fillRect(-w / 2 + 10, -h / 2 + 12, w, h);
+
+        // Cream scissor-cut paper border mat
+        ctx.fillStyle = INK.cutoutMat;
+        ctx.fillRect(-w / 2, -h / 2, w, h);
+        ctx.strokeStyle = INK.charcoal;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(-w / 2, -h / 2, w, h);
+
+        // Inner halftone photo plate area
+        const pad = 14;
+        const iw = w - pad * 2;
+        const ih = h - pad * 2;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(-iw / 2, -ih / 2, iw, ih);
+        ctx.clip();
+
+        // Warm newsprint photo base
+        ctx.fillStyle = '#dfd4bc';
+        ctx.fillRect(-iw / 2, -ih / 2, iw, ih);
+
+        // Render bespoke engraved/photographic subject inside plate
+        drawSubjectFn(iw, ih);
+
+        // Overlay halftone dot screen for authentic newspaper print texture
+        if (halftonePattern) {
+          ctx.fillStyle = halftonePattern;
+          ctx.fillRect(-iw / 2, -ih / 2, iw, ih);
+        }
+
+        ctx.restore();
+
+        // Corner archival photo tape strips
+        ctx.fillStyle = 'rgba(218, 198, 158, 0.72)';
+        ctx.save();
+        ctx.translate(-w / 2 + 10, -h / 2 + 6);
+        ctx.rotate(-0.45);
+        ctx.fillRect(-26, -8, 52, 16);
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(w / 2 - 10, -h / 2 + 6);
+        ctx.rotate(0.45);
+        ctx.fillRect(-26, -8, 52, 16);
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      function drawEditorialStampBadge(cx, cy, radius, topText, mainText, angle, color) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+
+        ctx.strokeStyle = color;
+        ctx.fillStyle = 'rgba(247, 242, 231, 0.88)';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, radius - 9, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = color;
+        ctx.font = '700 16px "Courier Prime", monospace';
+        ctx.fillText(topText, 0, -22);
+
+        ctx.font = '900 28px "Playfair Display", Georgia, serif';
+        ctx.fillText(mainText, 0, 8);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. FOUR FULL-BLEED EDITORIAL BROADSHEET SCENES (y: 495–1760px, x: 64–1016px)
+      // =========================================================================
+
+      // --- SCENE 01: The Evaporation Engine (00:00–00:07) ---
+      // Full-screen broadsheet front-page masthead & oversized headline ('THIRSTY SILICON'),
+      // halftone cutout photograph collage of towering data center cooling towers releasing
+      // animated steam plumes, red editorial ink circle stamps, and rotating micro-print callouts.
+      function renderScene01(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+
+        const leftX = 64;
+        const rightX = 1016;
+        const stageW = rightX - leftX; // 952px
+
+        ctx.save();
+
+        // Kicker banner strip
+        ctx.fillStyle = INK.charcoal;
+        ctx.fillRect(leftX, 495, stageW, 38);
+        ctx.fillStyle = '#f7f2e7';
+        ctx.font = '700 19px "Courier Prime", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('INVESTIGATIVE REPORT · INFRASTRUCTURE & CLIMATE', leftX + 16, 514);
+        ctx.textAlign = 'right';
+        ctx.fillText('VOL. CXIV · PAGE A1', rightX - 16, 514);
+
+        // Oversized Newspaper Headline: 'THIRSTY SILICON'
+        const headDrop = cubicOutExpoRamp(clamp(p / 0.35, 0, 1));
+        ctx.save();
+        ctx.globalAlpha = headDrop;
+        ctx.fillStyle = INK.charcoal;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = '900 104px "Playfair Display", Georgia, serif';
+        ctx.fillText('THIRSTY SILICON', LOGICAL_WIDTH / 2, lerp(525, 545, headDrop));
+
+        // Editorial deck subheadline
+        ctx.font = 'italic 700 29px "Source Serif 4", Georgia, serif';
+        ctx.fillStyle = INK.charcoalSoft;
+        ctx.fillText(
+          'How generative AI server farms quietly turn municipal water into clouds',
+          LOGICAL_WIDTH / 2,
+          664
+        );
+        ctx.restore();
+
+        // Horizontal rule below headline
+        ctx.strokeStyle = INK.charcoal;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(leftX, 712);
+        ctx.lineTo(rightX, 712);
+        ctx.stroke();
+
+        // Halftone Cutout Photograph Plate: Towering Data Center Cooling Towers & Steam Plumes
+        const plateX = 88;
+        const plateY = 738;
+        const plateW = 904;
+        const plateH = 665;
+
+        drawCutoutPhotoMat(plateX, plateY, plateW, plateH, -0.012, (iw, ih) => {
+          // Engraved halftone sky gradient
+          const sky = ctx.createLinearGradient(0, -ih / 2, 0, ih / 2);
+          sky.addColorStop(0, '#cfc3aa');
+          sky.addColorStop(0.65, '#e5dbc6');
+          sky.addColorStop(1, '#b8ab92');
+          ctx.fillStyle = sky;
+          ctx.fillRect(-iw / 2, -ih / 2, iw, ih);
+
+          // Animated rising steam plumes billowing out of three hyperbolic cooling towers
+          const towers = [
+            { x: -230, y: 120, w: 155, h: 245 },
+            { x: 0, y: 100, w: 185, h: 285 },
+            { x: 235, y: 125, w: 150, h: 235 }
+          ];
+
+          towers.forEach((tw, idx) => {
+            // Rising animated vapor wisps
+            for (let puff = 0; puff < 6; puff++) {
+              const cycle = ((t * 0.34 + puff * 0.16 + idx * 0.11) % 1);
+              const py = tw.y - tw.h - 15 - cycle * 240;
+              const px = tw.x + Math.sin(t * 1.5 + puff + idx) * (18 + cycle * 38) + cycle * 28;
+              const pr = lerp(34, 96, cycle);
+              const alpha = Math.sin(cycle * Math.PI) * 0.72;
+
+              ctx.fillStyle = `rgba(250, 246, 236, ${alpha})`;
+              ctx.beginPath();
+              ctx.arc(px, py, pr, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.strokeStyle = `rgba(25, 23, 21, ${alpha * 0.45})`;
+              ctx.lineWidth = 2;
+              ctx.stroke();
+            }
+
+            // Hyperbolic cooling tower silhouette
+            const topW = tw.w * 0.64;
+            const waistW = tw.w * 0.56;
+            const botW = tw.w;
+            const topY = tw.y - tw.h;
+            const midY = tw.y - tw.h * 0.58;
+
+            ctx.fillStyle = '#2b2824';
+            ctx.beginPath();
+            ctx.moveTo(tw.x - topW / 2, topY);
+            ctx.quadraticCurveTo(tw.x - waistW / 2, midY, tw.x - botW / 2, tw.y);
+            ctx.lineTo(tw.x + botW / 2, tw.y);
+            ctx.quadraticCurveTo(tw.x + waistW / 2, midY, tw.x + topW / 2, topY);
+            ctx.closePath();
+            ctx.fill();
+
+            // Engraved vertical shading ribs on tower
+            ctx.strokeStyle = '#6e665b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(tw.x - topW * 0.18, topY + 6);
+            ctx.quadraticCurveTo(tw.x - waistW * 0.18, midY, tw.x - botW * 0.2, tw.y - 4);
+            ctx.stroke();
+
+            // Rim collar at top of tower
+            ctx.fillStyle = '#191715';
+            ctx.fillRect(tw.x - topW / 2 - 4, topY - 6, topW + 8, 12);
+          });
+
+          // Foreground industrial server hall roofline & perimeter fencing
+          ctx.fillStyle = '#191715';
+          ctx.fillRect(-iw / 2, 118, iw, ih / 2 - 118);
+
+          // Glowing server rack louver windows in press-cyan ink
+          ctx.fillStyle = INK.pressCyanLight;
+          for (let wx = -iw / 2 + 34; wx < iw / 2 - 40; wx += 44) {
+            ctx.fillRect(wx, 148, 22, 34);
+          }
+
+          // Photo caption strip inside cutout plate
+          ctx.fillStyle = 'rgba(25, 23, 21, 0.88)';
+          ctx.fillRect(-iw / 2, ih / 2 - 44, iw, 44);
+          ctx.fillStyle = '#f7f2e7';
+          ctx.font = '700 17px "Courier Prime", monospace';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(
+            'FIG 1.1 — EVAPORATIVE COOLING TOWERS VENTING POTABLE WATER VAPOR',
+            -iw / 2 + 18,
+            ih / 2 - 22
+          );
+        });
+
+        // Red editorial ink circle stamp overlapping upper-right corner of cutout photo
+        const stampScale = stampSpring(clamp((p - 0.25) / 0.35, 0, 1));
+        ctx.save();
+        ctx.translate(875, 765);
+        ctx.scale(stampScale, stampScale);
+        drawEditorialStampBadge(0, 0, 86, 'VERIFIED', '80% LOST', 0.16, INK.vermilion);
+        ctx.restore();
+
+        // Bottom 3-column broadsheet micro-print & rotating callout seal (y: 1435–1740px)
+        const colY = 1438;
+        const colW = (stageW - 48) / 3;
+        const cols = [
+          {
+            head: 'LATENT HEAT TRANSFER',
+            body: 'Servers generate intense thermal loads; evaporative chillers absorb heat by boiling clean water into the atmosphere.'
+          },
+          {
+            head: 'POTABLE SUPPLY DRAW',
+            body: 'Unlike closed radiators, open cooling towers require treated freshwater to prevent mineral scaling inside pipes.'
+          },
+          {
+            head: 'DROUGHT ZONE SITING',
+            body: 'Dozens of hyperscale clusters operate inside arid watersheds already facing historic reservoir deficits.'
+          }
+        ];
+
+        cols.forEach((col, i) => {
+          const cx = leftX + i * (colW + 24);
+          if (i > 0) {
+            ctx.strokeStyle = INK.ruleLine;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(cx - 12, colY);
+            ctx.lineTo(cx - 12, 1730);
+            ctx.stroke();
+          }
+
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.font = '800 20px "Courier Prime", monospace';
+          ctx.fillStyle = INK.vermilion;
+          ctx.fillText(col.head, cx, colY);
+
+          ctx.font = '600 21px "Source Serif 4", Georgia, serif';
+          ctx.fillStyle = INK.charcoal;
+          wrapEditorialText(ctx, col.body, cx, colY + 34, colW, 28);
+        });
+
+        ctx.restore();
+      }
+
+      // --- SCENE 02: Million-Gallon Thirst (00:07–00:14) ---
+      // Editorial investigative spread with animated newspaper column rules,
+      // cutout architectural server-hall isometric cutaway diagram, rising ink-fill
+      // reservoir gauge showing 5 million gallons/day, and animated red pencil underlines.
+      function renderScene02(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+
+        const leftX = 64;
+        const rightX = 1016;
+        const stageW = rightX - leftX;
+
+        ctx.save();
+
+        // Section Banner & Oversized Investigative Headline
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 20px "Courier Prime", monospace';
+        ctx.fillStyle = INK.vermilion;
+        ctx.fillText('MUNICIPAL AUDIT · DAILY CONSUMPTION LEDGER', leftX, 498);
+
+        ctx.font = '900 74px "Playfair Display", Georgia, serif';
+        ctx.fillStyle = INK.charcoal;
+        ctx.fillText('FIVE MILLION GALLONS', leftX, 530);
+
+        // Animated red editorial pencil underline beneath 'FIVE MILLION GALLONS'
+        const underlineProg = easeInOutSCurve(clamp((p - 0.15) / 0.45, 0, 1));
+        ctx.strokeStyle = INK.vermilion;
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(leftX, 622);
+        ctx.lineTo(leftX + 865 * underlineProg, 622);
+        ctx.stroke();
+
+        // Vertical column divider rule animating downward
+        const ruleGrow = cubicOutExpoRamp(clamp(p / 0.45, 0, 1));
+        ctx.strokeStyle = INK.charcoal;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(645, 650);
+        ctx.lineTo(645, 650 + 760 * ruleGrow);
+        ctx.stroke();
+
+        // Left Column (x: 64..622): Cutout Isometric Server-Hall Architectural Cutaway
+        drawCutoutPhotoMat(64, 655, 558, 745, 0.008, (iw, ih) => {
+          // Architectural blueprint cream-slate background
+          ctx.fillStyle = '#e7dec8';
+          ctx.fillRect(-iw / 2, -ih / 2, iw, ih);
+
+          // Subtle isometric drafting grid
+          ctx.strokeStyle = 'rgba(25, 23, 21, 0.12)';
+          ctx.lineWidth = 1;
+          for (let g = -ih / 2; g < ih / 2; g += 28) {
+            ctx.beginPath();
+            ctx.moveTo(-iw / 2, g);
+            ctx.lineTo(iw / 2, g);
+            ctx.stroke();
+          }
+
+          // Isometric Server Hall Building Shell
+          const isoCx = 0;
+          const isoCy = 40;
+
+          // Floor slab
+          ctx.fillStyle = '#2b2824';
+          ctx.beginPath();
+          ctx.moveTo(isoCx, isoCy + 155);
+          ctx.lineTo(isoCx + 220, isoCy + 45);
+          ctx.lineTo(isoCx, isoCy - 65);
+          ctx.lineTo(isoCx - 220, isoCy + 45);
+          ctx.closePath();
+          ctx.fill();
+
+          // Left cutaway wall
+          ctx.fillStyle = '#474139';
+          ctx.beginPath();
+          ctx.moveTo(isoCx - 220, isoCy + 45);
+          ctx.lineTo(isoCx, isoCy - 65);
+          ctx.lineTo(isoCx, isoCy - 215);
+          ctx.lineTo(isoCx - 220, isoCy - 105);
+          ctx.closePath();
+          ctx.fill();
+
+          // Rows of GPU Server Racks inside cutaway
+          for (let row = 0; row < 3; row++) {
+            for (let col = 0; col < 4; col++) {
+              const rx = isoCx - 115 + col * 48 + row * 38;
+              const ry = isoCy + 10 - col * 24 + row * 24;
+
+              // Server rack monolith
+              ctx.fillStyle = '#191715';
+              ctx.fillRect(rx - 14, ry - 68, 28, 68);
+              ctx.strokeStyle = '#f7f2e7';
+              ctx.lineWidth = 1.5;
+              ctx.strokeRect(rx - 14, ry - 68, 28, 68);
+
+              // Pulsing GPU activity LEDs
+              const blink = Math.sin(t * 6 + row * 2 + col) > 0;
+              ctx.fillStyle = blink ? INK.vermilion : INK.pressCyanLight;
+              ctx.fillRect(rx - 8, ry - 54, 16, 5);
+              ctx.fillRect(rx - 8, ry - 40, 16, 5);
+              ctx.fillRect(rx - 8, ry - 26, 16, 5);
+            }
+          }
+
+          // Animated Cyan Chilled-Water Supply Pipe entering racks & Vermilion Hot-Return Pipe exiting
+          const flowOffset = (t * 48) % 24;
+          ctx.lineWidth = 7;
+          ctx.setLineDash([14, 10]);
+          ctx.lineDashOffset = -flowOffset;
+
+          // Cold intake pipe (press cyan)
+          ctx.strokeStyle = INK.pressCyan;
+          ctx.beginPath();
+          ctx.moveTo(-iw / 2 + 20, isoCy + 115);
+          ctx.lineTo(isoCx - 45, isoCy + 115);
+          ctx.lineTo(isoCx - 45, isoCy + 55);
+          ctx.stroke();
+
+          // Hot exhaust pipe to rooftop cooling unit (vermilion)
+          ctx.strokeStyle = INK.vermilion;
+          ctx.beginPath();
+          ctx.moveTo(isoCx + 45, isoCy - 20);
+          ctx.lineTo(isoCx + 45, isoCy - 155);
+          ctx.lineTo(iw / 2 - 24, isoCy - 155);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Architectural labels inside cutaway
+          ctx.fillStyle = INK.charcoal;
+          ctx.font = '700 16px "Courier Prime", monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText('FIG 2.1 · HYPERSCALE GPU HALL', -iw / 2 + 16, -ih / 2 + 26);
+
+          ctx.fillStyle = INK.pressCyan;
+          ctx.fillText('CHILLED INTAKE (14°C)', -iw / 2 + 16, ih / 2 - 44);
+
+          ctx.fillStyle = INK.vermilion;
+          ctx.fillText('EVAPORATIVE EXHAUST ->', 10, -ih / 2 + 78);
+        });
+
+        // Right Column (x: 668..1016): Rising Ink-Fill Reservoir Gauge (5 Million Gallons/Day)
+        const gaugeX = 672;
+        const gaugeY = 655;
+        const gaugeW = 344;
+        const gaugeH = 745;
+
+        // Newspaper column header
+        ctx.textAlign = 'left';
+        ctx.font = '800 22px "Courier Prime", monospace';
+        ctx.fillStyle = INK.charcoal;
+        ctx.fillText('DAILY DRAW GAUGE', gaugeX, gaugeY + 6);
+
+        // Tall engraved water reservoir column
+        const tankX = gaugeX + 24;
+        const tankY = gaugeY + 56;
+        const tankW = 156;
+        const tankH = 540;
+
+        ctx.strokeStyle = INK.charcoal;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(tankX, tankY, tankW, tankH);
+
+        // Rising cyan-ink liquid fill level
+        const fillFrac = 0.84 * cubicOutExpoRamp(clamp(p / 0.72, 0, 1));
+        const fillH = tankH * fillFrac;
+        const waterTopY = tankY + tankH - fillH;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(tankX + 2, tankY + 2, tankW - 4, tankH - 4);
+        ctx.clip();
+
+        ctx.fillStyle = INK.pressCyan;
+        ctx.fillRect(tankX, waterTopY, tankW, fillH);
+
+        // Animated wave meniscus at top of liquid
+        ctx.fillStyle = INK.pressCyanLight;
+        ctx.beginPath();
+        ctx.moveTo(tankX, waterTopY);
+        for (let wx = 0; wx <= tankW; wx += 12) {
+          const wy = waterTopY + Math.sin(wx * 0.08 + t * 5) * 5;
+          ctx.lineTo(tankX + wx, wy);
+        }
+        ctx.lineTo(tankX + tankW, tankY + tankH);
+        ctx.lineTo(tankX, tankY + tankH);
+        ctx.closePath();
+        ctx.fill();
+
+        if (halftonePattern) {
+          ctx.fillStyle = halftonePattern;
+          ctx.fillRect(tankX, waterTopY, tankW, fillH);
+        }
+        ctx.restore();
+
+        // Graduation tick marks & numeric scale beside tank
+        for (let m = 1; m <= 5; m++) {
+          const my = tankY + tankH - (m / 5) * tankH;
+          ctx.strokeStyle = INK.charcoal;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(tankX + tankW, my);
+          ctx.lineTo(tankX + tankW + 16, my);
+          ctx.stroke();
+
+          ctx.font = '700 20px "Courier Prime", monospace';
+          ctx.fillStyle = m === 5 ? INK.vermilion : INK.charcoal;
+          ctx.fillText(`${m}.0M GAL`, tankX + tankW + 24, my - 10);
+        }
+
+        // Animated counter readout below tank
+        const currentMillions = (5.0 * cubicOutExpoRamp(clamp(p / 0.72, 0, 1))).toFixed(1);
+        ctx.font = '900 44px "Playfair Display", Georgia, serif';
+        ctx.fillStyle = INK.vermilion;
+        ctx.fillText(`${currentMillions}M GAL`, gaugeX + 16, tankY + tankH + 24);
+
+        ctx.font = '700 19px "Courier Prime", monospace';
+        ctx.fillStyle = INK.charcoalSoft;
+        ctx.fillText('PER CAMPUS / DAY', gaugeX + 16, tankY + tankH + 78);
+
+        // Bottom broadsheet comparison footnote bar (y: 1435–1730px)
+        ctx.strokeStyle = INK.charcoal;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(leftX, 1432);
+        ctx.lineTo(rightX, 1432);
+        ctx.stroke();
+
+        ctx.font = '900 32px "Playfair Display", Georgia, serif';
+        ctx.fillStyle = INK.charcoal;
+        ctx.fillText('EQUIVALENT TO A TOWN OF 50,000 RESIDENTS', leftX, 1456);
+
+        ctx.font = '600 24px "Source Serif 4", Georgia, serif';
+        ctx.fillStyle = INK.charcoalSoft;
+        wrapEditorialText(
+          ctx,
+          'Continuous 24/7 compute loads mean peak evaporative cooling demand coincides with hottest summer afternoon grid stress.',
+          leftX,
+          1506,
+          stageW,
+          34
+        );
+
+        ctx.restore();
+      }
+
+      // --- SCENE 03: Training vs. Prompts (00:14–00:21) ---
+      // Split broadsheet comparison press-sheet with halftone cutout microchip & water droplet
+      // balance scale, 3D-extruded newspaper bar columns comparing training millions of liters
+      // against daily query consumption, and stamped press badges.
+      function renderScene03(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+
+        const leftX = 64;
+        const rightX = 1016;
+        const stageW = rightX - leftX;
+
+        ctx.save();
+
+        // Editorial Comparison Header
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 20px "Courier Prime", monospace';
+        ctx.fillStyle = INK.vermilion;
+        ctx.fillText('COMPUTE LEDGER · TWO PHASES OF DEMAND', leftX, 498);
+
+        ctx.font = '900 72px "Playfair Display", Georgia, serif';
+        ctx.fillStyle = INK.charcoal;
+        ctx.fillText('TRAINING VS. PROMPTS', leftX, 530);
+
+        // Top Cutout Plate: Halftone Microchip & Water Droplet Balance Scale
+        drawCutoutPhotoMat(64, 635, stageW, 430, -0.006, (iw, ih) => {
+          ctx.fillStyle = '#e7dec8';
+          ctx.fillRect(-iw / 2, -ih / 2, iw, ih);
+
+          // Balance fulcrum pillar
+          ctx.fillStyle = INK.charcoal;
+          ctx.beginPath();
+          ctx.moveTo(0, -15);
+          ctx.lineTo(-28, 125);
+          ctx.lineTo(28, 125);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillRect(-95, 125, 190, 14);
+
+          // Tilting balance beam oscillating smoothly
+          const tilt = Math.sin(t * 1.9) * 0.14;
+          ctx.save();
+          ctx.translate(0, -15);
+          ctx.rotate(tilt);
+
+          ctx.strokeStyle = INK.charcoal;
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.moveTo(-270, 0);
+          ctx.lineTo(270, 0);
+          ctx.stroke();
+
+          // Left pan: Halftone Silicon AI Chip ("TRAINING")
+          ctx.save();
+          ctx.translate(-250, 0);
+          ctx.rotate(-tilt);
+          ctx.strokeStyle = INK.charcoal;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(-42, 72);
+          ctx.moveTo(0, 0);
+          ctx.lineTo(42, 72);
+          ctx.stroke();
+          ctx.fillStyle = INK.charcoal;
+          ctx.fillRect(-56, 72, 112, 10);
+
+          // Silicon processor package
+          ctx.fillStyle = '#23201d';
+          ctx.fillRect(-38, 8, 76, 60);
+          ctx.strokeStyle = INK.vermilion;
+          ctx.lineWidth = 3;
+          ctx.strokeRect(-26, 20, 52, 36);
+          ctx.fillStyle = '#f7f2e7';
+          ctx.font = '700 15px "Courier Prime", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('AI CORE', 0, 42);
+          ctx.restore();
+
+          // Right pan: Press-Cyan Water Droplet ("BILLIONS OF QUERIES")
+          ctx.save();
+          ctx.translate(250, 0);
+          ctx.rotate(-tilt);
+          ctx.strokeStyle = INK.charcoal;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(-42, 72);
+          ctx.moveTo(0, 0);
+          ctx.lineTo(42, 72);
+          ctx.stroke();
+          ctx.fillStyle = INK.charcoal;
+          ctx.fillRect(-56, 72, 112, 10);
+
+          // Engraved water droplet silhouette
+          ctx.fillStyle = INK.pressCyan;
+          ctx.beginPath();
+          ctx.moveTo(0, 4);
+          ctx.bezierCurveTo(32, 36, 34, 68, 0, 68);
+          ctx.bezierCurveTo(-34, 68, -32, 36, 0, 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = INK.charcoal;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.restore();
+
+          // Plate caption
+          ctx.fillStyle = INK.charcoal;
+          ctx.font = '700 17px "Courier Prime", monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText('FIG 3.1 — UPFRONT MODEL TRAINING VS. CONTINUOUS INFERENCE SCALE', -iw / 2 + 18, ih / 2 - 20);
+        });
+
+        // Bottom Split Broadsheet Press-Sheet: 3D-Extruded Newspaper Bar Columns
+        const chartTop = 1105;
+        const chartBaseY = 1605;
+        const barGrowth = cubicOutExpoRamp(clamp(p / 0.65, 0, 1));
+
+        // Left Bar: Model Training Run (Upfront Spike)
+        draw3DNewspaperBar(
+          150,
+          chartBaseY,
+          230,
+          360 * barGrowth,
+          INK.charcoal,
+          '#474139',
+          'MODEL TRAINING',
+          '700K–3.5M LITERS',
+          'ONE-TIME PRE-TRAINING RUN'
+        );
+
+        // Right Bar: Daily Inference Prompts (Cumulative Surge)
+        draw3DNewspaperBar(
+          565,
+          chartBaseY,
+          230,
+          445 * barGrowth,
+          INK.vermilion,
+          '#9e231b',
+          'DAILY INFERENCE',
+          '~500 ML / 20 PROMPTS',
+          'MULTIPLIED BY BILLIONS DAILY'
+        );
+
+        // Stamped Press Badge overlapping center between the two bars
+        const badgePop = stampSpring(clamp((p - 0.3) / 0.35, 0, 1));
+        ctx.save();
+        ctx.translate(535, 1345);
+        ctx.scale(badgePop, badgePop);
+        drawEditorialStampBadge(0, 0, 84, 'SCALE SHIFT', '80% INFERENCE', -0.14, INK.pressCyan);
+        ctx.restore();
+
+        // Bottom press takeaway line
+        ctx.strokeStyle = INK.charcoal;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(leftX, 1692);
+        ctx.lineTo(rightX, 1692);
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = '700 22px "Source Serif 4", Georgia, serif';
+        ctx.fillStyle = INK.charcoal;
+        ctx.fillText(
+          'As AI adoption scales globally, everyday inference overtakes training as the primary water draw.',
+          leftX,
+          1712
+        );
+
+        ctx.restore();
+      }
+
+      function draw3DNewspaperBar(x, baseY, width, height, frontColor, sideColor, tag, metric, sub) {
+        const depth = 26;
+        const topY = baseY - height;
+
+        ctx.save();
+        // Front face
+        ctx.fillStyle = frontColor;
+        ctx.fillRect(x, topY, width, height);
+        ctx.strokeStyle = INK.charcoal;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(x, topY, width, height);
+
+        // 3D right extrusion face
+        ctx.fillStyle = sideColor;
+        ctx.beginPath();
+        ctx.moveTo(x + width, topY);
+        ctx.lineTo(x + width + depth, topY - depth);
+        ctx.lineTo(x + width + depth, baseY - depth);
+        ctx.lineTo(x + width, baseY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 3D top extrusion face
+        ctx.fillStyle = '#f7f2e7';
+        ctx.beginPath();
+        ctx.moveTo(x, topY);
+        ctx.lineTo(x + depth, topY - depth);
+        ctx.lineTo(x + width + depth, topY - depth);
+        ctx.lineTo(x + width, topY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Halftone overlay on bar front
+        if (halftonePattern && height > 12) {
+          ctx.fillStyle = halftonePattern;
+          ctx.fillRect(x, topY, width, height);
+        }
+
+        // Metric callout floating directly above 3D top
+        ctx.textAlign = 'left';
+        ctx.font = '800 20px "Courier Prime", monospace';
+        ctx.fillStyle = frontColor === INK.vermilion ? INK.vermilion : INK.charcoal;
+        ctx.fillText(tag, x, topY - depth - 56);
+
+        ctx.font = '900 28px "Playfair Display", Georgia, serif';
+        ctx.fillStyle = INK.charcoal;
+        ctx.fillText(metric, x, topY - depth - 32);
+
+        // Subcaption below base
+        ctx.font = '700 18px "Courier Prime", monospace';
+        ctx.fillStyle = INK.charcoalSoft;
+        ctx.fillText(sub, x, baseY + 16);
+        ctx.restore();
+      }
+
+      // --- SCENE 04: Closed-Loop Future (00:21–00:28) ---
+      // Final edition cover with halftone cutout closed-loop radiator pipes circulating cool
+      // cyan-ink water continuously with zero vapor loss, bold newspaper stamp ('ZERO EVAPORATION'),
+      // and smooth dissolve back to Scene 01.
+      function renderScene04(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+
+        const leftX = 64;
+        const rightX = 1016;
+        const stageW = rightX - leftX;
+
+        ctx.save();
+
+        // Final Edition Banner
+        ctx.fillStyle = INK.pressCyan;
+        ctx.fillRect(leftX, 495, stageW, 38);
+        ctx.fillStyle = '#fbf7ee';
+        ctx.font = '700 19px "Courier Prime", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('ENGINEERING SOLUTION · CLOSED-LOOP LIQUID ARCHITECTURE', leftX + 16, 514);
+        ctx.textAlign = 'right';
+        ctx.fillText('FINAL EDITION', rightX - 16, 514);
+
+        // Oversized Newspaper Headline: 'SEALED CIRCUITS'
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = '900 96px "Playfair Display", Georgia, serif';
+        ctx.fillStyle = INK.charcoal;
+        ctx.fillText('SEALED CIRCUITS', LOGICAL_WIDTH / 2, 548);
+
+        ctx.font = 'italic 700 28px "Source Serif 4", Georgia, serif';
+        ctx.fillStyle = INK.charcoalSoft;
+        ctx.fillText(
+          'How closed-loop dry coolers recycle a single fill of water for years without evaporation',
+          LOGICAL_WIDTH / 2,
+          658
+        );
+
+        // Halftone Cutout Engineering Plate: Closed-Loop Radiator Pipe Circuit
+        drawCutoutPhotoMat(88, 718, 904, 690, 0.008, (iw, ih) => {
+          ctx.fillStyle = '#e7dec8';
+          ctx.fillRect(-iw / 2, -ih / 2, iw, ih);
+
+          // Drafting grid lines
+          ctx.strokeStyle = 'rgba(25, 23, 21, 0.1)';
+          ctx.lineWidth = 1;
+          for (let gx = -iw / 2; gx < iw / 2; gx += 32) {
+            ctx.beginPath();
+            ctx.moveTo(gx, -ih / 2);
+            ctx.lineTo(gx, ih / 2);
+            ctx.stroke();
+          }
+
+          // Closed-loop continuous rectangular pipe manifold
+          const loopW = 620;
+          const loopH = 340;
+          const loopX = -loopW / 2;
+          const loopY = -loopH / 2 - 15;
+
+          // Outer dark pipe casing
+          ctx.strokeStyle = INK.charcoal;
+          ctx.lineWidth = 34;
+          ctx.lineJoin = 'round';
+          ctx.strokeRect(loopX, loopY, loopW, loopH);
+
+          // Inner cream pipe channel
+          ctx.strokeStyle = '#f7f2e7';
+          ctx.lineWidth = 22;
+          ctx.strokeRect(loopX, loopY, loopW, loopH);
+
+          // Animated circulating cyan-ink coolant pulses traveling smoothly around closed loop
+          const speed = (t * 140) % 48;
+          ctx.strokeStyle = INK.pressCyan;
+          ctx.lineWidth = 14;
+          ctx.setLineDash([28, 20]);
+          ctx.lineDashOffset = -speed;
+          ctx.strokeRect(loopX, loopY, loopW, loopH);
+          ctx.setLineDash([]);
+
+          // Left Station: Direct-to-Chip Cold Plate Server Rack
+          ctx.fillStyle = '#23201d';
+          ctx.fillRect(loopX - 75, -110, 150, 190);
+          ctx.strokeStyle = INK.charcoal;
+          ctx.lineWidth = 3;
+          ctx.strokeRect(loopX - 75, -110, 150, 190);
+
+          ctx.fillStyle = '#f7f2e7';
+          ctx.font = '700 18px "Courier Prime", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText('DIRECT-TO-CHIP', loopX, -48);
+          ctx.fillText('COLD PLATES', loopX, -22);
+          ctx.fillStyle = INK.pressCyanLight;
+          ctx.fillText('HEAT ABSORBED', loopX, 22);
+
+          // Right Station: Finned Dry-Air Heat Exchanger Radiator
+          ctx.fillStyle = '#23201d';
+          ctx.fillRect(loopX + loopW - 75, -110, 150, 190);
+          ctx.strokeStyle = INK.charcoal;
+          ctx.lineWidth = 3;
+          ctx.strokeRect(loopX + loopW - 75, -110, 150, 190);
+
+          // Radiator cooling fins & rotating fan blades
+          ctx.strokeStyle = '#a89f91';
+          ctx.lineWidth = 2;
+          for (let fy = -92; fy <= 62; fy += 14) {
+            ctx.beginPath();
+            ctx.moveTo(loopX + loopW - 60, fy);
+            ctx.lineTo(loopX + loopW + 60, fy);
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = '#f7f2e7';
+          ctx.fillText('DRY RADIATOR', loopX + loopW, -48);
+          ctx.fillText('HEAT REJECTION', loopX + loopW, -22);
+          ctx.fillStyle = '#ffca28';
+          ctx.fillText('ZERO STEAM LOSS', loopX + loopW, 22);
+
+          // Top flow label & Bottom return label
+          ctx.fillStyle = INK.vermilion;
+          ctx.font = '700 18px "Courier Prime", monospace';
+          ctx.fillText('WARM RETURN LIQUID  >>>', 0, loopY - 28);
+
+          ctx.fillStyle = INK.pressCyan;
+          ctx.fillText('<<<  CHILLED RECIRCULATED WATER', 0, loopY + loopH + 34);
+
+          // Plate caption
+          ctx.fillStyle = 'rgba(25, 23, 21, 0.9)';
+          ctx.fillRect(-iw / 2, ih / 2 - 44, iw, 44);
+          ctx.fillStyle = '#f7f2e7';
+          ctx.font = '700 17px "Courier Prime", monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(
+            'FIG 4.1 — HERMETICALLY SEALED LIQUID COOLING LOOP ELIMINATES EVAPORATION',
+            -iw / 2 + 18,
+            ih / 2 - 22
+          );
+        });
+
+        // Bold Newspaper Stamp ('ZERO EVAPORATION')
+        const stampPop = stampSpring(clamp((p - 0.22) / 0.35, 0, 1));
+        ctx.save();
+        ctx.translate(860, 745);
+        ctx.scale(stampPop, stampPop);
+        drawEditorialStampBadge(0, 0, 92, 'CLOSED LOOP', 'ZERO LOSS', 0.15, INK.pressCyan);
+        ctx.restore();
+
+        // Bottom Impact Summary Readout (y: 1445–1735px)
+        const reductionPct = Math.round(98 * cubicOutExpoRamp(clamp(p / 0.65, 0, 1)));
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '900 76px "Playfair Display", Georgia, serif';
+        ctx.fillStyle = INK.pressCyan;
+        ctx.fillText(`-${reductionPct}% WATER`, leftX, 1450);
+
+        ctx.font = '800 22px "Courier Prime", monospace';
+        ctx.fillStyle = INK.vermilion;
+        ctx.fillText('ANNUAL CONSUMPTION DROP WITH CLOSED-LOOP COOLING', leftX, 1542);
+
+        ctx.font = '600 24px "Source Serif 4", Georgia, serif';
+        ctx.fillStyle = INK.charcoal;
+        wrapEditorialText(
+          ctx,
+          'By pairing direct-to-chip liquid plates with dry-air heat exchangers, new campuses protect local rivers while scaling AI compute.',
+          leftX,
+          1582,
+          stageW,
+          34
+        );
+
+        ctx.restore();
+      }
+
+      function wrapEditorialText(context, text, x, y, maxWidth, lineHeight) {
+        const words = text.split(' ');
+        let line = '';
+        let curY = y;
+        for (let i = 0; i < words.length; i++) {
+          const testLine = line.length === 0 ? words[i] : `${line} ${words[i]}`;
+          if (context.measureText(testLine).width > maxWidth && line.length > 0) {
+            context.fillText(line, x, curY);
+            line = words[i];
+            curY += lineHeight;
+          } else {
+            line = testLine;
+          }
+        }
+        if (line.length > 0) {
+          context.fillText(line, x, curY);
+        }
+      }
+
+      // =========================================================================
+      // 10. MASTER RENDER & DELTA-TIME LOOP
+      // =========================================================================
+      function renderFrame(nowMs) {
+        const sceneInfo = getSceneAtTime(masterTime);
+        const loopEnv = getLoopEnvelope(sceneInfo.wrappedTime);
+
+        if (sceneInfo.index !== currentSceneIdx) {
+          currentSceneIdx = sceneInfo.index;
+          narrator.onSceneChange(currentSceneIdx, isPlaying, narrator.voiceUnlocked);
+        }
+
+        const activeWordIdx = computeActiveWordIndex(sceneInfo, nowMs);
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1) Full-screen aged newsprint sheet & registration marks (entire 1080x1920 canvas)
+        drawFullScreenNewsprintSheet();
+
+        // Smooth seamless loop envelope across 28-second boundary
+        ctx.save();
+        ctx.globalAlpha = loopEnv;
+
+        // 2) Top hairline progress bar, masthead header, scene label & 2-line karaoke subtitles
+        drawTopMastheadAndSubtitles(sceneInfo, activeWordIdx);
+
+        // 3) Full-bleed downward-shifted main editorial newspaper stage (y: 495–1760px, x: 64–1016px)
+        if (sceneInfo.index === 0) {
+          renderScene01(sceneInfo);
+        } else if (sceneInfo.index === 1) {
+          renderScene02(sceneInfo);
+        } else if (sceneInfo.index === 2) {
+          renderScene03(sceneInfo);
+        } else {
+          renderScene04(sceneInfo);
+        }
+
+        ctx.restore();
+        ctx.restore();
+      }
+
+      function animateLoop(timestamp) {
+        if (lastFrameTimestamp === null) {
+          lastFrameTimestamp = timestamp;
+        }
+        const deltaSeconds = Math.min((timestamp - lastFrameTimestamp) / 1000, 0.1);
+        lastFrameTimestamp = timestamp;
+
+        if (isPlaying) {
+          masterTime += deltaSeconds;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            currentSceneIdx = -1;
+          }
+        }
+
+        renderFrame(timestamp);
+        window.requestAnimationFrame(animateLoop);
+      }
+
+      // =========================================================================
+      // 11. AUTOPLAY ATTEMPT, GESTURE VOICE UNLOCK & PLAY/PAUSE TOGGLE
+      // =========================================================================
+      function handleFirstUserGesture() {
+        if (!narrator.voiceUnlocked) {
+          narrator.unlockAndStart(currentSceneIdx, isPlaying);
+        }
+      }
+
+      window.addEventListener('pointerdown', handleFirstUserGesture, { passive: true });
+      window.addEventListener('touchstart', handleFirstUserGesture, { passive: true });
+      window.addEventListener('keydown', handleFirstUserGesture, { passive: true });
+
+      viewportEl.addEventListener('click', () => {
+        if (!narrator.voiceUnlocked) {
+          narrator.unlockAndStart(currentSceneIdx, true);
+          isPlaying = true;
+          lastFrameTimestamp = performance.now();
+          return;
+        }
+        isPlaying = !isPlaying;
+        lastFrameTimestamp = performance.now();
+        narrator.setPaused(!isPlaying, currentSceneIdx);
+      });
+
+      window.addEventListener('load', () => {
+        resizeViewport();
+        narrator.onSceneChange(0, true, false);
+        lastFrameTimestamp = performance.now();
+        window.requestAnimationFrame(animateLoop);
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lithium: The Race for Battery Metal — Data Journalism Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Editorial Data-Journalism Typography: High-Contrast Geometric Sans + Tabular Monospace */
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700;800&display=swap');
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #14171f;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Full-screen responsive 9:16 stage with zero outer borders */
+    #reel-viewport {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #f7f5f0;
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Non-button floating pill cue when browser blocks autoplay speech */
+    #voice-cue {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 20px;
+      border-radius: 9999px;
+      background: rgba(18, 21, 28, 0.94);
+      border: 2px solid #1e5eff;
+      color: #f7f5f0;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    #voice-cue.hidden-cue {
+      opacity: 0;
+      transform: translate(-50%, 12px);
+    }
+
+    #voice-cue-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 9999px;
+      background: #1e5eff;
+      box-shadow: 0 0 10px #1e5eff;
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-screen 9:16 vertical Data Journalism stage (zero <button> elements anywhere in DOM) -->
+  <div id="reel-viewport" aria-label="Lithium: The Race for Battery Metal Reel">
+    <canvas id="reel-canvas"></canvas>
+  </div>
+
+  <!-- Non-button floating pill cue for autoplay voice activation -->
+  <div id="voice-cue" role="status" aria-live="polite">
+    <span id="voice-cue-dot"></span>
+    <span id="voice-cue-text">Tap anywhere to enable female voice</span>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL DIMENSIONS, 28-SECOND TIMELINE & DATA JOURNALISM SCRIPT
+      // =========================================================================
+      const LOGICAL_WIDTH = 1080;
+      const LOGICAL_HEIGHT = 1920;
+      const TOTAL_DURATION = 28.0; // 4 scenes x 7.0s = 28.0s seamless loop
+
+      const SCENES = [
+        {
+          id: 1,
+          label: 'Scene 01 · Demand Surge',
+          start: 0.0,
+          end: 7.0,
+          narration:
+            'Global lithium demand will multiply fivefold by twenty thirty as electric vehicles replace combustion engines.',
+          words: [
+            'Global', 'lithium', 'demand', 'will', 'multiply', 'fivefold',
+            'by', 'twenty', 'thirty', 'as', 'electric', 'vehicles',
+            'replace', 'combustion', 'engines.'
+          ]
+        },
+        {
+          id: 2,
+          label: 'Scene 02 · Reserves vs Refining',
+          start: 7.0,
+          end: 14.0,
+          narration:
+            'While Australia and Chile mine most raw lithium, China refines over sixty percent of global battery supply.',
+          words: [
+            'While', 'Australia', 'and', 'Chile', 'mine', 'most', 'raw',
+            'lithium,', 'China', 'refines', 'over', 'sixty', 'percent',
+            'of', 'global', 'battery', 'supply.'
+          ]
+        },
+        {
+          id: 3,
+          label: 'Scene 03 · Energy Density',
+          start: 14.0,
+          end: 21.0,
+          narration:
+            'Every kilowatt-hour of modern battery capacity requires roughly eight hundred grams of refined lithium metal.',
+          words: [
+            'Every', 'kilowatt-hour', 'of', 'modern', 'battery', 'capacity',
+            'requires', 'roughly', 'eight', 'hundred', 'grams', 'of',
+            'refined', 'lithium', 'metal.'
+          ]
+        },
+        {
+          id: 4,
+          label: 'Scene 04 · Circular Recovery',
+          start: 21.0,
+          end: 28.0,
+          narration:
+            'Closed-loop battery recycling can recover ninety-five percent of lithium, cutting new mining pressure in half.',
+          words: [
+            'Closed-loop', 'battery', 'recycling', 'can', 'recover',
+            'ninety-five', 'percent', 'of', 'lithium,', 'cutting', 'new',
+            'mining', 'pressure', 'in', 'half.'
+          ]
+        }
+      ];
+
+      // Editorial Data Journalism Color Palette
+      const DATA_PALETTE = {
+        paper: '#F7F5F0',
+        paperWarm: '#EFECE4',
+        cardSurface: '#FFFFFF',
+        ruleHairline: '#1A1D24',
+        ruleSubtle: 'rgba(26, 29, 36, 0.14)',
+        dotGrid: 'rgba(26, 29, 36, 0.18)',
+        ink: '#12151C',
+        inkSoft: '#4B5262',
+        inkMuted: '#6E7687',
+        cobalt: '#1E5EFF',
+        cobaltSoft: 'rgba(30, 94, 255, 0.14)',
+        coral: '#FF4D2D',
+        coralSoft: 'rgba(255, 77, 45, 0.15)',
+        emerald: '#00A878',
+        emeraldSoft: 'rgba(0, 168, 120, 0.15)',
+        amber: '#F59E0B',
+        amberSoft: 'rgba(245, 158, 11, 0.18)',
+        white: '#FFFFFF'
+      };
+
+      // =========================================================================
+      // 2. DETERMINISTIC EASING & SPRING INTERPOLATION HELPERS
+      // =========================================================================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeInOutSCurve(t) {
+        const c = clamp(t, 0, 1);
+        return c * c * (3 - 2 * c);
+      }
+
+      function cubicOutExpoRamp(t) {
+        const c = clamp(t, 0, 1);
+        return c === 1 ? 1 : 1 - Math.pow(2, -10 * c);
+      }
+
+      function springPop(t) {
+        const c = clamp(t, 0, 1);
+        if (c < 0.68) {
+          return easeInOutSCurve(c / 0.68) * 1.12;
+        }
+        return lerp(1.12, 1.0, (c - 0.68) / 0.32);
+      }
+
+      function getLoopEnvelope(t) {
+        const fadeIn = easeInOutSCurve(clamp(t / 0.4, 0, 1));
+        const fadeOut = easeInOutSCurve(clamp((TOTAL_DURATION - t) / 0.4, 0, 1));
+        return fadeIn * fadeOut;
+      }
+
+      function getSceneTransitionAlpha(localTime, duration) {
+        const inA = easeInOutSCurve(clamp(localTime / 0.3, 0, 1));
+        const outA = easeInOutSCurve(clamp((duration - localTime) / 0.3, 0, 1));
+        return inA * outA;
+      }
+
+      // =========================================================================
+      // 3. STRICT ENGLISH FEMALE TTS NARRATOR ONLY (NO MUSIC / NO SFX)
+      // =========================================================================
+      class FemaleVoiceNarrator {
+        constructor() {
+          this.supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+          this.selectedVoice = null;
+          this.voiceUnlocked = false;
+          this.activeSceneIndex = -1;
+          this.spokenWordIndex = 0;
+          this.lastBoundaryTime = 0;
+          this.keepAliveTimer = null;
+
+          if (!window.__activeUtterances) {
+            window.__activeUtterances = [];
+          }
+
+          this.cueEl = document.getElementById('voice-cue');
+          this.cueTextEl = document.getElementById('voice-cue-text');
+
+          if (this.supported) {
+            this.refreshVoices();
+            window.speechSynthesis.addEventListener('voiceschanged', () => {
+              this.refreshVoices();
+            });
+
+            // Keep-alive interval every 10s while speaking and not paused
+            this.keepAliveTimer = window.setInterval(() => {
+              try {
+                if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+                  window.speechSynthesis.pause();
+                  window.speechSynthesis.resume();
+                }
+              } catch (_) {}
+            }, 10000);
+          } else {
+            this.updateCueState(false);
+          }
+        }
+
+        isMaleVoice(nameLower) {
+          const maleTokens = [
+            'daniel', 'alex', 'david', 'mark', 'fred', 'thomas',
+            'oliver', 'arthur', 'george', 'guy', 'ryan', 'aaron', 'male'
+          ];
+          return maleTokens.some((token) => nameLower.includes(token));
+        }
+
+        isPreferredFemaleVoice(voice) {
+          if (!voice) return false;
+          const lang = (voice.lang || '').toLowerCase();
+          const name = (voice.name || '').toLowerCase();
+
+          const isEnglish = lang === 'en-us' || lang === 'en-gb' || lang.startsWith('en');
+          if (!isEnglish) return false;
+          if (this.isMaleVoice(name)) return false;
+
+          const femaleTokens = [
+            'samantha', 'victoria', 'karen', 'moira', 'tessa',
+            'aria', 'jenny', 'zira', 'sonia', 'libby',
+            'google us english', 'google uk english female', 'female'
+          ];
+          return femaleTokens.some((token) => name.includes(token));
+        }
+
+        refreshVoices() {
+          try {
+            const voices = window.speechSynthesis.getVoices() || [];
+            const femaleMatches = voices.filter((v) => this.isPreferredFemaleVoice(v));
+            if (femaleMatches.length > 0) {
+              femaleMatches.sort((a, b) => {
+                const aScore = (a.lang || '').toLowerCase().startsWith('en-us') ? 2 :
+                               (a.lang || '').toLowerCase().startsWith('en-gb') ? 1 : 0;
+                const bScore = (b.lang || '').toLowerCase().startsWith('en-us') ? 2 :
+                               (b.lang || '').toLowerCase().startsWith('en-gb') ? 1 : 0;
+                return bScore - aScore;
+              });
+              this.selectedVoice = femaleMatches[0];
+            } else {
+              const nonMaleEn = voices.find((v) => {
+                const lang = (v.lang || '').toLowerCase();
+                const name = (v.name || '').toLowerCase();
+                return lang.startsWith('en') && !this.isMaleVoice(name);
+              });
+              this.selectedVoice = nonMaleEn || null;
+            }
+          } catch (_) {
+            this.selectedVoice = null;
+          }
+        }
+
+        updateCueState(unlocked) {
+          this.voiceUnlocked = unlocked;
+          if (!this.cueEl) return;
+          if (unlocked) {
+            this.cueEl.classList.add('hidden-cue');
+          } else {
+            this.cueEl.classList.remove('hidden-cue');
+            if (this.cueTextEl) {
+              this.cueTextEl.textContent = 'Tap anywhere to enable female voice';
+            }
+          }
+        }
+
+        safeCancelIfNeeded() {
+          if (!this.supported) return;
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (_) {}
+        }
+
+        speakScene(sceneIndex, fromUserGesture) {
+          if (!this.supported) return;
+          const scene = SCENES[sceneIndex];
+          if (!scene) return;
+
+          this.refreshVoices();
+
+          try {
+            this.safeCancelIfNeeded();
+
+            const utterance = new SpeechSynthesisUtterance(scene.narration);
+            utterance.lang = 'en-US';
+            utterance.rate = 1.0;
+            utterance.pitch = 1.05;
+            utterance.volume = 1.0;
+            if (this.selectedVoice) {
+              utterance.voice = this.selectedVoice;
+            }
+
+            this.spokenWordIndex = 0;
+            this.lastBoundaryTime = performance.now();
+
+            utterance.onboundary = (event) => {
+              if (event.name === 'word') {
+                const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+                const prefix = scene.narration.slice(0, charIdx).trim();
+                const wordCount = prefix.length === 0 ? 0 : prefix.split(/\s+/).length;
+                this.spokenWordIndex = clamp(wordCount, 0, scene.words.length - 1);
+                this.lastBoundaryTime = performance.now();
+                if (!this.voiceUnlocked) {
+                  this.updateCueState(true);
+                }
+              }
+            };
+
+            utterance.onstart = () => {
+              this.updateCueState(true);
+            };
+
+            utterance.onend = () => {
+              const idx = window.__activeUtterances.indexOf(utterance);
+              if (idx !== -1) {
+                window.__activeUtterances.splice(idx, 1);
+              }
+            };
+
+            utterance.onerror = (ev) => {
+              const idx = window.__activeUtterances.indexOf(utterance);
+              if (idx !== -1) {
+                window.__activeUtterances.splice(idx, 1);
+              }
+              if (ev && (ev.error === 'not-allowed' || ev.error === 'audio-busy')) {
+                if (!fromUserGesture) {
+                  this.updateCueState(false);
+                }
+              }
+            };
+
+            window.__activeUtterances.push(utterance);
+            window.speechSynthesis.speak(utterance);
+
+            if (fromUserGesture) {
+              this.updateCueState(true);
+            }
+          } catch (_) {
+            if (!fromUserGesture) {
+              this.updateCueState(false);
+            }
+          }
+        }
+
+        onSceneChange(sceneIndex, isPlaying, fromUserGesture) {
+          this.activeSceneIndex = sceneIndex;
+          this.spokenWordIndex = 0;
+          if (isPlaying) {
+            this.speakScene(sceneIndex, Boolean(fromUserGesture));
+          }
+        }
+
+        unlockAndStart(currentSceneIndex, isPlaying) {
+          if (!this.supported) return;
+          try {
+            if (window.speechSynthesis.paused) {
+              window.speechSynthesis.resume();
+            }
+          } catch (_) {}
+          this.updateCueState(true);
+          if (isPlaying) {
+            this.speakScene(currentSceneIndex, true);
+          }
+        }
+
+        setPaused(paused, currentSceneIndex) {
+          if (!this.supported) return;
+          try {
+            if (paused) {
+              if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                window.speechSynthesis.cancel();
+              }
+            } else {
+              this.speakScene(currentSceneIndex, true);
+            }
+          } catch (_) {}
+        }
+      }
+
+      // =========================================================================
+      // 4. RESPONSIVE 9:16 CANVAS SCALING & PRECISION DOT-MATRIX TILE
+      // =========================================================================
+      const viewportEl = document.getElementById('reel-viewport');
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+
+      let dpr = 1;
+
+      // Pre-render precision dot-matrix engineering pattern for Data Journalism canvas
+      const dotMatrixCanvas = document.createElement('canvas');
+      dotMatrixCanvas.width = 36;
+      dotMatrixCanvas.height = 36;
+      (function buildDotMatrix() {
+        const dCtx = dotMatrixCanvas.getContext('2d');
+        dCtx.fillStyle = DATA_PALETTE.dotGrid;
+        dCtx.beginPath();
+        dCtx.arc(18, 18, 1.35, 0, Math.PI * 2);
+        dCtx.fill();
+      })();
+
+      let dotMatrixPattern = null;
+
+      function resizeViewport() {
+        const availW = window.innerWidth;
+        const availH = window.innerHeight;
+        const targetRatio = LOGICAL_WIDTH / LOGICAL_HEIGHT; // 9:16 = 0.5625
+
+        let displayW = availW;
+        let displayH = displayW / targetRatio;
+
+        if (displayH > availH) {
+          displayH = availH;
+          displayW = displayH * targetRatio;
+        }
+
+        viewportEl.style.width = `${Math.floor(displayW)}px`;
+        viewportEl.style.height = `${Math.floor(displayH)}px`;
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(LOGICAL_WIDTH * dpr);
+        canvas.height = Math.round(LOGICAL_HEIGHT * dpr);
+
+        dotMatrixPattern = ctx.createPattern(dotMatrixCanvas, 'repeat');
+      }
+
+      window.addEventListener('resize', resizeViewport);
+      resizeViewport();
+
+      // =========================================================================
+      // 5. DETERMINISTIC MASTER TIMELINE
+      // =========================================================================
+      const narrator = new FemaleVoiceNarrator();
+
+      let masterTime = 0;
+      let lastFrameTimestamp = null;
+      let isPlaying = true;
+      let currentSceneIdx = 0;
+
+      function getSceneAtTime(t) {
+        const wrapped = ((t % TOTAL_DURATION) + TOTAL_DURATION) % TOTAL_DURATION;
+        for (let i = 0; i < SCENES.length; i++) {
+          if (wrapped >= SCENES[i].start && wrapped < SCENES[i].end) {
+            const dur = SCENES[i].end - SCENES[i].start;
+            return {
+              index: i,
+              scene: SCENES[i],
+              localTime: wrapped - SCENES[i].start,
+              duration: dur,
+              progress: (wrapped - SCENES[i].start) / dur,
+              wrappedTime: wrapped
+            };
+          }
+        }
+        const last = SCENES[SCENES.length - 1];
+        const lastDur = last.end - last.start;
+        return {
+          index: SCENES.length - 1,
+          scene: last,
+          localTime: lastDur,
+          duration: lastDur,
+          progress: 1,
+          wrappedTime: wrapped
+        };
+      }
+
+      function computeActiveWordIndex(sceneInfo, nowMs) {
+        const words = sceneInfo.scene.words;
+        const speakingSpan = sceneInfo.duration * 0.85;
+        const clockWordIdx = clamp(
+          Math.floor((sceneInfo.localTime / speakingSpan) * words.length),
+          0,
+          words.length - 1
+        );
+
+        const timeSinceBoundary = (nowMs - narrator.lastBoundaryTime) / 1000;
+        if (narrator.voiceUnlocked && isPlaying && timeSinceBoundary < 1.2) {
+          const diff = Math.abs(narrator.spokenWordIndex - clockWordIdx);
+          if (diff <= 2) {
+            return narrator.spokenWordIndex;
+          }
+          return Math.round(lerp(narrator.spokenWordIndex, clockWordIdx, 0.45));
+        }
+
+        return clockWordIdx;
+      }
+
+      // =========================================================================
+      // 6. FULL-SCREEN EDITORIAL ALABASTER PAPER & ENGINEERING GRID
+      // =========================================================================
+      function drawFullScreenDataPaper() {
+        // Warm off-white / alabaster paper (#F7F5F0)
+        ctx.fillStyle = DATA_PALETTE.paper;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // Subtle precision engineering grid lines every 180px
+        ctx.strokeStyle = 'rgba(26, 29, 36, 0.045)';
+        ctx.lineWidth = 1;
+        for (let gx = 96; gx <= 984; gx += 148) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 0);
+          ctx.lineTo(gx, LOGICAL_HEIGHT);
+          ctx.stroke();
+        }
+        for (let gy = 495; gy <= 1650; gy += 165) {
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(LOGICAL_WIDTH, gy);
+          ctx.stroke();
+        }
+
+        // Precision dot-matrix overlay
+        if (dotMatrixPattern) {
+          ctx.fillStyle = dotMatrixPattern;
+          ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+        }
+
+        // Subtle edge paper depth vignette
+        const edgeVig = ctx.createRadialGradient(
+          LOGICAL_WIDTH / 2,
+          LOGICAL_HEIGHT / 2,
+          460,
+          LOGICAL_WIDTH / 2,
+          LOGICAL_HEIGHT / 2,
+          1180
+        );
+        edgeVig.addColorStop(0, 'rgba(18, 21, 28, 0)');
+        edgeVig.addColorStop(1, 'rgba(18, 21, 28, 0.06)');
+        ctx.fillStyle = edgeVig;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      }
+
+      // =========================================================================
+      // 7. TOP CHROME & STRICT 2-LINE KINETIC KARAOKE SUBTITLES (y: 0–415px)
+      // =========================================================================
+      function drawTopChromeAndSubtitles(sceneInfo, activeWordIdx) {
+        const { wrappedTime, scene } = sceneInfo;
+
+        ctx.save();
+
+        // 1) Hairline top progress bar (height: 4px at y=0)
+        ctx.fillStyle = 'rgba(18, 21, 28, 0.1)';
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, 4);
+
+        const totalProgress = clamp(wrappedTime / TOTAL_DURATION, 0, 1);
+        const barGrad = ctx.createLinearGradient(0, 0, LOGICAL_WIDTH, 0);
+        barGrad.addColorStop(0, DATA_PALETTE.cobalt);
+        barGrad.addColorStop(0.5, DATA_PALETTE.coral);
+        barGrad.addColorStop(1, DATA_PALETTE.emerald);
+        ctx.fillStyle = barGrad;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH * totalProgress, 4);
+
+        // 2) Top Topic Header at y: 52–98px, x: 96–984px
+        ctx.fillStyle = DATA_PALETTE.ink;
+        ctx.font = '900 32px Inter, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText('LITHIUM: THE RACE FOR BATTERY METAL', 96, 54);
+
+        // Right-aligned data brief tag
+        ctx.font = '700 17px "JetBrains Mono", monospace';
+        ctx.textAlign = 'right';
+        ctx.fillStyle = isPlaying ? DATA_PALETTE.cobalt : DATA_PALETTE.coral;
+        ctx.fillText(isPlaying ? `DATA BRIEF · 0${sceneInfo.index + 1}/04` : 'PAUSED · TAP', 984, 62);
+
+        // 3) Next-line Scene Number & Title at y: 106–146px, x: 96–984px
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 24px "JetBrains Mono", monospace';
+        ctx.fillStyle = DATA_PALETTE.inkSoft;
+        ctx.fillText(scene.label.toUpperCase(), 96, 108);
+
+        // Crisp editorial rule hairline separating header from subtitle zone
+        ctx.strokeStyle = DATA_PALETTE.ruleHairline;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(96, 148);
+        ctx.lineTo(984, 148);
+        ctx.stroke();
+
+        // Deliberate vertical gap (y: 146–215px)
+        // 4) Big-font 2-line max kinetic karaoke subtitles at y: 215–415px, x: 96–984px
+        drawDataKaraokeSubtitles(scene.words, activeWordIdx);
+
+        // Second clean vertical gap (y: 415–495px) with editorial hairline divider
+        ctx.strokeStyle = DATA_PALETTE.ruleSubtle;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(96, 448);
+        ctx.lineTo(984, 448);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawDataKaraokeSubtitles(words, activeWordIdx) {
+        const maxWidth = 984 - 96; // 888px
+        const startX = 96;
+        const zoneTop = 215;
+        const zoneHeight = 200; // y: 215–415px
+        const fontSize = 46;
+        const lineHeight = 62;
+        const spaceWidth = 14;
+
+        ctx.font = `800 ${fontSize}px Inter, sans-serif`;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+
+        function buildLinesFrom(startIdx) {
+          const built = [];
+          let currentLine = [];
+          let currentWidth = 0;
+
+          for (let i = startIdx; i < words.length; i++) {
+            const w = words[i];
+            const wWidth = ctx.measureText(w).width;
+            const addedWidth = currentLine.length === 0 ? wWidth : spaceWidth + wWidth;
+
+            if (currentWidth + addedWidth <= maxWidth) {
+              currentLine.push({ text: w, index: i, width: wWidth });
+              currentWidth += addedWidth;
+            } else {
+              if (currentLine.length > 0) {
+                built.push({ items: currentLine, totalWidth: currentWidth });
+              }
+              if (built.length >= 2) {
+                return { lines: built, coveredUntil: i - 1, overflowed: true };
+              }
+              currentLine = [{ text: w, index: i, width: wWidth }];
+              currentWidth = wWidth;
+            }
+          }
+
+          if (currentLine.length > 0 && built.length < 2) {
+            built.push({ items: currentLine, totalWidth: currentWidth });
+          }
+          return { lines: built, coveredUntil: words.length - 1, overflowed: false };
+        }
+
+        let result = buildLinesFrom(0);
+        if (result.overflowed && activeWordIdx > result.coveredUntil) {
+          for (let candidate = 1; candidate < words.length; candidate++) {
+            const testRes = buildLinesFrom(candidate);
+            const firstIdx = testRes.lines[0]?.items[0]?.index ?? candidate;
+            const lastIdx =
+              testRes.lines[testRes.lines.length - 1]?.items.slice(-1)[0]?.index ?? candidate;
+            if ((activeWordIdx >= firstIdx && activeWordIdx <= lastIdx) || !testRes.overflowed) {
+              result = testRes;
+              break;
+            }
+          }
+        }
+
+        const lines = result.lines.slice(0, 2);
+        const totalBlockHeight = lines.length * lineHeight;
+        const blockTop = zoneTop + (zoneHeight - totalBlockHeight) / 2;
+
+        lines.forEach((line, lineIdx) => {
+          const yCenter = blockTop + lineIdx * lineHeight + lineHeight / 2;
+          let cursorX = startX;
+
+          line.items.forEach((wordObj) => {
+            const isActive = wordObj.index === activeWordIdx;
+            const isPast = wordObj.index < activeWordIdx;
+
+            if (isActive) {
+              // High-contrast cobalt pill highlight with crisp white text
+              ctx.fillStyle = DATA_PALETTE.cobalt;
+              roundRectPath(
+                ctx,
+                cursorX - 8,
+                yCenter - fontSize * 0.56,
+                wordObj.width + 16,
+                fontSize * 1.12,
+                10
+              );
+              ctx.fill();
+
+              ctx.fillStyle = DATA_PALETTE.white;
+            } else if (isPast) {
+              ctx.fillStyle = DATA_PALETTE.ink;
+            } else {
+              ctx.fillStyle = 'rgba(18, 21, 28, 0.42)';
+            }
+
+            ctx.fillText(wordObj.text, cursorX, yCenter);
+            cursorX += wordObj.width + spaceWidth;
+          });
+        });
+      }
+
+      function roundRectPath(context, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        context.beginPath();
+        context.moveTo(x + radius, y);
+        context.arcTo(x + w, y, x + w, y + h, radius);
+        context.arcTo(x + w, y + h, x, y + h, radius);
+        context.arcTo(x, y + h, x, y, radius);
+        context.arcTo(x, y, x + w, y, radius);
+        context.closePath();
+      }
+
+      // =========================================================================
+      // 8. FOUR DATA JOURNALISM SCENES (STAGE: y: 495–1650px, x: 115–965px)
+      // =========================================================================
+
+      // --- SCENE 01: Demand Surge (00:00–00:07) ---
+      // Proportional expanding nested circles comparing 2020 baseline (1.0x, 320 kt) vs.
+      // 2025 (2.4x, 780 kt) vs. 2030 projected demand (5.2x, 1,680 kt) with animated
+      // radial callout ticks, live rolling counter (1.0x -> 5.2x), and concentric
+      // sector breakdown (EV Batteries 78%, Grid Storage 14%, Electronics 8%).
+      function renderScene01(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+
+        const stageX = 115;
+        const stageW = 850; // x: 115..965
+        const circleCx = 540;
+        const circleCy = 965;
+
+        // Area-proportional circle radii: r proportional to sqrt(demand multiplier)
+        // Base 2020 (1.0x) radius = 148px -> 2025 (2.4x) = 229px -> 2030 (5.2x) = 338px
+        const r2020 = 148;
+        const r2025 = 229;
+        const r2030Max = 338;
+
+        const expand2025 = cubicOutExpoRamp(clamp((p - 0.1) / 0.38, 0, 1));
+        const expand2030 = cubicOutExpoRamp(clamp((p - 0.25) / 0.45, 0, 1));
+        const r2025Cur = lerp(r2020, r2025, expand2025);
+        const r2030Cur = lerp(r2020, r2030Max, expand2030);
+
+        ctx.save();
+
+        // Top KPI Header Strip inside stage (y: 505–605px)
+        const multVal = lerp(1.0, 5.2, cubicOutExpoRamp(clamp(p / 0.68, 0, 1)));
+        const ktVal = Math.round(lerp(320, 1680, cubicOutExpoRamp(clamp(p / 0.68, 0, 1))));
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.fillStyle = DATA_PALETTE.inkSoft;
+        ctx.fillText('GLOBAL DEMAND MULTIPLIER (2020–2030)', stageX, 505);
+
+        ctx.font = '900 82px Inter, sans-serif';
+        ctx.fillStyle = DATA_PALETTE.cobalt;
+        ctx.fillText(`${multVal.toFixed(1)}×`, stageX, 532);
+
+        ctx.textAlign = 'right';
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.fillStyle = DATA_PALETTE.inkSoft;
+        ctx.fillText('ANNUAL VOLUME (LCE)', stageX + stageW, 505);
+
+        ctx.font = '800 58px "JetBrains Mono", monospace';
+        ctx.fillStyle = DATA_PALETTE.ink;
+        ctx.fillText(`${ktVal.toLocaleString()} kt`, stageX + stageW, 546);
+
+        // Radial degree ticks around outer 2030 circle
+        ctx.save();
+        ctx.translate(circleCx, circleCy);
+        const tickCount = 36;
+        for (let k = 0; k < tickCount; k++) {
+          const ang = (k / tickCount) * Math.PI * 2 + t * 0.08;
+          const innerT = r2030Cur + 10;
+          const outerT = r2030Cur + (k % 3 === 0 ? 24 : 16);
+          ctx.strokeStyle = k % 3 === 0 ? DATA_PALETTE.ink : DATA_PALETTE.ruleSubtle;
+          ctx.lineWidth = k % 3 === 0 ? 2 : 1.2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang) * innerT, Math.sin(ang) * innerT);
+          ctx.lineTo(Math.cos(ang) * outerT, Math.sin(ang) * outerT);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Outer Circle: 2030 Projected Demand (5.2x, 1,680 kt) with Concentric Sector Breakdown
+        // Sectors: EV Batteries 78% (Cobalt), Grid Storage 14% (Emerald), Electronics 8% (Amber)
+        const sectors = [
+          { label: 'EV Batteries', share: 0.78, color: DATA_PALETTE.cobalt },
+          { label: 'Grid Storage', share: 0.14, color: DATA_PALETTE.emerald },
+          { label: 'Electronics', share: 0.08, color: DATA_PALETTE.amber }
+        ];
+
+        let startAngle = -Math.PI / 2;
+        sectors.forEach((sec) => {
+          const sweep = sec.share * Math.PI * 2 * expand2030;
+          ctx.fillStyle = sec.color;
+          ctx.beginPath();
+          ctx.moveTo(circleCx, circleCy);
+          ctx.arc(circleCx, circleCy, r2030Cur, startAngle, startAngle + sweep);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = DATA_PALETTE.paper;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          startAngle += sweep;
+        });
+
+        // Outer crisp ring border for 2030
+        ctx.strokeStyle = DATA_PALETTE.ink;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(circleCx, circleCy, r2030Cur, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Middle Circle: 2025 Milestone (2.4x, 780 kt)
+        ctx.fillStyle = 'rgba(247, 245, 240, 0.86)';
+        ctx.beginPath();
+        ctx.arc(circleCx, circleCy, r2025Cur, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = DATA_PALETTE.coral;
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([10, 7]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Inner Circle: 2020 Baseline (1.0x, 320 kt)
+        ctx.fillStyle = DATA_PALETTE.ink;
+        ctx.beginPath();
+        ctx.arc(circleCx, circleCy, r2020, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Center 2020 Baseline Callout
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '800 20px "JetBrains Mono", monospace';
+        ctx.fillStyle = DATA_PALETTE.amber;
+        ctx.fillText('2020 BASELINE', circleCx, circleCy - 34);
+
+        ctx.font = '900 44px Inter, sans-serif';
+        ctx.fillStyle = DATA_PALETTE.white;
+        ctx.fillText('1.0×', circleCx, circleCy + 4);
+
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText('320 kt LCE', circleCx, circleCy + 38);
+
+        // Ring Leader Labels for 2025 & 2030
+        const calloutAlpha = easeInOutSCurve(clamp((p - 0.35) / 0.3, 0, 1));
+        ctx.save();
+        ctx.globalAlpha = calloutAlpha;
+
+        // 2025 Callout Tag (Left)
+        drawDataCalloutTag(
+          circleCx - r2025Cur * 0.72,
+          circleCy - r2025Cur * 0.72,
+          125,
+          675,
+          '2025 · 2.4× (780 kt)',
+          DATA_PALETTE.coral,
+          'left'
+        );
+
+        // 2030 Callout Tag (Right)
+        drawDataCalloutTag(
+          circleCx + r2030Cur * 0.72,
+          circleCy - r2030Cur * 0.72,
+          955,
+          675,
+          '2030 · 5.2× (1,680 kt)',
+          DATA_PALETTE.cobalt,
+          'right'
+        );
+        ctx.restore();
+
+        // Bottom Proportional Sector Breakdown Bar & Legend (y: 1365–1600px)
+        const legendY = 1380;
+        ctx.strokeStyle = DATA_PALETTE.ruleHairline;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(stageX, legendY);
+        ctx.lineTo(stageX + stageW, legendY);
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '800 20px "JetBrains Mono", monospace';
+        ctx.fillStyle = DATA_PALETTE.ink;
+        ctx.fillText('2030 END-USE SHARE BY SECTOR', stageX, legendY + 18);
+
+        // Horizontal proportional stacked bar
+        const barY = legendY + 54;
+        const barH = 38;
+        let curBarX = stageX;
+        sectors.forEach((sec) => {
+          const segW = stageW * sec.share * expand2030;
+          ctx.fillStyle = sec.color;
+          ctx.fillRect(curBarX, barY, segW, barH);
+          curBarX += segW;
+        });
+
+        // 3-Column Sector Legend Cards below bar
+        const cardY = barY + 56;
+        const colW = (stageW - 32) / 3;
+        sectors.forEach((sec, idx) => {
+          const cx = stageX + idx * (colW + 16);
+          ctx.fillStyle = DATA_PALETTE.white;
+          ctx.strokeStyle = DATA_PALETTE.ruleSubtle;
+          ctx.lineWidth = 1.5;
+          roundRectPath(ctx, cx, cardY, colW, 108, 12);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = sec.color;
+          ctx.fillRect(cx + 16, cardY + 18, 16, 16);
+
+          ctx.font = '800 32px Inter, sans-serif';
+          ctx.fillStyle = DATA_PALETTE.ink;
+          ctx.fillText(`${Math.round(sec.share * 100)}%`, cx + 42, cardY + 10);
+
+          ctx.font = '600 20px Inter, sans-serif';
+          ctx.fillStyle = DATA_PALETTE.inkSoft;
+          ctx.fillText(sec.label, cx + 16, cardY + 62);
+        });
+
+        ctx.restore();
+      }
+
+      function drawDataCalloutTag(targetX, targetY, labelX, labelY, text, color, align) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = 2.5;
+
+        ctx.beginPath();
+        ctx.arc(targetX, targetY, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(targetX, targetY);
+        ctx.lineTo(labelX, labelY + 34);
+        ctx.stroke();
+
+        ctx.textAlign = align;
+        ctx.textBaseline = 'top';
+        ctx.font = '800 21px "JetBrains Mono", monospace';
+        ctx.fillText(text, labelX, labelY);
+        ctx.restore();
+      }
+
+      // --- SCENE 02: Reserves vs Refining (00:07–00:14) ---
+      // Two-column proportional stacked bar & Sankey-style flow comparison inside y: 520–1600px:
+      // Left proportional tower: Mining Share (Australia 47%, Chile 24%, China 18%, Others 11%)
+      // Animated curved proportional ribbons cross to Right proportional tower:
+      // Chemical Refining Share (China 65%, Chile 24%, Argentina 6%, Others 5%).
+      function renderScene02(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+
+        const barGrow = cubicOutExpoRamp(clamp(p / 0.45, 0, 1));
+        const flowGrow = easeInOutSCurve(clamp((p - 0.18) / 0.5, 0, 1));
+
+        const leftColX = 115;
+        const rightColX = 725;
+        const colW = 240;
+        const towerTop = 610;
+        const towerTotalH = 840; // y: 610..1450
+
+        const miningData = [
+          { name: 'Australia', pct: 0.47, color: DATA_PALETTE.cobalt, textLight: true },
+          { name: 'Chile', pct: 0.24, color: DATA_PALETTE.emerald, textLight: true },
+          { name: 'China', pct: 0.18, color: DATA_PALETTE.coral, textLight: true },
+          { name: 'Others', pct: 0.11, color: '#CBD5E1', textLight: false }
+        ];
+
+        const refiningData = [
+          { name: 'China', pct: 0.65, color: DATA_PALETTE.coral, textLight: true },
+          { name: 'Chile', pct: 0.24, color: DATA_PALETTE.emerald, textLight: true },
+          { name: 'Argentina', pct: 0.06, color: DATA_PALETTE.amber, textLight: false },
+          { name: 'Others', pct: 0.05, color: '#CBD5E1', textLight: false }
+        ];
+
+        ctx.save();
+
+        // Column Headers (y: 520–595px)
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '800 20px "JetBrains Mono", monospace';
+        ctx.fillStyle = DATA_PALETTE.cobalt;
+        ctx.fillText('STAGE 01 · EXTRACTION', leftColX, 520);
+
+        ctx.font = '900 32px Inter, sans-serif';
+        ctx.fillStyle = DATA_PALETTE.ink;
+        ctx.fillText('Raw Mining', leftColX, 548);
+
+        ctx.textAlign = 'right';
+        ctx.font = '800 20px "JetBrains Mono", monospace';
+        ctx.fillStyle = DATA_PALETTE.coral;
+        ctx.fillText('STAGE 02 · PROCESSING', rightColX + colW, 520);
+
+        ctx.font = '900 32px Inter, sans-serif';
+        ctx.fillStyle = DATA_PALETTE.ink;
+        ctx.fillText('Chemical Refining', rightColX + colW, 548);
+
+        // Compute stacked segment coordinates for Left (Mining) and Right (Refining)
+        let curLeftY = towerTop;
+        const leftRects = miningData.map((d) => {
+          const h = towerTotalH * d.pct * barGrow;
+          const rect = { ...d, x: leftColX, y: curLeftY, w: colW, h };
+          curLeftY += h;
+          return rect;
+        });
+
+        let curRightY = towerTop;
+        const rightRects = refiningData.map((d) => {
+          const h = towerTotalH * d.pct * barGrow;
+          const rect = { ...d, x: rightColX, y: curRightY, w: colW, h };
+          curRightY += h;
+          return rect;
+        });
+
+        // Sankey-style proportional curved ribbons connecting raw ore export into China's 65% refining block
+        const chinaRefining = rightRects[0]; // top 65% block on right
+        const flows = [
+          // Australia raw spodumene shipped to China refineries (~42% of global total)
+          {
+            src: leftRects[0],
+            srcStartFrac: 0.08,
+            srcEndFrac: 0.96,
+            dstStartFrac: 0.0,
+            dstEndFrac: 0.64,
+            color: 'rgba(30, 94, 255, 0.24)',
+            stroke: DATA_PALETTE.cobalt
+          },
+          // China domestic mining -> China refining (18% of global total)
+          {
+            src: leftRects[2],
+            srcStartFrac: 0.0,
+            srcEndFrac: 1.0,
+            dstStartFrac: 0.64,
+            dstEndFrac: 0.92,
+            color: 'rgba(255, 77, 45, 0.28)',
+            stroke: DATA_PALETTE.coral
+          },
+          // Chile brine -> Chile domestic refining (24%)
+          {
+            src: leftRects[1],
+            srcStartFrac: 0.0,
+            srcEndFrac: 1.0,
+            dstStartFrac: 0.0,
+            dstEndFrac: 1.0,
+            customDst: rightRects[1],
+            color: 'rgba(0, 168, 120, 0.22)',
+            stroke: DATA_PALETTE.emerald
+          }
+        ];
+
+        flows.forEach((fl, fIdx) => {
+          const dstBlock = fl.customDst || chinaRefining;
+          const y1Top = fl.src.y + fl.src.h * fl.srcStartFrac;
+          const y1Bot = fl.src.y + fl.src.h * fl.srcEndFrac;
+          const y2Top = dstBlock.y + dstBlock.h * fl.dstStartFrac;
+          const y2Bot = dstBlock.y + dstBlock.h * fl.dstEndFrac;
+
+          const x1 = leftColX + colW;
+          const x2 = lerp(x1, rightColX, flowGrow);
+          const midX = (x1 + x2) / 2;
+
+          ctx.fillStyle = fl.color;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1Top);
+          ctx.bezierCurveTo(midX, y1Top, midX, y2Top, x2, y2Top);
+          ctx.lineTo(x2, y2Bot);
+          ctx.bezierCurveTo(midX, y2Bot, midX, y1Bot, x1, y1Bot);
+          ctx.closePath();
+          ctx.fill();
+
+          // Animated flow stream dashed center line
+          const streamShift = (t * 42 + fIdx * 15) % 24;
+          const y1Mid = (y1Top + y1Bot) / 2;
+          const y2Mid = (y2Top + y2Bot) / 2;
+          ctx.strokeStyle = fl.stroke;
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([12, 12]);
+          ctx.lineDashOffset = -streamShift;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1Mid);
+          ctx.bezierCurveTo(midX, y1Mid, midX, y2Mid, x2, y2Mid);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        });
+
+        // Draw Left Proportional Tower Blocks & Bold Percentage Readouts
+        leftRects.forEach((r) => {
+          ctx.fillStyle = r.color;
+          ctx.fillRect(r.x, r.y, r.w, r.h);
+          ctx.strokeStyle = DATA_PALETTE.paper;
+          ctx.lineWidth = 3;
+          ctx.strokeRect(r.x, r.y, r.w, r.h);
+
+          if (r.h > 44) {
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = r.textLight ? DATA_PALETTE.white : DATA_PALETTE.ink;
+            ctx.font = '900 32px Inter, sans-serif';
+            ctx.fillText(`${Math.round(r.pct * 100)}%`, r.x + 18, r.y + r.h / 2 - 12);
+
+            ctx.font = '700 18px Inter, sans-serif';
+            ctx.fillText(r.name, r.x + 18, r.y + r.h / 2 + 16);
+          }
+        });
+
+        // Draw Right Proportional Tower Blocks & Bold Percentage Readouts
+        rightRects.forEach((r) => {
+          ctx.fillStyle = r.color;
+          ctx.fillRect(r.x, r.y, r.w, r.h);
+          ctx.strokeStyle = DATA_PALETTE.paper;
+          ctx.lineWidth = 3;
+          ctx.strokeRect(r.x, r.y, r.w, r.h);
+
+          if (r.h > 40) {
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = r.textLight ? DATA_PALETTE.white : DATA_PALETTE.ink;
+            ctx.font = '900 32px Inter, sans-serif';
+            ctx.fillText(`${Math.round(r.pct * 100)}%`, r.x + 18, r.y + r.h / 2 - 12);
+
+            ctx.font = '700 18px Inter, sans-serif';
+            ctx.fillText(r.name, r.x + 18, r.y + r.h / 2 + 16);
+          }
+        });
+
+        // Bottom Bottleneck Callout Strip (y: 1485–1605px)
+        const chinaCounter = Math.round(65 * cubicOutExpoRamp(clamp(p / 0.65, 0, 1)));
+        ctx.fillStyle = DATA_PALETTE.white;
+        ctx.strokeStyle = DATA_PALETTE.coral;
+        ctx.lineWidth = 2.5;
+        roundRectPath(ctx, leftColX, 1485, 850, 118, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '900 44px Inter, sans-serif';
+        ctx.fillStyle = DATA_PALETTE.coral;
+        ctx.fillText(`${chinaCounter}%`, leftColX + 24, 1514);
+
+        ctx.font = '800 24px Inter, sans-serif';
+        ctx.fillStyle = DATA_PALETTE.ink;
+        ctx.fillText('Global Chemical Refining Concentrated in China', leftColX + 148, 1510);
+
+        ctx.font = '500 20px Inter, sans-serif';
+        ctx.fillStyle = DATA_PALETTE.inkSoft;
+        ctx.fillText(
+          'Raw spodumene mined in Australia is shipped overseas for battery-grade conversion.',
+          leftColX + 148,
+          1548
+        );
+
+        ctx.restore();
+      }
+
+      // --- SCENE 03: Energy Density (00:14–00:21) ---
+      // Proportional visual comparison between a crisp 3D isometric 75 kWh EV battery pack
+      // module (y: 560–1060px) and a proportional precision scale balance below (y: 1120–1600px)
+      // weighing 60 kilograms of pure lithium ingots against the 480-kilogram battery pack ratio
+      // (12.5% mass share, 100% electrochemical charge driver) with animated callout brackets.
+      function renderScene03(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+
+        const stageX = 115;
+        const stageW = 850;
+        const reveal = cubicOutExpoRamp(clamp(p / 0.55, 0, 1));
+
+        ctx.save();
+
+        // Top Half (y: 540–1050px): 3D Isometric 75 kWh EV Battery Pack Module
+        const isoCx = 540;
+        const isoCy = 830;
+
+        // Ambient blueprint frame behind isometric module
+        ctx.fillStyle = DATA_PALETTE.white;
+        ctx.strokeStyle = DATA_PALETTE.ruleSubtle;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, stageX, 535, stageW, 515, 20);
+        ctx.fill();
+        ctx.stroke();
+
+        // Top-left module header inside card
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '800 18px "JetBrains Mono", monospace';
+        ctx.fillStyle = DATA_PALETTE.cobalt;
+        ctx.fillText('EV BATTERY PACK ARCHITECTURE · 75 kWh', stageX + 28, 560);
+
+        ctx.textAlign = 'right';
+        ctx.font = '800 18px "JetBrains Mono", monospace';
+        ctx.fillStyle = DATA_PALETTE.inkSoft;
+        ctx.fillText('~800g LITHIUM / kWh', stageX + stageW - 28, 560);
+
+        // Draw 3D Isometric Battery Tray Chassis
+        const trayW = 290;
+        const trayD = 155;
+        const trayH = 44;
+
+        // Tray bottom & side walls
+        ctx.fillStyle = '#1E2430';
+        ctx.beginPath();
+        ctx.moveTo(isoCx, isoCy + trayD);
+        ctx.lineTo(isoCx + trayW, isoCy);
+        ctx.lineTo(isoCx + trayW, isoCy + trayH);
+        ctx.lineTo(isoCx, isoCy + trayD + trayH);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#2C3444';
+        ctx.beginPath();
+        ctx.moveTo(isoCx, isoCy + trayD);
+        ctx.lineTo(isoCx - trayW, isoCy);
+        ctx.lineTo(isoCx - trayW, isoCy + trayH);
+        ctx.lineTo(isoCx, isoCy + trayD + trayH);
+        ctx.closePath();
+        ctx.fill();
+
+        // Tray top deck
+        ctx.fillStyle = '#E2E8F0';
+        ctx.beginPath();
+        ctx.moveTo(isoCx, isoCy - trayD);
+        ctx.lineTo(isoCx + trayW, isoCy);
+        ctx.lineTo(isoCx, isoCy + trayD);
+        ctx.lineTo(isoCx - trayW, isoCy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = DATA_PALETTE.ink;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 12 Isometric Lithium-Ion Cell Modules arranged inside pack (elevating cleanly)
+        const lift = lerp(35, 0, reveal);
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 4; c++) {
+            const u = (c - 1.5) * 0.21;
+            const v = (r - 1.0) * 0.26;
+            const mx = isoCx + (u - v) * trayW;
+            const my = isoCy + (u + v) * trayD - 16 - lift;
+
+            // Highlight 12.5% lithium share across front cells in vibrant cobalt, rest in slate
+            const isLithiumHighlight = (r === 2 && c < 2);
+            drawIsometricCellBlock(
+              mx,
+              my,
+              46,
+              24,
+              32,
+              isLithiumHighlight ? DATA_PALETTE.cobalt : '#64748B',
+              isLithiumHighlight ? '#1444C4' : '#475569',
+              isLithiumHighlight ? '#5B8BFF' : '#94A3B8'
+            );
+          }
+        }
+
+        // Animated Callout Brackets under isometric pack
+        ctx.strokeStyle = DATA_PALETTE.ink;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(220, 975);
+        ctx.lineTo(220, 992);
+        ctx.lineTo(860, 992);
+        ctx.lineTo(860, 975);
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = '800 20px "JetBrains Mono", monospace';
+        ctx.fillStyle = DATA_PALETTE.ink;
+        ctx.fillText('TOTAL PACK MASS: 480 KG  |  PURE LITHIUM METAL: 60 KG (12.5%)', isoCx, 1002);
+
+        // Bottom Half (y: 1090–1605px): Proportional Precision Scale Balance
+        const scaleCx = 540;
+        const fulcrumY = 1365;
+
+        // Precision fulcrum pedestal
+        ctx.fillStyle = DATA_PALETTE.ink;
+        ctx.beginPath();
+        ctx.moveTo(scaleCx, fulcrumY);
+        ctx.lineTo(scaleCx - 34, fulcrumY + 120);
+        ctx.lineTo(scaleCx + 34, fulcrumY + 120);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillRect(scaleCx - 120, fulcrumY + 120, 240, 14);
+
+        // Subtle dynamic balance beam oscillation settling into equilibrium
+        const beamAngle = Math.sin(t * 2.2) * 0.045 * (1 - reveal * 0.65);
+        ctx.save();
+        ctx.translate(scaleCx, fulcrumY);
+        ctx.rotate(beamAngle);
+
+        // Horizontal scale beam
+        ctx.strokeStyle = DATA_PALETTE.ink;
+        ctx.lineWidth = 8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-290, 0);
+        ctx.lineTo(290, 0);
+        ctx.stroke();
+
+        // Left Pan: 60 kg Pure Lithium Ingots (Proportional Cobalt Cubes)
+        ctx.save();
+        ctx.translate(-270, 0);
+        ctx.rotate(-beamAngle);
+        drawScalePanAndMass(
+          0,
+          0,
+          '60 KG LITHIUM',
+          '12.5% MASS SHARE',
+          DATA_PALETTE.cobalt,
+          76,
+          56
+        );
+        ctx.restore();
+
+        // Right Pan: 480 kg Full Battery Pack Mass (Proportional Larger Slate Volume)
+        ctx.save();
+        ctx.translate(270, 0);
+        ctx.rotate(-beamAngle);
+        drawScalePanAndMass(
+          0,
+          0,
+          '480 KG PACK',
+          '100% CHARGE DRIVER',
+          DATA_PALETTE.amber,
+          156,
+          112
+        );
+        ctx.restore();
+
+        ctx.restore();
+
+        // Bottom KPI Summary Strip (y: 1525–1605px)
+        const gramsCounter = Math.round(800 * cubicOutExpoRamp(clamp(p / 0.6, 0, 1)));
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '900 44px Inter, sans-serif';
+        ctx.fillStyle = DATA_PALETTE.cobalt;
+        ctx.fillText(`${gramsCounter}g / kWh`, stageX, 1532);
+
+        ctx.font = '700 22px Inter, sans-serif';
+        ctx.fillStyle = DATA_PALETTE.ink;
+        ctx.fillText('Small mass fraction, irreplaceable electrochemical charge carrier.', stageX + 255, 1544);
+
+        ctx.restore();
+      }
+
+      function drawIsometricCellBlock(cx, cy, w, d, h, leftCol, rightCol, topCol) {
+        // Top face
+        ctx.fillStyle = topCol;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - d);
+        ctx.lineTo(cx + w, cy);
+        ctx.lineTo(cx, cy + d);
+        ctx.lineTo(cx - w, cy);
+        ctx.closePath();
+        ctx.fill();
+
+        // Left face
+        ctx.fillStyle = leftCol;
+        ctx.beginPath();
+        ctx.moveTo(cx - w, cy);
+        ctx.lineTo(cx, cy + d);
+        ctx.lineTo(cx, cy + d + h);
+        ctx.lineTo(cx - w, cy + h);
+        ctx.closePath();
+        ctx.fill();
+
+        // Right face
+        ctx.fillStyle = rightCol;
+        ctx.beginPath();
+        ctx.moveTo(cx + w, cy);
+        ctx.lineTo(cx, cy + d);
+        ctx.lineTo(cx, cy + d + h);
+        ctx.lineTo(cx + w, cy + h);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      function drawScalePanAndMass(x, y, topLabel, bottomLabel, blockColor, boxW, boxH) {
+        // Suspension wires
+        ctx.strokeStyle = DATA_PALETTE.inkSoft;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - 65, y - 85);
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 65, y - 85);
+        ctx.stroke();
+
+        // Weighing tray
+        ctx.fillStyle = DATA_PALETTE.ink;
+        ctx.fillRect(x - 86, y - 92, 172, 10);
+
+        // Proportional mass block resting on tray
+        ctx.fillStyle = blockColor;
+        roundRectPath(ctx, x - boxW / 2, y - 92 - boxH, boxW, boxH, 8);
+        ctx.fill();
+        ctx.strokeStyle = DATA_PALETTE.ink;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Labels above & below
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.font = '900 22px Inter, sans-serif';
+        ctx.fillStyle = DATA_PALETTE.ink;
+        ctx.fillText(topLabel, x, y - 102 - boxH);
+
+        ctx.textBaseline = 'top';
+        ctx.font = '700 17px "JetBrains Mono", monospace';
+        ctx.fillStyle = blockColor === DATA_PALETTE.cobalt ? DATA_PALETTE.cobalt : DATA_PALETTE.inkSoft;
+        ctx.fillText(bottomLabel, x, y + 18);
+      }
+
+      // --- SCENE 04: Circular Recovery (00:21–00:28) ---
+      // Animated proportional circular donut & area-reduction comparison (y: 540–1610px):
+      // A massive circular recovery ring sweeping to 95.0% recovered material in emerald teal,
+      // alongside a shrinking proportional quarry-extraction square that contracts by 52%
+      // as recycled feedstock scales up from 2026 to 2035.
+      function renderScene04(sceneInfo) {
+        const p = sceneInfo.progress;
+
+        const stageX = 115;
+        const stageW = 850;
+        const sweepEase = cubicOutExpoRamp(clamp(p / 0.72, 0, 1));
+
+        ctx.save();
+
+        // Top Card (y: 525–1125px): Massive Circular Recovery Donut Sweeping to 95.0%
+        const topCardY = 525;
+        const topCardH = 595;
+        ctx.fillStyle = DATA_PALETTE.white;
+        ctx.strokeStyle = DATA_PALETTE.ruleSubtle;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, stageX, topCardY, stageW, topCardH, 22);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '800 19px "JetBrains Mono", monospace';
+        ctx.fillStyle = DATA_PALETTE.emerald;
+        ctx.fillText('HYDROMETALLURGICAL CLOSED-LOOP YIELD', stageX + 32, topCardY + 26);
+
+        const donutCx = 540;
+        const donutCy = 845;
+        const donutR = 205;
+        const ringThickness = 44;
+
+        // Track ring
+        ctx.strokeStyle = 'rgba(0, 168, 120, 0.14)';
+        ctx.lineWidth = ringThickness;
+        ctx.beginPath();
+        ctx.arc(donutCx, donutCy, donutR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Sweeping Emerald Teal Recovery Arc (0% -> 95.0%)
+        const targetYield = 0.95;
+        const currentYield = targetYield * sweepEase;
+        ctx.strokeStyle = DATA_PALETTE.emerald;
+        ctx.lineWidth = ringThickness;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(
+          donutCx,
+          donutCy,
+          donutR,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * currentYield
+        );
+        ctx.stroke();
+
+        // Center Live Rolling Percentage Counter
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '900 84px Inter, sans-serif';
+        ctx.fillStyle = DATA_PALETTE.ink;
+        ctx.fillText(`${(currentYield * 100).toFixed(1)}%`, donutCx, donutCy - 10);
+
+        ctx.font = '800 20px "JetBrains Mono", monospace';
+        ctx.fillStyle = DATA_PALETTE.emerald;
+        ctx.fillText('LITHIUM RECOVERED', donutCx, donutCy + 46);
+
+        // Bottom Section (y: 1155–1610px): Proportional Area-Reduction Comparison
+        // Shrinking proportional quarry-extraction square contracting by 52% (2026 -> 2035)
+        const botY = 1155;
+        const botH = 450;
+        ctx.fillStyle = DATA_PALETTE.white;
+        ctx.strokeStyle = DATA_PALETTE.ruleSubtle;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, stageX, botY, stageW, botH, 22);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '800 19px "JetBrains Mono", monospace';
+        ctx.fillStyle = DATA_PALETTE.inkSoft;
+        ctx.fillText('NEW QUARRY EXTRACTION FOOTPRINT (2026 VS. 2035)', stageX + 32, botY + 24);
+
+        // Left Square: 2026 Virgin Mining Baseline (100% Area = 250x250px)
+        const sqBase = 240;
+        const leftSqX = stageX + 64;
+        const leftSqY = botY + 86;
+
+        ctx.fillStyle = DATA_PALETTE.coralSoft;
+        ctx.strokeStyle = DATA_PALETTE.coral;
+        ctx.lineWidth = 3;
+        ctx.fillRect(leftSqX, leftSqY, sqBase, sqBase);
+        ctx.strokeRect(leftSqX, leftSqY, sqBase, sqBase);
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '900 36px Inter, sans-serif';
+        ctx.fillStyle = DATA_PALETTE.coral;
+        ctx.fillText('100%', leftSqX + sqBase / 2, leftSqY + sqBase / 2 - 14);
+        ctx.font = '700 17px "JetBrains Mono", monospace';
+        ctx.fillText('2026 VIRGIN ORE', leftSqX + sqBase / 2, leftSqY + sqBase / 2 + 20);
+
+        // Center Arrow & Reduction Pill (-52%)
+        const cutPct = Math.round(52 * sweepEase);
+        const midX = 540;
+        const midY = leftSqY + sqBase / 2;
+        ctx.fillStyle = DATA_PALETTE.emerald;
+        roundRectPath(ctx, midX - 66, midY - 26, 132, 52, 26);
+        ctx.fill();
+        ctx.font = '900 26px Inter, sans-serif';
+        ctx.fillStyle = DATA_PALETTE.white;
+        ctx.fillText(`-${cutPct}%`, midX, midY);
+
+        // Right Square: Shrinking Proportional Extraction Area (48% Area => side = sqrt(0.48) * sqBase ≈ 0.693 * sqBase)
+        const targetAreaFrac = lerp(1.0, 0.48, sweepEase);
+        const shrunkSide = sqBase * Math.sqrt(targetAreaFrac);
+        const rightBoxCenterX = stageX + stageW - 64 - sqBase / 2;
+        const rightBoxCenterY = leftSqY + sqBase / 2;
+
+        // Dashed outer ghost outline showing original 100% baseline area
+        ctx.strokeStyle = 'rgba(26, 29, 36, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.strokeRect(
+          rightBoxCenterX - sqBase / 2,
+          rightBoxCenterY - sqBase / 2,
+          sqBase,
+          sqBase
+        );
+        ctx.setLineDash([]);
+
+        // Contracting emerald-teal square
+        ctx.fillStyle = DATA_PALETTE.emeraldSoft;
+        ctx.strokeStyle = DATA_PALETTE.emerald;
+        ctx.lineWidth = 3.5;
+        ctx.fillRect(
+          rightBoxCenterX - shrunkSide / 2,
+          rightBoxCenterY - shrunkSide / 2,
+          shrunkSide,
+          shrunkSide
+        );
+        ctx.strokeRect(
+          rightBoxCenterX - shrunkSide / 2,
+          rightBoxCenterY - shrunkSide / 2,
+          shrunkSide,
+          shrunkSide
+        );
+
+        ctx.font = '900 34px Inter, sans-serif';
+        ctx.fillStyle = DATA_PALETTE.emerald;
+        ctx.fillText(
+          `${Math.round(targetAreaFrac * 100)}%`,
+          rightBoxCenterX,
+          rightBoxCenterY - 12
+        );
+        ctx.font = '700 16px "JetBrains Mono", monospace';
+        ctx.fillText('2035 NET DRAW', rightBoxCenterX, rightBoxCenterY + 18);
+
+        // Bottom caption inside card
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '600 22px Inter, sans-serif';
+        ctx.fillStyle = DATA_PALETTE.inkSoft;
+        ctx.fillText(
+          'Urban battery recycling supplies over half of new cathode demand by 2035.',
+          stageX + 32,
+          botY + 372
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. MASTER RENDER & DELTA-TIME LOOP
+      // =========================================================================
+      function renderFrame(nowMs) {
+        const sceneInfo = getSceneAtTime(masterTime);
+        const loopEnv = getLoopEnvelope(sceneInfo.wrappedTime);
+        const sceneFade = getSceneTransitionAlpha(sceneInfo.localTime, sceneInfo.duration);
+
+        if (sceneInfo.index !== currentSceneIdx) {
+          currentSceneIdx = sceneInfo.index;
+          narrator.onSceneChange(currentSceneIdx, isPlaying, narrator.voiceUnlocked);
+        }
+
+        const activeWordIdx = computeActiveWordIndex(sceneInfo, nowMs);
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1) Full-screen editorial alabaster paper & engineering dot-matrix grid
+        drawFullScreenDataPaper();
+
+        // Seamless 28s loop wrap envelope
+        ctx.save();
+        ctx.globalAlpha = loopEnv;
+
+        // 2) Top hairline progress bar, header, scene title & 2-line karaoke subtitles
+        drawTopChromeAndSubtitles(sceneInfo, activeWordIdx);
+
+        // 3) Downward-shifted main data-journalism stage (y: 495–1650px, x: 115–965px)
+        ctx.save();
+        ctx.globalAlpha = loopEnv * sceneFade;
+        if (sceneInfo.index === 0) {
+          renderScene01(sceneInfo);
+        } else if (sceneInfo.index === 1) {
+          renderScene02(sceneInfo);
+        } else if (sceneInfo.index === 2) {
+          renderScene03(sceneInfo);
+        } else {
+          renderScene04(sceneInfo);
+        }
+        ctx.restore();
+
+        ctx.restore();
+        ctx.restore();
+      }
+
+      function animateLoop(timestamp) {
+        if (lastFrameTimestamp === null) {
+          lastFrameTimestamp = timestamp;
+        }
+        const deltaSeconds = Math.min((timestamp - lastFrameTimestamp) / 1000, 0.1);
+        lastFrameTimestamp = timestamp;
+
+        if (isPlaying) {
+          masterTime += deltaSeconds;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            currentSceneIdx = -1;
+          }
+        }
+
+        renderFrame(timestamp);
+        window.requestAnimationFrame(animateLoop);
+      }
+
+      // =========================================================================
+      // 10. AUTOPLAY ATTEMPT, GESTURE VOICE UNLOCK & PLAY/PAUSE TOGGLE
+      // =========================================================================
+      function handleFirstUserGesture() {
+        if (!narrator.voiceUnlocked) {
+          narrator.unlockAndStart(currentSceneIdx, isPlaying);
+        }
+      }
+
+      window.addEventListener('pointerdown', handleFirstUserGesture, { passive: true });
+      window.addEventListener('touchstart', handleFirstUserGesture, { passive: true });
+      window.addEventListener('keydown', handleFirstUserGesture, { passive: true });
+
+      viewportEl.addEventListener('click', () => {
+        if (!narrator.voiceUnlocked) {
+          narrator.unlockAndStart(currentSceneIdx, true);
+          isPlaying = true;
+          lastFrameTimestamp = performance.now();
+          return;
+        }
+        isPlaying = !isPlaying;
+        lastFrameTimestamp = performance.now();
+        narrator.setPaused(!isPlaying, currentSceneIdx);
+      });
+
+      window.addEventListener('load', () => {
+        resizeViewport();
+        narrator.onSceneChange(0, true, false);
+        lastFrameTimestamp = performance.now();
+        window.requestAnimationFrame(animateLoop);
+      });
+    })();
+  </script>
+</body>
+</html>

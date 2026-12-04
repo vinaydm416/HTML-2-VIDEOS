@@ -1,0 +1,1620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Strategic Chokepoints: Hormuz — Documentary Motion Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Typography and strict full-viewport zero-scrollbar styling */
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap');
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #070a0f;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Stage container sized dynamically in JS to preserve exact 9:16 aspect ratio inside preview */
+    #reel-viewport {
+      position: relative;
+      overflow: hidden;
+      background: #090d14;
+      box-shadow: 0 25px 80px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Floating non-button pill cue when browser blocks autoplay speech */
+    #voice-cue {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 18px;
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(10px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    #voice-cue.hidden-cue {
+      opacity: 0;
+      transform: translate(-50%, 10px);
+    }
+
+    #voice-cue-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 9999px;
+      background: #38bdf8;
+      box-shadow: 0 0 10px #38bdf8;
+    }
+  </style>
+</head>
+<body>
+  <!-- Main 9:16 vertical reel viewport -->
+  <div id="reel-viewport" aria-label="Strategic Chokepoints: Hormuz Documentary Reel">
+    <canvas id="reel-canvas"></canvas>
+  </div>
+
+  <!-- Non-button floating pill cue for autoplay voice activation -->
+  <div id="voice-cue" role="status" aria-live="polite">
+    <span id="voice-cue-dot"></span>
+    <span id="voice-cue-text">Tap anywhere to enable female voice</span>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL DIMENSIONS, TIMELINE & SCENE CONFIGURATION
+      // =========================================================================
+      const LOGICAL_WIDTH = 1080;
+      const LOGICAL_HEIGHT = 1920;
+      const TOTAL_DURATION = 28.0; // ~28 seconds deterministic loop
+
+      const SCENES = [
+        {
+          id: 1,
+          label: 'Scene 01 · Satellite Reconnaissance',
+          start: 0.0,
+          end: 7.0,
+          narration:
+            'Between the Persian Gulf and the Gulf of Oman lies a narrow maritime throat that anchors global energy.',
+          words: [
+            'Between', 'the', 'Persian', 'Gulf', 'and', 'the', 'Gulf', 'of', 'Oman',
+            'lies', 'a', 'narrow', 'maritime', 'throat', 'that', 'anchors', 'global', 'energy.'
+          ]
+        },
+        {
+          id: 2,
+          label: 'Scene 02 · Narrow Corridor & Routes',
+          start: 7.0,
+          end: 14.0,
+          narration:
+            'At its tightest point, the Strait of Hormuz spans just twenty-one miles, funneling twin shipping lanes.',
+          words: [
+            'At', 'its', 'tightest', 'point,', 'the', 'Strait', 'of', 'Hormuz', 'spans',
+            'just', 'twenty-one', 'miles,', 'funneling', 'twin', 'shipping', 'lanes.'
+          ]
+        },
+        {
+          id: 3,
+          label: 'Scene 03 · 3D Terrain & Archival Ledger',
+          start: 14.0,
+          end: 21.0,
+          narration:
+            'Rugged coastal ridges, shallow shelves, and decades of naval charts turn geography into geopolitical leverage.',
+          words: [
+            'Rugged', 'coastal', 'ridges,', 'shallow', 'shelves,', 'and', 'decades', 'of',
+            'naval', 'charts', 'turn', 'geography', 'into', 'geopolitical', 'leverage.'
+          ]
+        },
+        {
+          id: 4,
+          label: 'Scene 04 · Global Supply Ripple',
+          start: 21.0,
+          end: 28.0,
+          narration:
+            'Roughly twenty percent of world petroleum trade passes here, making any chokepoint shock felt worldwide.',
+          words: [
+            'Roughly', 'twenty', 'percent', 'of', 'world', 'petroleum', 'trade', 'passes',
+            'here,', 'making', 'any', 'chokepoint', 'shock', 'felt', 'worldwide.'
+          ]
+        }
+      ];
+
+      // =========================================================================
+      // 2. EASING & MOTION TAXONOMY HELPERS
+      // =========================================================================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      // Smooth ease-in-out S-curve
+      function easeInOutSCurve(t) {
+        const c = clamp(t, 0, 1);
+        return c * c * (3 - 2 * c);
+      }
+
+      // Cubic-bezier ramp approximation (0.22, 1, 0.36, 1)
+      function cubicOutExpoRamp(t) {
+        const c = clamp(t, 0, 1);
+        return c === 1 ? 1 : 1 - Math.pow(2, -10 * c);
+      }
+
+      // Overshoot / pop spring for callout dots and badges
+      function popSpring(t) {
+        const c = clamp(t, 0, 1);
+        if (c < 0.7) {
+          return easeInOutSCurve(c / 0.7) * 1.12;
+        }
+        return lerp(1.12, 1.0, (c - 0.7) / 0.3);
+      }
+
+      // Seamless loop wrap envelope (fades cleanly at very start/end of 28s cycle)
+      function getLoopEnvelope(t) {
+        const fadeIn = easeInOutSCurve(clamp(t / 0.45, 0, 1));
+        const fadeOut = easeInOutSCurve(clamp((TOTAL_DURATION - t) / 0.45, 0, 1));
+        return fadeIn * fadeOut;
+      }
+
+      // =========================================================================
+      // 3. STRICT ENGLISH FEMALE VOICE NARRATOR ENGINE (NO AUDIO SYNTH/SFX)
+      // =========================================================================
+      class FemaleVoiceNarrator {
+        constructor() {
+          this.supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+          this.selectedVoice = null;
+          this.voicesLoaded = false;
+          this.isPlaying = true;
+          this.voiceUnlocked = false;
+          this.activeSceneIndex = -1;
+          this.spokenWordIndex = -1;
+          this.lastBoundaryTime = 0;
+          this.keepAliveTimer = null;
+
+          if (!window.__activeUtterances) {
+            window.__activeUtterances = [];
+          }
+
+          this.cueEl = document.getElementById('voice-cue');
+          this.cueTextEl = document.getElementById('voice-cue-text');
+
+          if (this.supported) {
+            this.refreshVoices();
+            window.speechSynthesis.addEventListener('voiceschanged', () => {
+              this.refreshVoices();
+            });
+
+            // Keep-alive interval every 10s while speaking and not paused
+            this.keepAliveTimer = window.setInterval(() => {
+              try {
+                if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+                  window.speechSynthesis.pause();
+                  window.speechSynthesis.resume();
+                }
+              } catch (_) {
+                // Ignore sandboxed speechSynthesis errors
+              }
+            }, 10000);
+          } else {
+            this.updateCueState(false);
+          }
+        }
+
+        // Explicitly exclude male voice names
+        isMaleVoice(nameLower) {
+          const maleTokens = [
+            'daniel', 'alex', 'david', 'mark', 'fred', 'thomas',
+            'oliver', 'arthur', 'george', 'guy', 'ryan', 'aaron', 'male'
+          ];
+          return maleTokens.some((token) => nameLower.includes(token));
+        }
+
+        // Match natural English female voices
+        isPreferredFemaleVoice(voice) {
+          if (!voice) return false;
+          const lang = (voice.lang || '').toLowerCase();
+          const name = (voice.name || '').toLowerCase();
+
+          const isEnglish = lang === 'en-us' || lang === 'en-gb' || lang.startsWith('en');
+          if (!isEnglish) return false;
+          if (this.isMaleVoice(name)) return false;
+
+          const femaleTokens = [
+            'samantha', 'victoria', 'karen', 'moira', 'tessa',
+            'aria', 'jenny', 'zira', 'sonia', 'libby',
+            'google us english', 'google uk english female', 'female'
+          ];
+
+          return femaleTokens.some((token) => name.includes(token));
+        }
+
+        refreshVoices() {
+          try {
+            const voices = window.speechSynthesis.getVoices() || [];
+            if (voices.length > 0) {
+              this.voicesLoaded = true;
+            }
+            const femaleMatches = voices.filter((v) => this.isPreferredFemaleVoice(v));
+            if (femaleMatches.length > 0) {
+              // Prefer en-US or en-GB female voices first
+              femaleMatches.sort((a, b) => {
+                const aScore = (a.lang || '').toLowerCase().startsWith('en-us') ? 2 :
+                               (a.lang || '').toLowerCase().startsWith('en-gb') ? 1 : 0;
+                const bScore = (b.lang || '').toLowerCase().startsWith('en-us') ? 2 :
+                               (b.lang || '').toLowerCase().startsWith('en-gb') ? 1 : 0;
+                return bScore - aScore;
+              });
+              this.selectedVoice = femaleMatches[0];
+            } else {
+              // Fallback: any non-male English voice if browser has limited voice list
+              const nonMaleEn = voices.find((v) => {
+                const lang = (v.lang || '').toLowerCase();
+                const name = (v.name || '').toLowerCase();
+                return lang.startsWith('en') && !this.isMaleVoice(name);
+              });
+              this.selectedVoice = nonMaleEn || null;
+            }
+          } catch (_) {
+            this.selectedVoice = null;
+          }
+        }
+
+        updateCueState(unlocked) {
+          this.voiceUnlocked = unlocked;
+          if (!this.cueEl) return;
+          if (unlocked) {
+            this.cueEl.classList.add('hidden-cue');
+          } else {
+            this.cueEl.classList.remove('hidden-cue');
+            if (this.cueTextEl) {
+              this.cueTextEl.textContent = 'Tap anywhere to enable female voice';
+            }
+          }
+        }
+
+        safeCancelIfNeeded() {
+          if (!this.supported) return;
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (_) {
+            // Ignore errors in restricted sandboxes
+          }
+        }
+
+        speakScene(sceneIndex, fromUserGesture) {
+          if (!this.supported) return;
+          const scene = SCENES[sceneIndex];
+          if (!scene) return;
+
+          this.refreshVoices();
+
+          try {
+            this.safeCancelIfNeeded();
+
+            const utterance = new SpeechSynthesisUtterance(scene.narration);
+            utterance.lang = 'en-US';
+            utterance.rate = 1.0;
+            utterance.pitch = 1.05;
+            utterance.volume = 1.0;
+            if (this.selectedVoice) {
+              utterance.voice = this.selectedVoice;
+            }
+
+            this.spokenWordIndex = 0;
+            this.lastBoundaryTime = performance.now();
+
+            utterance.onboundary = (event) => {
+              if (event.name === 'word') {
+                const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+                const prefix = scene.narration.slice(0, charIdx).trim();
+                const wordCount = prefix.length === 0 ? 0 : prefix.split(/\s+/).length;
+                this.spokenWordIndex = clamp(wordCount, 0, scene.words.length - 1);
+                this.lastBoundaryTime = performance.now();
+                if (!this.voiceUnlocked) {
+                  this.updateCueState(true);
+                }
+              }
+            };
+
+            utterance.onstart = () => {
+              this.updateCueState(true);
+            };
+
+            utterance.onend = () => {
+              const idx = window.__activeUtterances.indexOf(utterance);
+              if (idx !== -1) {
+                window.__activeUtterances.splice(idx, 1);
+              }
+            };
+
+            utterance.onerror = (ev) => {
+              const idx = window.__activeUtterances.indexOf(utterance);
+              if (idx !== -1) {
+                window.__activeUtterances.splice(idx, 1);
+              }
+              if (ev && (ev.error === 'not-allowed' || ev.error === 'audio-busy')) {
+                if (!fromUserGesture) {
+                  this.updateCueState(false);
+                }
+              }
+            };
+
+            // Retain utterance reference in global array until completion
+            window.__activeUtterances.push(utterance);
+            window.speechSynthesis.speak(utterance);
+
+            if (fromUserGesture) {
+              this.updateCueState(true);
+            }
+          } catch (_) {
+            if (!fromUserGesture) {
+              this.updateCueState(false);
+            }
+          }
+        }
+
+        onSceneChange(sceneIndex, isPlaying, fromUserGesture) {
+          this.activeSceneIndex = sceneIndex;
+          this.spokenWordIndex = 0;
+          if (isPlaying) {
+            this.speakScene(sceneIndex, Boolean(fromUserGesture));
+          }
+        }
+
+        unlockAndStart(currentSceneIndex, isPlaying) {
+          if (!this.supported) return;
+          try {
+            if (window.speechSynthesis.paused) {
+              window.speechSynthesis.resume();
+            }
+          } catch (_) {}
+          this.updateCueState(true);
+          if (isPlaying) {
+            this.speakScene(currentSceneIndex, true);
+          }
+        }
+
+        setPaused(paused, currentSceneIndex) {
+          if (!this.supported) return;
+          try {
+            if (paused) {
+              if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                window.speechSynthesis.cancel();
+              }
+            } else {
+              this.speakScene(currentSceneIndex, true);
+            }
+          } catch (_) {}
+        }
+
+        destroy() {
+          if (this.keepAliveTimer !== null) {
+            clearInterval(this.keepAliveTimer);
+          }
+          this.safeCancelIfNeeded();
+        }
+      }
+
+      // =========================================================================
+      // 4. RESPONSIVE 9:16 CANVAS & VIEWPORT SCALING
+      // =========================================================================
+      const viewportEl = document.getElementById('reel-viewport');
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+
+      let dpr = 1;
+
+      function resizeViewport() {
+        const availW = window.innerWidth;
+        const availH = window.innerHeight;
+        const targetRatio = LOGICAL_WIDTH / LOGICAL_HEIGHT; // 9 / 16 = 0.5625
+
+        let displayW = availW;
+        let displayH = displayW / targetRatio;
+
+        if (displayH > availH) {
+          displayH = availH;
+          displayW = displayH * targetRatio;
+        }
+
+        viewportEl.style.width = `${Math.floor(displayW)}px`;
+        viewportEl.style.height = `${Math.floor(displayH)}px`;
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(LOGICAL_WIDTH * dpr);
+        canvas.height = Math.round(LOGICAL_HEIGHT * dpr);
+      }
+
+      window.addEventListener('resize', resizeViewport);
+      resizeViewport();
+
+      // =========================================================================
+      // 5. DETERMINISTIC MASTER TIMELINE STATE
+      // =========================================================================
+      const narrator = new FemaleVoiceNarrator();
+
+      let masterTime = 0; // 0 to TOTAL_DURATION
+      let lastFrameTimestamp = null;
+      let isPlaying = true;
+      let currentSceneIdx = 0;
+
+      function getSceneAtTime(t) {
+        const wrapped = ((t % TOTAL_DURATION) + TOTAL_DURATION) % TOTAL_DURATION;
+        for (let i = 0; i < SCENES.length; i++) {
+          if (wrapped >= SCENES[i].start && wrapped < SCENES[i].end) {
+            return {
+              index: i,
+              scene: SCENES[i],
+              localTime: wrapped - SCENES[i].start,
+              progress: (wrapped - SCENES[i].start) / (SCENES[i].end - SCENES[i].start),
+              wrappedTime: wrapped
+            };
+          }
+        }
+        const last = SCENES[SCENES.length - 1];
+        return {
+          index: SCENES.length - 1,
+          scene: last,
+          localTime: last.end - last.start,
+          progress: 1,
+          wrappedTime: wrapped
+        };
+      }
+
+      // Compute active word index blending speechSynthesis boundary with deterministic clock
+      function computeActiveWordIndex(sceneInfo, nowMs) {
+        const words = sceneInfo.scene.words;
+        const sceneDuration = sceneInfo.scene.end - sceneInfo.scene.start;
+        // Speak slightly briskly over first ~82% of scene so subtitles finish cleanly before scene end
+        const speakingSpan = sceneDuration * 0.84;
+        const clockWordIdx = clamp(
+          Math.floor((sceneInfo.localTime / speakingSpan) * words.length),
+          0,
+          words.length - 1
+        );
+
+        const timeSinceBoundary = (nowMs - narrator.lastBoundaryTime) / 1000;
+        if (narrator.voiceUnlocked && isPlaying && timeSinceBoundary < 1.2) {
+          // Blend smoothly: if boundary is recent, follow narrator with slight guard against drift
+          const diff = Math.abs(narrator.spokenWordIndex - clockWordIdx);
+          if (diff <= 2) {
+            return narrator.spokenWordIndex;
+          }
+          return Math.round(lerp(narrator.spokenWordIndex, clockWordIdx, 0.45));
+        }
+
+        return clockWordIdx;
+      }
+
+      // =========================================================================
+      // 6. TOP HEADER, PROGRESS BAR & STRICT 2-LINE KARAOKE SUBTITLES
+      // =========================================================================
+      function drawTopChromeAndSubtitles(sceneInfo, activeWordIdx) {
+        const { wrappedTime, scene } = sceneInfo;
+
+        // 1) Top hairline progress bar (y: 0–6px)
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, 6);
+
+        const totalProgress = clamp(wrappedTime / TOTAL_DURATION, 0, 1);
+        const barGrad = ctx.createLinearGradient(0, 0, LOGICAL_WIDTH, 0);
+        barGrad.addColorStop(0, '#38bdf8');
+        barGrad.addColorStop(0.55, '#f59e0b');
+        barGrad.addColorStop(1, '#ef4444');
+        ctx.fillStyle = barGrad;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH * totalProgress, 6);
+
+        // Scene tick marks along hairline bar
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+        for (let i = 1; i < SCENES.length; i++) {
+          const xTick = (SCENES[i].start / TOTAL_DURATION) * LOGICAL_WIDTH;
+          ctx.fillRect(xTick - 1, 0, 2, 6);
+        }
+
+        // 2) Topic title at top: "STRATEGIC CHOKEPOINTS: HORMUZ" (y: 52–98px, x: 96–984px)
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '800 34px Inter, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText('STRATEGIC CHOKEPOINTS: HORMUZ', 96, 56);
+
+        // Subtle live/paused status indicator aligned right within safe x bounds
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.textAlign = 'right';
+        ctx.fillStyle = isPlaying ? '#38bdf8' : '#fbbf24';
+        ctx.fillText(isPlaying ? 'REC · AUTO-LOOP' : 'PAUSED · TAP', 984, 65);
+
+        // 3) Scene number and scene name immediately below (y: 106–146px, x: 96–984px)
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '600 26px Inter, sans-serif';
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText(scene.label, 96, 108);
+
+        // Deliberate vertical spacing gap (y: 146–215px)
+        // 4) Top-zone big-font kinetic karaoke subtitles (y: 215–415px, x: 96–984px)
+        // Strictly maximum 2 lines per subtitle block (maxLines = 2)
+        drawKaraokeSubtitles(scene.words, activeWordIdx);
+
+        ctx.restore();
+      }
+
+      function drawKaraokeSubtitles(words, activeWordIdx) {
+        const maxWidth = 984 - 96; // 888px
+        const startX = 96;
+        const zoneTop = 215;
+        const zoneHeight = 200; // y: 215–415px
+        const fontSize = 44;
+        const lineHeight = 58;
+        const spaceWidth = 14;
+
+        ctx.font = `800 ${fontSize}px Inter, sans-serif`;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+
+        // Build lines up to strictly 2 lines; if words exceed 2 lines, slide window centered around activeWordIdx
+        let startWord = 0;
+        let lines = [];
+
+        function buildLinesFrom(startIdx) {
+          const built = [];
+          let currentLine = [];
+          let currentWidth = 0;
+
+          for (let i = startIdx; i < words.length; i++) {
+            const w = words[i];
+            const wWidth = ctx.measureText(w).width;
+            const addedWidth = currentLine.length === 0 ? wWidth : spaceWidth + wWidth;
+
+            if (currentWidth + addedWidth <= maxWidth) {
+              currentLine.push({ text: w, index: i, width: wWidth });
+              currentWidth += addedWidth;
+            } else {
+              if (currentLine.length > 0) {
+                built.push({ items: currentLine, totalWidth: currentWidth });
+              }
+              if (built.length >= 2) {
+                return { lines: built, coveredUntil: i - 1, overflowed: true };
+              }
+              currentLine = [{ text: w, index: i, width: wWidth }];
+              currentWidth = wWidth;
+            }
+          }
+
+          if (currentLine.length > 0 && built.length < 2) {
+            built.push({ items: currentLine, totalWidth: currentWidth });
+          }
+          return { lines: built, coveredUntil: words.length - 1, overflowed: false };
+        }
+
+        let result = buildLinesFrom(0);
+        if (result.overflowed && activeWordIdx > result.coveredUntil) {
+          // Shift startWord forward so activeWordIdx stays visible within max 2 lines
+          for (let candidate = 1; candidate < words.length; candidate++) {
+            const testRes = buildLinesFrom(candidate);
+            const firstIdx = testRes.lines[0]?.items[0]?.index ?? candidate;
+            const lastIdx =
+              testRes.lines[testRes.lines.length - 1]?.items.slice(-1)[0]?.index ?? candidate;
+            if (activeWordIdx >= firstIdx && activeWordIdx <= lastIdx) {
+              startWord = candidate;
+              result = testRes;
+              break;
+            }
+            if (!testRes.overflowed) {
+              startWord = candidate;
+              result = testRes;
+              break;
+            }
+          }
+        }
+
+        lines = result.lines.slice(0, 2);
+
+        // Backing card inside subtitle zone (y: 215–415px) for crisp documentary legibility
+        const totalBlockHeight = lines.length * lineHeight;
+        const blockTop = zoneTop + (zoneHeight - totalBlockHeight) / 2;
+
+        ctx.fillStyle = 'rgba(10, 15, 25, 0.72)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.lineWidth = 1.5;
+        roundRectPath(ctx, startX - 18, blockTop - 16, maxWidth + 36, totalBlockHeight + 32, 22);
+        ctx.fill();
+        ctx.stroke();
+
+        lines.forEach((line, lineIdx) => {
+          const yCenter = blockTop + lineIdx * lineHeight + lineHeight / 2;
+          let cursorX = startX;
+
+          line.items.forEach((wordObj) => {
+            const isActive = wordObj.index === activeWordIdx;
+            const isPast = wordObj.index < activeWordIdx;
+
+            if (isActive) {
+              // Active word pill highlight
+              ctx.fillStyle = 'rgba(245, 158, 11, 0.24)';
+              roundRectPath(
+                ctx,
+                cursorX - 6,
+                yCenter - fontSize * 0.56,
+                wordObj.width + 12,
+                fontSize * 1.12,
+                10
+              );
+              ctx.fill();
+
+              ctx.fillStyle = '#fbbf24';
+            } else if (isPast) {
+              ctx.fillStyle = '#f8fafc';
+            } else {
+              ctx.fillStyle = 'rgba(226, 232, 240, 0.62)';
+            }
+
+            ctx.fillText(wordObj.text, cursorX, yCenter);
+            cursorX += wordObj.width + spaceWidth;
+          });
+        });
+      }
+
+      function roundRectPath(context, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        context.beginPath();
+        context.moveTo(x + radius, y);
+        context.arcTo(x + w, y, x + w, y + h, radius);
+        context.arcTo(x + w, y + h, x, y + h, radius);
+        context.arcTo(x, y + h, x, y, radius);
+        context.arcTo(x, y, x + w, y, radius);
+        context.closePath();
+      }
+
+      // =========================================================================
+      // 7. SHARED SATELLITE TERRAIN & GEOGRAPHIC PROJECTION HELPERS
+      // =========================================================================
+      // Normalized map coordinates (u in [0..1], v in [0..1]) representing:
+      // Upper-left: Persian Gulf basin | Center-right: Strait of Hormuz bottleneck | Lower-right: Gulf of Oman
+      function drawSatelliteBasemap(t, opts) {
+        const {
+          cx,
+          cy,
+          width,
+          height,
+          tiltY = 0.22,
+          rotAngle = 0,
+          zoom = 1,
+          showBathymetry = true,
+          showGrid = true,
+          reliefExtrusion = 0
+        } = opts;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rotAngle);
+        ctx.scale(zoom * (1 - tiltY * 0.16), zoom);
+
+        const halfW = width / 2;
+        const halfH = height / 2;
+
+        // Clip inside stage frame
+        roundRectPath(ctx, -halfW, -halfH, width, height, 28);
+        ctx.clip();
+
+        // Base land / arid terrain gradient (Iran north / Arabian peninsula south)
+        const landGrad = ctx.createLinearGradient(-halfW, -halfH, halfW, halfH);
+        landGrad.addColorStop(0, '#2b241b');
+        landGrad.addColorStop(0.5, '#3a2e20');
+        landGrad.addColorStop(1, '#241e17');
+        ctx.fillStyle = landGrad;
+        ctx.fillRect(-halfW, -halfH, width, height);
+
+        // Topographic hill-shade / mountain ridge bands along north (Zagros) and south (Hajar)
+        for (let r = 0; r < 7; r++) {
+          const yBand = -halfH + r * (height / 14) + Math.sin(r * 1.4 + t * 0.4) * 8;
+          ctx.fillStyle = r % 2 === 0 ? 'rgba(194, 154, 108, 0.08)' : 'rgba(15, 11, 8, 0.22)';
+          ctx.beginPath();
+          ctx.moveTo(-halfW, yBand);
+          for (let x = -halfW; x <= halfW; x += 48) {
+            const ridgeWave = Math.sin(x * 0.008 + r * 0.9) * 18 + Math.cos(x * 0.019 - r) * 9;
+            ctx.lineTo(x, yBand + ridgeWave - reliefExtrusion * 0.25);
+          }
+          ctx.lineTo(halfW, yBand + 42);
+          ctx.lineTo(-halfW, yBand + 42);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Helper to define the Persian Gulf -> Strait of Hormuz -> Gulf of Oman waterway polygon
+        function traceWaterwayPath(scaleOffset) {
+          const s = scaleOffset || 0;
+          ctx.beginPath();
+          // Northern shoreline (Persian Gulf -> Musandam / Hormuz pinch -> Gulf of Oman)
+          ctx.moveTo(-halfW * 0.96, -halfH * 0.24 - s);
+          ctx.bezierCurveTo(
+            -halfW * 0.45, -halfH * 0.34 - s,
+            -halfW * 0.05, -halfH * 0.16 - s,
+            halfW * 0.14, -halfH * 0.07 - s * 0.45
+          );
+          // Pinch into Strait of Hormuz around x = +0.20*halfW, y = -0.02*halfH
+          ctx.quadraticCurveTo(
+            halfW * 0.25, -halfH * 0.05 - s * 0.35,
+            halfW * 0.38, -halfH * 0.14 - s * 0.65
+          );
+          ctx.bezierCurveTo(
+            halfW * 0.65, -halfH * 0.25 - s,
+            halfW * 0.85, -halfH * 0.18 - s,
+            halfW * 0.98, -halfH * 0.08 - s
+          );
+
+          // Open out to Gulf of Oman on the right
+          ctx.lineTo(halfW * 0.98, halfH * 0.62 + s);
+
+          // Southern shoreline back through Strait and Persian Gulf
+          ctx.bezierCurveTo(
+            halfW * 0.68, halfH * 0.48 + s,
+            halfW * 0.42, halfH * 0.15 + s * 0.5,
+            halfW * 0.22, halfH * 0.04 + s * 0.35
+          );
+          ctx.quadraticCurveTo(
+            halfW * 0.10, halfH * 0.02 + s * 0.35,
+            -halfW * 0.12, halfH * 0.18 + s
+          );
+          ctx.bezierCurveTo(
+            -halfW * 0.48, halfH * 0.36 + s,
+            -halfW * 0.78, halfH * 0.24 + s,
+            -halfW * 0.96, halfH * 0.10 + s
+          );
+          ctx.closePath();
+        }
+
+        // Shallow coastal shelf glow
+        traceWaterwayPath(18);
+        ctx.fillStyle = 'rgba(14, 116, 144, 0.36)';
+        ctx.fill();
+
+        // Deep marine satellite water body
+        traceWaterwayPath(0);
+        const seaGrad = ctx.createLinearGradient(-halfW, 0, halfW, 0);
+        seaGrad.addColorStop(0, '#0c2d48');
+        seaGrad.addColorStop(0.45, '#093b5c');
+        seaGrad.addColorStop(0.75, '#07243b');
+        seaGrad.addColorStop(1, '#05192b');
+        ctx.fillStyle = seaGrad;
+        ctx.fill();
+
+        // Crisp shoreline highlight
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Bathymetric depth contour lines inside the waterway
+        if (showBathymetry) {
+          ctx.save();
+          traceWaterwayPath(-4);
+          ctx.clip();
+
+          for (let d = 1; d <= 4; d++) {
+            const waveShift = Math.sin(t * 1.1 + d * 0.8) * 5;
+            ctx.beginPath();
+            ctx.moveTo(-halfW * 0.95, -halfH * 0.07 + (d - 2) * 20 + waveShift);
+            ctx.bezierCurveTo(
+              -halfW * 0.35, -halfH * 0.10 + (d - 2) * 24 - waveShift,
+              halfW * 0.20, -halfH * 0.01 + (d - 2) * 8,
+              halfW * 0.95, halfH * 0.20 + (d - 2) * 32 + waveShift
+            );
+            ctx.strokeStyle = `rgba(56, 189, 248, ${0.24 - d * 0.04})`;
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([10, 10]);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Latitude / Longitude graticule overlay
+        if (showGrid) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(226, 232, 240, 0.09)';
+          ctx.lineWidth = 1;
+          for (let gx = -halfW + 90; gx < halfW; gx += 120) {
+            ctx.beginPath();
+            ctx.moveTo(gx, -halfH);
+            ctx.lineTo(gx, halfH);
+            ctx.stroke();
+          }
+          for (let gy = -halfH + 90; gy < halfH; gy += 120) {
+            ctx.beginPath();
+            ctx.moveTo(-halfW, gy);
+            ctx.lineTo(halfW, gy);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        ctx.restore();
+
+        // Outer border frame
+        ctx.save();
+        ctx.translate(cx, cy);
+        roundRectPath(ctx, -halfW, -halfH, width, height, 28);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. SCENE RENDERERS (MAIN STAGE: y: 495–1650px, x: 115–965px)
+      // =========================================================================
+
+      // --- SCENE 01: Satellite Reconnaissance (00:00–00:07) ---
+      // Crane drop / arc-in spiral camera move, satellite terrain, bathymetry, callout pin
+      function renderScene01(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+
+        const arcEase = easeInOutSCurve(p);
+        const craneY = lerp(-120, 0, cubicOutExpoRamp(clamp(p / 0.65, 0, 1)));
+        const spiralAngle = lerp(0.08, -0.02, arcEase);
+        const zoomLevel = lerp(0.92, 1.06, arcEase);
+
+        const stageX = 115;
+        const stageY = 495;
+        const stageW = 850; // x: 115..965
+        const stageH = 980; // y: 495..1475 (well above 1650 ceiling, centered around ~985..1120)
+
+        const mapCx = stageX + stageW / 2;
+        const mapCy = stageY + 465 + craneY;
+
+        drawSatelliteBasemap(t, {
+          cx: mapCx,
+          cy: mapCy,
+          width: stageW,
+          height: 680,
+          tiltY: 0.25,
+          rotAngle: spiralAngle,
+          zoom: zoomLevel,
+          showBathymetry: true,
+          showGrid: true,
+          reliefExtrusion: 12
+        });
+
+        // Geographic labels & animated callout pin on Strait of Hormuz
+        const pinX = mapCx + stageW * 0.21;
+        const pinY = mapCy - 6;
+        const dotPop = popSpring(clamp((p - 0.22) / 0.35, 0, 1));
+        const leaderProg = easeInOutSCurve(clamp((p - 0.32) / 0.4, 0, 1));
+
+        ctx.save();
+        // Basin labels
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.78)';
+        ctx.textAlign = 'center';
+        ctx.fillText('PERSIAN GULF', mapCx - stageW * 0.24, mapCy + 6);
+        ctx.fillText('GULF OF OMAN', mapCx + stageW * 0.34, mapCy + 135);
+
+        // Pulse ring around chokepoint
+        const pulseRadius = 14 + ((t * 28) % 34);
+        const pulseAlpha = Math.max(0, 1 - ((t * 28) % 34) / 34) * 0.7;
+        ctx.strokeStyle = `rgba(251, 191, 36, ${pulseAlpha})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(pinX, pinY, pulseRadius, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Callout leader line & badge
+        const boxX = stageX + 36;
+        const boxY = stageY + 725;
+        const boxW = stageW - 72;
+        const boxH = 176;
+
+        if (leaderProg > 0) {
+          const anchorX = boxX + 180;
+          const anchorY = boxY;
+          const midY = lerp(anchorY, pinY, leaderProg * 0.55);
+          const curX = lerp(anchorX, pinX, leaderProg);
+          const curY = lerp(anchorY, pinY, leaderProg);
+
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(anchorX, anchorY);
+          ctx.lineTo(anchorX, midY);
+          ctx.lineTo(curX, curY);
+          ctx.stroke();
+        }
+
+        // Pin marker dot
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(pinX, pinY, 10 * dotPop, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#090d14';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Bottom reconnaissance telemetry card inside main stage
+        const cardAlpha = easeInOutSCurve(clamp((p - 0.15) / 0.35, 0, 1));
+        ctx.globalAlpha = cardAlpha;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, boxX, boxY, boxW, boxH, 22);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText('26.5667° N, 56.2500° E · SATELLITE PASS', boxX + 28, boxY + 26);
+
+        ctx.font = '800 32px Inter, sans-serif';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText('Single Maritime Gateway to the Gulf', boxX + 28, boxY + 64);
+
+        ctx.font = '500 23px Inter, sans-serif';
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText('Connects major oil exporters directly to open ocean routes', boxX + 28, boxY + 112);
+
+        ctx.restore();
+      }
+
+      // --- SCENE 02: Narrow Corridor & Routes (00:07–00:14) ---
+      // Crash push-in / truck-sweep into the bottleneck, animated shipping lane vector paths,
+      // connector pulse waves, tanker markers, and 21-mile bottleneck measurement callout
+      function renderScene02(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+
+        const sweepEase = easeInOutSCurve(p);
+        const truckOffsetX = lerp(90, -55, sweepEase);
+        const pushZoom = lerp(1.18, 1.34, cubicOutExpoRamp(p));
+
+        const stageX = 115;
+        const stageY = 495;
+        const stageW = 850;
+        const mapCx = stageX + stageW / 2 + truckOffsetX * 0.45;
+        const mapCy = stageY + 455;
+        const mapW = stageW;
+        const mapH = 660;
+
+        drawSatelliteBasemap(t, {
+          cx: mapCx,
+          cy: mapCy,
+          width: mapW,
+          height: mapH,
+          tiltY: 0.18,
+          rotAngle: -0.02,
+          zoom: pushZoom,
+          showBathymetry: true,
+          showGrid: true,
+          reliefExtrusion: 16
+        });
+
+        // Animated twin shipping lane vector paths (inbound & outbound)
+        const trimProg = easeInOutSCurve(clamp(p / 0.55, 0, 1));
+
+        ctx.save();
+        ctx.translate(mapCx, mapCy);
+        ctx.scale(pushZoom * 0.97, pushZoom);
+
+        const halfW = mapW / 2;
+        const halfH = mapH / 2;
+
+        // Inbound lane path (Gulf of Oman -> Strait -> Persian Gulf)
+        const drawInboundLane = (ctxRef) => {
+          ctxRef.beginPath();
+          ctxRef.moveTo(halfW * 0.88, halfH * 0.24);
+          ctxRef.bezierCurveTo(
+            halfW * 0.46, halfH * 0.08,
+            halfW * 0.28, -halfH * 0.01,
+            halfW * 0.14, -halfH * 0.03
+          );
+          ctxRef.bezierCurveTo(
+            -halfW * 0.18, -halfH * 0.08,
+            -halfW * 0.52, -halfH * 0.12,
+            -halfW * 0.86, -halfH * 0.05
+          );
+        };
+
+        // Outbound lane path (Persian Gulf -> Strait -> Gulf of Oman)
+        const drawOutboundLane = (ctxRef) => {
+          ctxRef.beginPath();
+          ctxRef.moveTo(-halfW * 0.86, halfH * 0.05);
+          ctxRef.bezierCurveTo(
+            -halfW * 0.52, -halfH * 0.02,
+            -halfW * 0.18, -halfH * 0.01,
+            halfW * 0.14, halfH * 0.03
+          );
+          ctxRef.bezierCurveTo(
+            halfW * 0.28, halfH * 0.06,
+            halfW * 0.46, halfH * 0.18,
+            halfW * 0.88, halfH * 0.34
+          );
+        };
+
+        // Draw trimmed vector lane lines
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([1200 * trimProg, 1200]);
+        drawInboundLane(ctx);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.9)';
+        ctx.lineWidth = 4;
+        drawOutboundLane(ctx);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Connector pulse wave traveling along the corridor
+        const pulsePhase = (t * 0.42) % 1;
+        const pulseX = lerp(-halfW * 0.82, halfW * 0.84, pulsePhase);
+        const pulseY = Math.sin(pulsePhase * Math.PI) * (-halfH * 0.04) + pulsePhase * (halfH * 0.12);
+
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.28)';
+        ctx.beginPath();
+        ctx.arc(pulseX, pulseY, 24 + Math.sin(t * 8) * 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tanker convoy markers moving along lanes
+        for (let k = 0; k < 3; k++) {
+          const u = ((pulsePhase + k * 0.31) % 1);
+          const tx = lerp(halfW * 0.84, -halfW * 0.82, u);
+          const ty = lerp(halfH * 0.22, -halfH * 0.05, easeInOutSCurve(u));
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.arc(tx, ty, 6.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Bottleneck width callout line across narrowest pinch
+        const pinchX = halfW * 0.21;
+        const topPinchY = -halfH * 0.055;
+        const botPinchY = halfH * 0.045;
+        const rulerPop = popSpring(clamp((p - 0.25) / 0.35, 0, 1));
+
+        ctx.strokeStyle = '#f87171';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(pinchX, lerp(0, topPinchY, rulerPop));
+        ctx.lineTo(pinchX, lerp(0, botPinchY, rulerPop));
+        ctx.stroke();
+
+        ctx.fillStyle = '#f87171';
+        ctx.beginPath();
+        ctx.arc(pinchX, topPinchY, 6 * rulerPop, 0, Math.PI * 2);
+        ctx.arc(pinchX, botPinchY, 6 * rulerPop, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+
+        // Bottom corridor readout card inside main stage
+        const cardX = stageX + 36;
+        const cardY = stageY + 725;
+        const cardW = stageW - 72;
+        const cardH = 176;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.strokeStyle = 'rgba(248, 113, 113, 0.45)';
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, cardX, cardY, cardW, cardH, 22);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#f87171';
+        ctx.fillText('BOTTLENECK WIDTH · ~21 MILES (33 KM)', cardX + 28, cardY + 26);
+
+        ctx.font = '800 32px Inter, sans-serif';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText('Two-Mile Shipping Lanes Each Way', cardX + 28, cardY + 64);
+
+        ctx.font = '500 23px Inter, sans-serif';
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText('Separated by a buffer zone inside a tight geographic pinch', cardX + 28, cardY + 112);
+        ctx.restore();
+      }
+
+      // --- SCENE 03: 3D Terrain & Archival Ledger (00:14–00:21) ---
+      // Multi-layered 3D relief extrusion + card deck fan-out of archival investigation frames
+      function renderScene03(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+
+        const stageX = 115;
+        const stageY = 495;
+        const stageW = 850;
+
+        // Top half of main stage: 3D multi-layered terrain relief block
+        const reliefCx = stageX + stageW / 2;
+        const reliefCy = stageY + 235;
+        const reliefW = stageW;
+        const reliefH = 420;
+        const tiltWave = Math.sin(t * 0.9) * 0.04;
+
+        drawSatelliteBasemap(t, {
+          cx: reliefCx,
+          cy: reliefCy,
+          width: reliefW,
+          height: reliefH,
+          tiltY: 0.34,
+          rotAngle: tiltWave,
+          zoom: 1.04,
+          showBathymetry: true,
+          showGrid: true,
+          reliefExtrusion: 36 + Math.sin(t * 1.6) * 8
+        });
+
+        // 3D extruded elevation strata bar along bottom edge of terrain block
+        ctx.save();
+        const strataY = reliefCy + reliefH / 2 - 68;
+        const strataH = 68;
+        ctx.fillStyle = 'rgba(10, 14, 22, 0.9)';
+        ctx.fillRect(stageX + 2, strataY, stageW - 4, strataH);
+
+        const layers = [
+          { label: 'ZAGROS & MUSANDAM RIDGES', color: '#d97706', h: 16 },
+          { label: 'COASTAL SHELF & SHALLOWS', color: '#0284c7', h: 16 },
+          { label: 'DEEP NAVIGATION CHANNEL', color: '#38bdf8', h: 16 }
+        ];
+        let ly = strataY + 8;
+        ctx.font = '700 13px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        layers.forEach((lyr, idx) => {
+          const wFrac = lerp(0.25, 0.92, cubicOutExpoRamp(clamp((p - idx * 0.1) / 0.45, 0, 1)));
+          ctx.fillStyle = lyr.color;
+          ctx.fillRect(stageX + 24, ly, (stageW - 360) * wFrac, lyr.h - 4);
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillText(lyr.label, stageX + stageW - 320, ly + 11);
+          ly += lyr.h;
+        });
+        ctx.restore();
+
+        // Bottom half of main stage: Card deck fan-out of 3 archival investigation frames
+        const deckBaseY = stageY + 675;
+        const cardW = 262;
+        const cardH = 228;
+        const cards = [
+          {
+            tag: 'ARCHIVE · 1950s–80s',
+            title: 'Hydrographic Charts',
+            detail: 'Deep-draft supertanker depth soundings & shoal maps',
+            accent: '#38bdf8',
+            fanAngle: -0.05,
+            fanX: stageX + 14
+          },
+          {
+            tag: 'FIELD DOSSIER · 02',
+            title: 'Island & Coastline',
+            detail: 'Rocky islets flank high-traffic maritime transit',
+            accent: '#fbbf24',
+            fanAngle: 0.0,
+            fanX: stageX + 294
+          },
+          {
+            tag: 'FIELD DOSSIER · 03',
+            title: 'Maritime Chokepoint',
+            detail: 'Limited rerouting options without major pipeline shifts',
+            accent: '#f87171',
+            fanAngle: 0.05,
+            fanX: stageX + 574
+          }
+        ];
+
+        cards.forEach((c, idx) => {
+          const cardProg = easeInOutSCurve(clamp((p - idx * 0.14) / 0.48, 0, 1));
+          const curX = lerp(stageX + 294, c.fanX, cardProg);
+          const curY = lerp(deckBaseY + 36, deckBaseY, cardProg);
+          const curAngle = lerp(0, c.fanAngle, cardProg);
+
+          ctx.save();
+          ctx.translate(curX + cardW / 2, curY + cardH / 2);
+          ctx.rotate(curAngle);
+          ctx.globalAlpha = clamp(cardProg * 1.4, 0, 1);
+
+          ctx.fillStyle = '#111827';
+          ctx.strokeStyle = c.accent;
+          ctx.lineWidth = 2;
+          roundRectPath(ctx, -cardW / 2, -cardH / 2, cardW, cardH, 18);
+          ctx.fill();
+          ctx.stroke();
+
+          // Archival photo-style inset frame
+          ctx.fillStyle = '#1e293b';
+          roundRectPath(ctx, -cardW / 2 + 16, -cardH / 2 + 16, cardW - 32, 74, 10);
+          ctx.fill();
+
+          // Stylized archival contour graphic inside inset
+          ctx.strokeStyle = c.accent;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-cardW / 2 + 28, -cardH / 2 + 66);
+          ctx.quadraticCurveTo(-20, -cardH / 2 + 24, cardW / 2 - 28, -cardH / 2 + 54);
+          ctx.stroke();
+
+          ctx.textAlign = 'left';
+          ctx.font = '700 13px "JetBrains Mono", monospace';
+          ctx.fillStyle = c.accent;
+          ctx.fillText(c.tag, -cardW / 2 + 16, -cardH / 2 + 112);
+
+          ctx.font = '700 21px Inter, sans-serif';
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillText(c.title, -cardW / 2 + 16, -cardH / 2 + 142);
+
+          ctx.font = '400 16px Inter, sans-serif';
+          ctx.fillStyle = '#94a3b8';
+          wrapTextSimple(ctx, c.detail, -cardW / 2 + 16, -cardH / 2 + 170, cardW - 32, 20);
+
+          ctx.restore();
+        });
+      }
+
+      // --- SCENE 04: Global Supply Ripple (00:21–00:28) ---
+      // Arc-out spiral & parallax depth-sweep revealing global trade arcs, percentage arc fill,
+      // and counter tick-up readout (~20% of global petroleum trade)
+      function renderScene04(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+
+        const stageX = 115;
+        const stageY = 495;
+        const stageW = 850;
+        const arcOutEase = easeInOutSCurve(p);
+
+        // Top card: Global Trade Arcs from Hormuz to major demand regions
+        const mapBoxX = stageX;
+        const mapBoxY = stageY;
+        const mapBoxW = stageW;
+        const mapBoxH = 540;
+
+        ctx.save();
+        roundRectPath(ctx, mapBoxX, mapBoxY, mapBoxW, mapBoxH, 26);
+        ctx.fillStyle = '#0b1220';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.3)';
+        ctx.lineWidth = 2;
+        ctx.clip();
+
+        // Parallax world graticule & landmass silhouettes
+        const parallaxX = lerp(-24, 24, arcOutEase);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+        ctx.lineWidth = 1;
+        for (let gx = -120; gx <= mapBoxW + 120; gx += 95) {
+          ctx.beginPath();
+          ctx.moveTo(gx + parallaxX * 0.5, 0);
+          ctx.lineTo(gx + parallaxX * 0.5, mapBoxH);
+          ctx.stroke();
+        }
+        for (let gy = 60; gy < mapBoxH; gy += 95) {
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(mapBoxW, gy);
+          ctx.stroke();
+        }
+
+        // Origin hub (Strait of Hormuz)
+        const originX = mapBoxX + 235 + parallaxX * 0.4;
+        const originY = mapBoxY + 265;
+
+        // Destination hubs (Asia-Pacific, South Asia, Europe)
+        const destinations = [
+          { name: 'EAST ASIA', x: mapBoxX + 740 + parallaxX * 0.8, y: mapBoxY + 150, color: '#fbbf24' },
+          { name: 'SOUTH ASIA', x: mapBoxX + 565 + parallaxX * 0.7, y: mapBoxY + 245, color: '#38bdf8' },
+          { name: 'EUROPE', x: mapBoxX + 145 + parallaxX * 0.3, y: mapBoxY + 115, color: '#a78bfa' }
+        ];
+
+        const arcDrawProg = easeInOutSCurve(clamp(p / 0.65, 0, 1));
+
+        destinations.forEach((dest, idx) => {
+          const ctrlX = (originX + dest.x) / 2;
+          const ctrlY = Math.min(originY, dest.y) - 95 - idx * 18;
+
+          // Animated trade arc path
+          ctx.strokeStyle = dest.color;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          const steps = 40;
+          const maxStep = Math.max(1, Math.floor(steps * arcDrawProg));
+          for (let s = 0; s <= maxStep; s++) {
+            const u = s / steps;
+            const inv = 1 - u;
+            const px = inv * inv * originX + 2 * inv * u * ctrlX + u * u * dest.x;
+            const py = inv * inv * originY + 2 * inv * u * ctrlY + u * u * dest.y;
+            if (s === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.stroke();
+
+          // Traveling ripple pulse along arc
+          const rippleU = (t * 0.38 + idx * 0.25) % 1;
+          const rInv = 1 - rippleU;
+          const rx = rInv * rInv * originX + 2 * rInv * rippleU * ctrlX + rippleU * rippleU * dest.x;
+          const ry = rInv * rInv * originY + 2 * rInv * rippleU * ctrlY + rippleU * rippleU * dest.y;
+          ctx.fillStyle = dest.color;
+          ctx.beginPath();
+          ctx.arc(rx, ry, 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Destination label
+          ctx.font = '700 16px "JetBrains Mono", monospace';
+          ctx.fillStyle = '#e2e8f0';
+          ctx.textAlign = 'center';
+          ctx.fillText(dest.name, dest.x, dest.y - 16);
+          ctx.beginPath();
+          ctx.arc(dest.x, dest.y, 7, 0, Math.PI * 2);
+          ctx.fillStyle = dest.color;
+          ctx.fill();
+        });
+
+        // Origin node marker
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(originX, originY, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = '700 16px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#fca5a5';
+        ctx.textAlign = 'center';
+        ctx.fillText('HORMUZ HUB', originX, originY + 28);
+
+        ctx.restore();
+
+        // Bottom card: Percentage arc fill & counter tick-up readout (~20% global petroleum trade)
+        const statY = stageY + 572;
+        const statH = 340;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.94)';
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.4)';
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, stageX, statY, stageW, statH, 26);
+        ctx.fill();
+        ctx.stroke();
+
+        // Percentage arc fill gauge on left
+        const gaugeCx = stageX + 185;
+        const gaugeCy = statY + statH / 2;
+        const gaugeR = 108;
+        const targetShare = 0.20; // ~20% global petroleum trade
+        const animatedShare = targetShare * cubicOutExpoRamp(clamp(p / 0.72, 0, 1));
+
+        ctx.lineWidth = 22;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+        ctx.beginPath();
+        ctx.arc(gaugeCx, gaugeCy, gaugeR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(
+          gaugeCx,
+          gaugeCy,
+          gaugeR,
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * animatedShare
+        );
+        ctx.stroke();
+
+        const counterPct = Math.round(animatedShare * 100);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '900 54px Inter, sans-serif';
+        ctx.fillStyle = '#fbbf24';
+        ctx.fillText(`~${counterPct}%`, gaugeCx, gaugeCy - 6);
+
+        ctx.font = '700 14px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText('GLOBAL OIL SHARE', gaugeCx, gaugeCy + 34);
+
+        // Right-side summary metrics
+        const textLeft = stageX + 335;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 18px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText('MARITIME CHOKEPOINT IMPACT', textLeft, statY + 46);
+
+        ctx.font = '800 34px Inter, sans-serif';
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText('Outsized Leverage on World Markets', textLeft, statY + 84);
+
+        ctx.font = '500 23px Inter, sans-serif';
+        ctx.fillStyle = '#cbd5e1';
+        wrapTextSimple(
+          ctx,
+          'A single narrow waterway shapes crude oil and LNG transit costs across continents.',
+          textLeft,
+          statY + 142,
+          stageW - 365,
+          34
+        );
+
+        ctx.restore();
+      }
+
+      function wrapTextSimple(context, text, x, y, maxWidth, lineHeight) {
+        const words = text.split(' ');
+        let line = '';
+        let curY = y;
+        for (let i = 0; i < words.length; i++) {
+          const testLine = line.length === 0 ? words[i] : `${line} ${words[i]}`;
+          if (context.measureText(testLine).width > maxWidth && line.length > 0) {
+            context.fillText(line, x, curY);
+            line = words[i];
+            curY += lineHeight;
+          } else {
+            line = testLine;
+          }
+        }
+        if (line.length > 0) {
+          context.fillText(line, x, curY);
+        }
+      }
+
+      // =========================================================================
+      // 9. MASTER RENDER & DELTA-TIME ANIMATION LOOP
+      // =========================================================================
+      function renderFrame(nowMs) {
+        const sceneInfo = getSceneAtTime(masterTime);
+        const loopEnv = getLoopEnvelope(sceneInfo.wrappedTime);
+
+        // Detect scene transition and trigger female voice narration
+        if (sceneInfo.index !== currentSceneIdx) {
+          currentSceneIdx = sceneInfo.index;
+          narrator.onSceneChange(currentSceneIdx, isPlaying, narrator.voiceUnlocked);
+        }
+
+        const activeWordIdx = computeActiveWordIndex(sceneInfo, nowMs);
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // Documentary background gradient
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+        bgGrad.addColorStop(0, '#070b12');
+        bgGrad.addColorStop(0.5, '#0b111c');
+        bgGrad.addColorStop(1, '#06090f');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // Subtle documentary grain / vignette frame
+        const vig = ctx.createRadialGradient(
+          LOGICAL_WIDTH / 2,
+          LOGICAL_HEIGHT / 2,
+          360,
+          LOGICAL_WIDTH / 2,
+          LOGICAL_HEIGHT / 2,
+          1150
+        );
+        vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+        vig.addColorStop(1, 'rgba(0, 0, 0, 0.55)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // Apply seamless loop wrap envelope
+        ctx.save();
+        ctx.globalAlpha = loopEnv;
+
+        // Top progress bar, title, scene label, and 2-line karaoke subtitles
+        drawTopChromeAndSubtitles(sceneInfo, activeWordIdx);
+
+        // Second deliberate vertical spacing gap (y: 415–495px)
+        // Main stage objects (y: 495–1650px, x: 115–965px)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(115, 495, 850, 1155);
+        ctx.clip();
+
+        if (sceneInfo.index === 0) {
+          renderScene01(sceneInfo);
+        } else if (sceneInfo.index === 1) {
+          renderScene02(sceneInfo);
+        } else if (sceneInfo.index === 2) {
+          renderScene03(sceneInfo);
+        } else {
+          renderScene04(sceneInfo);
+        }
+
+        ctx.restore();
+        ctx.restore();
+        ctx.restore();
+      }
+
+      function animateLoop(timestamp) {
+        if (lastFrameTimestamp === null) {
+          lastFrameTimestamp = timestamp;
+        }
+        const deltaSeconds = Math.min((timestamp - lastFrameTimestamp) / 1000, 0.1);
+        lastFrameTimestamp = timestamp;
+
+        if (isPlaying) {
+          masterTime += deltaSeconds;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            // Reset currentSceneIdx so loop wrap cleanly triggers Scene 01 narration
+            currentSceneIdx = -1;
+          }
+        }
+
+        renderFrame(timestamp);
+        window.requestAnimationFrame(animateLoop);
+      }
+
+      // =========================================================================
+      // 10. AUTOPLAY ATTEMPT, GESTURE VOICE UNLOCK & PLAY/PAUSE TOGGLE
+      // =========================================================================
+      function handleFirstUserGesture() {
+        if (!narrator.voiceUnlocked) {
+          narrator.unlockAndStart(currentSceneIdx, isPlaying);
+        }
+      }
+
+      window.addEventListener('pointerdown', handleFirstUserGesture, { passive: true });
+      window.addEventListener('touchstart', handleFirstUserGesture, { passive: true });
+      window.addEventListener('keydown', handleFirstUserGesture, { passive: true });
+
+      // Tapping/clicking the viewport toggles play/pause cleanly (zero <button> elements)
+      viewportEl.addEventListener('click', () => {
+        if (!narrator.voiceUnlocked) {
+          narrator.unlockAndStart(currentSceneIdx, true);
+          isPlaying = true;
+          lastFrameTimestamp = performance.now();
+          return;
+        }
+        isPlaying = !isPlaying;
+        lastFrameTimestamp = performance.now();
+        narrator.setPaused(!isPlaying, currentSceneIdx);
+      });
+
+      window.addEventListener('load', () => {
+        resizeViewport();
+        // Attempt auto-start on load
+        narrator.onSceneChange(0, true, false);
+        lastFrameTimestamp = performance.now();
+        window.requestAnimationFrame(animateLoop);
+      });
+    })();
+  </script>
+</body>
+</html>

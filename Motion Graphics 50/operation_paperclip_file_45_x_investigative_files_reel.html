@@ -1,0 +1,1866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OPERATION PAPERCLIP · FILE 45-X — Investigative Files Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Inter:wght@500;600;700;800;900&family=Special+Elite&display=swap');
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0e0b08;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Full-bleed responsive stage centering the 9:16 Investigative Files frame */
+    #stage-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 42%, #241b14 0%, #0a0806 85%);
+      overflow: hidden;
+    }
+
+    /* 9:16 portrait container scaling cleanly across mobile, tablet, and desktop */
+    #reel-frame {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      height: 100vh;
+      max-width: 100vw;
+      max-height: calc(100vw * 16 / 9);
+      overflow: hidden;
+      background-color: #16120e;
+      box-shadow: 0 36px 100px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(217, 179, 114, 0.16);
+      cursor: pointer;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Hairline top progress bar (y: 0..6px, Crimson Classification Ink) */
+    #top-progress-track {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 6px;
+      background: rgba(245, 236, 219, 0.14);
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    #top-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #991b1b 0%, #dc2626 65%, #f59e0b 100%);
+      box-shadow: 0 0 14px rgba(220, 38, 38, 0.85);
+      transition: width 50ms linear;
+    }
+
+    .scene-segment-tick {
+      position: absolute;
+      top: 0;
+      width: 2px;
+      height: 6px;
+      background: rgba(16, 12, 9, 0.88);
+      z-index: 22;
+    }
+
+    /* Clean non-<button> floating pill cue */
+    #voice-cue-pill {
+      position: absolute;
+      bottom: 44px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 24px;
+      border-radius: 9999px;
+      background: rgba(24, 19, 14, 0.94);
+      border: 1.5px solid rgba(220, 38, 38, 0.78);
+      color: #fdf6e7;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.78), 0 0 22px rgba(220, 38, 38, 0.35);
+      opacity: 0;
+      transition: opacity 240ms ease, transform 240ms ease;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+    }
+
+    #voice-cue-pill.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-4px);
+    }
+
+    #voice-cue-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 9999px;
+      background-color: #dc2626;
+      box-shadow: 0 0 10px #dc2626;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-shell">
+    <div id="reel-frame" role="region" aria-label="Operation Paperclip File 45-X Investigative Files Reel">
+      <div id="top-progress-track">
+        <div id="top-progress-fill"></div>
+        <div class="scene-segment-tick" style="left: 25%;"></div>
+        <div class="scene-segment-tick" style="left: 50%;"></div>
+        <div class="scene-segment-tick" style="left: 75%;"></div>
+      </div>
+      <canvas id="reel-canvas"></canvas>
+      <div id="voice-cue-pill" aria-live="polite">
+        <span id="voice-cue-dot"></span>
+        <span id="voice-cue-text">Tap anywhere to enable female voice</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * OPERATION PAPERCLIP · DECLASSIFIED ARCHIVE 1945 (FILE 45-X)
+     * Investigative Files Style Motion Graphics Reel
+     * Logical Resolution: 1080 x 1920 (9:16 Vertical)
+     *
+     * Architectural Design:
+     * 1. FemaleVoiceNarrator (window.speechSynthesis only — zero Web Audio/SFX):
+     *    - Strict English female voice selection & male voice rejection.
+     *    - lang: 'en-US', rate: 1.0, pitch: 1.05, volume: 1.0.
+     *    - Active utterances pinned in window.__activeUtterances until onend/onerror.
+     *    - Safe cancel() guard (only when speaking || pending) + 10s keep-alive.
+     *    - Synchronous first-gesture unlock + non-<button> floating pill cue.
+     * 2. Layout & Typography Zone Architecture (1080x1920):
+     *    - y: 0..6px                -> Hairline crimson/amber top progress bar
+     *    - y: 52..98px, x: 96..984  -> Topic header: "OPERATION PAPERCLIP · FILE 45-X"
+     *    - y: 106..146px, x: 96..984 -> Scene indicator: "Scene 01 · The Classified Dossier"
+     *    - y: 146..215px            -> Clean editorial vertical spacing gap
+     *    - y: 215..415px, x: 96..984 -> Kinetic karaoke captions (strict maxLines = 2)
+     *    - y: 415..495px            -> Second vertical spacing gap
+     *    - y: 495..1650px, x: 115..965 -> Downward-shifted tactile 3D Investigative Files
+     *                                     stage (centered y: 980..1180px)
+     * 3. Investigative Files Visual System:
+     *    - Warm dark walnut & olive-slate archive desk with overhead warm tungsten
+     *      desk-lamp spotlight pool, brass corner hardware, manila intelligence
+     *      folders, ivory bond paper memos, Courier typewriter typography, crimson
+     *      "TOP SECRET" stamp slams, yellow highlighter sweeps, black ink redactions,
+     *      silver-gelatin evidence photographs, magnifying loupe, red grease-pencil
+     *      circles, red corkboard yarn threads, and 3D archival evidence binder.
+     * =========================================================================
+     */
+
+    (function () {
+      'use strict';
+
+      const VIRTUAL_W = 1080;
+      const VIRTUAL_H = 1920;
+      const TOTAL_DURATION = 28.0; // 4 scenes x 7.0 seconds each
+
+      // Tactile Investigative Files Palette
+      const PALETTE = {
+        deskWalnut: '#17120e',
+        deskOlive: '#1c211b',
+        lampWarm: 'rgba(253, 224, 155, 0.16)',
+        manilaLight: '#f0d69b',
+        manilaBase: '#dfc07a',
+        manilaDark: '#b8944c',
+        ivoryPaper: '#faf3e3',
+        paperShadow: 'rgba(0, 0, 0, 0.58)',
+        inkBlack: '#18181b',
+        crimsonStamp: '#dc2626',
+        crimsonDeep: '#991b1b',
+        yellowHighlight: 'rgba(250, 204, 21, 0.52)',
+        yellowSolid: '#facc15',
+        blueprintTeal: '#0d9488',
+        blueprintCyan: '#2dd4bf',
+        brassGold: '#d9a441',
+        creamText: '#fdf6e7',
+        unspokenText: 'rgba(253, 246, 231, 0.36)',
+        borderBrass: 'rgba(217, 164, 65, 0.28)'
+      };
+
+      // Four 7-second Investigative Files scenes (00:00 to 00:28)
+      const SCENES = [
+        {
+          id: 1,
+          label: 'Scene 01 · The Classified Dossier',
+          start: 0.0,
+          end: 7.0,
+          narration:
+            'In nineteen forty five, intelligence officers opened sealed dossiers stamped top secret across Washington.'
+        },
+        {
+          id: 2,
+          label: 'Scene 02 · Evidence Photographs',
+          start: 7.0,
+          end: 14.0,
+          narration:
+            'Glossy evidence photographs captured subterranean rocket tunnels, propulsion blueprints, and recovered flight hardware.'
+        },
+        {
+          id: 3,
+          label: 'Scene 03 · Black Ink Redactions',
+          start: 14.0,
+          end: 21.0,
+          narration:
+            'Heavy black redaction bars masked scientist identities until declassified archival ledgers exposed the transfers.'
+        },
+        {
+          id: 4,
+          label: 'Scene 04 · Sealed Archival Verdict',
+          start: 21.0,
+          end: 28.0,
+          narration:
+            'Over sixteen hundred specialists quietly reshaped modern aerospace history behind closed archival doors.'
+        }
+      ];
+
+      // DOM References
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+      const reelFrame = document.getElementById('reel-frame');
+      const progressFill = document.getElementById('top-progress-fill');
+      const voiceCuePill = document.getElementById('voice-cue-pill');
+      const voiceCueText = document.getElementById('voice-cue-text');
+
+      // Master playback state
+      let masterTime = 0.0;
+      let isPlaying = true;
+      let lastRafTimestamp = null;
+      let currentSceneIndex = -1;
+      let lastSpokenSceneIndex = -1;
+
+      // Global utterance retention array preventing Chromium GC muting
+      window.__activeUtterances = window.__activeUtterances || [];
+
+      // =========================================================================
+      // 1. FEMALE VOICE NARRATOR (Strict English Female SpeechSynthesis Only)
+      // =========================================================================
+
+      const FemaleVoiceNarrator = (function () {
+        const PREFERRED_FEMALE = [
+          'samantha', 'victoria', 'karen', 'moira', 'tessa', 'aria', 'jenny',
+          'zira', 'sonia', 'libby', 'google us english', 'google uk english female',
+          'female', 'ava', 'allison', 'susan', 'serena', 'fiona', 'kate', 'hazel',
+          'natasha', 'claire', 'emma', 'olivia', 'charlotte'
+        ];
+
+        const REJECTED_MALE = [
+          'daniel', 'alex', 'david', 'mark', 'fred', 'thomas', 'oliver',
+          'arthur', 'george', 'guy', 'ryan', 'aaron', 'male', 'jorge',
+          'diego', 'lee', 'tom', 'ralph', 'rishi', 'arvind'
+        ];
+
+        let selectedVoice = null;
+        let speechUnlocked = false;
+        let blockedNeedsGesture = false;
+        let isSpeaking = false;
+        let activeSceneIdx = -1;
+        let boundaryWordIdx = -1;
+        let boundaryUpdatedAt = 0;
+
+        function isMaleVoice(lowerName) {
+          for (let i = 0; i < REJECTED_MALE.length; i++) {
+            const token = REJECTED_MALE[i];
+            if (token === 'male') {
+              if (/\bmale\b/.test(lowerName) && !lowerName.includes('female')) {
+                return true;
+              }
+            } else if (lowerName.includes(token)) {
+              return true;
+            }
+          }
+          return false;
+        }
+
+        function scoreVoice(voice) {
+          if (!voice) return -1;
+          const lang = (voice.lang || '').toLowerCase();
+          const name = (voice.name || '').toLowerCase();
+
+          if (!lang.startsWith('en')) return -1;
+          if (isMaleVoice(name)) return -1;
+
+          let score = 0;
+          if (lang === 'en-us') score += 15;
+          else if (lang === 'en-gb') score += 12;
+          else score += 6;
+
+          for (let i = 0; i < PREFERRED_FEMALE.length; i++) {
+            if (name.includes(PREFERRED_FEMALE[i])) {
+              score += 42;
+            }
+          }
+
+          if (
+            name.includes('natural') ||
+            name.includes('neural') ||
+            name.includes('enhanced') ||
+            name.includes('premium')
+          ) {
+            score += 12;
+          }
+
+          return score;
+        }
+
+        function selectFemaleVoice() {
+          if (!('speechSynthesis' in window)) return null;
+          const voices = window.speechSynthesis.getVoices() || [];
+          if (voices.length === 0) return null;
+
+          let best = null;
+          let bestScore = -1;
+
+          for (let i = 0; i < voices.length; i++) {
+            const s = scoreVoice(voices[i]);
+            if (s > bestScore) {
+              bestScore = s;
+              best = voices[i];
+            }
+          }
+
+          if (!best) {
+            for (let i = 0; i < voices.length; i++) {
+              const v = voices[i];
+              const lang = (v.lang || '').toLowerCase();
+              const name = (v.name || '').toLowerCase();
+              if (lang.startsWith('en') && !isMaleVoice(name)) {
+                best = v;
+                break;
+              }
+            }
+          }
+
+          selectedVoice = best;
+          return selectedVoice;
+        }
+
+        function updateCuePill() {
+          if (blockedNeedsGesture && !speechUnlocked) {
+            voiceCueText.textContent = 'Tap anywhere to enable female voice';
+            voiceCuePill.classList.add('visible');
+          } else if (!isPlaying) {
+            voiceCueText.textContent = 'Paused · Tap anywhere to resume';
+            voiceCuePill.classList.add('visible');
+          } else {
+            voiceCuePill.classList.remove('visible');
+          }
+        }
+
+        function speakScene(sceneIdx, fromUserGesture) {
+          if (!('speechSynthesis' in window)) return;
+          const scene = SCENES[sceneIdx];
+          if (!scene || !scene.narration) return;
+
+          if (fromUserGesture) {
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+          }
+
+          selectFemaleVoice();
+
+          // Never call speechSynthesis.cancel() unless speaking || pending
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (e) {}
+
+          const utter = new SpeechSynthesisUtterance(scene.narration);
+          utter.lang = 'en-US';
+          if (selectedVoice) {
+            utter.voice = selectedVoice;
+          }
+          utter.rate = 1.0;
+          utter.pitch = 1.05;
+          utter.volume = 1.0;
+
+          activeSceneIdx = sceneIdx;
+          boundaryWordIdx = -1;
+          boundaryUpdatedAt = performance.now();
+
+          utter.onstart = function () {
+            isSpeaking = true;
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+            updateCuePill();
+          };
+
+          utter.onboundary = function (event) {
+            if (!event) return;
+            if (event.name === 'word' || typeof event.charIndex === 'number') {
+              const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+              const slice = scene.narration.slice(0, charIdx + 1);
+              const tokens = slice.trim().split(/\s+/).filter(Boolean);
+              boundaryWordIdx = Math.max(0, tokens.length - 1);
+              activeSceneIdx = sceneIdx;
+              boundaryUpdatedAt = performance.now();
+            }
+          };
+
+          utter.onend = function () {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+          };
+
+          utter.onerror = function (err) {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+            if (err && (err.error === 'not-allowed' || err.error === 'audio-busy')) {
+              if (!speechUnlocked) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }
+          };
+
+          window.__activeUtterances.push(utter);
+
+          try {
+            window.speechSynthesis.speak(utter);
+            setTimeout(function () {
+              if (!speechUnlocked && !window.speechSynthesis.speaking && !isSpeaking) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }, 380);
+          } catch (e) {
+            blockedNeedsGesture = true;
+            updateCuePill();
+          }
+        }
+
+        function getSyncedWordIndex(scene, sceneIdx, localT, totalWords) {
+          if (totalWords <= 0) return 0;
+          const sceneDur = Math.max(0.1, scene.end - scene.start);
+          const norm = Math.max(0, Math.min(0.999, localT / (sceneDur * 0.84)));
+          const clockWord = Math.min(totalWords - 1, Math.floor(norm * totalWords));
+
+          if (
+            activeSceneIdx === sceneIdx &&
+            boundaryWordIdx >= 0 &&
+            performance.now() - boundaryUpdatedAt < 2300
+          ) {
+            const clamped = Math.min(totalWords - 1, boundaryWordIdx);
+            return Math.max(
+              clamped,
+              Math.min(totalWords - 1, Math.round((clamped + clockWord) * 0.5))
+            );
+          }
+          return clockWord;
+        }
+
+        // 10-second pause()/resume() keep-alive interval while speaking && !paused
+        setInterval(function () {
+          if (!('speechSynthesis' in window)) return;
+          if (
+            isPlaying &&
+            !window.speechSynthesis.paused &&
+            (window.speechSynthesis.speaking || isSpeaking)
+          ) {
+            try {
+              window.speechSynthesis.pause();
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+        }, 10000);
+
+        if ('speechSynthesis' in window) {
+          selectFemaleVoice();
+          window.speechSynthesis.addEventListener('voiceschanged', function () {
+            selectFemaleVoice();
+            if (isPlaying && currentSceneIndex >= 0 && lastSpokenSceneIndex !== currentSceneIndex) {
+              lastSpokenSceneIndex = currentSceneIndex;
+              speakScene(currentSceneIndex, false);
+            }
+          });
+        }
+
+        return {
+          speakScene: speakScene,
+          getSyncedWordIndex: getSyncedWordIndex,
+          updateCuePill: updateCuePill,
+          isUnlocked: function () {
+            return speechUnlocked;
+          }
+        };
+      })();
+
+      // =========================================================================
+      // 2. SYNCHRONOUS USER GESTURE UNLOCK & PLAY/PAUSE INTERACTION
+      // =========================================================================
+
+      let lastGestureTimestamp = 0;
+
+      function handleUserGesture(event) {
+        const now = performance.now();
+        if (now - lastGestureTimestamp < 220) return;
+        lastGestureTimestamp = now;
+
+        const wasUnlocked = FemaleVoiceNarrator.isUnlocked();
+
+        if (!isPlaying) {
+          isPlaying = true;
+          lastRafTimestamp = performance.now();
+          if ('speechSynthesis' in window && window.speechSynthesis.paused) {
+            try {
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else if (!wasUnlocked || lastSpokenSceneIndex !== currentSceneIndex) {
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else {
+          isPlaying = false;
+          if ('speechSynthesis' in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+            try {
+              window.speechSynthesis.pause();
+            } catch (e) {}
+          }
+        }
+
+        FemaleVoiceNarrator.updateCuePill();
+      }
+
+      window.addEventListener('pointerdown', handleUserGesture);
+      window.addEventListener('touchstart', handleUserGesture, { passive: true });
+      window.addEventListener('click', handleUserGesture);
+      window.addEventListener('keydown', function (e) {
+        if (e.code === 'Space' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleUserGesture(e);
+        }
+      });
+
+      // =========================================================================
+      // 3. HIGH-DPI RESPONSIVE CANVAS & ARCHIVAL PAPER FIBER TEXTURE
+      // =========================================================================
+
+      function resizeCanvas() {
+        const rect = reelFrame.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const targetW = Math.max(1, Math.round(rect.width * dpr));
+        const targetH = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Tactile archival bond paper & desk grain pattern
+      const paperGrainCanvas = document.createElement('canvas');
+      paperGrainCanvas.width = 200;
+      paperGrainCanvas.height = 200;
+      const paperGrainCtx = paperGrainCanvas.getContext('2d');
+      (function buildArchivalTexture() {
+        const imgData = paperGrainCtx.createImageData(200, 200);
+        const data = imgData.data;
+        let seed = 194508;
+        for (let i = 0; i < data.length; i += 4) {
+          seed = (seed * 16807) % 2147483647;
+          const v = seed & 0xff;
+          data[i] = v;
+          data[i + 1] = Math.max(0, v - 12);
+          data[i + 2] = Math.max(0, v - 26);
+          data[i + 3] = 16;
+        }
+        paperGrainCtx.putImageData(imgData, 0, 0);
+      })();
+      const paperGrainPattern = ctx.createPattern(paperGrainCanvas, 'repeat');
+
+      function easeOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function easeOutBack(t) {
+        const x = Math.max(0, Math.min(1, t));
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      // Helper: Draw realistic crimson rubber ink stamp with distressed borders
+      function drawInkStamp(ctx, x, y, angleRad, mainText, subText, scale, alpha, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angleRad);
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = alpha;
+
+        const w = 360;
+        const h = subText ? 96 : 68;
+        ctx.strokeStyle = color || PALETTE.crimsonStamp;
+        ctx.lineWidth = 6;
+        roundRectPath(ctx, -w * 0.5, -h * 0.5, w, h, 8);
+        ctx.stroke();
+
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, -w * 0.5 + 8, -h * 0.5 + 8, w - 16, h - 16, 4);
+        ctx.stroke();
+
+        ctx.fillStyle = color || PALETTE.crimsonStamp;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 34px "Special Elite", "Courier Prime", monospace';
+        ctx.fillText(mainText, 0, subText ? -12 : 2);
+
+        if (subText) {
+          ctx.font = '700 17px "Courier Prime", monospace';
+          ctx.fillText(subText, 0, 22);
+        }
+
+        ctx.restore();
+      }
+
+      // Helper: Draw realistic metallic wire paperclip
+      function drawPaperclip(ctx, x, y, angleRad) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angleRad);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-10, -24);
+        ctx.lineTo(-10, 26);
+        ctx.arc(0, 26, 10, Math.PI, 0, true);
+        ctx.lineTo(10, -18);
+        ctx.arc(2, -18, 8, 0, Math.PI, true);
+        ctx.lineTo(-6, 16);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Helper: Draw warm desk-lamp spotlight & subtle grid inside investigative stage
+      function drawArchiveDeskBackdrop(ctx, accentTint) {
+        const bg = ctx.createRadialGradient(540, 880, 60, 540, 1100, 740);
+        bg.addColorStop(0, accentTint || '#2a2219');
+        bg.addColorStop(0.6, '#181410');
+        bg.addColorStop(1, '#0e0b09');
+        ctx.fillStyle = bg;
+        ctx.fillRect(115, 495, 850, 1155);
+
+        // Subtle archival cutting-mat ruler grid
+        ctx.strokeStyle = 'rgba(217, 164, 65, 0.08)';
+        ctx.lineWidth = 1.2;
+        for (let gx = 155; gx <= 925; gx += 70) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 495);
+          ctx.lineTo(gx, 1650);
+          ctx.stroke();
+        }
+        for (let gy = 535; gy <= 1615; gy += 70) {
+          ctx.beginPath();
+          ctx.moveTo(115, gy);
+          ctx.lineTo(965, gy);
+          ctx.stroke();
+        }
+      }
+
+      // =========================================================================
+      // 4. SCENE 01 (00:00–00:07): THE CLASSIFIED DOSSIER (MANILA FOLDER & STAMP)
+      // =========================================================================
+
+      function renderScene01(ctx, localT, sceneDur) {
+        const folderSlide = easeOutCubic(Math.min(1, localT / 1.0));
+        const coverOpen = easeInOutCubic(Math.max(0, Math.min(1, (localT - 0.6) / 1.25)));
+        const highlightSweep = easeOutCubic(Math.max(0, Math.min(1, (localT - 1.8) / 1.1)));
+        const stampSlam = Math.max(0, Math.min(1, (localT - 2.7) / 0.35));
+        const redactSlide = easeOutCubic(Math.max(0, Math.min(1, (localT - 3.6) / 0.9)));
+
+        ctx.save();
+        drawArchiveDeskBackdrop(ctx, '#2d2318');
+
+        // 3D-tilted Manila Intelligence Folder Back Plate
+        const folderX = 185;
+        const folderY = 585 + (1 - folderSlide) * 140;
+        const folderW = 710;
+        const folderH = 955;
+
+        ctx.save();
+        ctx.translate(folderX + folderW * 0.5, folderY + folderH * 0.5);
+        ctx.rotate(-0.025);
+        ctx.translate(-(folderX + folderW * 0.5), -(folderY + folderH * 0.5));
+
+        // Drop shadow
+        ctx.fillStyle = PALETTE.paperShadow;
+        roundRectPath(ctx, folderX + 16, folderY + 24, folderW, folderH, 16);
+        ctx.fill();
+
+        // Manila folder back body + top-right index tab
+        ctx.fillStyle = PALETTE.manilaDark;
+        roundRectPath(ctx, folderX, folderY + 34, folderW, folderH - 34, 16);
+        ctx.fill();
+
+        // Manila Tab: "WAR DEPT // FILE 45-X"
+        ctx.beginPath();
+        ctx.moveTo(folderX + 380, folderY + 36);
+        ctx.lineTo(folderX + 405, folderY);
+        ctx.lineTo(folderX + 675, folderY);
+        ctx.lineTo(folderX + 695, folderY + 36);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.font = '700 20px "Courier Prime", monospace';
+        ctx.fillStyle = '#291d0e';
+        ctx.textAlign = 'center';
+        ctx.fillText('JIOA · FILE 45-X', folderX + 540, folderY + 24);
+
+        // Cream/Ivory Typed Top Secret Intelligence Memorandum inside folder
+        const memoX = folderX + 42;
+        const memoY = folderY + 72;
+        const memoW = folderW - 84;
+        const memoH = folderH - 122;
+
+        ctx.fillStyle = PALETTE.ivoryPaper;
+        roundRectPath(ctx, memoX, memoY, memoW, memoH, 6);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(120, 95, 58, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Official War Department Letterhead
+        ctx.fillStyle = PALETTE.inkBlack;
+        ctx.textAlign = 'left';
+        ctx.font = '700 22px "Courier Prime", monospace';
+        ctx.fillText('JOINT INTELLIGENCE OBJECTIVES AGENCY', memoX + 36, memoY + 56);
+        ctx.font = '400 18px "Courier Prime", monospace';
+        ctx.fillStyle = '#52525b';
+        ctx.fillText('WASHINGTON, D.C.  ·  DATE: 19 JULY 1945', memoX + 36, memoY + 86);
+
+        ctx.strokeStyle = PALETTE.inkBlack;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(memoX + 36, memoY + 106);
+        ctx.lineTo(memoX + memoW - 36, memoY + 106);
+        ctx.stroke();
+
+        // Yellow Highlighter Sweep behind key directive lines
+        if (highlightSweep > 0) {
+          ctx.fillStyle = PALETTE.yellowHighlight;
+          ctx.fillRect(memoX + 36, memoY + 196, (memoW - 92) * highlightSweep, 30);
+          ctx.fillRect(memoX + 36, memoY + 356, (memoW - 140) * Math.max(0, (highlightSweep - 0.25) / 0.75), 30);
+        }
+
+        // Typewriter body lines
+        const lines = [
+          'SUBJECT: OPERATION PAPERCLIP DIRECTIVE',
+          'PRIORITY: IMMEDIATE EXTRACTION',
+          '',
+          '1. AUTHORIZE TRANSFER OF SPECIALIST',
+          '   ROCKET & AERODYNAMICS PERSONNEL.',
+          '2. TARGET SECTOR: NORDHAUSEN TUNNELS.',
+          '3. LEAD SCIENTIST: [CLASSIFIED ENTRY]',
+          '4. DESTINATION: FORT BLISS / WRIGHT FIELD.',
+          '5. DESTROY DUPLICATE TRANSIT LOGS.'
+        ];
+
+        ctx.font = '700 22px "Courier Prime", monospace';
+        for (let i = 0; i < lines.length; i++) {
+          const ly = memoY + 150 + i * 42;
+          ctx.fillStyle = i === 0 ? PALETTE.crimsonDeep : PALETTE.inkBlack;
+          ctx.fillText(lines[i], memoX + 36, ly);
+        }
+
+        // Animated Black Ink Redaction Bars sliding across sensitive names/fields
+        const redactions = [
+          { x: memoX + 275, y: memoY + 382, w: 280, h: 28 },
+          { x: memoX + 225, y: memoY + 424, w: 310, h: 28 },
+          { x: memoX + 36, y: memoY + 530, w: 420, h: 28 }
+        ];
+        for (let r = 0; r < redactions.length; r++) {
+          const red = redactions[r];
+          const localRed = Math.max(0, Math.min(1, (redactSlide * 1.4) - r * 0.2));
+          if (localRed > 0) {
+            ctx.fillStyle = '#09090b';
+            ctx.fillRect(red.x, red.y, red.w * localRed, red.h);
+          }
+        }
+
+        // Red Grease-Pencil Circle & Margin Note
+        if (highlightSweep > 0.5) {
+          ctx.save();
+          ctx.strokeStyle = PALETTE.crimsonStamp;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.ellipse(memoX + 365, memoY + 368, 175, 26, -0.03, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Crimson "TOP SECRET // EYES ONLY" Stamp Slam with impact bounce
+        if (stampSlam > 0) {
+          const impactScale = stampSlam < 1
+            ? 1.75 - 0.75 * easeOutBack(stampSlam)
+            : 1.0;
+          drawInkStamp(
+            ctx,
+            memoX + memoW * 0.52,
+            memoY + 675,
+            -0.14,
+            'TOP SECRET',
+            'EYES ONLY · DECLASSIFIED 1945',
+            impactScale,
+            Math.min(1, stampSlam * 2.2),
+            PALETTE.crimsonStamp
+          );
+        }
+
+        // Hinged 3D Manila Front Flap swinging open to the left
+        const flapScaleX = Math.cos(coverOpen * Math.PI * 0.88);
+        if (flapScaleX > -0.15) {
+          ctx.save();
+          ctx.translate(folderX, folderY + 34);
+          ctx.scale(Math.max(0.06, flapScaleX), 1);
+          ctx.fillStyle = PALETTE.manilaBase;
+          roundRectPath(ctx, 0, 0, folderW, folderH - 34, 16);
+          ctx.fill();
+          ctx.strokeStyle = '#9c7838';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Red diagonal classification stripe on cover flap
+          ctx.fillStyle = PALETTE.crimsonStamp;
+          ctx.fillRect(48, 95, folderW - 96, 14);
+          ctx.fillRect(48, folderH - 145, folderW - 96, 14);
+
+          ctx.font = '700 44px "Special Elite", monospace';
+          ctx.fillStyle = '#291d0e';
+          ctx.textAlign = 'center';
+          ctx.fillText('CASE FILE 45-X', folderW * 0.5, 260);
+          ctx.font = '700 22px "Courier Prime", monospace';
+          ctx.fillText('WAR DEPARTMENT ARCHIVE', folderW * 0.5, 310);
+          ctx.restore();
+        }
+
+        ctx.restore();
+
+        // Bottom archival metadata strip inside stage
+        ctx.font = '700 20px "Courier Prime", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(253, 246, 231, 0.68)';
+        ctx.fillText('RECORD GROUP 330  ·  BOX 14  ·  PENTAGON VAULT', 540, 1595);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 5. SCENE 02 (00:07–00:14): EVIDENCE PHOTOGRAPHS & MAGNIFYING LOUPE
+      // =========================================================================
+
+      function renderScene02(ctx, localT, sceneDur) {
+        const photo1In = easeOutBack(Math.min(1, localT / 0.85));
+        const photo2In = easeOutBack(Math.max(0, Math.min(1, (localT - 0.55) / 0.85)));
+        const loupeSweep = easeInOutCubic(Math.max(0, Math.min(1, (localT - 1.2) / 4.8)));
+        const circleDraw = easeOutCubic(Math.max(0, Math.min(1, (localT - 2.6) / 1.1)));
+
+        ctx.save();
+        drawArchiveDeskBackdrop(ctx, '#1b262c');
+
+        // 1. Cyanotype / Teal Rocket Propulsion Blueprint Sheet (Bottom-Right Plate)
+        ctx.save();
+        const bpX = 335;
+        const bpY = 935;
+        const bpW = 585;
+        const bpH = 560;
+        ctx.translate(bpX + bpW * 0.5, bpY + bpH * 0.5);
+        ctx.rotate(0.045);
+        ctx.scale(photo2In, photo2In);
+        ctx.translate(-(bpX + bpW * 0.5), -(bpY + bpH * 0.5));
+
+        ctx.fillStyle = PALETTE.paperShadow;
+        roundRectPath(ctx, bpX + 14, bpY + 18, bpW, bpH, 8);
+        ctx.fill();
+
+        const bpGrad = ctx.createLinearGradient(bpX, bpY, bpX + bpW, bpY + bpH);
+        bpGrad.addColorStop(0, '#0f3947');
+        bpGrad.addColorStop(1, '#082029');
+        ctx.fillStyle = bpGrad;
+        roundRectPath(ctx, bpX, bpY, bpW, bpH, 8);
+        ctx.fill();
+
+        ctx.strokeStyle = PALETTE.blueprintCyan;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(bpX + 18, bpY + 18, bpW - 36, bpH - 36);
+
+        // Engineering grid & A-4 / V-2 propulsion chamber cross-section schematic
+        ctx.strokeStyle = 'rgba(45, 212, 191, 0.22)';
+        ctx.lineWidth = 1;
+        for (let gx = bpX + 36; gx < bpX + bpW - 36; gx += 32) {
+          ctx.beginPath();
+          ctx.moveTo(gx, bpY + 18);
+          ctx.lineTo(gx, bpY + bpH - 18);
+          ctx.stroke();
+        }
+
+        // Rocket nozzle & turbopump blueprint vector lines
+        const rCX = bpX + bpW * 0.5;
+        const rCY = bpY + bpH * 0.52;
+        ctx.strokeStyle = '#99f6e4';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        // Nose & fuselage
+        ctx.moveTo(rCX, rCY - 185);
+        ctx.quadraticCurveTo(rCX + 56, rCY - 80, rCX + 56, rCY + 95);
+        ctx.lineTo(rCX + 92, rCY + 165);
+        ctx.lineTo(rCX - 92, rCY + 165);
+        ctx.lineTo(rCX - 56, rCY + 95);
+        ctx.quadraticCurveTo(rCX - 56, rCY - 80, rCX, rCY - 185);
+        ctx.stroke();
+
+        // Internal combustion chamber & fuel tanks
+        ctx.strokeStyle = PALETTE.blueprintCyan;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(rCX - 34, rCY - 55, 68, 70);
+        ctx.strokeRect(rCX - 34, rCY + 28, 68, 56);
+
+        // Blueprint title block
+        ctx.font = '700 17px "Courier Prime", monospace';
+        ctx.fillStyle = '#ccfbf1';
+        ctx.textAlign = 'left';
+        ctx.fillText('EXHIBIT B · AGGREGAT-4 PROPULSION', bpX + 32, bpY + 46);
+        ctx.fillText('SCALE 1:20 // PEENEMÜNDE ARCHIVE', bpX + 32, bpY + bpH - 32);
+        ctx.restore();
+
+        // 2. Silver-Gelatin Evidence Photograph of Subterranean Mittelwerk Tunnel (Top-Left Plate)
+        ctx.save();
+        const phX = 160;
+        const phY = 555;
+        const phW = 540;
+        const phH = 460;
+        ctx.translate(phX + phW * 0.5, phY + phH * 0.5);
+        ctx.rotate(-0.04);
+        ctx.scale(photo1In, photo1In);
+        ctx.translate(-(phX + phW * 0.5), -(phY + phH * 0.5));
+
+        // Shadow & glossy white silver-gelatin photo border
+        ctx.fillStyle = PALETTE.paperShadow;
+        roundRectPath(ctx, phX + 14, phY + 18, phW, phH, 6);
+        ctx.fill();
+
+        ctx.fillStyle = '#f8f5ee';
+        roundRectPath(ctx, phX, phY, phW, phH, 6);
+        ctx.fill();
+
+        // Inner sepia-silver photographic exposure frame
+        const imgX = phX + 26;
+        const imgY = phY + 26;
+        const imgW = phW - 52;
+        const imgH = phH - 88;
+        const tunnelGrad = ctx.createRadialGradient(
+          imgX + imgW * 0.5,
+          imgY + imgH * 0.52,
+          20,
+          imgX + imgW * 0.5,
+          imgY + imgH * 0.52,
+          290
+        );
+        tunnelGrad.addColorStop(0, '#78716c');
+        tunnelGrad.addColorStop(0.55, '#292524');
+        tunnelGrad.addColorStop(1, '#0c0a09');
+        ctx.fillStyle = tunnelGrad;
+        ctx.fillRect(imgX, imgY, imgW, imgH);
+
+        // Subterranean tunnel perspective arches & rail tracks
+        ctx.strokeStyle = 'rgba(231, 229, 228, 0.36)';
+        ctx.lineWidth = 3;
+        for (let a = 1; a <= 5; a++) {
+          const r = a * 46;
+          ctx.beginPath();
+          ctx.arc(imgX + imgW * 0.5, imgY + imgH * 0.68, r, Math.PI, 0, false);
+          ctx.stroke();
+        }
+        // Overhead tunnel spotlights
+        ctx.fillStyle = '#fef3c7';
+        ctx.beginPath();
+        ctx.arc(imgX + imgW * 0.5, imgY + 62, 10, 0, Math.PI * 2);
+        ctx.arc(imgX + imgW * 0.5, imgY + 115, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Metallic paperclip pinned to top-left corner
+        drawPaperclip(ctx, phX + 64, phY + 12, -0.15);
+
+        // Typewritten evidence caption on white photo margin
+        ctx.font = '700 18px "Courier Prime", monospace';
+        ctx.fillStyle = PALETTE.inkBlack;
+        ctx.textAlign = 'left';
+        ctx.fillText('EVIDENCE PHOTO #14-A · NORDHAUSEN TUNNEL B', phX + 28, phY + phH - 26);
+        ctx.restore();
+
+        // 3. Hand-Drawn Red Grease-Pencil Circle & Callout Tag on Blueprint Hardware
+        if (circleDraw > 0) {
+          ctx.save();
+          ctx.strokeStyle = PALETTE.crimsonStamp;
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(625, 1185, 86, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2.1 * circleDraw);
+          ctx.stroke();
+
+          if (circleDraw > 0.65) {
+            // Crimson evidence tag pill
+            ctx.fillStyle = PALETTE.crimsonStamp;
+            roundRectPath(ctx, 695, 1045, 235, 58, 8);
+            ctx.fill();
+            ctx.font = '700 18px "Courier Prime", monospace';
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.fillText('TURBOPUMP UNIT', 812, 1070);
+            ctx.font = '400 15px "Courier Prime", monospace';
+            ctx.fillText('RECOVERED INTACT', 812, 1091);
+          }
+          ctx.restore();
+        }
+
+        // 4. Brass-Rimmed Forensic Magnifying Loupe scanning across the blueprint & photo
+        const loupeX = 340 + loupeSweep * 335;
+        const loupeY = 890 + Math.sin(loupeSweep * Math.PI) * 265;
+        const loupeR = 112;
+
+        ctx.save();
+        // Loupe handle
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 22;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(loupeX + 78, loupeY + 78);
+        ctx.lineTo(loupeX + 168, loupeY + 168);
+        ctx.stroke();
+
+        // Magnified glass lens glow & reticle
+        const lensGrad = ctx.createRadialGradient(
+          loupeX - 28,
+          loupeY - 28,
+          10,
+          loupeX,
+          loupeY,
+          loupeR
+        );
+        lensGrad.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
+        lensGrad.addColorStop(0.7, 'rgba(45, 212, 191, 0.14)');
+        lensGrad.addColorStop(1, 'rgba(13, 148, 136, 0.34)');
+
+        ctx.fillStyle = lensGrad;
+        ctx.beginPath();
+        ctx.arc(loupeX, loupeY, loupeR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Precision optical crosshair inside loupe
+        ctx.strokeStyle = 'rgba(220, 38, 38, 0.72)';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(loupeX - 42, loupeY);
+        ctx.lineTo(loupeX + 42, loupeY);
+        ctx.moveTo(loupeX, loupeY - 42);
+        ctx.lineTo(loupeX, loupeY + 42);
+        ctx.stroke();
+
+        // Brass rim
+        ctx.strokeStyle = PALETTE.brassGold;
+        ctx.lineWidth = 11;
+        ctx.beginPath();
+        ctx.arc(loupeX, loupeY, loupeR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.font = '700 20px "Courier Prime", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(253, 246, 231, 0.68)';
+        ctx.fillText('SIGNAL CORPS PHOTO ARCHIVE  ·  HARZ MOUNTAINS', 540, 1595);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. SCENE 03 (00:14–00:21): BLACK INK REDACTIONS & CORKBOARD YARN LINKS
+      // =========================================================================
+
+      function renderScene03(ctx, localT, sceneDur) {
+        const enter = easeOutCubic(Math.min(1, localT / 0.85));
+        // Redaction bars peel away starting at 1.6s to reveal hidden transfer codes
+        const peelProgress = easeInOutCubic(Math.max(0, Math.min(1, (localT - 1.5) / 2.2)));
+        const yarnDraw = easeOutCubic(Math.max(0, Math.min(1, (localT - 2.8) / 1.4)));
+
+        ctx.save();
+
+        // Warm textured investigation corkboard backdrop inside stage
+        const corkGrad = ctx.createRadialGradient(540, 1040, 60, 540, 1040, 720);
+        corkGrad.addColorStop(0, '#5c3d24');
+        corkGrad.addColorStop(0.65, '#3b2616');
+        corkGrad.addColorStop(1, '#1c120a');
+        ctx.fillStyle = corkGrad;
+        ctx.fillRect(115, 495, 850, 1155);
+
+        // Corkboard stipple texture dots
+        ctx.fillStyle = 'rgba(18, 10, 4, 0.28)';
+        for (let d = 0; d < 140; d++) {
+          const dx = 130 + ((d * 173) % 820);
+          const dy = 510 + ((d * 293) % 1125);
+          ctx.fillRect(dx, dy, 3, 3);
+        }
+
+        // Three Pinned Security Clearance & Transfer Ledger Cards
+        const cards = [
+          {
+            x: 155,
+            y: 550,
+            w: 475,
+            h: 295,
+            rot: -0.025,
+            header: 'CLEARANCE FORM 108-B',
+            code: 'CODE: PAPERCLIP-AERO-09',
+            detail: 'SPECIALIST QUOTA: 492 ENGINEERS',
+            pinColor: '#dc2626'
+          },
+          {
+            x: 425,
+            y: 895,
+            w: 495,
+            h: 295,
+            rot: 0.03,
+            header: 'OSS / JIOA VETTING LEDGER',
+            code: 'CODE: OVERCAST-TRANSIT-45',
+            detail: 'SECURITY OVERRIDE: APPROVED',
+            pinColor: '#facc15'
+          },
+          {
+            x: 165,
+            y: 1235,
+            w: 505,
+            h: 295,
+            rot: -0.018,
+            header: 'MANIFEST · USAT ARGENTINA',
+            code: 'CODE: BLISS-TRANSFER-118',
+            detail: 'DESTINATION: EL PASO, TEXAS',
+            pinColor: '#0d9488'
+          }
+        ];
+
+        const pinAnchors = [];
+
+        for (let c = 0; c < cards.length; c++) {
+          const card = cards[c];
+          const cardEnter = easeOutCubic(Math.max(0, Math.min(1, (localT - c * 0.35) / 0.75)));
+
+          ctx.save();
+          ctx.translate(card.x + card.w * 0.5, card.y + card.h * 0.5);
+          ctx.rotate(card.rot);
+          ctx.scale(0.92 + 0.08 * cardEnter, 0.92 + 0.08 * cardEnter);
+          ctx.globalAlpha = cardEnter;
+          ctx.translate(-(card.x + card.w * 0.5), -(card.y + card.h * 0.5));
+
+          // Drop shadow & ivory paper card
+          ctx.fillStyle = PALETTE.paperShadow;
+          roundRectPath(ctx, card.x + 12, card.y + 16, card.w, card.h, 8);
+          ctx.fill();
+
+          ctx.fillStyle = PALETTE.ivoryPaper;
+          roundRectPath(ctx, card.x, card.y, card.w, card.h, 8);
+          ctx.fill();
+
+          // Top colored dossier header stripe
+          ctx.fillStyle = c === 1 ? '#1e293b' : '#292524';
+          ctx.fillRect(card.x + 22, card.y + 24, card.w - 44, 38);
+
+          ctx.font = '700 19px "Courier Prime", monospace';
+          ctx.fillStyle = '#fef3c7';
+          ctx.textAlign = 'left';
+          ctx.fillText(card.header, card.x + 34, card.y + 49);
+
+          // Underlying Declassified Teal Highlighted Transfer Code (revealed as black bar peels)
+          const codeBoxX = card.x + 26;
+          const codeBoxY = card.y + 94;
+          const codeBoxW = card.w - 52;
+          const codeBoxH = 44;
+
+          ctx.fillStyle = 'rgba(13, 148, 136, 0.22)';
+          ctx.fillRect(codeBoxX, codeBoxY, codeBoxW, codeBoxH);
+
+          ctx.font = '700 21px "Courier Prime", monospace';
+          ctx.fillStyle = '#0f766e';
+          ctx.fillText(card.code, codeBoxX + 14, codeBoxY + 29);
+
+          // Second line detail
+          ctx.font = '700 19px "Courier Prime", monospace';
+          ctx.fillStyle = PALETTE.inkBlack;
+          ctx.fillText(card.detail, codeBoxX + 14, card.y + 178);
+
+          ctx.font = '400 17px "Courier Prime", monospace';
+          ctx.fillStyle = '#57534e';
+          ctx.fillText('AUTH SIG: GEN. H. VANDENBERG // VERIFIED', codeBoxX + 14, card.y + 225);
+
+          // Heavy Black Ink Redaction Bar that peels right-to-left to expose the code
+          const localPeel = Math.max(0, Math.min(1, peelProgress * 1.25 - c * 0.14));
+          const remainingW = codeBoxW * (1 - localPeel);
+          if (remainingW > 2) {
+            ctx.fillStyle = '#09090b';
+            ctx.fillRect(codeBoxX + (codeBoxW - remainingW), codeBoxY, remainingW, codeBoxH);
+
+            // White peeled paper curl edge
+            if (localPeel > 0.05 && localPeel < 0.98) {
+              ctx.fillStyle = '#e7e5e4';
+              ctx.fillRect(codeBoxX + (codeBoxW - remainingW) - 6, codeBoxY - 2, 7, codeBoxH + 4);
+            }
+          }
+
+          // Pushpin at top center of card
+          const px = card.x + card.w * 0.5;
+          const py = card.y + 14;
+          pinAnchors.push({ x: px, y: py });
+
+          ctx.fillStyle = 'rgba(0,0,0,0.45)';
+          ctx.beginPath();
+          ctx.arc(px + 4, py + 6, 12, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = card.pinColor;
+          ctx.beginPath();
+          ctx.arc(px, py, 12, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = 'rgba(255,255,255,0.55)';
+          ctx.beginPath();
+          ctx.arc(px - 4, py - 4, 4, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        }
+
+        // Red Investigative Yarn Threads connecting the three pushpins
+        if (yarnDraw > 0 && pinAnchors.length === 3) {
+          ctx.save();
+          ctx.strokeStyle = PALETTE.crimsonStamp;
+          ctx.lineWidth = 4.5;
+          ctx.shadowColor = 'rgba(0,0,0,0.65)';
+          ctx.shadowBlur = 8;
+          ctx.shadowOffsetY = 6;
+
+          // Thread 1 -> 2
+          const p0 = pinAnchors[0];
+          const p1 = pinAnchors[1];
+          const t1 = Math.min(1, yarnDraw * 1.6);
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          ctx.quadraticCurveTo(
+            (p0.x + p1.x) * 0.5 - 40,
+            (p0.y + p1.y) * 0.5 + 45,
+            p0.x + (p1.x - p0.x) * t1,
+            p0.y + (p1.y - p0.y) * t1
+          );
+          ctx.stroke();
+
+          // Thread 2 -> 3
+          if (yarnDraw > 0.35) {
+            const p2 = pinAnchors[2];
+            const t2 = Math.min(1, (yarnDraw - 0.35) / 0.65);
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.quadraticCurveTo(
+              (p1.x + p2.x) * 0.5 + 35,
+              (p1.y + p2.y) * 0.5 + 40,
+              p1.x + (p2.x - p1.x) * t2,
+              p1.y + (p2.y - p1.y) * t2
+            );
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        ctx.font = '700 20px "Courier Prime", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(253, 246, 231, 0.75)';
+        ctx.fillText('FOIA DECLASSIFICATION RELEASE  ·  NARA RECORD', 540, 1595);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. SCENE 04 (00:21–00:28): SEALED ARCHIVAL VERDICT (3D EVIDENCE BINDER)
+      // =========================================================================
+
+      function renderScene04(ctx, localT, sceneDur) {
+        const binderIn = easeOutBack(Math.min(1, localT / 0.95));
+        const tabsSlide = easeOutCubic(Math.max(0, Math.min(1, (localT - 0.7) / 1.1)));
+        const ribbonLock = easeInOutCubic(Math.max(0, Math.min(1, (localT - 2.1) / 1.2)));
+        const sealSlam = Math.max(0, Math.min(1, (localT - 3.3) / 0.38));
+
+        ctx.save();
+        drawArchiveDeskBackdrop(ctx, '#291f16');
+
+        const bX = 215;
+        const bY = 575;
+        const bW = 630;
+        const bH = 850;
+
+        ctx.save();
+        ctx.translate(bX + bW * 0.5, bY + bH * 0.5);
+        ctx.scale(0.88 + 0.12 * binderIn, 0.88 + 0.12 * binderIn);
+        ctx.translate(-(bX + bW * 0.5), -(bY + bH * 0.5));
+
+        // 1. Color-Coded Index Divider Tabs protruding from right edge of binder
+        const indexTabs = [
+          { label: '1945 · JIOA', color: '#dc2626', y: bY + 75 },
+          { label: '1946 · BLISS', color: '#d97706', y: bY + 215 },
+          { label: '1958 · NASA', color: '#0d9488', y: bY + 355 },
+          { label: '1969 · APOLLO', color: '#2563eb', y: bY + 495 }
+        ];
+
+        for (let t = 0; t < indexTabs.length; t++) {
+          const tab = indexTabs[t];
+          const tabOffset = (1 - Math.max(0, Math.min(1, tabsSlide * 1.4 - t * 0.15))) * -90;
+          ctx.fillStyle = tab.color;
+          roundRectPath(ctx, bX + bW - 22 + tabOffset, tab.y, 128, 96, 12);
+          ctx.fill();
+
+          ctx.save();
+          ctx.translate(bX + bW + 58 + tabOffset, tab.y + 48);
+          ctx.rotate(Math.PI * 0.5);
+          ctx.font = '700 15px "Courier Prime", monospace';
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.fillText(tab.label, 0, 5);
+          ctx.restore();
+        }
+
+        // 2. Heavy 3D Buckram Cloth Archival Binder Cover with Brass Corner Guards
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.68)';
+        roundRectPath(ctx, bX + 18, bY + 24, bW, bH, 20);
+        ctx.fill();
+
+        const coverGrad = ctx.createLinearGradient(bX, bY, bX + bW, bY + bH);
+        coverGrad.addColorStop(0, '#2c2520');
+        coverGrad.addColorStop(0.5, '#1c1714');
+        coverGrad.addColorStop(1, '#120f0d');
+        ctx.fillStyle = coverGrad;
+        roundRectPath(ctx, bX, bY, bW, bH, 20);
+        ctx.fill();
+
+        // Binder spine ridge & brass rivets on left edge
+        ctx.fillStyle = '#14110e';
+        ctx.fillRect(bX, bY + 12, 54, bH - 24);
+        ctx.strokeStyle = 'rgba(217, 164, 65, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(bX + 54, bY + 8);
+        ctx.lineTo(bX + 54, bY + bH - 8);
+        ctx.stroke();
+
+        // Brass corner protectors
+        ctx.fillStyle = PALETTE.brassGold;
+        // Top-right corner
+        ctx.beginPath();
+        ctx.moveTo(bX + bW - 55, bY);
+        ctx.lineTo(bX + bW, bY);
+        ctx.lineTo(bX + bW, bY + 55);
+        ctx.closePath();
+        ctx.fill();
+        // Bottom-right corner
+        ctx.beginPath();
+        ctx.moveTo(bX + bW - 55, bY + bH);
+        ctx.lineTo(bX + bW, bY + bH);
+        ctx.lineTo(bX + bW, bY + bH - 55);
+        ctx.closePath();
+        ctx.fill();
+
+        // Ivory Archival Cover Label Plate
+        const plateX = bX + 104;
+        const plateY = bY + 88;
+        const plateW = bW - 158;
+        const plateH = 315;
+
+        ctx.fillStyle = PALETTE.ivoryPaper;
+        roundRectPath(ctx, plateX, plateY, plateW, plateH, 8);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.brassGold;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = PALETTE.crimsonDeep;
+        ctx.font = '700 20px "Courier Prime", monospace';
+        ctx.fillText('FINAL ARCHIVAL SUMMARY', plateX + plateW * 0.5, plateY + 46);
+
+        ctx.fillStyle = PALETTE.inkBlack;
+        ctx.font = '700 68px "Special Elite", monospace';
+        ctx.fillText('1,600+', plateX + plateW * 0.5, plateY + 135);
+
+        ctx.font = '700 22px "Courier Prime", monospace';
+        ctx.fillText('SPECIALISTS RELOCATED', plateX + plateW * 0.5, plateY + 182);
+
+        ctx.font = '400 18px "Courier Prime", monospace';
+        ctx.fillStyle = '#44403c';
+        ctx.fillText('1945 – 1959 · U.S. AEROSPACE & DEFENSE', plateX + plateW * 0.5, plateY + 235);
+
+        // Chronological Timeline Strip inside binder cover
+        const tlY = plateY + 275;
+        ctx.strokeStyle = PALETTE.inkBlack;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(plateX + 36, tlY);
+        ctx.lineTo(plateX + plateW - 36, tlY);
+        ctx.stroke();
+
+        const years = ['1945', '1949', '1958', '1969'];
+        for (let y = 0; y < years.length; y++) {
+          const yx = plateX + 44 + (y / (years.length - 1)) * (plateW - 88);
+          ctx.fillStyle = y === 3 ? PALETTE.crimsonStamp : PALETTE.inkBlack;
+          ctx.beginPath();
+          ctx.arc(yx, tlY, 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 3. Crimson Classification Ribbon locking horizontally across the binder
+        if (ribbonLock > 0) {
+          const ribY = bY + 520;
+          const ribW = bW * ribbonLock;
+          ctx.fillStyle = PALETTE.crimsonDeep;
+          ctx.fillRect(bX, ribY, ribW, 46);
+          ctx.fillStyle = PALETTE.crimsonStamp;
+          ctx.fillRect(bX, ribY + 6, ribW, 34);
+        }
+
+        // 4. Wax Seal & "ARCHIVED // DECLASSIFIED" Stamp Slam
+        if (sealSlam > 0) {
+          const sScale = sealSlam < 1 ? 1.7 - 0.7 * easeOutBack(sealSlam) : 1.0;
+
+          // Embossed crimson wax seal medallion on ribbon
+          ctx.save();
+          ctx.translate(bX + bW * 0.5 + 24, bY + 543);
+          ctx.scale(sScale, sScale);
+          ctx.fillStyle = '#7f1d1d';
+          ctx.beginPath();
+          ctx.arc(0, 4, 54, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = PALETTE.crimsonStamp;
+          ctx.beginPath();
+          ctx.arc(0, 0, 50, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = '#fca5a5';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, 38, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.font = '700 18px "Courier Prime", monospace';
+          ctx.fillStyle = '#fef2f2';
+          ctx.textAlign = 'center';
+          ctx.fillText('1945', 0, -4);
+          ctx.fillText('SEALED', 0, 16);
+          ctx.restore();
+
+          // Verified archival stamp below ribbon
+          drawInkStamp(
+            ctx,
+            bX + bW * 0.5 + 24,
+            bY + 715,
+            -0.08,
+            'ARCHIVED · VERIFIED',
+            'NATIONAL ARCHIVES RECORD',
+            sScale,
+            Math.min(1, sealSlam * 2),
+            '#f59e0b'
+          );
+        }
+
+        ctx.restore();
+
+        ctx.font = '700 20px "Courier Prime", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(253, 246, 231, 0.72)';
+        ctx.fillText('CASE CLOSED  ·  DECLASSIFIED PUBLIC RECORD', 540, 1595);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. TOP TOPIC HEADER, SCENE INDICATOR & 2-LINE MAX KARAOKE CAPTIONS
+      // =========================================================================
+
+      function wrapWordsToMaxLines(ctx, wordItems, maxWidth, maxLines) {
+        const lines = [];
+        let current = [];
+
+        for (let i = 0; i < wordItems.length; i++) {
+          const item = wordItems[i];
+          const test = current.concat(item);
+          const str = test.map(function (w) { return w.text; }).join(' ');
+          if (ctx.measureText(str).width <= maxWidth || current.length === 0) {
+            current.push(item);
+          } else {
+            lines.push(current);
+            current = [item];
+            if (lines.length === maxLines) break;
+          }
+        }
+
+        if (lines.length < maxLines && current.length > 0) {
+          lines.push(current);
+        } else if (lines.length === maxLines && current.length > 0) {
+          const last = lines[maxLines - 1];
+          for (let j = 0; j < current.length; j++) {
+            last.push(current[j]);
+          }
+        }
+
+        return lines;
+      }
+
+      function renderInvestigativeHeaderAndKaraoke(ctx, scene, sceneIndex, localT) {
+        const leftX = 96;
+        const maxW = 984 - 96; // 888px
+
+        ctx.save();
+
+        // Crimson classification tab marker on left of Topic Header
+        ctx.fillStyle = PALETTE.crimsonStamp;
+        ctx.fillRect(leftX, 56, 9, 36);
+
+        // 1. Topic header at y: 52..98px, x: 96..984px
+        ctx.font = '700 35px "Courier Prime", monospace';
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = PALETTE.creamText;
+        ctx.fillText('OPERATION PAPERCLIP · FILE 45-X', leftX + 22, 56, maxW - 22);
+
+        // 2. Simple next-line scene indicator at y: 106..146px, x: 96..984px
+        ctx.font = '700 23px "Courier Prime", monospace';
+        ctx.fillStyle = PALETTE.brassGold;
+        ctx.fillText(scene.label.toUpperCase(), leftX, 112, maxW);
+
+        // Archival ruled divider inside vertical spacing gap (y: 146..215px)
+        ctx.strokeStyle = 'rgba(217, 164, 65, 0.34)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(leftX, 176);
+        ctx.lineTo(leftX + maxW, 176);
+        ctx.stroke();
+
+        // 3. Top-zone big-font kinetic karaoke captions at y: 215..415px, x: 96..984px (maxLines = 2)
+        const rawWords = scene.narration.split(/\s+/).filter(Boolean);
+        const wordItems = rawWords.map(function (txt, idx) {
+          return { text: txt, index: idx };
+        });
+
+        let fontSize = 44;
+        ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+        let lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+
+        const lastStr = lines[lines.length - 1].map(function (w) { return w.text; }).join(' ');
+        if (ctx.measureText(lastStr).width > maxW) {
+          fontSize = 39;
+          ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+          lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+        }
+
+        const activeWordIdx = FemaleVoiceNarrator.getSyncedWordIndex(
+          scene,
+          sceneIndex,
+          localT,
+          wordItems.length
+        );
+
+        const lineHeight = 66;
+        const totalBlockH = lines.length * lineHeight;
+        // Vertically centered inside y: 215..415px (midpoint y = 315px)
+        const startY = 315 - totalBlockH * 0.5 + lineHeight * 0.5;
+        const spaceW = ctx.measureText(' ').width;
+
+        for (let l = 0; l < lines.length; l++) {
+          const lineWords = lines[l];
+          const widths = lineWords.map(function (w) {
+            return ctx.measureText(w.text).width;
+          });
+          const lineTotalW =
+            widths.reduce(function (sum, w) { return sum + w; }, 0) +
+            Math.max(0, lineWords.length - 1) * spaceW;
+
+          let cursorX = leftX + (maxW - lineTotalW) * 0.5;
+          const lineCenterY = startY + l * lineHeight;
+
+          for (let w = 0; w < lineWords.length; w++) {
+            const item = lineWords[w];
+            const isActive = item.index === activeWordIdx;
+            const isSpoken = item.index < activeWordIdx;
+            const liftY = isActive ? -7 : 0;
+
+            ctx.save();
+            ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
+
+            if (isActive) {
+              // Tactile yellow highlighter / crimson classification pill behind active word
+              const padX = 14;
+              const pillH = fontSize + 18;
+              ctx.shadowColor = 'rgba(220, 38, 38, 0.72)';
+              ctx.shadowBlur = 20;
+              ctx.fillStyle = PALETTE.crimsonStamp;
+              roundRectPath(
+                ctx,
+                cursorX - padX,
+                lineCenterY - pillH * 0.5 + liftY,
+                widths[w] + padX * 2,
+                pillH,
+                10
+              );
+              ctx.fill();
+              ctx.shadowBlur = 0;
+
+              ctx.fillStyle = '#ffffff';
+            } else if (isSpoken) {
+              ctx.fillStyle = PALETTE.creamText;
+            } else {
+              ctx.fillStyle = PALETTE.unspokenText;
+            }
+
+            ctx.fillText(item.text, cursorX, lineCenterY + liftY);
+            ctx.restore();
+
+            cursorX += widths[w] + spaceW;
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. INVESTIGATIVE ARCHIVE STAGE FRAME & CHAPTER PROGRESS DOTS
+      // =========================================================================
+
+      function renderArchiveFrameAndIndicators(ctx, sceneIndex) {
+        ctx.save();
+
+        // Brass-trimmed archival stage border (x: 115..965, y: 495..1650)
+        ctx.strokeStyle = PALETTE.borderBrass;
+        ctx.lineWidth = 2.5;
+        roundRectPath(ctx, 115, 495, 850, 1155, 22);
+        ctx.stroke();
+
+        // Brass corner brackets
+        const bLen = 28;
+        ctx.strokeStyle = PALETTE.brassGold;
+        ctx.lineWidth = 3.5;
+
+        // Top-left
+        ctx.beginPath();
+        ctx.moveTo(115, 495 + bLen);
+        ctx.lineTo(115, 495);
+        ctx.lineTo(115 + bLen, 495);
+        ctx.stroke();
+
+        // Top-right
+        ctx.beginPath();
+        ctx.moveTo(965 - bLen, 495);
+        ctx.lineTo(965, 495);
+        ctx.lineTo(965, 495 + bLen);
+        ctx.stroke();
+
+        // Bottom-left
+        ctx.beginPath();
+        ctx.moveTo(115, 1650 - bLen);
+        ctx.lineTo(115, 1650);
+        ctx.lineTo(115 + bLen, 1650);
+        ctx.stroke();
+
+        // Bottom-right
+        ctx.beginPath();
+        ctx.moveTo(965 - bLen, 1650);
+        ctx.lineTo(965, 1650);
+        ctx.lineTo(965, 1650 - bLen);
+        ctx.stroke();
+
+        // Minimal 4-chapter pill indicators at bottom margin (y: 1745px)
+        const cx = 540;
+        const y = 1745;
+        const gap = 36;
+        const startX = cx - ((SCENES.length - 1) * gap) * 0.5;
+
+        for (let i = 0; i < SCENES.length; i++) {
+          const isCur = i === sceneIndex;
+          const dx = startX + i * gap;
+          ctx.fillStyle = isCur ? PALETTE.crimsonStamp : 'rgba(253, 246, 231, 0.24)';
+          if (isCur) {
+            ctx.shadowColor = PALETTE.crimsonStamp;
+            ctx.shadowBlur = 12;
+            roundRectPath(ctx, dx - 14, y - 4, 28, 8, 4);
+          } else {
+            ctx.shadowBlur = 0;
+            roundRectPath(ctx, dx - 5, y - 4, 10, 8, 4);
+          }
+          ctx.fill();
+        }
+        ctx.shadowBlur = 0;
+
+        // Subtle tactile paper & archival grain overlay across full 1080x1920 frame
+        if (paperGrainPattern) {
+          ctx.fillStyle = paperGrainPattern;
+          ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. MASTER ANIMATION LOOP & SCENE ORCHESTRATOR
+      // =========================================================================
+
+      function getSceneIndexAt(t) {
+        for (let i = 0; i < SCENES.length; i++) {
+          if (t >= SCENES[i].start && t < SCENES[i].end) {
+            return i;
+          }
+        }
+        return SCENES.length - 1;
+      }
+
+      function renderFrame(masterT) {
+        const scaleX = canvas.width / VIRTUAL_W;
+        const scaleY = canvas.height / VIRTUAL_H;
+
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const sceneIndex = getSceneIndexAt(masterT);
+        const scene = SCENES[sceneIndex];
+        const localT = Math.max(0, masterT - scene.start);
+        const sceneDur = scene.end - scene.start;
+
+        // Trigger FemaleVoiceNarrator automatically on scene entry
+        if (sceneIndex !== currentSceneIndex) {
+          currentSceneIndex = sceneIndex;
+          lastSpokenSceneIndex = sceneIndex;
+          FemaleVoiceNarrator.speakScene(sceneIndex, false);
+        }
+
+        // Smooth archival cross-dissolve alpha (0.45s)
+        const fadeIn = Math.min(1, localT / 0.45);
+        const fadeOut = Math.min(1, (sceneDur - localT) / 0.45);
+        const transitionAlpha = Math.max(0.0, Math.min(1.0, Math.min(fadeIn, fadeOut)));
+
+        // 1. Deep Walnut & Warm Tungsten Desk Backdrop
+        const masterBg = ctx.createLinearGradient(0, 0, 0, VIRTUAL_H);
+        masterBg.addColorStop(0, '#18130e');
+        masterBg.addColorStop(0.32, '#1d1711');
+        masterBg.addColorStop(1, '#100c09');
+        ctx.fillStyle = masterBg;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+
+        // Warm overhead desk-lamp spotlight pool behind top caption zone
+        const lampGlow = ctx.createRadialGradient(540, 220, 20, 540, 260, 520);
+        lampGlow.addColorStop(0, PALETTE.lampWarm);
+        lampGlow.addColorStop(1, 'rgba(253, 224, 155, 0)');
+        ctx.fillStyle = lampGlow;
+        ctx.fillRect(0, 0, VIRTUAL_W, 560);
+
+        // 2. Top Topic Header, Scene Indicator & 2-Line Max Kinetic Karaoke Captions
+        renderInvestigativeHeaderAndKaraoke(ctx, scene, sceneIndex, localT);
+
+        // 3. Downward-shifted tactile 3D Investigative Files stage inside safe zone (x: 115..965, y: 495..1650)
+        ctx.save();
+        roundRectPath(ctx, 115, 495, 850, 1155, 22);
+        ctx.clip();
+        ctx.globalAlpha = transitionAlpha;
+
+        if (sceneIndex === 0) {
+          renderScene01(ctx, localT, sceneDur);
+        } else if (sceneIndex === 1) {
+          renderScene02(ctx, localT, sceneDur);
+        } else if (sceneIndex === 2) {
+          renderScene03(ctx, localT, sceneDur);
+        } else {
+          renderScene04(ctx, localT, sceneDur);
+        }
+        ctx.restore();
+
+        // 4. Brass archival viewfinder frame, chapter dots & paper fiber grain
+        renderArchiveFrameAndIndicators(ctx, sceneIndex);
+
+        ctx.restore();
+
+        // Update hairline 6px top progress bar
+        const pct = Math.max(0, Math.min(100, (masterT / TOTAL_DURATION) * 100));
+        progressFill.style.width = pct.toFixed(2) + '%';
+      }
+
+      function animationLoop(now) {
+        if (lastRafTimestamp === null) {
+          lastRafTimestamp = now;
+        }
+        const rawDt = (now - lastRafTimestamp) / 1000;
+        lastRafTimestamp = now;
+        const dt = Math.max(0, Math.min(0.05, rawDt));
+
+        if (isPlaying) {
+          masterTime += dt;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            currentSceneIndex = -1;
+            lastSpokenSceneIndex = -1;
+          }
+        }
+
+        renderFrame(masterTime);
+        requestAnimationFrame(animationLoop);
+      }
+
+      renderFrame(0);
+      requestAnimationFrame(animationLoop);
+    })();
+  </script>
+</body>
+</html>

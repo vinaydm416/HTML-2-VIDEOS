@@ -1,0 +1,1465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MONOCLE · NORDIC CIVIC ARCHITECTURE — Monocle Editorial Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,800&family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap');
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #14171A;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Full-bleed responsive stage centering the 9:16 Monocle editorial reel */
+    #stage-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 36%, #232930 0%, #0D1014 88%);
+      overflow: hidden;
+    }
+
+    /* 9:16 portrait container scaling cleanly across mobile, tablet, and desktop */
+    #reel-frame {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      height: 100vh;
+      max-width: 100vw;
+      max-height: calc(100vw * 16 / 9);
+      overflow: hidden;
+      background-color: #F4F0E6;
+      box-shadow: 0 42px 110px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.12);
+      cursor: pointer;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Hairline 6px top progress bar */
+    #top-progress-track {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 6px;
+      background: rgba(24, 27, 31, 0.14);
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    #top-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #B85432 0%, #1E5B6E 36%, #C68B2C 70%, #2C6E49 100%);
+      transition: width 50ms linear;
+    }
+
+    .scene-segment-tick {
+      position: absolute;
+      top: 0;
+      width: 2px;
+      height: 6px;
+      background: #F4F0E6;
+      z-index: 22;
+    }
+
+    /* Clean non-<button> visual pill cue shown only when speechSynthesis awaits first gesture */
+    #voice-cue-pill {
+      position: absolute;
+      bottom: 42px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 22px;
+      border-radius: 9999px;
+      background: #181B1F;
+      border: 1px solid rgba(244, 240, 230, 0.24);
+      color: #F4F0E6;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      box-shadow: 0 14px 32px rgba(10, 12, 16, 0.45);
+      opacity: 0;
+      transition: opacity 220ms ease, transform 220ms ease;
+      white-space: nowrap;
+    }
+
+    #voice-cue-pill.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-4px);
+    }
+
+    #voice-cue-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 9999px;
+      background-color: #C68B2C;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-shell">
+    <div id="reel-frame" role="region" aria-label="Monocle Nordic Civic Architecture Reel">
+      <div id="top-progress-track">
+        <div id="top-progress-fill"></div>
+        <div class="scene-segment-tick" style="left: 25.95%;"></div>
+        <div class="scene-segment-tick" style="left: 50.00%;"></div>
+        <div class="scene-segment-tick" style="left: 75.95%;"></div>
+      </div>
+      <canvas id="reel-canvas"></canvas>
+      <div id="voice-cue-pill" aria-live="polite">
+        <span id="voice-cue-dot"></span>
+        <span id="voice-cue-text">Tap anywhere to enable female voice</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * MONOCLE · NORDIC CIVIC ARCHITECTURE
+     * Monocle Editorial Motion Graphics Reel (9:16 — 1080x1920 Logical)
+     *
+     * Spatial & Architectural Rules Enforced:
+     * 1. Zero <button> elements anywhere in the DOM. Any stage tap/click/key
+     *    unlocks speechSynthesis on first gesture and toggles play/pause.
+     *    Floating pill cue ("Tap anywhere to enable female voice") appears only
+     *    when speechSynthesis awaits first gesture, hiding once active.
+     * 2. Top layout hierarchy & spacing buffers:
+     *    - y: 0..6px                  -> Hairline progress bar
+     *    - y: 52..98px, x: 96..984    -> Topic header ("MONOCLE · NORDIC CIVIC ARCHITECTURE")
+     *    - y: 106..146px, x: 96..984  -> Scene line ("Scene 01 · Timber Civic Hall", etc.)
+     *    - y: 146..215px              -> Deliberate vertical gap
+     *    - y: 215..415px, x: 96..984  -> Top-zone big-font kinetic karaoke subtitles (max 2 lines)
+     *    - y: 415..495px              -> Second clean vertical gap
+     *    - y: 495..1650px, x: 115..965-> Downward-shifted Monocle editorial architectural stage
+     * 3. Four timeline-synchronized scenes (42.0s total):
+     *    - Scene 01 (00:00-10:50 / 0.0s-10.9s):   Scene 01 · Timber Civic Hall
+     *    - Scene 02 (10:50-21:00 / 10.9s-21.0s):  Scene 02 · Travertine & Joinery Study
+     *    - Scene 03 (21:00-31:50 / 21.0s-31.9s):  Scene 03 · Fjord Atrium & Daylight
+     *    - Scene 04 (31:50-42:00 / 31.9s-42.0s):  Scene 04 · Civic Plaza & Rail Link
+     * 4. FemaleVoiceNarrator uses window.speechSynthesis locked strictly to an
+     *    English female voice, zero music/SFX/oscillators/noise, GC utterance
+     *    retention, 10s pause/resume keep-alive, and word-boundary karaoke sync.
+     * =========================================================================
+     */
+
+    (function () {
+      'use strict';
+
+      const VIRTUAL_W = 1080;
+      const VIRTUAL_H = 1920;
+      const TOTAL_DURATION = 42.0; // 10.9 + 10.1 + 10.9 + 10.1 = 42.0s
+
+      // Refined Monocle Editorial Palette: Warm Newsprint Cream, Deep Charcoal Ink,
+      // Terracotta Brick, Fjord Teal, Ochre Brass, Birch Timber & Slate Steel
+      const MONOCLE = {
+        paper: '#F4F0E6',
+        paperWarm: '#EAE4D5',
+        ink: '#181B1F',
+        inkMuted: 'rgba(24, 27, 31, 0.36)',
+        rule: 'rgba(24, 27, 31, 0.16)',
+        terracotta: '#B85432',
+        terracottaSoft: '#F3DDD3',
+        fjord: '#1E5B6E',
+        fjordSoft: '#D5E7EC',
+        ochre: '#C68B2C',
+        ochreSoft: '#F7EBD2',
+        pine: '#2C6E49',
+        pineSoft: '#D6E8DE',
+        birch: '#DFC59B',
+        birchShadow: '#B89462',
+        travertine: '#E5DDD0',
+        slate: '#475569',
+        white: '#FCFBF7'
+      };
+
+      // Four timeline-synchronized scenes (00:00-10:50, 10:50-21:00, 21:00-31:50, 31:50-42:00)
+      const SCENES = [
+        {
+          id: 1,
+          label: 'Scene 01 · Timber Civic Hall',
+          start: 0.0,
+          end: 10.9,
+          narration:
+            'Nordic municipal halls pair long-span birch glulam rafters with warm brick colonnades, creating calm civic gathering rooms across every season.'
+        },
+        {
+          id: 2,
+          label: 'Scene 02 · Travertine & Joinery Study',
+          start: 10.9,
+          end: 21.0,
+          narration:
+            'Precision mortise-and-tenon timber joinery meets honed travertine stone and brushed brass hardware in a quiet study of enduring craft.'
+        },
+        {
+          id: 3,
+          label: 'Scene 03 · Fjord Atrium & Daylight',
+          start: 21.0,
+          end: 31.9,
+          narration:
+            'Deep northern clerestories and fjord-blue acoustic baffles draw diffused daylight down into public reading galleries without harsh glare.'
+        },
+        {
+          id: 4,
+          label: 'Scene 04 · Civic Plaza & Rail Link',
+          start: 31.9,
+          end: 42.0,
+          narration:
+            'A pedestrian stone plaza links commuter rail platforms directly to civic libraries, cycle lanes, and sheltered neighborhood gardens.'
+        }
+      ];
+
+      // DOM references
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+      const reelFrame = document.getElementById('reel-frame');
+      const progressFill = document.getElementById('top-progress-fill');
+      const voiceCuePill = document.getElementById('voice-cue-pill');
+      const voiceCueText = document.getElementById('voice-cue-text');
+
+      // Playback & timeline state
+      let masterTime = 0.0;
+      let isPlaying = true;
+      let lastRafTimestamp = null;
+      let currentSceneIndex = -1;
+      let lastSpokenSceneIndex = -1;
+
+      // Global GC-safe utterance retention array
+      window.__activeUtterances = window.__activeUtterances || [];
+
+      // =========================================================================
+      // 1. FEMALE VOICE NARRATOR (English Female SpeechSynthesis Only)
+      // =========================================================================
+
+      const FemaleVoiceNarrator = (function () {
+        const PREFERRED_FEMALE = [
+          'samantha', 'victoria', 'karen', 'moira', 'tessa', 'aria', 'jenny',
+          'zira', 'sonia', 'libby', 'google us english', 'google uk english female',
+          'female', 'ava', 'allison', 'susan', 'serena', 'fiona', 'kate', 'hazel',
+          'natasha', 'claire', 'emma', 'olivia', 'charlotte'
+        ];
+
+        const REJECTED_MALE = [
+          'daniel', 'alex', 'david', 'mark', 'fred', 'thomas', 'oliver',
+          'arthur', 'george', 'guy', 'ryan', 'aaron', 'male', 'jorge',
+          'diego', 'lee', 'tom', 'ralph', 'rishi', 'arvind'
+        ];
+
+        let selectedVoice = null;
+        let speechUnlocked = false;
+        let blockedNeedsGesture = false;
+        let isSpeaking = false;
+        let activeSceneIdx = -1;
+        let boundaryWordIdx = -1;
+        let boundaryUpdatedAt = 0;
+
+        function isMaleVoice(lowerName) {
+          for (let i = 0; i < REJECTED_MALE.length; i++) {
+            const token = REJECTED_MALE[i];
+            if (token === 'male') {
+              if (/\bmale\b/.test(lowerName) && !lowerName.includes('female')) {
+                return true;
+              }
+            } else if (lowerName.includes(token)) {
+              return true;
+            }
+          }
+          return false;
+        }
+
+        function scoreVoice(voice) {
+          if (!voice) return -1;
+          const lang = (voice.lang || '').toLowerCase();
+          const name = (voice.name || '').toLowerCase();
+
+          if (!lang.startsWith('en')) return -1;
+          if (isMaleVoice(name)) return -1;
+
+          let score = 0;
+          if (lang === 'en-gb') score += 16;
+          else if (lang === 'en-us') score += 15;
+          else score += 6;
+
+          for (let i = 0; i < PREFERRED_FEMALE.length; i++) {
+            if (name.includes(PREFERRED_FEMALE[i])) {
+              score += 42;
+            }
+          }
+
+          if (
+            name.includes('natural') ||
+            name.includes('neural') ||
+            name.includes('enhanced') ||
+            name.includes('premium')
+          ) {
+            score += 12;
+          }
+
+          return score;
+        }
+
+        function selectFemaleVoice() {
+          if (!('speechSynthesis' in window)) return null;
+          const voices = window.speechSynthesis.getVoices() || [];
+          if (voices.length === 0) return null;
+
+          let best = null;
+          let bestScore = -1;
+
+          for (let i = 0; i < voices.length; i++) {
+            const s = scoreVoice(voices[i]);
+            if (s > bestScore) {
+              bestScore = s;
+              best = voices[i];
+            }
+          }
+
+          if (!best) {
+            for (let i = 0; i < voices.length; i++) {
+              const v = voices[i];
+              const lang = (v.lang || '').toLowerCase();
+              const name = (v.name || '').toLowerCase();
+              if (lang.startsWith('en') && !isMaleVoice(name)) {
+                best = v;
+                break;
+              }
+            }
+          }
+
+          selectedVoice = best;
+          return selectedVoice;
+        }
+
+        function updateCuePill() {
+          if (blockedNeedsGesture && !speechUnlocked) {
+            voiceCueText.textContent = 'Tap anywhere to enable female voice';
+            voiceCuePill.classList.add('visible');
+          } else {
+            voiceCuePill.classList.remove('visible');
+          }
+        }
+
+        function speakScene(sceneIdx, fromUserGesture) {
+          if (!('speechSynthesis' in window)) return;
+          const scene = SCENES[sceneIdx];
+          if (!scene || !scene.narration) return;
+
+          if (fromUserGesture) {
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+          }
+
+          selectFemaleVoice();
+
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (e) {}
+
+          const utter = new SpeechSynthesisUtterance(scene.narration);
+          utter.lang = selectedVoice && selectedVoice.lang ? selectedVoice.lang : 'en-GB';
+          if (selectedVoice) {
+            utter.voice = selectedVoice;
+          }
+          utter.rate = 0.97;
+          utter.pitch = 1.04;
+          utter.volume = 1.0;
+
+          activeSceneIdx = sceneIdx;
+          boundaryWordIdx = -1;
+          boundaryUpdatedAt = performance.now();
+
+          utter.onstart = function () {
+            isSpeaking = true;
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+            updateCuePill();
+          };
+
+          utter.onboundary = function (event) {
+            if (!event) return;
+            if (event.name === 'word' || typeof event.charIndex === 'number') {
+              const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+              const slice = scene.narration.slice(0, charIdx + 1);
+              const tokens = slice.trim().split(/\s+/).filter(Boolean);
+              boundaryWordIdx = Math.max(0, tokens.length - 1);
+              activeSceneIdx = sceneIdx;
+              boundaryUpdatedAt = performance.now();
+            }
+          };
+
+          utter.onend = function () {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+          };
+
+          utter.onerror = function (err) {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+            if (err && (err.error === 'not-allowed' || err.error === 'audio-busy')) {
+              if (!speechUnlocked) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }
+          };
+
+          window.__activeUtterances.push(utter);
+
+          try {
+            window.speechSynthesis.speak(utter);
+            setTimeout(function () {
+              if (!speechUnlocked && !window.speechSynthesis.speaking && !isSpeaking) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }, 380);
+          } catch (e) {
+            blockedNeedsGesture = true;
+            updateCuePill();
+          }
+        }
+
+        function getSyncedWordIndex(scene, sceneIdx, localT, totalWords) {
+          if (totalWords <= 0) return 0;
+          const sceneDur = Math.max(0.1, scene.end - scene.start);
+          const norm = Math.max(0, Math.min(0.999, localT / (sceneDur * 0.85)));
+          const clockWord = Math.min(totalWords - 1, Math.floor(norm * totalWords));
+
+          if (
+            activeSceneIdx === sceneIdx &&
+            boundaryWordIdx >= 0 &&
+            performance.now() - boundaryUpdatedAt < 2400
+          ) {
+            const clamped = Math.min(totalWords - 1, boundaryWordIdx);
+            return Math.max(
+              clamped,
+              Math.min(totalWords - 1, Math.round((clamped + clockWord) * 0.5))
+            );
+          }
+          return clockWord;
+        }
+
+        // 10-second pause/resume keep-alive while speaking && !paused
+        setInterval(function () {
+          if (!('speechSynthesis' in window)) return;
+          if (
+            isPlaying &&
+            !window.speechSynthesis.paused &&
+            (window.speechSynthesis.speaking || isSpeaking)
+          ) {
+            try {
+              window.speechSynthesis.pause();
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+        }, 10000);
+
+        if ('speechSynthesis' in window) {
+          selectFemaleVoice();
+          window.speechSynthesis.addEventListener('voiceschanged', function () {
+            selectFemaleVoice();
+            if (isPlaying && currentSceneIndex >= 0 && lastSpokenSceneIndex !== currentSceneIndex) {
+              lastSpokenSceneIndex = currentSceneIndex;
+              speakScene(currentSceneIndex, false);
+            }
+          });
+        }
+
+        return {
+          speakScene: speakScene,
+          getSyncedWordIndex: getSyncedWordIndex,
+          updateCuePill: updateCuePill,
+          isUnlocked: function () {
+            return speechUnlocked;
+          }
+        };
+      })();
+
+      // =========================================================================
+      // 2. GESTURE UNLOCK & TAP-ANYWHERE PLAY/PAUSE
+      // =========================================================================
+
+      let lastGestureTimestamp = 0;
+
+      function handleUserGesture(event) {
+        const now = performance.now();
+        if (now - lastGestureTimestamp < 220) return;
+        lastGestureTimestamp = now;
+
+        const wasUnlocked = FemaleVoiceNarrator.isUnlocked();
+
+        if (!isPlaying) {
+          isPlaying = true;
+          lastRafTimestamp = performance.now();
+          if ('speechSynthesis' in window && window.speechSynthesis.paused) {
+            try {
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else if (!wasUnlocked || lastSpokenSceneIndex !== currentSceneIndex) {
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else {
+          isPlaying = false;
+          if (
+            'speechSynthesis' in window &&
+            (window.speechSynthesis.speaking || window.speechSynthesis.pending)
+          ) {
+            try {
+              window.speechSynthesis.pause();
+            } catch (e) {}
+          }
+        }
+
+        FemaleVoiceNarrator.updateCuePill();
+      }
+
+      window.addEventListener('pointerdown', handleUserGesture);
+      window.addEventListener('touchstart', handleUserGesture, { passive: true });
+      window.addEventListener('click', handleUserGesture);
+      window.addEventListener('keydown', function (e) {
+        if (e.code === 'Space' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleUserGesture(e);
+        }
+      });
+
+      // =========================================================================
+      // 3. MONOCLE EDITORIAL GEOMETRY, TYPOGRAPHY & PHOTOGRAPHIC PLATE HELPERS
+      // =========================================================================
+
+      function resizeCanvas() {
+        const rect = reelFrame.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const targetW = Math.max(1, Math.round(rect.width * dpr));
+        const targetH = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      function easeOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      function isoPoint(ox, oy, u, v, zUp, yaw) {
+        const cosY = Math.cos(yaw);
+        const sinY = Math.sin(yaw);
+        const rx = u * cosY - v * sinY;
+        const ry = u * sinY + v * cosY;
+        return {
+          x: ox + (rx - ry) * 0.866,
+          y: oy + (rx + ry) * 0.5 - zUp
+        };
+      }
+
+      /**
+       * Draws a Monocle editorial caption plate with hairline rule and mono tag.
+       */
+      function drawEditorialCaptionCard(ctx, x, y, w, h, kicker, title, accent) {
+        ctx.save();
+        ctx.fillStyle = MONOCLE.white;
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, x, y, w, h, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // Top colored editorial accent rule
+        ctx.fillStyle = accent;
+        ctx.fillRect(x, y, w, 6);
+
+        ctx.font = '700 13px "JetBrains Mono", monospace';
+        ctx.fillStyle = accent;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(kicker, x + 14, y + 13, w - 28);
+
+        ctx.font = '700 18px "Inter", sans-serif';
+        ctx.fillStyle = MONOCLE.ink;
+        ctx.fillText(title, x + 14, y + 32, w - 28);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 4. SCENE 01 (00:00-10:50): TIMBER CIVIC HALL
+      //    Axonometric Nordic Timber Pavilion, Brick Colonnades & Birch Rafters
+      // =========================================================================
+
+      function renderScene01(ctx, localT) {
+        const enter = easeOutCubic(Math.min(1, localT / 1.25));
+        const yaw = Math.sin(localT * 0.55) * 0.13;
+        const ox = 540;
+        const oy = 1425;
+        const spanU = 185;
+        const spanV = 120;
+        const wallH = 390 * enter;
+
+        ctx.save();
+
+        // Warm travertine & brick terrace base
+        const b0 = isoPoint(ox, oy, -spanU - 25, -spanV - 25, 0, yaw);
+        const b1 = isoPoint(ox, oy, spanU + 25, -spanV - 25, 0, yaw);
+        const b2 = isoPoint(ox, oy, spanU + 25, spanV + 25, 0, yaw);
+        const b3 = isoPoint(ox, oy, -spanU - 25, spanV + 25, 0, yaw);
+
+        ctx.fillStyle = MONOCLE.travertine;
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(b0.x, b0.y);
+        ctx.lineTo(b1.x, b1.y);
+        ctx.lineTo(b2.x, b2.y);
+        ctx.lineTo(b3.x, b3.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Terracotta brick colonnade piers along front facade
+        const pierCount = 5;
+        for (let i = 0; i < pierCount; i++) {
+          const t = i / (pierCount - 1);
+          const uPos = -spanU + t * (spanU * 2);
+          const pBot = isoPoint(ox, oy, uPos, spanV, 0, yaw);
+          const pTop = isoPoint(ox, oy, uPos, spanV, wallH, yaw);
+
+          ctx.strokeStyle = MONOCLE.terracotta;
+          ctx.lineWidth = 14;
+          ctx.lineCap = 'square';
+          ctx.beginPath();
+          ctx.moveTo(pBot.x, pBot.y);
+          ctx.lineTo(pTop.x, pTop.y);
+          ctx.stroke();
+
+          ctx.strokeStyle = MONOCLE.ink;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(pBot.x - 6, pBot.y);
+          ctx.lineTo(pTop.x - 6, pTop.y);
+          ctx.stroke();
+        }
+
+        // Glazed fjord-teal curtain wall recessed behind colonnade
+        const g0 = isoPoint(ox, oy, -spanU + 12, spanV - 14, 0, yaw);
+        const g1 = isoPoint(ox, oy, spanU - 12, spanV - 14, 0, yaw);
+        const g2 = isoPoint(ox, oy, spanU - 12, spanV - 14, wallH, yaw);
+        const g3 = isoPoint(ox, oy, -spanU + 12, spanV - 14, wallH, yaw);
+
+        ctx.fillStyle = MONOCLE.fjordSoft;
+        ctx.beginPath();
+        ctx.moveTo(g0.x, g0.y);
+        ctx.lineTo(g1.x, g1.y);
+        ctx.lineTo(g2.x, g2.y);
+        ctx.lineTo(g3.x, g3.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = MONOCLE.fjord;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Long-span birch glulam roof beams & pitched canopy
+        const ridgeZ = wallH + 115;
+        const r0 = isoPoint(ox, oy, -spanU - 18, 0, ridgeZ, yaw);
+        const r1 = isoPoint(ox, oy, spanU + 18, 0, ridgeZ, yaw);
+
+        const eFront0 = isoPoint(ox, oy, -spanU - 18, spanV + 18, wallH, yaw);
+        const eFront1 = isoPoint(ox, oy, spanU + 18, spanV + 18, wallH, yaw);
+        const eBack0 = isoPoint(ox, oy, -spanU - 18, -spanV - 18, wallH, yaw);
+        const eBack1 = isoPoint(ox, oy, spanU + 18, -spanV - 18, wallH, yaw);
+
+        // Front roof slope (birch timber)
+        ctx.fillStyle = MONOCLE.birch;
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(r0.x, r0.y);
+        ctx.lineTo(r1.x, r1.y);
+        ctx.lineTo(eFront1.x, eFront1.y);
+        ctx.lineTo(eFront0.x, eFront0.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Back roof slope (ochre-birch shadow)
+        ctx.fillStyle = MONOCLE.birchShadow;
+        ctx.beginPath();
+        ctx.moveTo(r0.x, r0.y);
+        ctx.lineTo(r1.x, r1.y);
+        ctx.lineTo(eBack1.x, eBack1.y);
+        ctx.lineTo(eBack0.x, eBack0.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Exposed glulam rafter ribs across roof plane
+        const ribs = 7;
+        for (let i = 0; i < ribs; i++) {
+          const frac = i / (ribs - 1);
+          const uRib = -spanU - 10 + frac * ((spanU + 10) * 2);
+          const pRidge = isoPoint(ox, oy, uRib, 0, ridgeZ, yaw);
+          const pEaveF = isoPoint(ox, oy, uRib, spanV + 16, wallH, yaw);
+          ctx.strokeStyle = MONOCLE.ochre;
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(pRidge.x, pRidge.y);
+          ctx.lineTo(pEaveF.x, pEaveF.y);
+          ctx.stroke();
+        }
+
+        // Monocle Editorial Plate Callouts inside x: 115..965, y: 495..1650
+        drawEditorialCaptionCard(
+          ctx,
+          140,
+          535,
+          330,
+          64,
+          'PLATE 01A · ROOF STRUCTURE',
+          'Birch Glulam Rafters',
+          MONOCLE.ochre
+        );
+
+        drawEditorialCaptionCard(
+          ctx,
+          610,
+          765,
+          330,
+          64,
+          'PLATE 01B · COLONNADE',
+          'Kiln-Fired Brick Piers',
+          MONOCLE.terracotta
+        );
+
+        drawEditorialCaptionCard(
+          ctx,
+          140,
+          1485,
+          330,
+          64,
+          'PLATE 01C · PUBLIC THRESHOLD',
+          'Honed Travertine Plinth',
+          MONOCLE.fjord
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 5. SCENE 02 (10:50-21:00): TRAVERTINE & JOINERY STUDY
+      //    Close Architectural Detail: Mortise-and-Tenon Timber Joint & Stone Plinth
+      // =========================================================================
+
+      function renderScene02(ctx, localT) {
+        const settle = easeOutCubic(Math.min(1, localT / 1.15));
+        const tenonSlide = (1 - settle) * 85;
+        const pulse = Math.sin(localT * 1.4) * 4;
+
+        ctx.save();
+
+        // Split Monocle architectural detail sheet (Left: Timber Joint, Right: Travertine & Brass)
+        const leftPanelX = 150;
+        const leftPanelY = 550;
+        const panelW = 375;
+        const panelH = 1020;
+
+        const rightPanelX = 555;
+        const rightPanelY = 550;
+
+        // Left plate: Brushed Birch Mortise & Tenon Joint
+        ctx.fillStyle = MONOCLE.paperWarm;
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2.4;
+        roundRectPath(ctx, leftPanelX, leftPanelY, panelW, panelH, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // Vertical timber post
+        const postX = leftPanelX + 128;
+        const postY = leftPanelY + 135;
+        const postW = 118;
+        const postH = 650;
+
+        ctx.fillStyle = MONOCLE.birch;
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2.6;
+        ctx.fillRect(postX, postY, postW, postH);
+        ctx.strokeRect(postX, postY, postW, postH);
+
+        // Timber grain lines along vertical post
+        ctx.strokeStyle = MONOCLE.birchShadow;
+        ctx.lineWidth = 1.6;
+        for (let g = 1; g <= 5; g++) {
+          const gx = postX + g * 19;
+          ctx.beginPath();
+          ctx.moveTo(gx, postY + 8);
+          ctx.lineTo(gx, postY + postH - 8);
+          ctx.stroke();
+        }
+
+        // Mortise pocket & tenon beam sliding into lock
+        const beamY = postY + 255;
+        const beamH = 112;
+        const beamStartX = leftPanelX + 22 + tenonSlide;
+
+        ctx.fillStyle = MONOCLE.ochre;
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2.6;
+        ctx.fillRect(beamStartX, beamY, 275, beamH);
+        ctx.strokeRect(beamStartX, beamY, 275, beamH);
+
+        // Brass locking peg pin through tenon
+        ctx.fillStyle = MONOCLE.terracotta;
+        ctx.beginPath();
+        ctx.arc(postX + postW * 0.5, beamY + beamH * 0.5, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Right plate: Honed Travertine Stone & Brushed Brass Finial
+        ctx.fillStyle = MONOCLE.travertine;
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2.4;
+        roundRectPath(ctx, rightPanelX, rightPanelY, panelW, panelH, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // Layered travertine strata bands
+        const stoneBaseY = rightPanelY + 220;
+        const strataColors = [MONOCLE.white, MONOCLE.paperWarm, MONOCLE.fjordSoft, MONOCLE.birch];
+        for (let s = 0; s < 4; s++) {
+          const sy = stoneBaseY + s * 135;
+          ctx.fillStyle = strataColors[s];
+          ctx.strokeStyle = MONOCLE.ink;
+          ctx.lineWidth = 2.2;
+          ctx.fillRect(rightPanelX + 42, sy, panelW - 84, 125);
+          ctx.strokeRect(rightPanelX + 42, sy, panelW - 84, 125);
+
+          // Fine sedimentary travertine pores
+          ctx.fillStyle = MONOCLE.inkMuted;
+          for (let p = 0; p < 7; p++) {
+            const px = rightPanelX + 66 + p * 38;
+            const py = sy + 36 + ((s * 23 + p * 17) % 62);
+            ctx.fillRect(px, py, 16, 4);
+          }
+        }
+
+        // Brushed brass architectural anchor bracket bridging stone strata
+        ctx.fillStyle = MONOCLE.ochre;
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2.6;
+        ctx.fillRect(rightPanelX + 148, stoneBaseY + 95 + pulse * 0.2, 78, 220);
+        ctx.strokeRect(rightPanelX + 148, stoneBaseY + 95 + pulse * 0.2, 78, 220);
+
+        // Editorial callout cards inside stage bounds
+        drawEditorialCaptionCard(
+          ctx,
+          leftPanelX + 24,
+          leftPanelY + 885,
+          panelW - 48,
+          96,
+          'DETAIL 02A · TIMBER JOINERY',
+          'Mortise, Tenon & Brass Pin',
+          MONOCLE.ochre
+        );
+
+        drawEditorialCaptionCard(
+          ctx,
+          rightPanelX + 24,
+          rightPanelY + 885,
+          panelW - 48,
+          96,
+          'DETAIL 02B · SURFACE & STONE',
+          'Honed Travertine & Brass',
+          MONOCLE.fjord
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. SCENE 03 (21:00-31:50): FJORD ATRIUM & DAYLIGHT
+      //    Architectural Section & Daylight Clerestory Across Reading Galleries
+      // =========================================================================
+
+      function renderScene03(ctx, localT) {
+        const shift = Math.sin(localT * 0.75) * 14;
+
+        ctx.save();
+
+        const secX = 165;
+        const secY = 565;
+        const secW = 750;
+        const secH = 975;
+
+        // Outer architectural section frame
+        ctx.fillStyle = MONOCLE.white;
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2.6;
+        roundRectPath(ctx, secX, secY, secW, secH, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // Sawtooth north-light clerestory monitors across top of atrium
+        const monitorCount = 3;
+        const monW = secW / monitorCount;
+        for (let m = 0; m < monitorCount; m++) {
+          const mx = secX + m * monW;
+          const my = secY + 125;
+
+          // Sloped opaque roof plane
+          ctx.fillStyle = MONOCLE.pine;
+          ctx.strokeStyle = MONOCLE.ink;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(mx + 14, my);
+          ctx.lineTo(mx + monW - 14, my - 68);
+          ctx.lineTo(mx + monW - 14, my);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Diffused daylight beam shafts descending into gallery
+          ctx.fillStyle = 'rgba(198, 139, 44, 0.16)';
+          ctx.beginPath();
+          ctx.moveTo(mx + monW - 22, my - 62);
+          ctx.lineTo(mx + monW - 6, my - 62);
+          ctx.lineTo(mx + monW + 24 + shift, secY + secH - 40);
+          ctx.lineTo(mx + monW - 86 + shift, secY + secH - 40);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Fjord-teal acoustic ceiling baffles suspended below clerestories
+        const baffleCount = 8;
+        for (let b = 0; b < baffleCount; b++) {
+          const bx = secX + 55 + b * 88;
+          const by = secY + 215;
+          ctx.fillStyle = MONOCLE.fjord;
+          ctx.strokeStyle = MONOCLE.ink;
+          ctx.lineWidth = 2;
+          ctx.fillRect(bx - 6, by, 12, 68);
+          ctx.strokeRect(bx - 6, by, 12, 68);
+        }
+
+        // Stepped reading gallery mezzanines on left & right flanks
+        ctx.fillStyle = MONOCLE.birch;
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2.4;
+        ctx.fillRect(secX + 24, secY + 565, 225, 22);
+        ctx.strokeRect(secX + 24, secY + 565, 225, 22);
+
+        ctx.fillRect(secX + secW - 249, secY + 695, 225, 22);
+        ctx.strokeRect(secX + secW - 249, secY + 695, 225, 22);
+
+        // Central open atrium floor slab at bottom
+        ctx.fillStyle = MONOCLE.terracotta;
+        ctx.fillRect(secX, secY + secH - 22, secW, 22);
+        ctx.strokeRect(secX, secY + secH - 22, secW, 22);
+
+        // Editorial callout plates
+        drawEditorialCaptionCard(
+          ctx,
+          195,
+          595,
+          310,
+          64,
+          'SECTION 03A · DAYLIGHT',
+          'North-Light Clerestory',
+          MONOCLE.ochre
+        );
+
+        drawEditorialCaptionCard(
+          ctx,
+          575,
+          845,
+          310,
+          64,
+          'SECTION 03B · ACOUSTICS',
+          'Fjord-Teal Baffle Array',
+          MONOCLE.fjord
+        );
+
+        drawEditorialCaptionCard(
+          ctx,
+          195,
+          1365,
+          310,
+          64,
+          'SECTION 03C · GALLERIES',
+          'Stepped Timber Reading Decks',
+          MONOCLE.pine
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. SCENE 04 (31:50-42:00): CIVIC PLAZA & RAIL LINK
+      //    Urban Mobility & Civic Plaza Diagram: Rail Corridor, Cycle Way & Plaza
+      // =========================================================================
+
+      function renderScene04(ctx, localT) {
+        const trainPos = ((localT * 0.24) % 1);
+        const cyclistPos = ((localT * 0.34 + 0.3) % 1);
+
+        ctx.save();
+
+        const mapX = 155;
+        const mapY = 555;
+        const mapW = 770;
+        const mapH = 1015;
+
+        // Civic urban plan base sheet
+        ctx.fillStyle = MONOCLE.paperWarm;
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2.6;
+        roundRectPath(ctx, mapX, mapY, mapW, mapH, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // Central civic stone plaza zone
+        ctx.fillStyle = MONOCLE.travertine;
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2.2;
+        roundRectPath(ctx, mapX + 190, mapY + 250, 390, 340, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // Pine neighborhood garden pockets flanking plaza
+        ctx.fillStyle = MONOCLE.pineSoft;
+        ctx.strokeStyle = MONOCLE.pine;
+        ctx.lineWidth = 2.2;
+        roundRectPath(ctx, mapX + 42, mapY + 250, 125, 340, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        roundRectPath(ctx, mapX + 603, mapY + 250, 125, 340, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // Dedicated cycle lane ribbon (ochre) running horizontally
+        const cycleY = mapY + 665;
+        ctx.fillStyle = MONOCLE.ochreSoft;
+        ctx.fillRect(mapX + 20, cycleY - 22, mapW - 40, 44);
+        ctx.strokeStyle = MONOCLE.ochre;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(mapX + 20, cycleY - 22, mapW - 40, 44);
+
+        // Moving cycle marker along lane
+        const cx = mapX + 55 + cyclistPos * (mapW - 110);
+        ctx.fillStyle = MONOCLE.ochre;
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cycleY, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Commuter rail corridor along bottom (fjord teal + steel rails)
+        const railY = mapY + 815;
+        ctx.fillStyle = MONOCLE.fjordSoft;
+        ctx.fillRect(mapX + 20, railY - 34, mapW - 40, 68);
+        ctx.strokeStyle = MONOCLE.fjord;
+        ctx.lineWidth = 2.4;
+        ctx.strokeRect(mapX + 20, railY - 34, mapW - 40, 68);
+
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(mapX + 24, railY - 8);
+        ctx.lineTo(mapX + mapW - 24, railY - 8);
+        ctx.moveTo(mapX + 24, railY + 8);
+        ctx.lineTo(mapX + mapW - 24, railY + 8);
+        ctx.stroke();
+
+        // Moving commuter rail car
+        const tx = mapX + 45 + trainPos * (mapW - 210);
+        ctx.fillStyle = MONOCLE.terracotta;
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2.4;
+        roundRectPath(ctx, tx, railY - 20, 124, 40, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // Editorial callout plates
+        drawEditorialCaptionCard(
+          ctx,
+          225,
+          310,
+          320,
+          64,
+          'PLAN 04A · PUBLIC REALM',
+          'Civic Stone Plaza',
+          MONOCLE.terracotta
+        );
+
+        drawEditorialCaptionCard(
+          ctx,
+          185,
+          698,
+          320,
+          64,
+          'PLAN 04B · MICRO-MOBILITY',
+          'Protected Cycle Corridor',
+          MONOCLE.ochre
+        );
+
+        drawEditorialCaptionCard(
+          ctx,
+          465,
+          862,
+          320,
+          64,
+          'PLAN 04C · TRANSIT HUB',
+          'Direct Commuter Rail Link',
+          MONOCLE.fjord
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. TOP HEADER, SCENE LINE & STRICTLY 2-LINE KINETIC KARAOKE SUBTITLES
+      // =========================================================================
+
+      function wrapWordsToMaxLines(ctx, wordItems, maxWidth, maxLines) {
+        const lines = [];
+        let current = [];
+
+        for (let i = 0; i < wordItems.length; i++) {
+          const item = wordItems[i];
+          const test = current.concat(item);
+          const str = test.map(function (w) { return w.text; }).join(' ');
+          if (ctx.measureText(str).width <= maxWidth || current.length === 0) {
+            current.push(item);
+          } else {
+            lines.push(current);
+            current = [item];
+            if (lines.length === maxLines) break;
+          }
+        }
+
+        if (lines.length < maxLines && current.length > 0) {
+          lines.push(current);
+        } else if (lines.length === maxLines && current.length > 0) {
+          const last = lines[maxLines - 1];
+          for (let j = 0; j < current.length; j++) {
+            last.push(current[j]);
+          }
+        }
+
+        return lines;
+      }
+
+      function renderTopHeaderAndKaraoke(ctx, scene, sceneIndex, localT) {
+        const leftX = 96;
+        const maxW = 984 - 96; // 888px
+        const sceneAccents = [MONOCLE.terracotta, MONOCLE.ochre, MONOCLE.fjord, MONOCLE.pine];
+        const accent = sceneAccents[sceneIndex % sceneAccents.length];
+
+        ctx.save();
+
+        // Monocle editorial vertical rule beside topic header
+        ctx.fillStyle = accent;
+        ctx.fillRect(leftX, 55, 8, 38);
+
+        // 1. Topic header at y: 52..98px, x: 96..984px
+        ctx.font = '800 31px "Fraunces", Georgia, serif';
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = MONOCLE.ink;
+        ctx.fillText('MONOCLE · NORDIC CIVIC ARCHITECTURE', leftX + 18, 56, maxW - 18);
+
+        // 2. Very next line scene indicator at y: 106..146px, x: 96..984px
+        ctx.font = '700 23px "Inter", sans-serif';
+        ctx.fillStyle = accent;
+        ctx.fillText(scene.label, leftX, 110, maxW);
+
+        // Hairline editorial divider inside vertical gap (y: 146..215px)
+        ctx.strokeStyle = MONOCLE.rule;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(leftX, 180);
+        ctx.lineTo(leftX + maxW, 180);
+        ctx.stroke();
+
+        // 3. Top-zone big-font kinetic karaoke subtitles at y: 215..415px, x: 96..984px (maxLines = 2)
+        const rawWords = scene.narration.split(/\s+/).filter(Boolean);
+        const wordItems = rawWords.map(function (txt, idx) {
+          return { text: txt, index: idx };
+        });
+
+        let fontSize = 40;
+        ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+        let lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+
+        const lastStr = lines[lines.length - 1].map(function (w) { return w.text; }).join(' ');
+        if (ctx.measureText(lastStr).width > maxW) {
+          fontSize = 35;
+          ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+          lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+        }
+
+        const activeWordIdx = FemaleVoiceNarrator.getSyncedWordIndex(
+          scene,
+          sceneIndex,
+          localT,
+          wordItems.length
+        );
+
+        const lineHeight = 66;
+        const totalBlockH = lines.length * lineHeight;
+        // Vertically centered inside y: 215..415px (midpoint y = 315px)
+        const startY = 315 - totalBlockH * 0.5 + lineHeight * 0.5;
+        const spaceW = ctx.measureText(' ').width;
+
+        for (let l = 0; l < lines.length; l++) {
+          const lineWords = lines[l];
+          const widths = lineWords.map(function (w) {
+            return ctx.measureText(w.text).width;
+          });
+          const lineTotalW =
+            widths.reduce(function (sum, w) { return sum + w; }, 0) +
+            Math.max(0, lineWords.length - 1) * spaceW;
+
+          let cursorX = leftX + (maxW - lineTotalW) * 0.5;
+          const lineCenterY = startY + l * lineHeight;
+
+          for (let w = 0; w < lineWords.length; w++) {
+            const item = lineWords[w];
+            const isActive = item.index === activeWordIdx;
+            const isSpoken = item.index < activeWordIdx;
+            const popScale = isActive ? 1.08 : 1.0;
+            const liftY = isActive ? -5 : 0;
+
+            ctx.save();
+            ctx.translate(cursorX + widths[w] * 0.5, lineCenterY + liftY);
+            ctx.scale(popScale, popScale);
+            ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'center';
+
+            if (isActive) {
+              const padX = 11;
+              const pillH = fontSize + 14;
+              ctx.fillStyle = accent;
+              roundRectPath(
+                ctx,
+                -widths[w] * 0.5 - padX,
+                -pillH * 0.5,
+                widths[w] + padX * 2,
+                pillH,
+                6
+              );
+              ctx.fill();
+              ctx.fillStyle = MONOCLE.white;
+            } else if (isSpoken) {
+              ctx.fillStyle = MONOCLE.ink;
+            } else {
+              ctx.fillStyle = MONOCLE.inkMuted;
+            }
+
+            ctx.fillText(item.text, 0, 1);
+            ctx.restore();
+
+            cursorX += widths[w] + spaceW;
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. MONOCLE EDITORIAL GRID, TRANSITIONS & 60FPS ANIMATION LOOP
+      // =========================================================================
+
+      function drawMonocleEditorialGrid(ctx) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(24, 27, 31, 0.06)';
+        ctx.lineWidth = 1;
+
+        // Subtle magazine column hairlines
+        const cols = [96, 380, 680, 984];
+        for (let c = 0; c < cols.length; c++) {
+          ctx.beginPath();
+          ctx.moveTo(cols[c], 0);
+          ctx.lineTo(cols[c], VIRTUAL_H);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function renderEditorialTransition(ctx, localT) {
+        const transDur = 0.42;
+        if (localT >= transDur) return;
+
+        const u = 1 - easeInOutCubic(localT / transDur);
+        ctx.save();
+        roundRectPath(ctx, 115, 495, 850, 1155, 8);
+        ctx.clip();
+
+        ctx.fillStyle = 'rgba(24, 27, 31, 0.12)';
+        ctx.fillRect(115, 495, 850 * u, 1155);
+        ctx.restore();
+      }
+
+      function getSceneIndexAt(t) {
+        for (let i = 0; i < SCENES.length; i++) {
+          if (t >= SCENES[i].start && t < SCENES[i].end) {
+            return i;
+          }
+        }
+        return SCENES.length - 1;
+      }
+
+      function renderFrame(masterT) {
+        const scaleX = canvas.width / VIRTUAL_W;
+        const scaleY = canvas.height / VIRTUAL_H;
+
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const sceneIndex = getSceneIndexAt(masterT);
+        const scene = SCENES[sceneIndex];
+        const localT = Math.max(0, masterT - scene.start);
+
+        if (sceneIndex !== currentSceneIndex) {
+          currentSceneIndex = sceneIndex;
+          lastSpokenSceneIndex = sceneIndex;
+          FemaleVoiceNarrator.speakScene(sceneIndex, false);
+        }
+
+        // 1. Warm Monocle Newsprint Cream Sheet & Column Guides
+        ctx.fillStyle = MONOCLE.paper;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+        drawMonocleEditorialGrid(ctx);
+
+        // 2. Top Header, Scene Line & 2-Line Max Kinetic Karaoke Captions
+        renderTopHeaderAndKaraoke(ctx, scene, sceneIndex, localT);
+
+        // 3. Downward-shifted Monocle Stage strictly inside x: 115..965, y: 495..1650
+        ctx.save();
+        roundRectPath(ctx, 115, 495, 850, 1155, 8);
+        ctx.fillStyle = 'rgba(252, 251, 247, 0.72)';
+        ctx.fill();
+        ctx.clip();
+
+        if (sceneIndex === 0) {
+          renderScene01(ctx, localT);
+        } else if (sceneIndex === 1) {
+          renderScene02(ctx, localT);
+        } else if (sceneIndex === 2) {
+          renderScene03(ctx, localT);
+        } else {
+          renderScene04(ctx, localT);
+        }
+
+        renderEditorialTransition(ctx, localT);
+        ctx.restore();
+
+        // Outer Monocle editorial plate border & folio pips below stage (y: 1738px)
+        ctx.save();
+        ctx.strokeStyle = MONOCLE.ink;
+        ctx.lineWidth = 2.4;
+        roundRectPath(ctx, 115, 495, 850, 1155, 8);
+        ctx.stroke();
+
+        const pipGap = 44;
+        const pipStartX = 540 - ((SCENES.length - 1) * pipGap) * 0.5;
+        for (let i = 0; i < SCENES.length; i++) {
+          const isCur = i === sceneIndex;
+          const px = pipStartX + i * pipGap;
+          ctx.fillStyle = isCur ? MONOCLE.terracotta : 'rgba(24, 27, 31, 0.2)';
+          roundRectPath(ctx, px - (isCur ? 18 : 6), 1738, isCur ? 36 : 12, 10, 5);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        ctx.restore();
+
+        // Update hairline 6px top progress bar
+        const pct = Math.max(0, Math.min(100, (masterT / TOTAL_DURATION) * 100));
+        progressFill.style.width = pct.toFixed(2) + '%';
+      }
+
+      function animationLoop(now) {
+        if (lastRafTimestamp === null) {
+          lastRafTimestamp = now;
+        }
+        const rawDt = (now - lastRafTimestamp) / 1000;
+        lastRafTimestamp = now;
+        const dt = Math.max(0, Math.min(0.05, rawDt));
+
+        if (isPlaying) {
+          masterTime += dt;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            currentSceneIndex = -1;
+            lastSpokenSceneIndex = -1;
+          }
+        }
+
+        renderFrame(masterTime);
+        requestAnimationFrame(animationLoop);
+      }
+
+      renderFrame(0);
+      requestAnimationFrame(animationLoop);
+    })();
+  </script>
+</body>
+</html>

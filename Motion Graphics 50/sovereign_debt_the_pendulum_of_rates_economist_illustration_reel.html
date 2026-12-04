@@ -1,0 +1,1876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sovereign Debt &amp; The Pendulum of Rates — Economist Illustration Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,700;0,6..72,800;1,6..72,600&family=Inter:wght@500;600;700;800&display=swap');
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #161412;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Full-bleed responsive stage centering the 9:16 Economist print frame */
+    #stage-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #26221e 0%, #12100e 80%);
+      overflow: hidden;
+    }
+
+    /* 9:16 portrait container scaling cleanly across mobile, tablet, and desktop */
+    #reel-frame {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      height: 100vh;
+      max-width: 100vw;
+      max-height: calc(100vw * 16 / 9);
+      overflow: hidden;
+      background-color: #f5f0e6;
+      box-shadow: 0 34px 96px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(28, 25, 23, 0.25);
+      cursor: pointer;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Hairline top progress bar (y: 0..6px, Economist crimson #E3120B) */
+    #top-progress-track {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 6px;
+      background: rgba(28, 25, 23, 0.14);
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    #top-progress-fill {
+      height: 100%;
+      width: 0%;
+      background-color: #e3120b;
+      transition: width 50ms linear;
+    }
+
+    .scene-segment-tick {
+      position: absolute;
+      top: 0;
+      width: 2px;
+      height: 6px;
+      background: #f5f0e6;
+      z-index: 22;
+    }
+
+    /* Clean non-<button> floating pill cue */
+    #voice-cue-pill {
+      position: absolute;
+      bottom: 42px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 24px;
+      border-radius: 9999px;
+      background: #102a43;
+      border: 2px solid #1c1917;
+      color: #f5f0e6;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      box-shadow: 0 10px 26px rgba(28, 25, 23, 0.35);
+      opacity: 0;
+      transition: opacity 240ms ease, transform 240ms ease;
+      white-space: nowrap;
+    }
+
+    #voice-cue-pill.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-4px);
+    }
+
+    #voice-cue-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 9999px;
+      background-color: #e3120b;
+      border: 1.5px solid #f5f0e6;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-shell">
+    <div id="reel-frame" role="region" aria-label="Sovereign Debt and The Pendulum of Rates Economist Editorial Reel">
+      <div id="top-progress-track">
+        <div id="top-progress-fill"></div>
+        <div class="scene-segment-tick" style="left: 25%;"></div>
+        <div class="scene-segment-tick" style="left: 50%;"></div>
+        <div class="scene-segment-tick" style="left: 75%;"></div>
+      </div>
+      <canvas id="reel-canvas"></canvas>
+      <div id="voice-cue-pill" aria-live="polite">
+        <span id="voice-cue-dot"></span>
+        <span id="voice-cue-text">Tap anywhere to enable female voice</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * SOVEREIGN DEBT & THE PENDULUM OF RATES — ECONOMIST ILLUSTRATION REEL
+     * Logical Resolution: 1080 x 1920 (9:16 Vertical)
+     *
+     * Architectural Design:
+     * 1. FemaleVoiceNarrator (window.speechSynthesis only — zero Web Audio/SFX):
+     *    - Strict English female voice selection & male voice rejection.
+     *    - lang: 'en-US', rate: 1.0, pitch: 1.05, volume: 1.0.
+     *    - Active utterances pinned in window.__activeUtterances until onend/onerror.
+     *    - Safe cancel() guard (only when speaking || pending) + 10s keep-alive.
+     *    - Synchronous first-gesture unlock + non-<button> floating pill cue.
+     * 2. Layout & Typography Zone Architecture (1080x1920):
+     *    - y: 0..6px                -> Hairline crimson top progress bar
+     *    - y: 52..98px, x: 96..984  -> Topic header: "SOVEREIGN DEBT & RATES"
+     *    - y: 106..146px, x: 96..984 -> Scene indicator: "Scene 01 · The Sovereign Tightrope"
+     *    - y: 146..215px            -> Clean editorial vertical spacing gap
+     *    - y: 215..415px, x: 96..984 -> Kinetic karaoke captions (strict maxLines = 2)
+     *    - y: 415..495px            -> Second vertical spacing gap
+     *    - y: 495..1650px, x: 115..965 -> Downward-shifted conceptual editorial illustrations
+     *                                     (centered around y: 1050px)
+     * 3. The Economist Editorial Illustration Visual System:
+     *    - Warm newsprint cream (#F5F0E6) with subtle organic paper grain,
+     *      signature crimson (#E3120B), deep Prussian navy (#102A43), slate teal
+     *      (#1D5B79), mustard gold (#D99B26), and bold charcoal ink (#1C1917).
+     *    - Procedural halftone dot patterns & crosshatch ink shading on 3D shapes.
+     * =========================================================================
+     */
+
+    (function () {
+      'use strict';
+
+      const VIRTUAL_W = 1080;
+      const VIRTUAL_H = 1920;
+      const TOTAL_DURATION = 32.0; // 4 scenes x 8.0 seconds each
+
+      // The Economist Editorial Illustration Screenprint Palette
+      const PALETTE = {
+        cream: '#f5f0e6',
+        creamDark: '#e8dfce',
+        crimson: '#e3120b',
+        navy: '#102a43',
+        teal: '#1d5b79',
+        gold: '#d99b26',
+        ink: '#1c1917',
+        inkMuted: '#57534e',
+        unspokenInk: 'rgba(28, 25, 23, 0.36)'
+      };
+
+      // Four 8-second conceptual editorial scenes (00:00 to 00:32)
+      const SCENES = [
+        {
+          id: 1,
+          label: 'Scene 01 · The Sovereign Tightrope',
+          start: 0.0,
+          end: 8.0,
+          narration:
+            'Governments walk a narrow fiscal tightrope as borrowing costs swing back toward historic norms.'
+        },
+        {
+          id: 2,
+          label: 'Scene 02 · The Inflation Hourglass',
+          start: 8.0,
+          end: 16.0,
+          narration:
+            'Persistent inflation turns cheap credit into heavy compounding interest across every public budget.'
+        },
+        {
+          id: 3,
+          label: 'Scene 03 · The Bond Market Seesaw',
+          start: 16.0,
+          end: 24.0,
+          narration:
+            'When central banks tighten policy, bond yields rise and squeeze future room for investment.'
+        },
+        {
+          id: 4,
+          label: 'Scene 04 · The Compounding Anchor',
+          start: 24.0,
+          end: 32.0,
+          narration:
+            'Only durable productivity growth can lighten the debt anchor without stalling the wider economy.'
+        }
+      ];
+
+      // DOM References
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+      const reelFrame = document.getElementById('reel-frame');
+      const progressFill = document.getElementById('top-progress-fill');
+      const voiceCuePill = document.getElementById('voice-cue-pill');
+      const voiceCueText = document.getElementById('voice-cue-text');
+
+      // Master playback state
+      let masterTime = 0.0;
+      let isPlaying = true;
+      let lastRafTimestamp = null;
+      let currentSceneIndex = -1;
+      let lastSpokenSceneIndex = -1;
+
+      // Global utterance retention array preventing Chromium GC muting
+      window.__activeUtterances = window.__activeUtterances || [];
+
+      // =========================================================================
+      // 1. FEMALE VOICE NARRATOR (Strict English Female SpeechSynthesis Only)
+      // =========================================================================
+
+      const FemaleVoiceNarrator = (function () {
+        const PREFERRED_FEMALE = [
+          'samantha', 'victoria', 'karen', 'moira', 'tessa', 'aria', 'jenny',
+          'zira', 'sonia', 'libby', 'google us english', 'google uk english female',
+          'female', 'ava', 'allison', 'susan', 'serena', 'fiona', 'kate', 'hazel',
+          'natasha', 'claire', 'emma', 'olivia', 'charlotte'
+        ];
+
+        const REJECTED_MALE = [
+          'daniel', 'alex', 'david', 'mark', 'fred', 'thomas', 'oliver',
+          'arthur', 'george', 'guy', 'ryan', 'aaron', 'male', 'jorge',
+          'diego', 'lee', 'tom', 'ralph', 'rishi', 'arvind'
+        ];
+
+        let selectedVoice = null;
+        let speechUnlocked = false;
+        let blockedNeedsGesture = false;
+        let isSpeaking = false;
+        let activeSceneIdx = -1;
+        let boundaryWordIdx = -1;
+        let boundaryUpdatedAt = 0;
+
+        function isMaleVoice(lowerName) {
+          for (let i = 0; i < REJECTED_MALE.length; i++) {
+            const token = REJECTED_MALE[i];
+            if (token === 'male') {
+              if (/\bmale\b/.test(lowerName) && !lowerName.includes('female')) {
+                return true;
+              }
+            } else if (lowerName.includes(token)) {
+              return true;
+            }
+          }
+          return false;
+        }
+
+        function scoreVoice(voice) {
+          if (!voice) return -1;
+          const lang = (voice.lang || '').toLowerCase();
+          const name = (voice.name || '').toLowerCase();
+
+          if (!lang.startsWith('en')) return -1;
+          if (isMaleVoice(name)) return -1;
+
+          let score = 0;
+          if (lang === 'en-us') score += 15;
+          else if (lang === 'en-gb') score += 12;
+          else score += 6;
+
+          for (let i = 0; i < PREFERRED_FEMALE.length; i++) {
+            if (name.includes(PREFERRED_FEMALE[i])) {
+              score += 42;
+            }
+          }
+
+          if (
+            name.includes('natural') ||
+            name.includes('neural') ||
+            name.includes('enhanced') ||
+            name.includes('premium')
+          ) {
+            score += 12;
+          }
+
+          return score;
+        }
+
+        function selectFemaleVoice() {
+          if (!('speechSynthesis' in window)) return null;
+          const voices = window.speechSynthesis.getVoices() || [];
+          if (voices.length === 0) return null;
+
+          let best = null;
+          let bestScore = -1;
+
+          for (let i = 0; i < voices.length; i++) {
+            const s = scoreVoice(voices[i]);
+            if (s > bestScore) {
+              bestScore = s;
+              best = voices[i];
+            }
+          }
+
+          if (!best) {
+            for (let i = 0; i < voices.length; i++) {
+              const v = voices[i];
+              const lang = (v.lang || '').toLowerCase();
+              const name = (v.name || '').toLowerCase();
+              if (lang.startsWith('en') && !isMaleVoice(name)) {
+                best = v;
+                break;
+              }
+            }
+          }
+
+          selectedVoice = best;
+          return selectedVoice;
+        }
+
+        function updateCuePill() {
+          if (blockedNeedsGesture && !speechUnlocked) {
+            voiceCueText.textContent = 'Tap anywhere to enable female voice';
+            voiceCuePill.classList.add('visible');
+          } else if (!isPlaying) {
+            voiceCueText.textContent = 'Paused · Tap anywhere to resume';
+            voiceCuePill.classList.add('visible');
+          } else {
+            voiceCuePill.classList.remove('visible');
+          }
+        }
+
+        function speakScene(sceneIdx, fromUserGesture) {
+          if (!('speechSynthesis' in window)) return;
+          const scene = SCENES[sceneIdx];
+          if (!scene || !scene.narration) return;
+
+          if (fromUserGesture) {
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+          }
+
+          selectFemaleVoice();
+
+          // Never call speechSynthesis.cancel() unless speaking || pending
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (e) {}
+
+          const utter = new SpeechSynthesisUtterance(scene.narration);
+          utter.lang = 'en-US';
+          if (selectedVoice) {
+            utter.voice = selectedVoice;
+          }
+          utter.rate = 1.0;
+          utter.pitch = 1.05;
+          utter.volume = 1.0;
+
+          activeSceneIdx = sceneIdx;
+          boundaryWordIdx = -1;
+          boundaryUpdatedAt = performance.now();
+
+          utter.onstart = function () {
+            isSpeaking = true;
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+            updateCuePill();
+          };
+
+          utter.onboundary = function (event) {
+            if (!event) return;
+            if (event.name === 'word' || typeof event.charIndex === 'number') {
+              const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+              const slice = scene.narration.slice(0, charIdx + 1);
+              const tokens = slice.trim().split(/\s+/).filter(Boolean);
+              boundaryWordIdx = Math.max(0, tokens.length - 1);
+              activeSceneIdx = sceneIdx;
+              boundaryUpdatedAt = performance.now();
+            }
+          };
+
+          utter.onend = function () {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+          };
+
+          utter.onerror = function (err) {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+            if (err && (err.error === 'not-allowed' || err.error === 'audio-busy')) {
+              if (!speechUnlocked) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }
+          };
+
+          window.__activeUtterances.push(utter);
+
+          try {
+            window.speechSynthesis.speak(utter);
+            setTimeout(function () {
+              if (!speechUnlocked && !window.speechSynthesis.speaking && !isSpeaking) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }, 380);
+          } catch (e) {
+            blockedNeedsGesture = true;
+            updateCuePill();
+          }
+        }
+
+        function getSyncedWordIndex(scene, sceneIdx, localT, totalWords) {
+          if (totalWords <= 0) return 0;
+          const sceneDur = Math.max(0.1, scene.end - scene.start);
+          const norm = Math.max(0, Math.min(0.999, localT / (sceneDur * 0.85)));
+          const clockWord = Math.min(totalWords - 1, Math.floor(norm * totalWords));
+
+          if (
+            activeSceneIdx === sceneIdx &&
+            boundaryWordIdx >= 0 &&
+            performance.now() - boundaryUpdatedAt < 2400
+          ) {
+            const clamped = Math.min(totalWords - 1, boundaryWordIdx);
+            return Math.max(
+              clamped,
+              Math.min(totalWords - 1, Math.round((clamped + clockWord) * 0.5))
+            );
+          }
+          return clockWord;
+        }
+
+        // 10-second pause()/resume() keep-alive interval while speaking && !paused
+        setInterval(function () {
+          if (!('speechSynthesis' in window)) return;
+          if (
+            isPlaying &&
+            !window.speechSynthesis.paused &&
+            (window.speechSynthesis.speaking || isSpeaking)
+          ) {
+            try {
+              window.speechSynthesis.pause();
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+        }, 10000);
+
+        if ('speechSynthesis' in window) {
+          selectFemaleVoice();
+          window.speechSynthesis.addEventListener('voiceschanged', function () {
+            selectFemaleVoice();
+            if (isPlaying && currentSceneIndex >= 0 && lastSpokenSceneIndex !== currentSceneIndex) {
+              lastSpokenSceneIndex = currentSceneIndex;
+              speakScene(currentSceneIndex, false);
+            }
+          });
+        }
+
+        return {
+          speakScene: speakScene,
+          getSyncedWordIndex: getSyncedWordIndex,
+          updateCuePill: updateCuePill,
+          isUnlocked: function () {
+            return speechUnlocked;
+          }
+        };
+      })();
+
+      // =========================================================================
+      // 2. SYNCHRONOUS USER GESTURE UNLOCK & PLAY/PAUSE INTERACTION
+      // =========================================================================
+
+      let lastGestureTimestamp = 0;
+
+      function handleUserGesture(event) {
+        const now = performance.now();
+        if (now - lastGestureTimestamp < 220) return;
+        lastGestureTimestamp = now;
+
+        const wasUnlocked = FemaleVoiceNarrator.isUnlocked();
+
+        if (!isPlaying) {
+          isPlaying = true;
+          lastRafTimestamp = performance.now();
+          if ('speechSynthesis' in window && window.speechSynthesis.paused) {
+            try {
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else if (!wasUnlocked || lastSpokenSceneIndex !== currentSceneIndex) {
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else {
+          isPlaying = false;
+          if ('speechSynthesis' in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+            try {
+              window.speechSynthesis.pause();
+            } catch (e) {}
+          }
+        }
+
+        FemaleVoiceNarrator.updateCuePill();
+      }
+
+      window.addEventListener('pointerdown', handleUserGesture);
+      window.addEventListener('touchstart', handleUserGesture, { passive: true });
+      window.addEventListener('click', handleUserGesture);
+      window.addEventListener('keydown', function (e) {
+        if (e.code === 'Space' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleUserGesture(e);
+        }
+      });
+
+      // =========================================================================
+      // 3. HIGH-DPI RESPONSIVE CANVAS & NEWSPRINT / HALFTONE TEXTURE GENERATORS
+      // =========================================================================
+
+      function resizeCanvas() {
+        const rect = reelFrame.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const targetW = Math.max(1, Math.round(rect.width * dpr));
+        const targetH = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Offscreen subtle warm newsprint paper fiber tile
+      const paperPattern = (function () {
+        const tile = document.createElement('canvas');
+        tile.width = 160;
+        tile.height = 160;
+        const pctx = tile.getContext('2d');
+        pctx.fillStyle = PALETTE.cream;
+        pctx.fillRect(0, 0, 160, 160);
+
+        // Deterministic organic newsprint speckles & micro-fibers
+        let seed = 1337;
+        function rand() {
+          seed = (seed * 16807) % 2147483647;
+          return (seed - 1) / 2147483646;
+        }
+
+        for (let i = 0; i < 420; i++) {
+          const x = rand() * 160;
+          const y = rand() * 160;
+          const alpha = 0.025 + rand() * 0.035;
+          pctx.fillStyle = rand() > 0.5
+            ? `rgba(28, 25, 23, ${alpha})`
+            : `rgba(180, 155, 115, ${alpha})`;
+          pctx.fillRect(x, y, 1.5, 1.5);
+        }
+        return ctx.createPattern(tile, 'repeat');
+      })();
+
+      // Offscreen halftone Ben-Day screenprint dot patterns
+      function createHalftonePattern(dotColor, spacing, radius) {
+        const tile = document.createElement('canvas');
+        tile.width = spacing * 2;
+        tile.height = spacing * 2;
+        const hctx = tile.getContext('2d');
+        hctx.fillStyle = dotColor;
+
+        // Offset polka-dot halftone matrix
+        hctx.beginPath();
+        hctx.arc(spacing * 0.5, spacing * 0.5, radius, 0, Math.PI * 2);
+        hctx.arc(spacing * 1.5, spacing * 1.5, radius, 0, Math.PI * 2);
+        hctx.fill();
+        return ctx.createPattern(tile, 'repeat');
+      }
+
+      const halftoneNavy = createHalftonePattern('rgba(16, 42, 67, 0.24)', 11, 2.3);
+      const halftoneCrimson = createHalftonePattern('rgba(227, 18, 11, 0.26)', 10, 2.2);
+      const halftoneInk = createHalftonePattern('rgba(28, 25, 23, 0.20)', 10, 2.0);
+      const halftoneGold = createHalftonePattern('rgba(217, 155, 38, 0.30)', 11, 2.4);
+
+      function easeOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      // Crosshatch ink shading helper inside any clipped polygon
+      function drawCrosshatch(ctx, x, y, w, h, step, angleRad, color) {
+        ctx.save();
+        ctx.strokeStyle = color || 'rgba(28, 25, 23, 0.24)';
+        ctx.lineWidth = 1.5;
+        const cx = x + w * 0.5;
+        const cy = y + h * 0.5;
+        const diag = Math.hypot(w, h) * 0.65;
+        ctx.translate(cx, cy);
+        ctx.rotate(angleRad);
+        ctx.beginPath();
+        for (let d = -diag; d <= diag; d += step) {
+          ctx.moveTo(d, -diag);
+          ctx.lineTo(d, diag);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 4. ISOMETRIC 3D EDITORIAL BLOCK & MONOLITH ENGINE
+      // =========================================================================
+
+      function isoProject(ix, iy, iz, originX, originY) {
+        // Classic 30-degree editorial isometric projection
+        const cos30 = 0.8660254;
+        const sin30 = 0.5;
+        return {
+          x: originX + (ix - iz) * cos30,
+          y: originY + (ix + iz) * sin30 - iy
+        };
+      }
+
+      function drawIsoBox(ctx, originX, originY, ix, iy, iz, w, h, d, colors, withHalftone) {
+        const p000 = isoProject(ix, iy, iz, originX, originY);
+        const p100 = isoProject(ix + w, iy, iz, originX, originY);
+        const p101 = isoProject(ix + w, iy, iz + d, originX, originY);
+        const p001 = isoProject(ix, iy, iz + d, originX, originY);
+
+        const p010 = isoProject(ix, iy + h, iz, originX, originY);
+        const p110 = isoProject(ix + w, iy + h, iz, originX, originY);
+        const p111 = isoProject(ix + w, iy + h, iz + d, originX, originY);
+        const p011 = isoProject(ix, iy + h, iz + d, originX, originY);
+
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        // Left-front face (iz + d)
+        ctx.beginPath();
+        ctx.moveTo(p001.x, p001.y);
+        ctx.lineTo(p101.x, p101.y);
+        ctx.lineTo(p111.x, p111.y);
+        ctx.lineTo(p011.x, p011.y);
+        ctx.closePath();
+        ctx.fillStyle = colors.left;
+        ctx.fill();
+        if (withHalftone && halftoneInk) {
+          ctx.fillStyle = halftoneInk;
+          ctx.fill();
+        }
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.stroke();
+
+        // Right-front face (ix + w)
+        ctx.beginPath();
+        ctx.moveTo(p100.x, p100.y);
+        ctx.lineTo(p101.x, p101.y);
+        ctx.lineTo(p111.x, p111.y);
+        ctx.lineTo(p110.x, p110.y);
+        ctx.closePath();
+        ctx.fillStyle = colors.right;
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.stroke();
+
+        // Top face (iy + h)
+        ctx.beginPath();
+        ctx.moveTo(p010.x, p010.y);
+        ctx.lineTo(p110.x, p110.y);
+        ctx.lineTo(p111.x, p111.y);
+        ctx.lineTo(p011.x, p011.y);
+        ctx.closePath();
+        ctx.fillStyle = colors.top;
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.stroke();
+
+        ctx.restore();
+        return { topCenter: isoProject(ix + w * 0.5, iy + h, iz + d * 0.5, originX, originY) };
+      }
+
+      // =========================================================================
+      // 5. SCENE 01 (00:00–00:08): THE SOVEREIGN TIGHTROPE
+      // =========================================================================
+
+      function renderScene01(ctx, localT, sceneDur) {
+        const enter = easeOutCubic(Math.min(1, localT / 1.1));
+        const swingAngle = Math.sin(localT * 1.45) * 0.34;
+        const columnTilt = Math.sin(localT * 1.45 + 0.35) * 0.085;
+
+        ctx.save();
+
+        // Editorial circular sun-plate backdrop behind illustration (centered y: 980px)
+        const plateR = 365 * enter;
+        ctx.beginPath();
+        ctx.arc(540, 995, plateR, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.creamDark;
+        ctx.fill();
+        ctx.fillStyle = halftoneGold;
+        ctx.fill();
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.stroke();
+
+        // Ground shadow baseline (y: 1525px)
+        ctx.fillStyle = halftoneNavy;
+        ctx.beginPath();
+        ctx.ellipse(540, 1528, 355, 28, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Left & Right 3D Geometric Monoliths anchoring the tightrope (x: 135..945px)
+        drawIsoBox(ctx, 215, 1465, -45, 0, -45, 95, 430 * enter, 95, {
+          top: PALETTE.gold,
+          left: PALETTE.navy,
+          right: PALETTE.teal
+        }, true);
+
+        drawIsoBox(ctx, 865, 1465, -45, 0, -45, 95, 430 * enter, 95, {
+          top: PALETTE.gold,
+          left: PALETTE.navy,
+          right: PALETTE.teal
+        }, true);
+
+        // Anchor finials atop monoliths
+        const leftAnchor = { x: 215, y: 1465 - 430 * enter - 24 };
+        const rightAnchor = { x: 865, y: 1465 - 430 * enter - 24 };
+
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 3;
+        [leftAnchor, rightAnchor].forEach(function (pt) {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+
+        // Taut Crimson Interest-Rate Tightrope with dynamic load deflection
+        const ropeMidX = 540;
+        const ropeSag = 38 + Math.abs(Math.sin(localT * 1.45)) * 12;
+        const ropeMidY = (leftAnchor.y + rightAnchor.y) * 0.5 + ropeSag;
+
+        ctx.save();
+        ctx.strokeStyle = PALETTE.crimson;
+        ctx.lineWidth = 7.5;
+        ctx.beginPath();
+        ctx.moveTo(leftAnchor.x, leftAnchor.y);
+        ctx.quadraticCurveTo(ropeMidX, ropeMidY + 34, rightAnchor.x, rightAnchor.y);
+        ctx.stroke();
+
+        // Crisp ink outline along tightrope
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(leftAnchor.x, leftAnchor.y - 4);
+        ctx.quadraticCurveTo(ropeMidX, ropeMidY + 30, rightAnchor.x, rightAnchor.y - 4);
+        ctx.stroke();
+        ctx.restore();
+
+        // Balanced Classical Marble Treasury Column + Swinging Pendulum Counterweight
+        const contactY = ropeMidY + 17;
+        ctx.save();
+        ctx.translate(ropeMidX, contactY);
+
+        // 1. Pendulum arm hanging below the tightrope
+        ctx.save();
+        ctx.rotate(swingAngle);
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, 295);
+        ctx.stroke();
+
+        // Ornate Gold-and-Navy Pendulum Counterweight Bob
+        const bobY = 295;
+        ctx.beginPath();
+        ctx.arc(0, bobY, 54, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.navy;
+        ctx.fill();
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, bobY, 34, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.gold;
+        ctx.fill();
+        ctx.stroke();
+
+        // "% RATE" editorial stamp inside bob
+        ctx.font = '800 22px "Newsreader", Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = PALETTE.ink;
+        ctx.fillText('5.25%', 0, bobY);
+        ctx.restore();
+
+        // 2. Classical Marble Treasury Column balancing above the tightrope
+        ctx.save();
+        ctx.rotate(columnTilt);
+
+        // Column plinth base
+        ctx.fillStyle = PALETTE.cream;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 3.5;
+        roundRectPath(ctx, -68, -28, 136, 28, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // Fluted marble shaft
+        const shaftW = 92;
+        const shaftH = 235;
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fillRect(-shaftW * 0.5, -28 - shaftH, shaftW, shaftH);
+
+        // Halftone shadow on right half of column
+        ctx.fillStyle = halftoneNavy;
+        ctx.fillRect(0, -28 - shaftH, shaftW * 0.5, shaftH);
+
+        ctx.strokeRect(-shaftW * 0.5, -28 - shaftH, shaftW, shaftH);
+
+        // Classical vertical flutes
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 2.2;
+        for (let fx = -30; fx <= 30; fx += 15) {
+          ctx.beginPath();
+          ctx.moveTo(fx, -38);
+          ctx.lineTo(fx, -18 - shaftH);
+          ctx.stroke();
+        }
+
+        // Ionic / Doric capital & classical triangular pediment (Treasury facade)
+        const capY = -28 - shaftH;
+        ctx.fillStyle = PALETTE.gold;
+        roundRectPath(ctx, -76, capY - 26, 152, 26, 4);
+        ctx.fill();
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+
+        // Pediment triangle
+        ctx.beginPath();
+        ctx.moveTo(-92, capY - 26);
+        ctx.lineTo(0, capY - 88);
+        ctx.lineTo(92, capY - 26);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner tympanum detail
+        ctx.beginPath();
+        ctx.moveTo(-62, capY - 34);
+        ctx.lineTo(0, capY - 72);
+        ctx.lineTo(62, capY - 34);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fill();
+        ctx.stroke();
+
+        // Balancing pole held across column with crimson & navy weights
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(-250, -145);
+        ctx.lineTo(250, -145);
+        ctx.stroke();
+
+        // Left weight: "REVENUE"
+        ctx.fillStyle = PALETTE.teal;
+        ctx.beginPath();
+        ctx.arc(-250, -145, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Right weight: "DEFICIT"
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.beginPath();
+        ctx.arc(250, -145, 28, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+        ctx.restore();
+
+        // Bottom Editorial Caption Strip inside stage (y: 1565..1620px)
+        ctx.font = '700 22px "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = PALETTE.navy;
+        ctx.fillText('FIG. 1 — SOVEREIGN BORROWING COSTS VS. FISCAL EQUILIBRIUM', 540, 1588);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. SCENE 02 (00:08–00:16): THE INFLATION HOURGLASS & YIELD STAIRCASE
+      // =========================================================================
+
+      function renderScene02(ctx, localT, sceneDur) {
+        const enter = easeOutCubic(Math.min(1, localT / 1.0));
+        const sandProgress = Math.min(1, localT / sceneDur);
+
+        ctx.save();
+
+        // 1. Expanding 3D Yield Curve Staircase on the right-bottom (x: 470..940px, y: 1120..1540px)
+        const steps = 5;
+        const stepColors = [
+          { top: PALETTE.gold, left: PALETTE.teal, right: PALETTE.navy },
+          { top: PALETTE.gold, left: PALETTE.teal, right: PALETTE.navy },
+          { top: PALETTE.crimson, left: PALETTE.navy, right: '#7a120e' },
+          { top: PALETTE.crimson, left: PALETTE.navy, right: '#7a120e' },
+          { top: PALETTE.crimson, left: PALETTE.navy, right: '#7a120e' }
+        ];
+
+        for (let s = 0; s < steps; s++) {
+          const stepDelay = s * 0.14;
+          const growth = easeOutCubic(Math.min(1, Math.max(0, (localT - stepDelay) / 1.1)));
+          const barH = (75 + s * 56) * growth;
+          const bx = 490 + s * 78;
+          const by = 1495;
+
+          drawIsoBox(
+            ctx,
+            bx,
+            by,
+            0,
+            0,
+            0,
+            62,
+            barH,
+            68,
+            stepColors[s],
+            s >= 2
+          );
+        }
+
+        // Miniature Classical Central Bank Dome lifted atop the highest yield step
+        const topStepGrowth = easeOutCubic(Math.min(1, Math.max(0, (localT - 0.56) / 1.1)));
+        const topStepH = (75 + 4 * 56) * topStepGrowth;
+        const domeBaseX = 490 + 4 * 78 + 18;
+        const domeBaseY = 1495 - topStepH - 18;
+
+        ctx.save();
+        ctx.translate(domeBaseX, domeBaseY);
+        // Rotunda base
+        ctx.fillStyle = PALETTE.cream;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 3;
+        ctx.fillRect(-42, -36, 84, 36);
+        ctx.strokeRect(-42, -36, 84, 36);
+        // Dome cupola
+        ctx.beginPath();
+        ctx.arc(0, -36, 38, Math.PI, 0);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.gold;
+        ctx.fill();
+        ctx.stroke();
+        // Spire
+        ctx.beginPath();
+        ctx.moveTo(0, -74);
+        ctx.lineTo(0, -96);
+        ctx.stroke();
+        ctx.restore();
+
+        // 2. Giant Architectural Brass-and-Ink Hourglass on the left (cx: 325px, cy: 990px)
+        const hx = 325;
+        const hy = 985;
+        const glassW = 155 * enter;
+        const glassH = 270 * enter;
+
+        // Upper & Lower Glass Bulbs
+        ctx.save();
+        ctx.translate(hx, hy);
+
+        // Upper bulb silhouette
+        ctx.beginPath();
+        ctx.moveTo(-glassW, -glassH);
+        ctx.lineTo(glassW, -glassH);
+        ctx.bezierCurveTo(glassW, -glassH * 0.35, 18, -28, 14, 0);
+        ctx.lineTo(-14, 0);
+        ctx.bezierCurveTo(-18, -28, -glassW, -glassH * 0.35, -glassW, -glassH);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fill();
+
+        // Remaining upper crimson inflation sand
+        ctx.save();
+        ctx.clip();
+        const upperSandLevel = -glassH * (1 - sandProgress * 0.82);
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.fillRect(-glassW, upperSandLevel, glassW * 2, glassH);
+        ctx.fillStyle = halftoneCrimson;
+        ctx.fillRect(-glassW, upperSandLevel, glassW * 2, glassH);
+        ctx.restore();
+
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.stroke();
+
+        // Lower bulb silhouette
+        ctx.beginPath();
+        ctx.moveTo(-14, 0);
+        ctx.lineTo(14, 0);
+        ctx.bezierCurveTo(18, 28, glassW, glassH * 0.35, glassW, glassH);
+        ctx.lineTo(-glassW, glassH);
+        ctx.bezierCurveTo(-glassW, glassH * 0.35, -18, 28, -14, 0);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fill();
+
+        // Accumulated lower crimson sand mound
+        ctx.save();
+        ctx.clip();
+        const moundH = glassH * (0.22 + sandProgress * 0.62);
+        ctx.beginPath();
+        ctx.moveTo(-glassW, glassH);
+        ctx.quadraticCurveTo(0, glassH - moundH * 1.45, glassW, glassH);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.fill();
+        ctx.fillStyle = halftoneInk;
+        ctx.fill();
+        ctx.restore();
+
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.stroke();
+
+        // Falling stream of crimson inflation coins through the neck
+        ctx.strokeStyle = PALETTE.crimson;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, glassH - 12);
+        ctx.stroke();
+
+        for (let c = 0; c < 5; c++) {
+          const dropPhase = (localT * 1.8 + c * 0.2) % 1;
+          const cyCoin = 16 + dropPhase * (glassH - 42);
+          ctx.beginPath();
+          ctx.arc(Math.sin(c * 2.1) * 5, cyCoin, 9, 0, Math.PI * 2);
+          ctx.fillStyle = PALETTE.gold;
+          ctx.fill();
+          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.stroke();
+        }
+
+        // Architectural Brass & Navy Hourglass Pillars + Caps
+        [-glassW - 14, glassW + 2].forEach(function (px) {
+          ctx.fillStyle = PALETTE.navy;
+          ctx.fillRect(px, -glassH - 18, 12, (glassH + 18) * 2);
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 3;
+          ctx.strokeRect(px, -glassH - 18, 12, (glassH + 18) * 2);
+        });
+
+        [-glassH - 36, glassH].forEach(function (capY) {
+          ctx.fillStyle = PALETTE.gold;
+          roundRectPath(ctx, -glassW - 26, capY, (glassW + 26) * 2, 36, 6);
+          ctx.fill();
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.stroke();
+        });
+
+        ctx.restore();
+
+        // Dashed editorial connector arrow from hourglass base to rising yield staircase
+        ctx.save();
+        ctx.strokeStyle = PALETTE.navy;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.moveTo(325, 1315);
+        ctx.lineTo(325, 1465);
+        ctx.lineTo(465, 1465);
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.font = '700 22px "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = PALETTE.navy;
+        ctx.fillText('FIG. 2 — INFLATION COMPOUNDING INTO SOVEREIGN YIELDS', 540, 1588);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. SCENE 03 (00:16–00:24): THE BOND MARKET SEESAW
+      // =========================================================================
+
+      function renderScene03(ctx, localT, sceneDur) {
+        const enter = easeOutCubic(Math.min(1, localT / 1.0));
+        // Balance tilts progressively toward rising crimson rate hikes on the right
+        const tilt = (-0.12 + easeInOutCubic(Math.min(1, localT / 4.2)) * 0.28) +
+          Math.sin(localT * 2.1) * 0.025;
+
+        const fulcrumX = 540;
+        const fulcrumY = 1165;
+
+        ctx.save();
+
+        // Editorial backdrop arch behind balance scale
+        ctx.beginPath();
+        ctx.arc(fulcrumX, fulcrumY - 60, 340 * enter, Math.PI, 0);
+        ctx.lineTo(fulcrumX + 340 * enter, 1495);
+        ctx.lineTo(fulcrumX - 340 * enter, 1495);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.creamDark;
+        ctx.fill();
+        ctx.fillStyle = halftoneNavy;
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.stroke();
+
+        // Central Fulcrum Pedestal & Dial Gauge
+        ctx.beginPath();
+        ctx.moveTo(fulcrumX - 88, 1495);
+        ctx.lineTo(fulcrumX - 24, fulcrumY);
+        ctx.lineTo(fulcrumX + 24, fulcrumY);
+        ctx.lineTo(fulcrumX + 88, 1495);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.navy;
+        ctx.fill();
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.stroke();
+
+        // Crosshatch shading on right half of fulcrum pedestal
+        ctx.save();
+        ctx.clip();
+        drawCrosshatch(ctx, fulcrumX, fulcrumY, 95, 330, 10, 0.45, 'rgba(245, 240, 230, 0.28)');
+        ctx.restore();
+
+        // Precision Gauge Dial above pivot
+        ctx.beginPath();
+        ctx.arc(fulcrumX, fulcrumY - 125, 68, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fill();
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.stroke();
+
+        // Gauge tick marks
+        for (let a = -2.2; a <= -0.9; a += 0.32) {
+          ctx.beginPath();
+          ctx.moveTo(fulcrumX + Math.cos(a) * 44, fulcrumY - 125 + Math.sin(a) * 44);
+          ctx.lineTo(fulcrumX + Math.cos(a) * 58, fulcrumY - 125 + Math.sin(a) * 58);
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+
+        // Gauge needle synced with seesaw tilt
+        const needleAngle = -Math.PI * 0.5 + tilt * 2.4;
+        ctx.strokeStyle = PALETTE.crimson;
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(fulcrumX, fulcrumY - 125);
+        ctx.lineTo(
+          fulcrumX + Math.cos(needleAngle) * 50,
+          fulcrumY - 125 + Math.sin(needleAngle) * 50
+        );
+        ctx.stroke();
+
+        // Seesaw Balance Beam rotating around (fulcrumX, fulcrumY)
+        const armHalf = 275 * enter;
+        const leftEnd = {
+          x: fulcrumX - Math.cos(tilt) * armHalf,
+          y: fulcrumY - Math.sin(tilt) * armHalf
+        };
+        const rightEnd = {
+          x: fulcrumX + Math.cos(tilt) * armHalf,
+          y: fulcrumY + Math.sin(tilt) * armHalf
+        };
+
+        ctx.save();
+        ctx.translate(fulcrumX, fulcrumY);
+        ctx.rotate(tilt);
+
+        // Main brass & ink beam
+        ctx.fillStyle = PALETTE.gold;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 3.5;
+        roundRectPath(ctx, -armHalf - 16, -12, (armHalf + 16) * 2, 24, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        // Center pivot boss
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Left Pan: Stacked Treasury Bond Ledgers (stay upright via gravity)
+        drawBalancePan(ctx, leftEnd.x, leftEnd.y);
+        const panLeftBaseY = leftEnd.y + 92;
+        const ledgerColors = [PALETTE.teal, PALETTE.navy, PALETTE.teal, PALETTE.gold];
+        for (let b = 0; b < 4; b++) {
+          const ly = panLeftBaseY - (b + 1) * 38;
+          ctx.fillStyle = ledgerColors[b];
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 3;
+          roundRectPath(ctx, leftEnd.x - 84, ly, 168, 36, 5);
+          ctx.fill();
+          ctx.stroke();
+
+          // Cream page spine stripe
+          ctx.fillStyle = PALETTE.cream;
+          ctx.fillRect(leftEnd.x - 70, ly + 8, 140, 8);
+        }
+        ctx.font = '800 20px "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = PALETTE.navy;
+        ctx.fillText('TREASURY BONDS', leftEnd.x, panLeftBaseY - 172);
+
+        // Right Pan: Rising Tower of Crimson Rate Hikes
+        drawBalancePan(ctx, rightEnd.x, rightEnd.y);
+        const panRightBaseY = rightEnd.y + 92;
+        const blockCount = 5;
+        for (let r = 0; r < blockCount; r++) {
+          const blockReveal = easeOutCubic(Math.min(1, Math.max(0, (localT - r * 0.45) / 0.8)));
+          if (blockReveal <= 0.01) continue;
+          const by = panRightBaseY - (r + 1) * 44;
+          const bw = 148 - r * 8;
+          ctx.save();
+          ctx.globalAlpha = blockReveal;
+          ctx.fillStyle = r % 2 === 0 ? PALETTE.crimson : '#b80f0a';
+          ctx.strokeStyle = PALETTE.ink;
+          ctx.lineWidth = 3;
+          roundRectPath(ctx, rightEnd.x - bw * 0.5, by, bw, 42, 4);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = halftoneInk;
+          ctx.fill();
+
+          ctx.font = '800 18px "Inter", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = PALETTE.cream;
+          ctx.fillText('+25 BPS', rightEnd.x, by + 21);
+          ctx.restore();
+        }
+
+        ctx.font = '700 22px "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = PALETTE.navy;
+        ctx.fillText('FIG. 3 — POLICY TIGHTENING VS. FISCAL INVESTMENT SPACE', 540, 1588);
+
+        ctx.restore();
+      }
+
+      function drawBalancePan(ctx, attachX, attachY) {
+        const drop = 92;
+        ctx.save();
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(attachX, attachY);
+        ctx.lineTo(attachX - 88, attachY + drop);
+        ctx.moveTo(attachX, attachY);
+        ctx.lineTo(attachX + 88, attachY + drop);
+        ctx.stroke();
+
+        ctx.fillStyle = PALETTE.navy;
+        roundRectPath(ctx, attachX - 96, attachY + drop, 192, 16, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. SCENE 04 (00:24–00:32): THE COMPOUNDING ANCHOR & PRODUCTIVITY SUN
+      // =========================================================================
+
+      function renderScene04(ctx, localT, sceneDur) {
+        const enter = easeOutCubic(Math.min(1, localT / 1.1));
+        const sunRise = easeInOutCubic(Math.min(1, localT / 4.5));
+
+        ctx.save();
+
+        // 1. Rising Mustard-Gold Sun Compass of Productivity Growth (upper-right sky)
+        const sunX = 745;
+        const sunY = 745 - sunRise * 65;
+        const sunR = 128 * enter;
+
+        // Rotating editorial sunbeams
+        ctx.save();
+        ctx.translate(sunX, sunY);
+        ctx.rotate(localT * 0.25);
+        for (let ray = 0; ray < 12; ray++) {
+          const ang = (ray * Math.PI * 2) / 12;
+          ctx.strokeStyle = ray % 2 === 0 ? PALETTE.gold : PALETTE.crimson;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ang) * (sunR + 14), Math.sin(ang) * (sunR + 14));
+          ctx.lineTo(Math.cos(ang) * (sunR + 46), Math.sin(ang) * (sunR + 46));
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.gold;
+        ctx.fill();
+        ctx.fillStyle = halftoneCrimson;
+        ctx.fill();
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.stroke();
+
+        // Compass rose star inside sun
+        ctx.save();
+        ctx.translate(sunX, sunY);
+        ctx.fillStyle = PALETTE.cream;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(0, -64);
+        ctx.lineTo(16, -16);
+        ctx.lineTo(64, 0);
+        ctx.lineTo(16, 16);
+        ctx.lineTo(0, 64);
+        ctx.lineTo(-16, 16);
+        ctx.lineTo(-64, 0);
+        ctx.lineTo(-16, -16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // 2. Stylized Paper-Money Origami Ship riding Teal Ocean Waves
+        const shipX = 520 + Math.sin(localT * 1.1) * 18 + sunRise * 32;
+        const shipY = 955 + Math.cos(localT * 2.2) * 10 - sunRise * 16;
+        const shipRock = Math.sin(localT * 1.9) * 0.055;
+
+        ctx.save();
+        ctx.translate(shipX, shipY);
+        ctx.rotate(shipRock);
+
+        // Main origami sail (left & right facets)
+        ctx.beginPath();
+        ctx.moveTo(0, -165);
+        ctx.lineTo(-118, 12);
+        ctx.lineTo(0, 12);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fill();
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, -165);
+        ctx.lineTo(118, 12);
+        ctx.lineTo(0, 12);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.creamDark;
+        ctx.fill();
+        ctx.fillStyle = halftoneNavy;
+        ctx.fill();
+        ctx.stroke();
+
+        // Crimson editorial pennant atop mast
+        ctx.beginPath();
+        ctx.moveTo(0, -165);
+        ctx.lineTo(58, -148);
+        ctx.lineTo(0, -132);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.fill();
+        ctx.stroke();
+
+        // Origami hull with currency emblem
+        ctx.beginPath();
+        ctx.moveTo(-175, 12);
+        ctx.lineTo(175, 12);
+        ctx.lineTo(118, 84);
+        ctx.lineTo(-118, 84);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.navy;
+        ctx.fill();
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.stroke();
+
+        // Gold currency seal on hull
+        ctx.beginPath();
+        ctx.arc(0, 48, 22, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.gold;
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '800 22px "Newsreader", Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = PALETTE.ink;
+        ctx.fillText('$', 0, 49);
+
+        ctx.restore();
+
+        // 3. Layered Teal & Navy Ocean Waves (y: 1020..1535px, x: 135..945px)
+        const waveLeft = 140;
+        const waveRight = 940;
+        const waveBottom = 1525;
+
+        // Upper sea layer (Slate Teal)
+        ctx.beginPath();
+        ctx.moveTo(waveLeft, waveBottom);
+        ctx.lineTo(waveLeft, 1035);
+        for (let wx = waveLeft; wx <= waveRight; wx += 20) {
+          const wy = 1035 + Math.sin((wx * 0.018) + localT * 2.4) * 14;
+          ctx.lineTo(wx, wy);
+        }
+        ctx.lineTo(waveRight, waveBottom);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.teal;
+        ctx.fill();
+        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.stroke();
+
+        // Deep underwater cross-section (Prussian Navy + Halftone)
+        ctx.beginPath();
+        ctx.moveTo(waveLeft, waveBottom);
+        ctx.lineTo(waveLeft, 1135);
+        for (let wx = waveLeft; wx <= waveRight; wx += 20) {
+          const wy = 1135 + Math.cos((wx * 0.015) - localT * 1.9) * 12;
+          ctx.lineTo(wx, wy);
+        }
+        ctx.lineTo(waveRight, waveBottom);
+        ctx.closePath();
+        ctx.fillStyle = PALETTE.navy;
+        ctx.fill();
+        ctx.fillStyle = halftoneInk;
+        ctx.fill();
+        ctx.stroke();
+
+        // 4. Ornate Ink-and-Gold Debt Anchor tethered to ship, rising as productivity grows
+        const anchorX = 435;
+        const anchorY = 1355 - sunRise * 62;
+
+        // Tether chain linking ship bow to anchor ring
+        ctx.save();
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 5;
+        ctx.setLineDash([12, 7]);
+        ctx.beginPath();
+        ctx.moveTo(shipX - 85, shipY + 75);
+        ctx.quadraticCurveTo(375, 1165, anchorX, anchorY - 82);
+        ctx.stroke();
+        ctx.restore();
+
+        // Anchor body
+        ctx.save();
+        ctx.translate(anchorX, anchorY);
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 14;
+        ctx.lineCap = 'round';
+
+        // Vertical shank
+        ctx.beginPath();
+        ctx.moveTo(0, -72);
+        ctx.lineTo(0, 74);
+        ctx.stroke();
+
+        // Crossbar
+        ctx.beginPath();
+        ctx.moveTo(-48, -38);
+        ctx.lineTo(48, -38);
+        ctx.stroke();
+
+        // Curved flukes
+        ctx.beginPath();
+        ctx.arc(0, 18, 68, 0.22 * Math.PI, 0.78 * Math.PI);
+        ctx.stroke();
+
+        // Gold inner highlight along anchor
+        ctx.strokeStyle = PALETTE.gold;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(0, -72);
+        ctx.lineTo(0, 74);
+        ctx.moveTo(-48, -38);
+        ctx.lineTo(48, -38);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(0, 18, 68, 0.22 * Math.PI, 0.78 * Math.PI);
+        ctx.stroke();
+
+        // Anchor ring
+        ctx.beginPath();
+        ctx.arc(0, -84, 15, 0, Math.PI * 2);
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.stroke();
+
+        // "DEBT" editorial tag attached to anchor
+        ctx.fillStyle = PALETTE.crimson;
+        roundRectPath(ctx, 36, 12, 112, 36, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '800 18px "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = PALETTE.cream;
+        ctx.fillText('DEBT LOAD', 92, 30);
+
+        ctx.restore();
+
+        ctx.font = '700 22px "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = PALETTE.navy;
+        ctx.fillText('FIG. 4 — PRODUCTIVITY GROWTH LIFTING THE DEBT ANCHOR', 540, 1588);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. TOP TOPIC HEADER, SCENE INDICATOR & 2-LINE MAX KARAOKE CAPTIONS
+      // =========================================================================
+
+      function wrapWordsToMaxLines(ctx, wordItems, maxWidth, maxLines) {
+        const lines = [];
+        let current = [];
+
+        for (let i = 0; i < wordItems.length; i++) {
+          const item = wordItems[i];
+          const test = current.concat(item);
+          const str = test.map(function (w) { return w.text; }).join(' ');
+          if (ctx.measureText(str).width <= maxWidth || current.length === 0) {
+            current.push(item);
+          } else {
+            lines.push(current);
+            current = [item];
+            if (lines.length === maxLines) break;
+          }
+        }
+
+        if (lines.length < maxLines && current.length > 0) {
+          lines.push(current);
+        } else if (lines.length === maxLines && current.length > 0) {
+          const last = lines[maxLines - 1];
+          for (let j = 0; j < current.length; j++) {
+            last.push(current[j]);
+          }
+        }
+
+        return lines;
+      }
+
+      function renderEditorialHeaderAndKaraoke(ctx, scene, sceneIndex, localT) {
+        const leftX = 96;
+        const maxW = 984 - 96; // 888px
+
+        ctx.save();
+
+        // Economist signature crimson masthead accent bar on left of topic header
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.fillRect(leftX, 55, 10, 38);
+
+        // 1. Topic header at y: 52..98px, x: 96..984px
+        ctx.font = '800 26px "Inter", sans-serif';
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = PALETTE.ink;
+        ctx.fillText('SOVEREIGN DEBT & RATES', leftX + 24, 58, maxW - 24);
+
+        // 2. Simple next-line scene indicator at y: 106..146px, x: 96..984px
+        ctx.font = '700 30px "Newsreader", Georgia, serif';
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.fillText(scene.label, leftX, 108, maxW);
+
+        // Editorial double-rule divider inside vertical gap (y: 146..215px)
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(leftX, 164);
+        ctx.lineTo(leftX + maxW, 164);
+        ctx.stroke();
+
+        ctx.strokeStyle = PALETTE.crimson;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(leftX, 171);
+        ctx.lineTo(leftX + maxW, 171);
+        ctx.stroke();
+
+        // 3. Top-zone big-font kinetic karaoke captions at y: 215..415px, x: 96..984px (maxLines = 2)
+        const rawWords = scene.narration.split(/\s+/).filter(Boolean);
+        const wordItems = rawWords.map(function (txt, idx) {
+          return { text: txt, index: idx };
+        });
+
+        let fontSize = 50;
+        ctx.font = `700 ${fontSize}px "Newsreader", Georgia, serif`;
+        let lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+
+        const lastStr = lines[lines.length - 1].map(function (w) { return w.text; }).join(' ');
+        if (ctx.measureText(lastStr).width > maxW) {
+          fontSize = 44;
+          ctx.font = `700 ${fontSize}px "Newsreader", Georgia, serif`;
+          lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+        }
+
+        const activeWordIdx = FemaleVoiceNarrator.getSyncedWordIndex(
+          scene,
+          sceneIndex,
+          localT,
+          wordItems.length
+        );
+
+        const lineHeight = 68;
+        const totalBlockH = lines.length * lineHeight;
+        // Centered vertically inside y: 215..415px (midpoint y = 315px)
+        const startY = 315 - totalBlockH * 0.5 + lineHeight * 0.5;
+        const spaceW = ctx.measureText(' ').width;
+
+        for (let l = 0; l < lines.length; l++) {
+          const lineWords = lines[l];
+          const widths = lineWords.map(function (w) {
+            return ctx.measureText(w.text).width;
+          });
+          const lineTotalW =
+            widths.reduce(function (sum, w) { return sum + w; }, 0) +
+            Math.max(0, lineWords.length - 1) * spaceW;
+
+          let cursorX = leftX + (maxW - lineTotalW) * 0.5;
+          const lineCenterY = startY + l * lineHeight;
+
+          for (let w = 0; w < lineWords.length; w++) {
+            const item = lineWords[w];
+            const isActive = item.index === activeWordIdx;
+            const isSpoken = item.index < activeWordIdx;
+            const liftY = isActive ? -7 : 0;
+
+            ctx.save();
+            ctx.font = `700 ${fontSize}px "Newsreader", Georgia, serif`;
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
+
+            if (isActive) {
+              // Economist signature crimson highlight pill with crisp cream typography
+              const padX = 14;
+              const pillH = fontSize + 18;
+              ctx.fillStyle = PALETTE.crimson;
+              roundRectPath(
+                ctx,
+                cursorX - padX,
+                lineCenterY - pillH * 0.5 + liftY,
+                widths[w] + padX * 2,
+                pillH,
+                12
+              );
+              ctx.fill();
+
+              ctx.strokeStyle = PALETTE.ink;
+              ctx.lineWidth = 2;
+              ctx.stroke();
+
+              ctx.fillStyle = PALETTE.cream;
+            } else if (isSpoken) {
+              ctx.fillStyle = PALETTE.ink;
+            } else {
+              ctx.fillStyle = PALETTE.unspokenInk;
+            }
+
+            ctx.fillText(item.text, cursorX, lineCenterY + liftY);
+            ctx.restore();
+
+            cursorX += widths[w] + spaceW;
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. EDITORIAL PRINT BORDER & MINIMAL CHAPTER PROGRESS MARKERS
+      // =========================================================================
+
+      function renderEditorialFrameAndMarkers(ctx, sceneIndex) {
+        ctx.save();
+
+        // Crisp double-ink editorial print frame border around illustration zone (x: 115..965, y: 495..1650)
+        ctx.strokeStyle = PALETTE.ink;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(115, 495, 850, 1155);
+
+        // Minimal editorial chapter squares along bottom margin (y: 1745px)
+        const cx = 540;
+        const y = 1745;
+        const gap = 32;
+        const startX = cx - ((SCENES.length - 1) * gap) * 0.5;
+
+        for (let i = 0; i < SCENES.length; i++) {
+          const isCur = i === sceneIndex;
+          const dx = startX + i * gap;
+          ctx.fillStyle = isCur ? PALETTE.crimson : 'rgba(28, 25, 23, 0.22)';
+          ctx.fillRect(dx - 6, y - 6, 12, 12);
+          if (isCur) {
+            ctx.strokeStyle = PALETTE.ink;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(dx - 6, y - 6, 12, 12);
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 11. MASTER ANIMATION LOOP & SCENE ORCHESTRATOR
+      // =========================================================================
+
+      function getSceneIndexAt(t) {
+        for (let i = 0; i < SCENES.length; i++) {
+          if (t >= SCENES[i].start && t < SCENES[i].end) {
+            return i;
+          }
+        }
+        return SCENES.length - 1;
+      }
+
+      function renderFrame(masterT) {
+        const scaleX = canvas.width / VIRTUAL_W;
+        const scaleY = canvas.height / VIRTUAL_H;
+
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const sceneIndex = getSceneIndexAt(masterT);
+        const scene = SCENES[sceneIndex];
+        const localT = Math.max(0, masterT - scene.start);
+        const sceneDur = scene.end - scene.start;
+
+        // Trigger FemaleVoiceNarrator automatically on scene entry
+        if (sceneIndex !== currentSceneIndex) {
+          currentSceneIndex = sceneIndex;
+          lastSpokenSceneIndex = sceneIndex;
+          FemaleVoiceNarrator.speakScene(sceneIndex, false);
+        }
+
+        // Smooth editorial cross-dissolve alpha (0.45s)
+        const fadeIn = Math.min(1, localT / 0.45);
+        const fadeOut = Math.min(1, (sceneDur - localT) / 0.45);
+        const transitionAlpha = Math.max(0.0, Math.min(1.0, Math.min(fadeIn, fadeOut)));
+
+        // 1. Warm newsprint cream paper backdrop
+        ctx.fillStyle = paperPattern || PALETTE.cream;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+
+        // 2. Top topic header, scene indicator & 2-line max kinetic karaoke captions
+        renderEditorialHeaderAndKaraoke(ctx, scene, sceneIndex, localT);
+
+        // 3. Downward-shifted conceptual editorial illustration inside safe zone (x: 115..965, y: 495..1650)
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(115, 495, 850, 1155);
+        ctx.clip();
+        ctx.globalAlpha = transitionAlpha;
+
+        if (sceneIndex === 0) {
+          renderScene01(ctx, localT, sceneDur);
+        } else if (sceneIndex === 1) {
+          renderScene02(ctx, localT, sceneDur);
+        } else if (sceneIndex === 2) {
+          renderScene03(ctx, localT, sceneDur);
+        } else {
+          renderScene04(ctx, localT, sceneDur);
+        }
+        ctx.restore();
+
+        // 4. Crisp editorial print border & minimal chapter markers
+        renderEditorialFrameAndMarkers(ctx, sceneIndex);
+
+        ctx.restore();
+
+        // Update hairline 6px crimson top progress bar
+        const pct = Math.max(0, Math.min(100, (masterT / TOTAL_DURATION) * 100));
+        progressFill.style.width = pct.toFixed(2) + '%';
+      }
+
+      function animationLoop(now) {
+        if (lastRafTimestamp === null) {
+          lastRafTimestamp = now;
+        }
+        const rawDt = (now - lastRafTimestamp) / 1000;
+        lastRafTimestamp = now;
+        const dt = Math.max(0, Math.min(0.05, rawDt));
+
+        if (isPlaying) {
+          masterTime += dt;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            currentSceneIndex = -1;
+            lastSpokenSceneIndex = -1;
+          }
+        }
+
+        renderFrame(masterTime);
+        requestAnimationFrame(animationLoop);
+      }
+
+      renderFrame(0);
+      requestAnimationFrame(animationLoop);
+    })();
+  </script>
+</body>
+</html>

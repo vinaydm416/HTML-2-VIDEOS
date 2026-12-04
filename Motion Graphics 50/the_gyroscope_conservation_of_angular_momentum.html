@@ -1,0 +1,1596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>THE GYROSCOPE: CONSERVATION OF ANGULAR MOMENTUM — Vintage Educational Film Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Mid-Century 16mm Classroom Film Typography: Condensed Display Serif, Slab/Sans & Typewriter Mono */
+    @import url('https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Oswald:wght@500;600;700&family=Source+Serif+4:ital,opsz,wght@0,8..60,600;0,8..60,700;0,8..60,800;1,8..60,600&display=swap');
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #14110d;
+      font-family: 'Source Serif 4', Georgia, serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Full-screen responsive 9:16 vertical projector stage */
+    #reel-viewport {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #f4ebd6;
+      box-shadow: 0 28px 95px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(244, 235, 214, 0.12);
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Non-button floating pill cue when browser blocks autoplay speech */
+    #voice-cue {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 20px;
+      border-radius: 9999px;
+      background: rgba(27, 46, 60, 0.95);
+      border: 2px solid #d98a1c;
+      color: #f4ebd6;
+      font-family: 'Courier Prime', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    #voice-cue.hidden-cue {
+      opacity: 0;
+      transform: translate(-50%, 12px);
+    }
+
+    #voice-cue-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 9999px;
+      background: #c93b2b;
+      box-shadow: 0 0 10px #c93b2b;
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-screen 9:16 vertical Vintage Educational Film stage (strictly zero <button> elements in DOM) -->
+  <div id="reel-viewport" aria-label="THE GYROSCOPE: CONSERVATION OF ANGULAR MOMENTUM Reel">
+    <canvas id="reel-canvas"></canvas>
+  </div>
+
+  <!-- Non-button floating pill cue for autoplay voice activation -->
+  <div id="voice-cue" role="status" aria-live="polite">
+    <span id="voice-cue-dot"></span>
+    <span id="voice-cue-text">Tap anywhere to enable female voice</span>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL DIMENSIONS, 48-SECOND TIMELINE & VINTAGE FILM SCRIPT
+      // =========================================================================
+      const LOGICAL_WIDTH = 1080;
+      const LOGICAL_HEIGHT = 1920;
+      const TOTAL_DURATION = 48.0; // 4 scenes x 12.0s = 48.0s deterministic master loop
+
+      const SCENES = [
+        {
+          id: 1,
+          label: 'Scene 01 · The Spinning Wheel',
+          start: 0.0,
+          end: 12.0,
+          narration:
+            'A heavy brass wheel spinning rapidly on its axle stores angular momentum along its central spin axis.',
+          words: [
+            'A', 'heavy', 'brass', 'wheel', 'spinning', 'rapidly', 'on',
+            'its', 'axle', 'stores', 'angular', 'momentum', 'along',
+            'its', 'central', 'spin', 'axis.'
+          ]
+        },
+        {
+          id: 2,
+          label: 'Scene 02 · Torque & Precession',
+          start: 12.0,
+          end: 24.0,
+          narration:
+            'Gravity pulls downward on the overhanging axle, producing horizontal torque that makes the wheel precess.',
+          words: [
+            'Gravity', 'pulls', 'downward', 'on', 'the', 'overhanging',
+            'axle,', 'producing', 'horizontal', 'torque', 'that', 'makes',
+            'the', 'wheel', 'precess.'
+          ]
+        },
+        {
+          id: 3,
+          label: 'Scene 03 · Gyrocompass & Stability',
+          start: 24.0,
+          end: 36.0,
+          narration:
+            'Because angular momentum resists changes in direction, a spinning rotor stays rigid in space and aligns with north.',
+          words: [
+            'Because', 'angular', 'momentum', 'resists', 'changes', 'in',
+            'direction,', 'a', 'spinning', 'rotor', 'stays', 'rigid', 'in',
+            'space', 'and', 'aligns', 'with', 'north.'
+          ]
+        },
+        {
+          id: 4,
+          label: 'Scene 04 · Inertial Navigation',
+          start: 36.0,
+          end: 48.0,
+          narration:
+            'Nested three-axis gimbals isolate the gyro core from craft motion, guiding ships, aircraft, and spacecraft.',
+          words: [
+            'Nested', 'three-axis', 'gimbal', 'rings', 'isolate', 'the',
+            'gyro', 'core', 'from', 'craft', 'motion,', 'guiding', 'ships,',
+            'aircraft,', 'and', 'spacecraft.'
+          ]
+        }
+      ];
+
+      // Mid-Century 16mm Educational Film Palette
+      const FILM = {
+        creamStock: '#F4EBD6',
+        parchmentWarm: '#EAD9B5',
+        celShadow: '#D8C39A',
+        slateNavy: '#1B2E3C',
+        slateMid: '#2A4858',
+        vermilion: '#C93B2B',
+        vermilionDark: '#942519',
+        mustard: '#D98A1C',
+        mustardLight: '#F0AE3B',
+        brassDark: '#7A5416',
+        tealInk: '#2B7A78',
+        charcoalInk: '#1A1815',
+        inkSoft: '#463F35',
+        sprocketDark: '#16130F'
+      };
+
+      // =========================================================================
+      // 2. DETERMINISTIC EASING & INTERPOLATION HELPERS
+      // =========================================================================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeInOutSCurve(t) {
+        const c = clamp(t, 0, 1);
+        return c * c * (3 - 2 * c);
+      }
+
+      function cubicOutExpoRamp(t) {
+        const c = clamp(t, 0, 1);
+        return c === 1 ? 1 : 1 - Math.pow(2, -10 * c);
+      }
+
+      function getLoopEnvelope(t) {
+        const fadeIn = easeInOutSCurve(clamp(t / 0.45, 0, 1));
+        const fadeOut = easeInOutSCurve(clamp((TOTAL_DURATION - t) / 0.45, 0, 1));
+        return fadeIn * fadeOut;
+      }
+
+      function getSceneCrossfade(localTime, duration) {
+        const inA = easeInOutSCurve(clamp(localTime / 0.35, 0, 1));
+        const outA = easeInOutSCurve(clamp((duration - localTime) / 0.35, 0, 1));
+        return inA * outA;
+      }
+
+      // =========================================================================
+      // 3. STRICT ENGLISH FEMALE TTS NARRATOR ONLY (NO MUSIC / NO SFX)
+      // =========================================================================
+      class FemaleVoiceNarrator {
+        constructor() {
+          this.supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+          this.selectedVoice = null;
+          this.voiceUnlocked = false;
+          this.activeSceneIndex = -1;
+          this.spokenWordIndex = 0;
+          this.lastBoundaryTime = 0;
+          this.keepAliveTimer = null;
+
+          if (!window.__activeUtterances) {
+            window.__activeUtterances = [];
+          }
+
+          this.cueEl = document.getElementById('voice-cue');
+          this.cueTextEl = document.getElementById('voice-cue-text');
+
+          if (this.supported) {
+            this.refreshVoices();
+            window.speechSynthesis.addEventListener('voiceschanged', () => {
+              this.refreshVoices();
+            });
+
+            // 10s keep-alive pause/resume cycle while speaking
+            this.keepAliveTimer = window.setInterval(() => {
+              try {
+                if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+                  window.speechSynthesis.pause();
+                  window.speechSynthesis.resume();
+                }
+              } catch (_) {}
+            }, 10000);
+          } else {
+            this.updateCueState(false);
+          }
+        }
+
+        isMaleVoice(nameLower) {
+          const maleTokens = [
+            'daniel', 'alex', 'david', 'mark', 'fred', 'thomas',
+            'oliver', 'arthur', 'george', 'guy', 'ryan', 'aaron', 'male'
+          ];
+          return maleTokens.some((token) => nameLower.includes(token));
+        }
+
+        isPreferredFemaleVoice(voice) {
+          if (!voice) return false;
+          const lang = (voice.lang || '').toLowerCase();
+          const name = (voice.name || '').toLowerCase();
+
+          const isEnglish = lang === 'en-us' || lang === 'en-gb' || lang.startsWith('en');
+          if (!isEnglish) return false;
+          if (this.isMaleVoice(name)) return false;
+
+          const femaleTokens = [
+            'samantha', 'victoria', 'karen', 'moira', 'tessa',
+            'aria', 'jenny', 'zira', 'sonia', 'libby',
+            'google us english', 'google uk english female', 'female'
+          ];
+          return femaleTokens.some((token) => name.includes(token));
+        }
+
+        refreshVoices() {
+          try {
+            const voices = window.speechSynthesis.getVoices() || [];
+            const femaleMatches = voices.filter((v) => this.isPreferredFemaleVoice(v));
+            if (femaleMatches.length > 0) {
+              femaleMatches.sort((a, b) => {
+                const aScore = (a.lang || '').toLowerCase().startsWith('en-us') ? 2 :
+                               (a.lang || '').toLowerCase().startsWith('en-gb') ? 1 : 0;
+                const bScore = (b.lang || '').toLowerCase().startsWith('en-us') ? 2 :
+                               (b.lang || '').toLowerCase().startsWith('en-gb') ? 1 : 0;
+                return bScore - aScore;
+              });
+              this.selectedVoice = femaleMatches[0];
+            } else {
+              const nonMaleEn = voices.find((v) => {
+                const lang = (v.lang || '').toLowerCase();
+                const name = (v.name || '').toLowerCase();
+                return lang.startsWith('en') && !this.isMaleVoice(name);
+              });
+              this.selectedVoice = nonMaleEn || null;
+            }
+          } catch (_) {
+            this.selectedVoice = null;
+          }
+        }
+
+        updateCueState(unlocked) {
+          this.voiceUnlocked = unlocked;
+          if (!this.cueEl) return;
+          if (unlocked) {
+            this.cueEl.classList.add('hidden-cue');
+          } else {
+            this.cueEl.classList.remove('hidden-cue');
+            if (this.cueTextEl) {
+              this.cueTextEl.textContent = 'Tap anywhere to enable female voice';
+            }
+          }
+        }
+
+        safeCancelIfNeeded() {
+          if (!this.supported) return;
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (_) {}
+        }
+
+        speakScene(sceneIndex, fromUserGesture) {
+          if (!this.supported) return;
+          const scene = SCENES[sceneIndex];
+          if (!scene) return;
+
+          this.refreshVoices();
+
+          try {
+            this.safeCancelIfNeeded();
+
+            const utterance = new SpeechSynthesisUtterance(scene.narration);
+            utterance.lang = 'en-US';
+            utterance.rate = 0.99;
+            utterance.pitch = 1.05;
+            utterance.volume = 1.0;
+            if (this.selectedVoice) {
+              utterance.voice = this.selectedVoice;
+            }
+
+            this.spokenWordIndex = 0;
+            this.lastBoundaryTime = performance.now();
+
+            utterance.onboundary = (event) => {
+              if (event.name === 'word') {
+                const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+                const prefix = scene.narration.slice(0, charIdx).trim();
+                const wordCount = prefix.length === 0 ? 0 : prefix.split(/\s+/).length;
+                this.spokenWordIndex = clamp(wordCount, 0, scene.words.length - 1);
+                this.lastBoundaryTime = performance.now();
+                if (!this.voiceUnlocked) {
+                  this.updateCueState(true);
+                }
+              }
+            };
+
+            utterance.onstart = () => {
+              this.updateCueState(true);
+            };
+
+            utterance.onend = () => {
+              const idx = window.__activeUtterances.indexOf(utterance);
+              if (idx !== -1) {
+                window.__activeUtterances.splice(idx, 1);
+              }
+            };
+
+            utterance.onerror = (ev) => {
+              const idx = window.__activeUtterances.indexOf(utterance);
+              if (idx !== -1) {
+                window.__activeUtterances.splice(idx, 1);
+              }
+              if (ev && (ev.error === 'not-allowed' || ev.error === 'audio-busy')) {
+                if (!fromUserGesture) {
+                  this.updateCueState(false);
+                }
+              }
+            };
+
+            window.__activeUtterances.push(utterance);
+            window.speechSynthesis.speak(utterance);
+
+            if (fromUserGesture) {
+              this.updateCueState(true);
+            }
+          } catch (_) {
+            if (!fromUserGesture) {
+              this.updateCueState(false);
+            }
+          }
+        }
+
+        onSceneChange(sceneIndex, isPlaying, fromUserGesture) {
+          this.activeSceneIndex = sceneIndex;
+          this.spokenWordIndex = 0;
+          if (isPlaying) {
+            this.speakScene(sceneIndex, Boolean(fromUserGesture));
+          }
+        }
+
+        unlockAndStart(currentSceneIndex, isPlaying) {
+          if (!this.supported) return;
+          try {
+            if (window.speechSynthesis.paused) {
+              window.speechSynthesis.resume();
+            }
+          } catch (_) {}
+          this.updateCueState(true);
+          if (isPlaying) {
+            this.speakScene(currentSceneIndex, true);
+          }
+        }
+
+        setPaused(paused, currentSceneIndex) {
+          if (!this.supported) return;
+          try {
+            if (paused) {
+              if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                window.speechSynthesis.cancel();
+              }
+            } else {
+              this.speakScene(currentSceneIndex, true);
+            }
+          } catch (_) {}
+        }
+      }
+
+      // =========================================================================
+      // 4. RESPONSIVE 9:16 CANVAS SCALING & PROCEDURAL 16MM CELLULOID GRAIN
+      // =========================================================================
+      const viewportEl = document.getElementById('reel-viewport');
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+
+      let dpr = 1;
+
+      // Pre-render mid-century 16mm celluloid emulsion grain & fine dust speckles
+      const celluloidGrainCanvas = document.createElement('canvas');
+      celluloidGrainCanvas.width = 256;
+      celluloidGrainCanvas.height = 256;
+      (function buildCelluloidGrain() {
+        const gCtx = celluloidGrainCanvas.getContext('2d');
+        const img = gCtx.createImageData(256, 256);
+        const data = img.data;
+        for (let i = 0; i < data.length; i += 4) {
+          const idx = i / 4;
+          const n = Math.sin(idx * 23.17 + 5.93) * 43758.5453;
+          const frac = n - Math.floor(n);
+          if (frac > 0.75) {
+            data[i] = 68;
+            data[i + 1] = 56;
+            data[i + 2] = 42;
+            data[i + 3] = 15;
+          } else if (frac < 0.22) {
+            data[i] = 255;
+            data[i + 1] = 250;
+            data[i + 2] = 236;
+            data[i + 3] = 26;
+          } else {
+            data[i + 3] = 0;
+          }
+        }
+        gCtx.putImageData(img, 0, 0);
+      })();
+
+      let celluloidPattern = null;
+
+      function resizeViewport() {
+        const availW = window.innerWidth;
+        const availH = window.innerHeight;
+        const targetRatio = LOGICAL_WIDTH / LOGICAL_HEIGHT; // 9:16 = 0.5625
+
+        let displayW = availW;
+        let displayH = displayW / targetRatio;
+
+        if (displayH > availH) {
+          displayH = availH;
+          displayW = displayH * targetRatio;
+        }
+
+        viewportEl.style.width = `${Math.floor(displayW)}px`;
+        viewportEl.style.height = `${Math.floor(displayH)}px`;
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(LOGICAL_WIDTH * dpr);
+        canvas.height = Math.round(LOGICAL_HEIGHT * dpr);
+
+        celluloidPattern = ctx.createPattern(celluloidGrainCanvas, 'repeat');
+      }
+
+      window.addEventListener('resize', resizeViewport);
+      resizeViewport();
+
+      // =========================================================================
+      // 5. DETERMINISTIC MASTER TIMELINE & CELLULOID SCRATCHES
+      // =========================================================================
+      const narrator = new FemaleVoiceNarrator();
+
+      let masterTime = 0;
+      let lastFrameTimestamp = null;
+      let isPlaying = true;
+      let currentSceneIdx = 0;
+
+      // Deterministic fine vertical film scratches & dust motes across 1080x1920
+      const FILM_SCRATCHES = Array.from({ length: 7 }, (_, i) => {
+        const s = Math.sin(i * 31.4159) * 43758.5453;
+        const f = s - Math.floor(s);
+        return {
+          baseX: 110 + f * 860,
+          driftSpeed: 12 + (i % 4) * 7,
+          phase: f * Math.PI * 2,
+          alpha: 0.06 + (i % 3) * 0.03,
+          isLight: i % 2 === 0
+        };
+      });
+
+      function getSceneAtTime(t) {
+        const wrapped = ((t % TOTAL_DURATION) + TOTAL_DURATION) % TOTAL_DURATION;
+        for (let i = 0; i < SCENES.length; i++) {
+          if (wrapped >= SCENES[i].start && wrapped < SCENES[i].end) {
+            const dur = SCENES[i].end - SCENES[i].start;
+            return {
+              index: i,
+              scene: SCENES[i],
+              localTime: wrapped - SCENES[i].start,
+              duration: dur,
+              progress: (wrapped - SCENES[i].start) / dur,
+              wrappedTime: wrapped
+            };
+          }
+        }
+        const last = SCENES[SCENES.length - 1];
+        const lastDur = last.end - last.start;
+        return {
+          index: SCENES.length - 1,
+          scene: last,
+          localTime: lastDur,
+          duration: lastDur,
+          progress: 1,
+          wrappedTime: wrapped
+        };
+      }
+
+      function computeActiveWordIndex(sceneInfo, nowMs) {
+        const words = sceneInfo.scene.words;
+        const speakingSpan = Math.min(sceneInfo.duration * 0.65, 7.6);
+        const clockWordIdx = clamp(
+          Math.floor((sceneInfo.localTime / speakingSpan) * words.length),
+          0,
+          words.length - 1
+        );
+
+        const timeSinceBoundary = (nowMs - narrator.lastBoundaryTime) / 1000;
+        if (narrator.voiceUnlocked && isPlaying && timeSinceBoundary < 1.2) {
+          const diff = Math.abs(narrator.spokenWordIndex - clockWordIdx);
+          if (diff <= 2) {
+            return narrator.spokenWordIndex;
+          }
+          return Math.round(lerp(narrator.spokenWordIndex, clockWordIdx, 0.45));
+        }
+
+        return clockWordIdx;
+      }
+
+      // =========================================================================
+      // 6. FULL-BLEED 16MM FILM STOCK, SPROCKET CUES & PROJECTOR GATE WEAVE
+      // =========================================================================
+      function drawFullBleed16mmFilmStock(t) {
+        // Gentle projector gate weave & jitter (sub-pixel/few-pixel deterministic oscillation)
+        const gateWeaveX = Math.sin(t * 7.3) * 1.4 + Math.cos(t * 13.1) * 0.6;
+        const gateWeaveY = Math.cos(t * 6.1) * 1.5 + Math.sin(t * 11.7) * 0.5;
+
+        ctx.save();
+        ctx.translate(gateWeaveX, gateWeaveY);
+
+        // Warm 16mm celluloid cream/parchment projector stock (#F4EBD6 -> #EAD9B5)
+        const stockGrad = ctx.createLinearGradient(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+        stockGrad.addColorStop(0, '#F7EFE0');
+        stockGrad.addColorStop(0.5, FILM.creamStock);
+        stockGrad.addColorStop(1, FILM.parchmentWarm);
+        ctx.fillStyle = stockGrad;
+        ctx.fillRect(-10, -10, LOGICAL_WIDTH + 20, LOGICAL_HEIGHT + 20);
+
+        // Subtle mid-century instructional film frame border & sprocket edge cues
+        ctx.strokeStyle = 'rgba(27, 46, 60, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(26, 26, LOGICAL_WIDTH - 52, LOGICAL_HEIGHT - 52);
+
+        // Subtle 16mm film sprocket perforations along far left & right margins
+        const perfSpacing = 120;
+        const perfScroll = (t * 48) % perfSpacing;
+        ctx.fillStyle = 'rgba(26, 24, 21, 0.16)';
+        for (let py = -perfSpacing + perfScroll; py < LOGICAL_HEIGHT + perfSpacing; py += perfSpacing) {
+          roundRectPath(ctx, 8, py, 11, 24, 3);
+          ctx.fill();
+          roundRectPath(ctx, LOGICAL_WIDTH - 19, py, 11, 24, 3);
+          ctx.fill();
+        }
+
+        // Celluloid emulsion grain overlay
+        if (celluloidPattern) {
+          ctx.fillStyle = celluloidPattern;
+          ctx.fillRect(-10, -10, LOGICAL_WIDTH + 20, LOGICAL_HEIGHT + 20);
+        }
+
+        // Fine vertical celluloid scratches & dust motes
+        FILM_SCRATCHES.forEach((sc, idx) => {
+          const sx = sc.baseX + Math.sin(t * 0.4 + sc.phase) * 35;
+          const visiblePulse = 0.45 + 0.55 * Math.sin(t * 3.1 + idx * 1.9);
+          ctx.strokeStyle = sc.isLight
+            ? `rgba(255, 252, 242, ${sc.alpha * visiblePulse})`
+            : `rgba(42, 36, 28, ${sc.alpha * visiblePulse})`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(sx, 0);
+          ctx.lineTo(sx + Math.sin(t + idx) * 3, LOGICAL_HEIGHT);
+          ctx.stroke();
+
+          // Small moving celluloid dust speck
+          const dustY = ((t * sc.driftSpeed * 9 + idx * 290) % LOGICAL_HEIGHT);
+          ctx.fillStyle = `rgba(38, 32, 24, ${0.14 * visiblePulse})`;
+          ctx.beginPath();
+          ctx.arc(sx + 14, dustY, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Warm mid-century projector lens vignette falloff
+        const vig = ctx.createRadialGradient(
+          LOGICAL_WIDTH / 2,
+          LOGICAL_HEIGHT / 2,
+          450,
+          LOGICAL_WIDTH / 2,
+          LOGICAL_HEIGHT / 2,
+          1180
+        );
+        vig.addColorStop(0, 'rgba(26, 24, 21, 0)');
+        vig.addColorStop(1, 'rgba(38, 28, 16, 0.22)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(-10, -10, LOGICAL_WIDTH + 20, LOGICAL_HEIGHT + 20);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. TOP CHROME, PROGRESS BAR & 2-LINE KARAOKE SUBTITLES (y: 0–415px)
+      // =========================================================================
+      function drawTopChromeAndSubtitles(sceneInfo, activeWordIdx) {
+        const { wrappedTime, scene } = sceneInfo;
+
+        ctx.save();
+
+        // 1) Hairline top progress bar (y: 0–8px) + per-scene segment progress ticks
+        ctx.fillStyle = 'rgba(27, 46, 60, 0.14)';
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, 8);
+
+        const totalProgress = clamp(wrappedTime / TOTAL_DURATION, 0, 1);
+        const barGrad = ctx.createLinearGradient(0, 0, LOGICAL_WIDTH, 0);
+        barGrad.addColorStop(0, FILM.slateNavy);
+        barGrad.addColorStop(0.5, FILM.vermilion);
+        barGrad.addColorStop(1, FILM.mustard);
+        ctx.fillStyle = barGrad;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH * totalProgress, 8);
+
+        // Per-scene segment divider ticks along the top progress bar
+        ctx.fillStyle = FILM.creamStock;
+        for (let i = 1; i < SCENES.length; i++) {
+          const tickX = (SCENES[i].start / TOTAL_DURATION) * LOGICAL_WIDTH;
+          ctx.fillRect(tickX - 1.5, 0, 3, 8);
+        }
+
+        // 2) Top Topic Header at y: 52–98px, x: 96–984px
+        ctx.fillStyle = FILM.slateNavy;
+        ctx.font = '700 32px Oswald, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText('THE GYROSCOPE: ANGULAR MOMENTUM', 96, 54);
+
+        // Right-aligned 16mm reel reel-number stamp
+        ctx.font = '700 17px "Courier Prime", monospace';
+        ctx.textAlign = 'right';
+        ctx.fillStyle = isPlaying ? FILM.vermilion : FILM.mustard;
+        ctx.fillText(isPlaying ? `16MM REEL · 0${sceneInfo.index + 1}/04` : 'PAUSED · TAP', 984, 63);
+
+        // Classroom slate rule under topic header
+        ctx.strokeStyle = FILM.slateNavy;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(96, 97);
+        ctx.lineTo(984, 97);
+        ctx.stroke();
+
+        // 3) Scene Line Right Below at y: 106–146px, x: 96–984px
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 24px "Courier Prime", monospace';
+        ctx.fillStyle = FILM.tealInk;
+        ctx.fillText(scene.label.toUpperCase(), 96, 108);
+
+        // Deliberate vertical gap (y: 146–215px)
+        // 4) Top-zone big-font kinetic karaoke subtitles (y: 215–415px, x: 96–984px)
+        // Strictly capped at 2 lines maximum (maxLines = 2)
+        drawVintageFilmKaraokeSubtitles(scene.words, activeWordIdx);
+
+        // Clean vertical gap (y: 415–495px) with instructional double rule
+        ctx.strokeStyle = 'rgba(27, 46, 60, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(96, 446);
+        ctx.lineTo(984, 446);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawVintageFilmKaraokeSubtitles(words, activeWordIdx) {
+        const maxWidth = 984 - 96; // 888px
+        const startX = 96;
+        const zoneTop = 215;
+        const zoneHeight = 200; // y: 215–415px
+        const fontSize = 45;
+        const lineHeight = 62;
+        const spaceWidth = 14;
+
+        ctx.font = `700 ${fontSize}px Oswald, sans-serif`;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+
+        function buildLinesFrom(startIdx) {
+          const built = [];
+          let currentLine = [];
+          let currentWidth = 0;
+
+          for (let i = startIdx; i < words.length; i++) {
+            const w = words[i];
+            const wWidth = ctx.measureText(w).width;
+            const addedWidth = currentLine.length === 0 ? wWidth : spaceWidth + wWidth;
+
+            if (currentWidth + addedWidth <= maxWidth) {
+              currentLine.push({ text: w, index: i, width: wWidth });
+              currentWidth += addedWidth;
+            } else {
+              if (currentLine.length > 0) {
+                built.push({ items: currentLine, totalWidth: currentWidth });
+              }
+              if (built.length >= 2) {
+                return { lines: built, coveredUntil: i - 1, overflowed: true };
+              }
+              currentLine = [{ text: w, index: i, width: wWidth }];
+              currentWidth = wWidth;
+            }
+          }
+
+          if (currentLine.length > 0 && built.length < 2) {
+            built.push({ items: currentLine, totalWidth: currentWidth });
+          }
+          return { lines: built, coveredUntil: words.length - 1, overflowed: false };
+        }
+
+        let result = buildLinesFrom(0);
+        if (result.overflowed && activeWordIdx > result.coveredUntil) {
+          for (let candidate = 1; candidate < words.length; candidate++) {
+            const testRes = buildLinesFrom(candidate);
+            const firstIdx = testRes.lines[0]?.items[0]?.index ?? candidate;
+            const lastIdx =
+              testRes.lines[testRes.lines.length - 1]?.items.slice(-1)[0]?.index ?? candidate;
+            if ((activeWordIdx >= firstIdx && activeWordIdx <= lastIdx) || !testRes.overflowed) {
+              result = testRes;
+              break;
+            }
+          }
+        }
+
+        const lines = result.lines.slice(0, 2);
+        const totalBlockHeight = lines.length * lineHeight;
+        const blockTop = zoneTop + (zoneHeight - totalBlockHeight) / 2;
+
+        lines.forEach((line, lineIdx) => {
+          const yCenter = blockTop + lineIdx * lineHeight + lineHeight / 2;
+          let cursorX = startX;
+
+          line.items.forEach((wordObj) => {
+            const isActive = wordObj.index === activeWordIdx;
+            const isPast = wordObj.index < activeWordIdx;
+
+            if (isActive) {
+              // Vintage vermilion film highlight block with crisp cream lettering
+              ctx.fillStyle = FILM.vermilion;
+              ctx.fillRect(
+                cursorX - 7,
+                yCenter - fontSize * 0.56,
+                wordObj.width + 14,
+                fontSize * 1.12
+              );
+              ctx.fillStyle = FILM.creamStock;
+            } else if (isPast) {
+              ctx.fillStyle = FILM.slateNavy;
+            } else {
+              ctx.fillStyle = 'rgba(27, 46, 60, 0.42)';
+            }
+
+            ctx.fillText(wordObj.text, cursorX, yCenter);
+            cursorX += wordObj.width + spaceWidth;
+          });
+        });
+      }
+
+      function roundRectPath(context, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        context.beginPath();
+        context.moveTo(x + radius, y);
+        context.arcTo(x + w, y, x + w, y + h, radius);
+        context.arcTo(x + w, y + h, x, y + h, radius);
+        context.arcTo(x, y + h, x, y, radius);
+        context.arcTo(x, y, x + w, y, radius);
+        context.closePath();
+      }
+
+      // =========================================================================
+      // 8. SHARED VINTAGE VECTOR ARROW & INSTRUCTOR POINTER HELPERS
+      // =========================================================================
+      function drawVintageVectorArrow(x1, y1, x2, y2, color, lineWidth, headLen) {
+        const angle = Math.atan2(y2 - y1, x2 - x1);
+        const lw = lineWidth || 5;
+        const hl = headLen || 18;
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = lw;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - Math.cos(angle - 0.48) * hl, y2 - Math.sin(angle - 0.48) * hl);
+        ctx.lineTo(x2 - Math.cos(angle + 0.48) * hl, y2 - Math.sin(angle + 0.48) * hl);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawInstructorPointer(tipX, tipY, tailX, tailY) {
+        ctx.save();
+        // Wooden classroom pointer rod in vermilion & ochre
+        ctx.strokeStyle = FILM.slateNavy;
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(tailX, tailY);
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+
+        ctx.strokeStyle = FILM.vermilion;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(tailX, tailY);
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+
+        // Brass ferrule ring & pointer tip
+        ctx.fillStyle = FILM.mustard;
+        ctx.beginPath();
+        ctx.arc(tipX, tipY, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = FILM.slateNavy;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. FOUR VINTAGE EDUCATIONAL FILM SCENES (STAGE: y: 495–1650px, x: 115–965px)
+      // =========================================================================
+
+      // --- SCENE 01: The Spinning Wheel (00:00–00:12) ---
+      // Retro instructional illustration of a brass-and-steel gyroscope wheel spinning on a stand
+      // with vintage directional motion arrows, instructor pointer callout, and angular
+      // velocity vector (omega / L) indicators.
+      function renderScene01(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+
+        const cx = 540;
+        const wheelCy = 985;
+        const wheelR = 235;
+        const spinPhase = t * 5.4; // Crisp 16mm spinning motion
+
+        ctx.save();
+
+        // Classroom slate-navy technical backdrop wash behind stand (open full-bleed, no card box)
+        const washGrad = ctx.createRadialGradient(cx, wheelCy, 60, cx, wheelCy, 440);
+        washGrad.addColorStop(0, 'rgba(27, 46, 60, 0.13)');
+        washGrad.addColorStop(1, 'rgba(27, 46, 60, 0)');
+        ctx.fillStyle = washGrad;
+        ctx.fillRect(115, 495, 850, 1155);
+
+        // Heavy Cast-Iron & Brass Gyroscope Stand Base (y: 1220..1465)
+        const baseY = 1430;
+        ctx.fillStyle = FILM.slateNavy;
+        roundRectPath(ctx, cx - 210, baseY, 420, 34, 8);
+        ctx.fill();
+        ctx.strokeStyle = FILM.charcoalInk;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // U-Shaped Brass Yoke Arms rising from base to support axle bearings
+        ctx.strokeStyle = FILM.mustard;
+        ctx.lineWidth = 22;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx - 165, baseY);
+        ctx.lineTo(cx - 165, wheelCy);
+        ctx.moveTo(cx + 165, baseY);
+        ctx.lineTo(cx + 165, wheelCy);
+        ctx.stroke();
+
+        ctx.strokeStyle = FILM.slateNavy;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx - 176, baseY);
+        ctx.lineTo(cx - 176, wheelCy);
+        ctx.moveTo(cx + 154, baseY);
+        ctx.lineTo(cx + 154, wheelCy);
+        ctx.stroke();
+
+        // Central Steel Axle Rod passing horizontally through yoke bearings
+        ctx.fillStyle = '#4A5568';
+        ctx.fillRect(cx - 295, wheelCy - 9, 590, 18);
+        ctx.strokeStyle = FILM.charcoalInk;
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(cx - 295, wheelCy - 9, 590, 18);
+
+        // Spinning Brass Flywheel Rim (foreshortened ellipse with animated radial spokes & rim notches)
+        const rimW = 68;
+        const rimH = wheelR;
+
+        // Back half of spinning wheel rim
+        ctx.save();
+        ctx.translate(cx, wheelCy);
+
+        // Animated spokes & rim tick marks rotating with spinPhase
+        const spokeCount = 8;
+        for (let s = 0; s < spokeCount; s++) {
+          const ang = spinPhase + (s / spokeCount) * Math.PI * 2;
+          const sy = Math.sin(ang) * (rimH - 22);
+          const sx = Math.cos(ang) * (rimW * 0.55);
+          ctx.strokeStyle = FILM.slateNavy;
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(sx, sy);
+          ctx.stroke();
+        }
+
+        // Heavy brass flywheel outer rim
+        const brassGrad = ctx.createLinearGradient(-rimW, -rimH, rimW, rimH);
+        brassGrad.addColorStop(0, FILM.mustardLight);
+        brassGrad.addColorStop(0.5, FILM.mustard);
+        brassGrad.addColorStop(1, FILM.brassDark);
+        ctx.fillStyle = brassGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rimW, rimH, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = FILM.charcoalInk;
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+
+        // Inner cutout opening of flywheel
+        ctx.fillStyle = FILM.creamStock;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rimW * 0.42, rimH - 36, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Animated rotating rim markers showing rapid spin
+        for (let m = 0; m < 6; m++) {
+          const ma = spinPhase + (m / 6) * Math.PI * 2;
+          const my = Math.sin(ma) * (rimH - 18);
+          const mx = Math.cos(ma) * (rimW * 0.72);
+          ctx.fillStyle = FILM.vermilion;
+          ctx.beginPath();
+          ctx.arc(mx, my, 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Central brass hub boss
+        ctx.fillStyle = FILM.slateNavy;
+        ctx.beginPath();
+        ctx.arc(0, 0, 26, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+
+        // Vintage Directional Rotational Arc Arrow around Wheel
+        ctx.strokeStyle = FILM.vermilion;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(cx, wheelCy, wheelR + 44, -0.55, 0.65);
+        ctx.stroke();
+        // Arrowhead on rotational arc
+        const tipAng = 0.65;
+        const arcTipX = cx + Math.cos(tipAng) * (wheelR + 44);
+        const arcTipY = wheelCy + Math.sin(tipAng) * (wheelR + 44);
+        drawVintageVectorArrow(
+          cx + Math.cos(0.45) * (wheelR + 44),
+          wheelCy + Math.sin(0.45) * (wheelR + 44),
+          arcTipX,
+          arcTipY,
+          FILM.vermilion,
+          5,
+          18
+        );
+
+        // Angular Momentum / Spin Axis Vector Arrow (L) extending right along axle
+        const vecLen = 165 * cubicOutExpoRamp(clamp(p / 0.45, 0, 1));
+        drawVintageVectorArrow(
+          cx + 285,
+          wheelCy,
+          cx + 285 + vecLen,
+          wheelCy,
+          FILM.tealInk,
+          7,
+          22
+        );
+
+        // Instructor Pointer Stick pointing cleanly to the spinning rim from upper-left
+        const ptrWave = Math.sin(t * 2.2) * 8;
+        drawInstructorPointer(cx - 56, wheelCy - 115 + ptrWave, 155, 575);
+
+        // Crisp Vintage Labels (cleanly inside x: 115..965, y: 495..1650)
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 22px "Courier Prime", monospace';
+        ctx.fillStyle = FILM.vermilion;
+        ctx.fillText('SPIN ω', cx + 78, wheelCy - rimH - 58);
+
+        ctx.font = '700 24px "Courier Prime", monospace';
+        ctx.fillStyle = FILM.tealInk;
+        ctx.fillText('L = I · ω', cx + 295, wheelCy - 42);
+
+        // Bottom Pedagogical Caption Line (y: 1500..1620)
+        ctx.strokeStyle = FILM.slateNavy;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(115, 1495);
+        ctx.lineTo(965, 1495);
+        ctx.stroke();
+
+        ctx.font = '700 26px "Source Serif 4", Georgia, serif';
+        ctx.fillStyle = FILM.slateNavy;
+        ctx.fillText(
+          'Figure 1. — High rotational inertia aligns the angular momentum vector L along the axle.',
+          115,
+          1515
+        );
+
+        ctx.font = '600 21px "Courier Prime", monospace';
+        ctx.fillStyle = FILM.inkSoft;
+        ctx.fillText('MOMENTUM MAGNITUDE DEPENDS ON WHEEL MASS, RADIUS & SPIN SPEED', 115, 1556);
+
+        ctx.restore();
+      }
+
+      // --- SCENE 02: Torque & Precession (00:12–00:24) ---
+      // Instructional diagram showing gravity pulling downward on the overhanging axle while
+      // the spinning wheel precesses horizontally instead of toppling, with force and torque
+      // vectors cleanly separated from the wheel assembly.
+      function renderScene02(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+
+        const pivotX = 415;
+        const pivotY = 985;
+        const spinPhase = t * 5.8;
+
+        // Horizontal precession orbit angle around vertical pivot post
+        const precessAngle = Math.sin(t * 0.95) * 0.42;
+        const axleReach = 245;
+        const wheelCx = pivotX + Math.cos(precessAngle) * axleReach;
+        const wheelCy = pivotY + Math.sin(precessAngle) * 48;
+
+        ctx.save();
+
+        // Precession Horizontal Orbit Ring on Classroom Table Plane (y: 1295..1435)
+        const tableY = 1365;
+        ctx.fillStyle = 'rgba(27, 46, 60, 0.14)';
+        ctx.beginPath();
+        ctx.ellipse(pivotX + 95, tableY + 65, 295, 52, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Elliptical horizontal precession path track
+        ctx.strokeStyle = FILM.tealInk;
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([12, 9]);
+        ctx.beginPath();
+        ctx.ellipse(pivotX, wheelCy + 115, 225, 58, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Vertical Support Pillar at Pivot
+        ctx.fillStyle = FILM.slateNavy;
+        ctx.fillRect(pivotX - 14, wheelCy - 35, 28, tableY - wheelCy + 100);
+        roundRectPath(ctx, pivotX - 95, tableY + 55, 190, 26, 6);
+        ctx.fill();
+
+        // Overhanging Horizontal Axle connecting Pivot to Spinning Wheel
+        ctx.strokeStyle = FILM.slateNavy;
+        ctx.lineWidth = 12;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pivotX, wheelCy);
+        ctx.lineTo(wheelCx + 42, wheelCy);
+        ctx.stroke();
+
+        // Spinning Gyroscope Wheel at Overhanging End
+        ctx.save();
+        ctx.translate(wheelCx, wheelCy);
+        // Subtle gyroscopic tilt stays nearly upright instead of toppling flat
+        ctx.rotate(Math.sin(t * 1.4) * 0.08);
+
+        for (let s = 0; s < 6; s++) {
+          const sa = spinPhase + (s / 6) * Math.PI * 2;
+          ctx.strokeStyle = FILM.slateNavy;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(sa) * 34, Math.sin(sa) * 148);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = FILM.mustard;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 52, 165, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = FILM.charcoalInk;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.fillStyle = FILM.creamStock;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 22, 132, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Cleanly Separated Force & Torque Vector Indicators
+        const vecAlpha = cubicOutExpoRamp(clamp(p / 0.35, 0, 1));
+        ctx.save();
+        ctx.globalAlpha = vecAlpha;
+
+        // 1) Gravity Force Vector (F_g pointing straight down from axle end)
+        drawVintageVectorArrow(wheelCx, wheelCy + 178, wheelCx, wheelCy + 292, FILM.vermilion, 6, 18);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 21px "Courier Prime", monospace';
+        ctx.fillStyle = FILM.vermilion;
+        ctx.fillText('GRAVITY (F_g)', wheelCx, wheelCy + 298);
+
+        // 2) Torque Vector (τ) cleanly separated in upper-left diagram zone
+        drawVintageVectorArrow(175, 650, 345, 650, FILM.mustard, 6, 18);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        ctx.font = '700 21px "Courier Prime", monospace';
+        ctx.fillStyle = FILM.brassDark;
+        ctx.fillText('TORQUE (τ = r × F)', 175, 642);
+
+        // 3) Horizontal Precession Velocity Arrow (Ω_p) cleanly separated in upper-right zone
+        drawVintageVectorArrow(675, 650, 865, 650, FILM.tealInk, 6, 18);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        ctx.fillStyle = FILM.tealInk;
+        ctx.fillText('PRECESSION (Ω_p)', 675, 642);
+
+        ctx.restore();
+
+        // Bottom Pedagogical Caption Line (y: 1500..1620)
+        ctx.strokeStyle = FILM.slateNavy;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(115, 1495);
+        ctx.lineTo(965, 1495);
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 26px "Source Serif 4", Georgia, serif';
+        ctx.fillStyle = FILM.slateNavy;
+        ctx.fillText(
+          'Figure 2. — Gravity exerts torque perpendicular to L, turning the axis horizontally.',
+          115,
+          1515
+        );
+
+        ctx.font = '600 21px "Courier Prime", monospace';
+        ctx.fillStyle = FILM.inkSoft;
+        ctx.fillText('ΔL = τ · Δt  →  STEADY HORIZONTAL PRECESSION WITHOUT TOPPLING', 115, 1556);
+
+        ctx.restore();
+      }
+
+      // --- SCENE 03: Gyrocompass & Stability (00:24–00:36) ---
+      // Technical cross-section and gimbal diagram illustrating rigid-in-space orientation
+      // and north-seeking gyroscopic stability with clean angle callouts.
+      function renderScene03(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+
+        const cx = 540;
+        const cy = 985;
+        const outerR = 285;
+        const spinPhase = t * 6.0;
+
+        // Platform tilts gently back and forth while the spinning rotor stays rigid in space
+        const platformTilt = Math.sin(t * 1.15) * 0.24;
+        const rotorHoldAngle = -platformTilt * 0.85; // Counter-stabilized rigid-in-space axis
+
+        ctx.save();
+
+        // Tilting Marine / Platform Base Cradle at bottom of gimbal (y: 1315..1435)
+        ctx.save();
+        ctx.translate(cx, 1345);
+        ctx.rotate(platformTilt);
+        ctx.fillStyle = FILM.slateNavy;
+        roundRectPath(ctx, -255, 0, 510, 28, 8);
+        ctx.fill();
+        ctx.fillRect(-14, -55, 28, 55);
+        ctx.restore();
+
+        // Reference Fixed Coordinate Axes (Horizontal Reference & True North Reference)
+        ctx.strokeStyle = 'rgba(27, 46, 60, 0.28)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.moveTo(155, cy);
+        ctx.lineTo(925, cy);
+        ctx.moveTo(cx, cy - 335);
+        ctx.lineTo(cx, cy + 335);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Outer Gimbal Ring (tilts with platform motion)
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(platformTilt);
+        ctx.strokeStyle = FILM.slateNavy;
+        ctx.lineWidth = 18;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = FILM.mustard;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Inner Stabilized Gimbal & High-Speed Rotor (stays locked toward True North / fixed axis)
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(rotorHoldAngle);
+
+        // Inner brass ring
+        ctx.strokeStyle = FILM.tealInk;
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.arc(0, 0, outerR - 52, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // High-speed spinning rotor disc inside inner gimbal
+        for (let r = 0; r < 6; r++) {
+          const ra = spinPhase + (r / 6) * Math.PI * 2;
+          ctx.strokeStyle = FILM.slateNavy;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(ra) * 145, Math.sin(ra) * 42);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = FILM.vermilion;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 155, 48, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = FILM.charcoalInk;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // North-seeking axis pointer arrow extending upward/right toward True North
+        drawVintageVectorArrow(0, -185, 0, -325, FILM.vermilion, 6, 18);
+
+        ctx.restore();
+
+        // Clean Angle Callout Arc between Fixed Reference & Tilting Platform
+        const arcAlpha = cubicOutExpoRamp(clamp(p / 0.4, 0, 1));
+        ctx.save();
+        ctx.globalAlpha = arcAlpha;
+        ctx.strokeStyle = FILM.vermilion;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, 1345, 165, Math.PI, Math.PI + platformTilt);
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 20px "Courier Prime", monospace';
+        ctx.fillStyle = FILM.vermilion;
+        ctx.fillText('TRUE NORTH AXIS', cx + 22, 625);
+
+        ctx.font = '700 20px "Courier Prime", monospace';
+        ctx.fillStyle = FILM.tealInk;
+        ctx.fillText('RIGIDITY IN SPACE', 135, 625);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = FILM.slateNavy;
+        ctx.fillText(`TILT Δθ: ${Math.abs(Math.round((platformTilt * 180) / Math.PI))}°`, 945, 1265);
+        ctx.restore();
+
+        // Bottom Pedagogical Caption Line (y: 1500..1620)
+        ctx.strokeStyle = FILM.slateNavy;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(115, 1495);
+        ctx.lineTo(965, 1495);
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 26px "Source Serif 4", Georgia, serif';
+        ctx.fillStyle = FILM.slateNavy;
+        ctx.fillText(
+          'Figure 3. — Gimbal suspension isolates the rotor’s fixed orientation as the base pitches.',
+          115,
+          1515
+        );
+
+        ctx.font = '600 21px "Courier Prime", monospace';
+        ctx.fillStyle = FILM.inkSoft;
+        ctx.fillText('GYROCOMPASS COUPLING ALIGNS SPIN AXIS WITH EARTH’S ROTATION', 115, 1556);
+
+        ctx.restore();
+      }
+
+      // --- SCENE 04: Inertial Navigation (00:36–00:48) ---
+      // Vintage-to-modern instructional bridge showing a three-axis gimbal ring assembly
+      // maintaining steady orientation along a curved trajectory path.
+      function renderScene04(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+
+        const pathStartX = 185;
+        const pathEndX = 895;
+        const pathBaseY = 1235;
+
+        // Curved trajectory path from vintage maritime/aviation arc to modern orbital/inertial path
+        const evalPath = (u) => {
+          const x = lerp(pathStartX, pathEndX, u);
+          const y = pathBaseY - Math.sin(u * Math.PI) * 340 - u * 130;
+          return { x, y };
+        };
+
+        const craftU = easeInOutSCurve(clamp(p / 0.85, 0, 1));
+        const craftPos = evalPath(craftU);
+        const spinPhase = t * 6.5;
+
+        ctx.save();
+
+        // Vintage-to-Modern Instructional Bridge Axis Split (Left: 1950s Brass Sextant/Compass; Right: Inertial Guidance)
+        ctx.strokeStyle = 'rgba(27, 46, 60, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(540, 515);
+        ctx.lineTo(540, 1455);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 18px "Courier Prime", monospace';
+        ctx.fillStyle = FILM.brassDark;
+        ctx.fillText('1950s · MARITIME & AIR', 135, 515);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = FILM.tealInk;
+        ctx.fillText('MODERN · INERTIAL IMU', 945, 515);
+
+        // Curved Trajectory Path Line
+        ctx.strokeStyle = FILM.slateNavy;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        for (let s = 0; s <= 40; s++) {
+          const pt = evalPath(s / 40);
+          if (s === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.stroke();
+
+        // Waypoint markers along trajectory
+        [0.0, 0.35, 0.7, 1.0].forEach((wu, idx) => {
+          const wp = evalPath(wu);
+          ctx.fillStyle = idx === 3 ? FILM.vermilion : FILM.mustard;
+          ctx.beginPath();
+          ctx.arc(wp.x, wp.y, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = FILM.slateNavy;
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        });
+
+        // Three-Axis Gimbal Ring Assembly traveling along the curved path while keeping core steady
+        const gx = craftPos.x;
+        const gy = craftPos.y - 65;
+        const outerGimbalR = 132;
+        const midGimbalR = 104;
+        const innerGimbalR = 76;
+
+        ctx.save();
+        ctx.translate(gx, gy);
+
+        // Outer Pitch Gimbal Ring (rotates along trajectory tangent)
+        const pitchAngle = Math.sin(craftU * Math.PI) * 0.35;
+        ctx.save();
+        ctx.rotate(pitchAngle);
+        ctx.strokeStyle = FILM.slateNavy;
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, outerGimbalR, outerGimbalR * 0.72, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Middle Roll Gimbal Ring (mustard/ochre)
+        ctx.save();
+        ctx.rotate(-pitchAngle * 0.6);
+        ctx.strokeStyle = FILM.mustard;
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, midGimbalR * 0.76, midGimbalR, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Inner Yaw Ring (teal-sage)
+        ctx.strokeStyle = FILM.tealInk;
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(0, 0, innerGimbalR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Spinning Gyro Core inside 3-axis gimbals
+        ctx.fillStyle = FILM.vermilion;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 46, 16, spinPhase * 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = FILM.charcoalInk;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.restore();
+
+        // Bottom Pedagogical Caption Line (y: 1500..1620)
+        ctx.strokeStyle = FILM.slateNavy;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(115, 1495);
+        ctx.lineTo(965, 1495);
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 26px "Source Serif 4", Georgia, serif';
+        ctx.fillStyle = FILM.slateNavy;
+        ctx.fillText(
+          'Figure 4. — Three-axis gimbals preserve a steady inertial reference frame along any path.',
+          115,
+          1515
+        );
+
+        ctx.font = '600 21px "Courier Prime", monospace';
+        ctx.fillStyle = FILM.inkSoft;
+        ctx.fillText('DEAD-RECKONING POSITIONING WITHOUT EXTERNAL BEACONS', 115, 1556);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. MASTER RENDER & DELTA-TIME LOOP
+      // =========================================================================
+      function renderFrame(nowMs) {
+        const sceneInfo = getSceneAtTime(masterTime);
+        const loopEnv = getLoopEnvelope(sceneInfo.wrappedTime);
+        const sceneFade = getSceneCrossfade(sceneInfo.localTime, sceneInfo.duration);
+
+        if (sceneInfo.index !== currentSceneIdx) {
+          currentSceneIdx = sceneInfo.index;
+          narrator.onSceneChange(currentSceneIdx, isPlaying, narrator.voiceUnlocked);
+        }
+
+        const activeWordIdx = computeActiveWordIndex(sceneInfo, nowMs);
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1) Full-bleed 16mm celluloid film stock, sprockets, grain & gate weave
+        drawFullBleed16mmFilmStock(sceneInfo.wrappedTime);
+
+        // Seamless 48s loop wrap envelope
+        ctx.save();
+        ctx.globalAlpha = loopEnv;
+
+        // 2) Top progress bar, topic header, scene indicator & 2-line karaoke subtitles
+        drawTopChromeAndSubtitles(sceneInfo, activeWordIdx);
+
+        // 3) Downward-shifted main instructional stage (y: 495–1650px, x: 115–965px)
+        ctx.save();
+        ctx.globalAlpha = loopEnv * sceneFade;
+        if (sceneInfo.index === 0) {
+          renderScene01(sceneInfo);
+        } else if (sceneInfo.index === 1) {
+          renderScene02(sceneInfo);
+        } else if (sceneInfo.index === 2) {
+          renderScene03(sceneInfo);
+        } else {
+          renderScene04(sceneInfo);
+        }
+        ctx.restore();
+
+        ctx.restore();
+        ctx.restore();
+      }
+
+      function animateLoop(timestamp) {
+        if (lastFrameTimestamp === null) {
+          lastFrameTimestamp = timestamp;
+        }
+        const deltaSeconds = Math.min((timestamp - lastFrameTimestamp) / 1000, 0.1);
+        lastFrameTimestamp = timestamp;
+
+        if (isPlaying) {
+          masterTime += deltaSeconds;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            currentSceneIdx = -1;
+          }
+        }
+
+        renderFrame(timestamp);
+        window.requestAnimationFrame(animateLoop);
+      }
+
+      // =========================================================================
+      // 11. AUTOPLAY ATTEMPT, GESTURE VOICE UNLOCK & PLAY/PAUSE TOGGLE
+      // =========================================================================
+      function handleFirstUserGesture() {
+        if (!narrator.voiceUnlocked) {
+          narrator.unlockAndStart(currentSceneIdx, isPlaying);
+        }
+      }
+
+      window.addEventListener('pointerdown', handleFirstUserGesture, { passive: true });
+      window.addEventListener('touchstart', handleFirstUserGesture, { passive: true });
+      window.addEventListener('keydown', handleFirstUserGesture, { passive: true });
+
+      viewportEl.addEventListener('click', () => {
+        if (!narrator.voiceUnlocked) {
+          narrator.unlockAndStart(currentSceneIdx, true);
+          isPlaying = true;
+          lastFrameTimestamp = performance.now();
+          return;
+        }
+        isPlaying = !isPlaying;
+        lastFrameTimestamp = performance.now();
+        narrator.setPaused(!isPlaying, currentSceneIdx);
+      });
+
+      window.addEventListener('load', () => {
+        resizeViewport();
+        narrator.onSceneChange(0, true, false);
+        lastFrameTimestamp = performance.now();
+        window.requestAnimationFrame(animateLoop);
+      });
+    })();
+  </script>
+</body>
+</html>

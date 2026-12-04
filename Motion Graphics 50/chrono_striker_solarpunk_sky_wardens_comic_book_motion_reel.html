@@ -1,0 +1,1854 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CHRONO-STRIKER · SOLARPUNK SKY WARDENS — Comic Book Motion Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Bangers&family=Fraunces:opsz,wght@9..144,800;9..144,900&family=Inter:wght@600;700;800;900&family=JetBrains+Mono:wght@700;800&display=swap');
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0D0F18;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Full-bleed responsive stage centering the 9:16 comic book frame */
+    #stage-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 42%, #1E243B 0%, #090B12 88%);
+      overflow: hidden;
+    }
+
+    /* 9:16 portrait container scaling cleanly across mobile, tablet, and desktop */
+    #reel-frame {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      height: 100vh;
+      max-width: 100vw;
+      max-height: calc(100vw * 16 / 9);
+      overflow: hidden;
+      background-color: #FFF9EC;
+      box-shadow: 0 38px 100px rgba(0, 0, 0, 0.82), 0 0 0 2px #14161F;
+      cursor: pointer;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Hairline 6px top progress bar */
+    #top-progress-track {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 6px;
+      background: rgba(20, 22, 31, 0.16);
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    #top-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #00A8E8 0%, #FF2A6D 48%, #FFB703 82%, #10B981 100%);
+      transition: width 50ms linear;
+    }
+
+    .scene-segment-tick {
+      position: absolute;
+      top: 0;
+      width: 2px;
+      height: 6px;
+      background: #FFF9EC;
+      z-index: 22;
+    }
+
+    /* Clean non-<button> visual pill cue shown only when speechSynthesis awaits first gesture */
+    #voice-cue-pill {
+      position: absolute;
+      bottom: 42px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 22px;
+      border-radius: 9999px;
+      background: #FFF9EC;
+      border: 3px solid #14161F;
+      color: #14161F;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      box-shadow: 0 6px 0 #FF2A6D, 0 14px 28px rgba(0, 0, 0, 0.36);
+      opacity: 0;
+      transition: opacity 220ms ease, transform 220ms ease;
+      white-space: nowrap;
+    }
+
+    #voice-cue-pill.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-4px);
+    }
+
+    #voice-cue-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      background-color: #FF2A6D;
+      border: 1.5px solid #14161F;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-shell">
+    <div id="reel-frame" role="region" aria-label="Chrono-Striker Solarpunk Sky Wardens Comic Book Motion Reel">
+      <div id="top-progress-track">
+        <div id="top-progress-fill"></div>
+        <div class="scene-segment-tick" style="left: 25%;"></div>
+        <div class="scene-segment-tick" style="left: 50%;"></div>
+        <div class="scene-segment-tick" style="left: 75%;"></div>
+      </div>
+      <canvas id="reel-canvas"></canvas>
+      <div id="voice-cue-pill" aria-live="polite">
+        <span id="voice-cue-dot"></span>
+        <span id="voice-cue-text">Tap anywhere to enable female voice</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * CHRONO-STRIKER · SOLARPUNK SKY WARDENS
+     * Comic Book Motion Graphics Reel (9:16 Vertical — 1080 x 1920 Logical)
+     *
+     * Architecture & Layout Rules Enforced:
+     * 1. Zero <button> elements anywhere in the DOM. Any stage tap/click/key
+     *    unlocks speechSynthesis on first gesture and toggles play/pause.
+     *    Floating pill cue ("Tap anywhere to enable female voice") appears only
+     *    when speechSynthesis awaits first gesture, hiding once active.
+     * 2. Exact top layout hierarchy & spacing buffers:
+     *    - y: 0..6px                  -> Hairline progress bar
+     *    - y: 52..98px, x: 96..984    -> Topic header ("CHRONO-STRIKER · SKY WARDENS")
+     *    - y: 106..146px, x: 96..984  -> Scene indicator ("Scene 01 · Aether Turbine Breach")
+     *    - y: 146..215px              -> Deliberate vertical gap
+     *    - y: 215..415px, x: 96..984  -> 2-line max kinetic karaoke subtitles
+     *    - y: 415..495px              -> Second clean vertical gap
+     *    - y: 495..1650px, x: 115..965-> Downward-shifted comic stage & illustrated
+     *                                    characters/panels/3D-tilted assemblies
+     * 3. Four 11.0s scenes (44.0s total):
+     *    - Scene 01 (0.0s–11.0s):  Scene 01 · Aether Turbine Breach
+     *    - Scene 02 (11.0s–22.0s): Scene 02 · Nova's Jet-Glider Dive
+     *    - Scene 03 (22.0s–33.0s): Scene 03 · Chrono-Sentinel Clash
+     *    - Scene 04 (33.0s–44.0s): Scene 04 · Solar Overdrive Surge
+     * 4. Pure English Female SpeechSynthesis narration via FemaleVoiceNarrator
+     *    (zero Web Audio oscillators/SFX/music/noise).
+     * =========================================================================
+     */
+
+    (function () {
+      'use strict';
+
+      const VIRTUAL_W = 1080;
+      const VIRTUAL_H = 1920;
+      const TOTAL_DURATION = 44.0; // 4 scenes x 11.0s = 44.0s
+
+      // Comic Ink & Multi-Hue Ben-Day Halftone Palette
+      const COMIC = {
+        paper: '#FFF9EC',
+        paperWarm: '#F4EBD6',
+        ink: '#14161F',
+        inkSoft: 'rgba(20, 22, 31, 0.34)',
+        cyan: '#00A8E8',
+        cyanLight: '#67E8F9',
+        magenta: '#FF2A6D',
+        magentaLight: '#FF85A1',
+        crimson: '#E63946',
+        cobalt: '#1D4ED8',
+        amber: '#FFB703',
+        amberLight: '#FDE047',
+        emerald: '#10B981',
+        emeraldDark: '#047857',
+        slateSky: '#1E293B',
+        deepIndigo: '#172554',
+        white: '#FFFFFF'
+      };
+
+      // Timeline-synchronized scenes (0.0s to 44.0s)
+      const SCENES = [
+        {
+          id: 1,
+          label: 'Scene 01 · Aether Turbine Breach',
+          start: 0.0,
+          end: 11.0,
+          narration:
+            'High above the floating brass spires of Aethelgard, rogue chrono-rifts fracture the primary solar turbine and send shockwaves across the cloud sea.'
+        },
+        {
+          id: 2,
+          label: "Scene 02 · Nova's Jet-Glider Dive",
+          start: 11.0,
+          end: 22.0,
+          narration:
+            'Sky Warden Pilot Nova ignites her emerald jet-glider cape, banking sharply through crimson speedlines to intercept the falling turbine core.'
+        },
+        {
+          id: 3,
+          label: 'Scene 03 · Chrono-Sentinel Clash',
+          start: 22.0,
+          end: 33.0,
+          narration:
+            'A towering Chrono-Automaton sentinel locks down the rift gate as Nova unleashes a twin-arc plasma strike across jagged comic panels.'
+        },
+        {
+          id: 4,
+          label: 'Scene 04 · Solar Overdrive Surge',
+          start: 33.0,
+          end: 44.0,
+          narration:
+            'Channeling pure golden solar overdrive, Nova seals the temporal breach and restores bright daylight to the skyward citadel.'
+        }
+      ];
+
+      // DOM elements
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+      const reelFrame = document.getElementById('reel-frame');
+      const progressFill = document.getElementById('top-progress-fill');
+      const voiceCuePill = document.getElementById('voice-cue-pill');
+      const voiceCueText = document.getElementById('voice-cue-text');
+
+      // Playback state
+      let masterTime = 0.0;
+      let isPlaying = true;
+      let lastRafTimestamp = null;
+      let currentSceneIndex = -1;
+      let lastSpokenSceneIndex = -1;
+
+      // Retain active utterances globally so Chromium GC never cuts off speech
+      window.__activeUtterances = window.__activeUtterances || [];
+
+      // =========================================================================
+      // 1. FEMALE VOICE NARRATOR (Strict English Female SpeechSynthesis Only)
+      // =========================================================================
+
+      const FemaleVoiceNarrator = (function () {
+        const PREFERRED_FEMALE = [
+          'samantha', 'victoria', 'karen', 'moira', 'tessa', 'aria', 'jenny',
+          'zira', 'sonia', 'libby', 'google us english', 'google uk english female',
+          'female', 'ava', 'allison', 'susan', 'serena', 'fiona', 'kate', 'hazel',
+          'natasha', 'claire', 'emma', 'olivia', 'charlotte'
+        ];
+
+        const REJECTED_MALE = [
+          'daniel', 'alex', 'david', 'mark', 'fred', 'thomas', 'oliver',
+          'arthur', 'george', 'guy', 'ryan', 'aaron', 'male', 'jorge',
+          'diego', 'lee', 'tom', 'ralph', 'rishi', 'arvind'
+        ];
+
+        let selectedVoice = null;
+        let speechUnlocked = false;
+        let blockedNeedsGesture = false;
+        let isSpeaking = false;
+        let activeSceneIdx = -1;
+        let boundaryWordIdx = -1;
+        let boundaryUpdatedAt = 0;
+
+        function isMaleVoice(lowerName) {
+          for (let i = 0; i < REJECTED_MALE.length; i++) {
+            const token = REJECTED_MALE[i];
+            if (token === 'male') {
+              if (/\bmale\b/.test(lowerName) && !lowerName.includes('female')) {
+                return true;
+              }
+            } else if (lowerName.includes(token)) {
+              return true;
+            }
+          }
+          return false;
+        }
+
+        function scoreVoice(voice) {
+          if (!voice) return -1;
+          const lang = (voice.lang || '').toLowerCase();
+          const name = (voice.name || '').toLowerCase();
+
+          if (!lang.startsWith('en')) return -1;
+          if (isMaleVoice(name)) return -1;
+
+          let score = 0;
+          if (lang === 'en-us') score += 15;
+          else if (lang === 'en-gb') score += 12;
+          else score += 6;
+
+          for (let i = 0; i < PREFERRED_FEMALE.length; i++) {
+            if (name.includes(PREFERRED_FEMALE[i])) {
+              score += 42;
+            }
+          }
+
+          if (
+            name.includes('natural') ||
+            name.includes('neural') ||
+            name.includes('enhanced') ||
+            name.includes('premium')
+          ) {
+            score += 12;
+          }
+
+          return score;
+        }
+
+        function selectFemaleVoice() {
+          if (!('speechSynthesis' in window)) return null;
+          const voices = window.speechSynthesis.getVoices() || [];
+          if (voices.length === 0) return null;
+
+          let best = null;
+          let bestScore = -1;
+
+          for (let i = 0; i < voices.length; i++) {
+            const s = scoreVoice(voices[i]);
+            if (s > bestScore) {
+              bestScore = s;
+              best = voices[i];
+            }
+          }
+
+          if (!best) {
+            for (let i = 0; i < voices.length; i++) {
+              const v = voices[i];
+              const lang = (v.lang || '').toLowerCase();
+              const name = (v.name || '').toLowerCase();
+              if (lang.startsWith('en') && !isMaleVoice(name)) {
+                best = v;
+                break;
+              }
+            }
+          }
+
+          selectedVoice = best;
+          return selectedVoice;
+        }
+
+        function updateCuePill() {
+          if (blockedNeedsGesture && !speechUnlocked) {
+            voiceCueText.textContent = 'Tap anywhere to enable female voice';
+            voiceCuePill.classList.add('visible');
+          } else {
+            voiceCuePill.classList.remove('visible');
+          }
+        }
+
+        function speakScene(sceneIdx, fromUserGesture) {
+          if (!('speechSynthesis' in window)) return;
+          const scene = SCENES[sceneIdx];
+          if (!scene || !scene.narration) return;
+
+          if (fromUserGesture) {
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+          }
+
+          selectFemaleVoice();
+
+          // Only cancel if currently speaking or pending
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (e) {}
+
+          const utter = new SpeechSynthesisUtterance(scene.narration);
+          utter.lang = 'en-US';
+          if (selectedVoice) {
+            utter.voice = selectedVoice;
+          }
+          utter.rate = 1.0;
+          utter.pitch = 1.06;
+          utter.volume = 1.0;
+
+          activeSceneIdx = sceneIdx;
+          boundaryWordIdx = -1;
+          boundaryUpdatedAt = performance.now();
+
+          utter.onstart = function () {
+            isSpeaking = true;
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+            updateCuePill();
+          };
+
+          utter.onboundary = function (event) {
+            if (!event) return;
+            if (event.name === 'word' || typeof event.charIndex === 'number') {
+              const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+              const slice = scene.narration.slice(0, charIdx + 1);
+              const tokens = slice.trim().split(/\s+/).filter(Boolean);
+              boundaryWordIdx = Math.max(0, tokens.length - 1);
+              activeSceneIdx = sceneIdx;
+              boundaryUpdatedAt = performance.now();
+            }
+          };
+
+          utter.onend = function () {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+          };
+
+          utter.onerror = function (err) {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+            if (err && (err.error === 'not-allowed' || err.error === 'audio-busy')) {
+              if (!speechUnlocked) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }
+          };
+
+          window.__activeUtterances.push(utter);
+
+          try {
+            window.speechSynthesis.speak(utter);
+            setTimeout(function () {
+              if (!speechUnlocked && !window.speechSynthesis.speaking && !isSpeaking) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }, 380);
+          } catch (e) {
+            blockedNeedsGesture = true;
+            updateCuePill();
+          }
+        }
+
+        function getSyncedWordIndex(scene, sceneIdx, localT, totalWords) {
+          if (totalWords <= 0) return 0;
+          const sceneDur = Math.max(0.1, scene.end - scene.start);
+          const norm = Math.max(0, Math.min(0.999, localT / (sceneDur * 0.85)));
+          const clockWord = Math.min(totalWords - 1, Math.floor(norm * totalWords));
+
+          if (
+            activeSceneIdx === sceneIdx &&
+            boundaryWordIdx >= 0 &&
+            performance.now() - boundaryUpdatedAt < 2400
+          ) {
+            const clamped = Math.min(totalWords - 1, boundaryWordIdx);
+            return Math.max(
+              clamped,
+              Math.min(totalWords - 1, Math.round((clamped + clockWord) * 0.5))
+            );
+          }
+          return clockWord;
+        }
+
+        // 10-second pause()/resume() keep-alive while speaking && !paused
+        setInterval(function () {
+          if (!('speechSynthesis' in window)) return;
+          if (
+            isPlaying &&
+            !window.speechSynthesis.paused &&
+            (window.speechSynthesis.speaking || isSpeaking)
+          ) {
+            try {
+              window.speechSynthesis.pause();
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+        }, 10000);
+
+        if ('speechSynthesis' in window) {
+          selectFemaleVoice();
+          window.speechSynthesis.addEventListener('voiceschanged', function () {
+            selectFemaleVoice();
+            if (isPlaying && currentSceneIndex >= 0 && lastSpokenSceneIndex !== currentSceneIndex) {
+              lastSpokenSceneIndex = currentSceneIndex;
+              speakScene(currentSceneIndex, false);
+            }
+          });
+        }
+
+        return {
+          speakScene: speakScene,
+          getSyncedWordIndex: getSyncedWordIndex,
+          updateCuePill: updateCuePill,
+          isUnlocked: function () {
+            return speechUnlocked;
+          }
+        };
+      })();
+
+      // =========================================================================
+      // 2. SYNCHRONOUS GESTURE UNLOCK & PLAY/PAUSE TOGGLE
+      // =========================================================================
+
+      let lastGestureTimestamp = 0;
+
+      function handleUserGesture(event) {
+        const now = performance.now();
+        if (now - lastGestureTimestamp < 220) return;
+        lastGestureTimestamp = now;
+
+        const wasUnlocked = FemaleVoiceNarrator.isUnlocked();
+
+        if (!isPlaying) {
+          isPlaying = true;
+          lastRafTimestamp = performance.now();
+          if ('speechSynthesis' in window && window.speechSynthesis.paused) {
+            try {
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else if (!wasUnlocked || lastSpokenSceneIndex !== currentSceneIndex) {
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else {
+          isPlaying = false;
+          if (
+            'speechSynthesis' in window &&
+            (window.speechSynthesis.speaking || window.speechSynthesis.pending)
+          ) {
+            try {
+              window.speechSynthesis.pause();
+            } catch (e) {}
+          }
+        }
+
+        FemaleVoiceNarrator.updateCuePill();
+      }
+
+      window.addEventListener('pointerdown', handleUserGesture);
+      window.addEventListener('touchstart', handleUserGesture, { passive: true });
+      window.addEventListener('click', handleUserGesture);
+      window.addEventListener('keydown', function (e) {
+        if (e.code === 'Space' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleUserGesture(e);
+        }
+      });
+
+      // =========================================================================
+      // 3. COMIC BOOK ENGINE: MULTI-HUE BEN-DAY HALFTONES, PANELS, BURSTS
+      // =========================================================================
+
+      function resizeCanvas() {
+        const rect = reelFrame.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const targetW = Math.max(1, Math.round(rect.width * dpr));
+        const targetH = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Build crisp Ben-Day halftone pattern tiles for cyan, magenta, crimson, cobalt, amber, emerald
+      function createHalftonePattern(dotColor, dotRadius, step, stagger) {
+        const pCanvas = document.createElement('canvas');
+        pCanvas.width = step * 2;
+        pCanvas.height = step * 2;
+        const pctx = pCanvas.getContext('2d');
+        pctx.fillStyle = dotColor;
+
+        for (let row = 0; row < 2; row++) {
+          const offsetX = stagger && row % 2 === 1 ? step * 0.5 : 0;
+          for (let col = 0; col < 2; col++) {
+            const cx = col * step + offsetX + step * 0.5;
+            const cy = row * step + step * 0.5;
+            pctx.beginPath();
+            pctx.arc(cx, cy, dotRadius, 0, Math.PI * 2);
+            pctx.fill();
+          }
+        }
+        return ctx.createPattern(pCanvas, 'repeat');
+      }
+
+      const HALFTONES = {
+        cyan: createHalftonePattern('rgba(0, 168, 232, 0.36)', 3.2, 16, true),
+        magenta: createHalftonePattern('rgba(255, 42, 109, 0.34)', 3.4, 16, true),
+        crimson: createHalftonePattern('rgba(230, 57, 70, 0.36)', 3.2, 15, true),
+        cobalt: createHalftonePattern('rgba(29, 78, 216, 0.34)', 3.2, 16, true),
+        amber: createHalftonePattern('rgba(255, 183, 3, 0.38)', 3.4, 16, true),
+        emerald: createHalftonePattern('rgba(16, 185, 129, 0.35)', 3.2, 16, true),
+        inkDots: createHalftonePattern('rgba(20, 22, 31, 0.14)', 2.4, 14, true)
+      };
+
+      function easeOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function easeOutBack(t) {
+        const x = Math.max(0, Math.min(1, t));
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      /**
+       * Draws a skewed polygon comic book panel with offset ink drop shadow,
+       * optional Ben-Day halftone fill, ink hatching, and bold #14161F border.
+       */
+      function drawSkewedComicPanel(ctx, polyPoints, opts) {
+        const fillBase = (opts && opts.bg) || COMIC.paper;
+        const halftonePat = opts && opts.halftone;
+        const shadowDx = (opts && opts.shadowDx) || 10;
+        const shadowDy = (opts && opts.shadowDy) || 12;
+        const lineW = (opts && opts.lineW) || 6;
+
+        function tracePoly() {
+          ctx.beginPath();
+          for (let i = 0; i < polyPoints.length; i++) {
+            const pt = polyPoints[i];
+            if (i === 0) ctx.moveTo(pt[0], pt[1]);
+            else ctx.lineTo(pt[0], pt[1]);
+          }
+          ctx.closePath();
+        }
+
+        ctx.save();
+
+        // Hard comic offset ink shadow
+        ctx.save();
+        ctx.translate(shadowDx, shadowDy);
+        ctx.fillStyle = COMIC.ink;
+        tracePoly();
+        ctx.fill();
+        ctx.restore();
+
+        // Panel fill + Ben-Day halftone pattern
+        ctx.fillStyle = fillBase;
+        tracePoly();
+        ctx.fill();
+
+        if (halftonePat) {
+          ctx.save();
+          tracePoly();
+          ctx.clip();
+          ctx.fillStyle = halftonePat;
+          ctx.fillRect(100, 480, 880, 1200);
+          ctx.restore();
+        }
+
+        // Bold comic ink outline
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = lineW;
+        ctx.lineJoin = 'miter';
+        tracePoly();
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      /**
+       * Draws radiating comic speedlines toward or around a focal point
+       */
+      function drawComicSpeedlines(ctx, fx, fy, innerR, outerR, count, color, localT, inward) {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineCap = 'round';
+
+        for (let i = 0; i < count; i++) {
+          const baseAngle = (i / count) * Math.PI * 2 + Math.sin(i * 7.3) * 0.04;
+          const pulse = (Math.sin(localT * 14 + i * 2.1) + 1) * 0.5;
+          const r0 = innerR + (inward ? (1 - pulse) * 35 : pulse * 20);
+          const r1 = outerR - pulse * 25;
+          ctx.lineWidth = i % 3 === 0 ? 4.2 : 2.2;
+          ctx.beginPath();
+          ctx.moveTo(fx + Math.cos(baseAngle) * r0, fy + Math.sin(baseAngle) * r0);
+          ctx.lineTo(fx + Math.cos(baseAngle) * r1, fy + Math.sin(baseAngle) * r1);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      /**
+       * Draws a jagged spiked comic action starburst callout (e.g., "BREACH!", "ZAP!", "SOLAR!")
+       */
+      function drawActionStarburst(ctx, cx, cy, outerR, innerR, spikes, fillCol, textCol, label, angleRad, scale) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(scale, scale);
+        ctx.rotate(angleRad);
+
+        function traceBurst() {
+          ctx.beginPath();
+          const total = spikes * 2;
+          for (let i = 0; i < total; i++) {
+            const rad = i % 2 === 0 ? outerR : innerR;
+            const a = (i / total) * Math.PI * 2;
+            const px = Math.cos(a) * rad;
+            const py = Math.sin(a) * rad;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+        }
+
+        // Offset black shadow burst
+        ctx.save();
+        ctx.translate(7, 8);
+        ctx.fillStyle = COMIC.ink;
+        traceBurst();
+        ctx.fill();
+        ctx.restore();
+
+        // Main colored burst + crisp ink stroke
+        ctx.fillStyle = fillCol;
+        traceBurst();
+        ctx.fill();
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 5;
+        ctx.lineJoin = 'miter';
+        ctx.stroke();
+
+        // Comic display word
+        ctx.rotate(-angleRad * 0.65);
+        ctx.font = '40px "Bangers", Impact, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 7;
+        ctx.strokeStyle = COMIC.ink;
+        ctx.strokeText(label, 0, 2);
+        ctx.fillStyle = textCol;
+        ctx.fillText(label, 0, 2);
+
+        ctx.restore();
+      }
+
+      /**
+       * Draws illustrated character: Sky Warden Pilot Nova with wind-swept cyan visor,
+       * solarpunk flight suit, and dynamic billowing emerald/gold jet-glider cape.
+       */
+      function drawPilotNova(ctx, x, y, scale, tiltRad, localT, poseMode) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(tiltRad);
+        ctx.scale(scale, scale);
+
+        const wave = Math.sin(localT * 11);
+        const wave2 = Math.cos(localT * 9.5);
+
+        // 1. Billowing Jet-Glider Cape behind Nova (Emerald & Amber with bold ink outline)
+        ctx.save();
+        ctx.fillStyle = COMIC.emerald;
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 5;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-18, -28);
+        ctx.quadraticCurveTo(-92, -68 + wave * 18, -152, -32 + wave2 * 24);
+        ctx.quadraticCurveTo(-118, 28 + wave * 14, -148, 76 - wave2 * 22);
+        ctx.quadraticCurveTo(-72, 64 + wave * 12, -16, 26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Golden solar trim stripe along cape edge
+        ctx.strokeStyle = COMIC.amber;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(-22, -22);
+        ctx.quadraticCurveTo(-84, -56 + wave * 16, -138, -26 + wave2 * 22);
+        ctx.stroke();
+        ctx.restore();
+
+        // 2. Articulated Jet-Glider Wing Struts & Thruster Glow
+        const wingSweep = poseMode === 'dive' ? 0.22 : -0.14;
+        for (let side = -1; side <= 1; side += 2) {
+          ctx.save();
+          ctx.rotate(side * wingSweep);
+          ctx.fillStyle = side < 0 ? COMIC.cyan : COMIC.amber;
+          ctx.strokeStyle = COMIC.ink;
+          ctx.lineWidth = 4.5;
+          ctx.beginPath();
+          ctx.moveTo(side * 12, -8);
+          ctx.lineTo(side * 96, -34 + wave * 6);
+          ctx.lineTo(side * 84, -4 + wave * 6);
+          ctx.lineTo(side * 16, 12);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 3. Legs & Boots in dynamic action stance
+        const legKick = poseMode === 'strike' ? 18 : wave * 8;
+        ctx.fillStyle = COMIC.cobalt;
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 4.5;
+        // Back leg
+        ctx.beginPath();
+        ctx.moveTo(-12, 34);
+        ctx.lineTo(-42 - legKick, 92);
+        ctx.lineTo(-22 - legKick, 98);
+        ctx.lineTo(4, 38);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Front leg
+        ctx.fillStyle = COMIC.cyan;
+        ctx.beginPath();
+        ctx.moveTo(6, 36);
+        ctx.lineTo(28 + legKick * 0.7, 94);
+        ctx.lineTo(48 + legKick * 0.7, 90);
+        ctx.lineTo(22, 34);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 4. Torso Armor (Crisp White & Crimson/Gold Sky Warden Harness)
+        ctx.fillStyle = COMIC.white;
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(-24, -30);
+        ctx.lineTo(26, -30);
+        ctx.lineTo(18, 38);
+        ctx.lineTo(-18, 38);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Crimson chest V-chevron & amber solar core emblem
+        ctx.fillStyle = COMIC.crimson;
+        ctx.beginPath();
+        ctx.moveTo(-20, -24);
+        ctx.lineTo(0, 8);
+        ctx.lineTo(22, -24);
+        ctx.lineTo(14, -10);
+        ctx.lineTo(0, 16);
+        ctx.lineTo(-14, -10);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = COMIC.amber;
+        ctx.beginPath();
+        ctx.arc(2, -4, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // 5. Forward-thrusting Arm & Energy Gauntlet
+        const armAngle = poseMode === 'strike' ? -0.55 + wave * 0.1 : -0.25 + wave2 * 0.12;
+        ctx.save();
+        ctx.translate(18, -20);
+        ctx.rotate(armAngle);
+        ctx.fillStyle = COMIC.white;
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 4.5;
+        roundRectPath(ctx, 0, -8, 54, 17, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        // Glowing cyan-amber pulse gauntlet
+        ctx.fillStyle = COMIC.cyan;
+        roundRectPath(ctx, 48, -11, 24, 23, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // 6. Head, Wind-Swept Hair & Glowing Cyan Visor
+        ctx.save();
+        ctx.translate(4, -56);
+
+        // Wind-swept dark-auburn hair streaks
+        ctx.fillStyle = '#2B192E';
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(-14, -18);
+        ctx.quadraticCurveTo(-68, -42 + wave * 12, -106, -16 + wave2 * 14);
+        ctx.quadraticCurveTo(-62, -6 + wave * 10, -18, 8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Helmet / head silhouette
+        ctx.fillStyle = COMIC.white;
+        ctx.beginPath();
+        ctx.arc(0, 0, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Wrap-around glowing cyan flight visor with white specular slash
+        ctx.fillStyle = COMIC.cyan;
+        ctx.beginPath();
+        ctx.moveTo(-4, -10);
+        ctx.lineTo(25, -8);
+        ctx.lineTo(22, 7);
+        ctx.lineTo(-4, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.strokeStyle = COMIC.white;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(4, -6);
+        ctx.lineTo(14, 3);
+        ctx.stroke();
+
+        ctx.restore();
+        ctx.restore();
+      }
+
+      /**
+       * Draws illustrated Chrono-Automaton Sentinel with geometric brass/cobalt armor,
+       * glowing magenta temporal core, and rotating chrono-halo ring.
+       */
+      function drawChronoSentinel(ctx, x, y, scale, tiltRad, localT) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(tiltRad);
+        ctx.scale(scale, scale);
+
+        const hover = Math.sin(localT * 5.2) * 10;
+        ctx.translate(0, hover);
+
+        // Rotating outer chrono-ring behind sentinel
+        ctx.save();
+        ctx.translate(0, -12);
+        ctx.rotate(localT * 1.6);
+        ctx.strokeStyle = COMIC.magenta;
+        ctx.lineWidth = 6;
+        ctx.setLineDash([22, 12]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 96, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Heavy cobalt & ink shoulder pauldrons
+        ctx.fillStyle = COMIC.cobalt;
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 5;
+        roundRectPath(ctx, -68, -48, 44, 54, 10);
+        ctx.fill();
+        ctx.stroke();
+        roundRectPath(ctx, 24, -48, 44, 54, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        // Central angular automaton torso
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.moveTo(-36, -54);
+        ctx.lineTo(36, -54);
+        ctx.lineTo(26, 56);
+        ctx.lineTo(-26, 56);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Glowing magenta chrono-reactor eye/core
+        ctx.fillStyle = COMIC.magenta;
+        ctx.beginPath();
+        ctx.moveTo(0, -24);
+        ctx.lineTo(22, 0);
+        ctx.lineTo(0, 24);
+        ctx.lineTo(-22, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Angular sentinel head crest
+        ctx.fillStyle = COMIC.amber;
+        ctx.beginPath();
+        ctx.moveTo(0, -96);
+        ctx.lineTo(26, -64);
+        ctx.lineTo(-26, -64);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Floating mechanical lower segments
+        ctx.fillStyle = '#475569';
+        ctx.beginPath();
+        ctx.moveTo(-20, 66);
+        ctx.lineTo(20, 66);
+        ctx.lineTo(0, 108);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 4. SCENE 01 (0.0s–11.0s): AETHER TURBINE BREACH
+      //    Skewed Multi-Panel Comic Spread + Fractured Solar Turbine + Speedlines
+      // =========================================================================
+
+      function renderScene01(ctx, localT, sceneDur) {
+        const p1 = easeOutCubic(Math.min(1, localT / 0.7));
+        const p2 = easeOutCubic(Math.max(0, Math.min(1, (localT - 0.35) / 0.75)));
+        const p3 = easeOutCubic(Math.max(0, Math.min(1, (localT - 0.7) / 0.8)));
+
+        // Base comic sheet backing inside stage (x: 115..965, y: 495..1650)
+        ctx.fillStyle = COMIC.paperWarm;
+        ctx.fillRect(115, 495, 850, 1155);
+
+        // Top-Left Skewed Panel: Floating Brass Spires & Sky Horizon (Cyan + Amber Halftone)
+        const s1 = (1 - p1) * -120;
+        drawSkewedComicPanel(
+          ctx,
+          [
+            [132 + s1, 514],
+            [635 + s1, 514],
+            [575 + s1, 985],
+            [132 + s1, 985]
+          ],
+          { bg: '#BAE6FD', halftone: HALFTONES.cyan, shadowDx: 9, shadowDy: 10, lineW: 6 }
+        );
+
+        // Floating solarpunk spire towers inside top-left panel
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(132, 514);
+        ctx.lineTo(635, 514);
+        ctx.lineTo(575, 985);
+        ctx.lineTo(132, 985);
+        ctx.closePath();
+        ctx.clip();
+
+        const towers = [
+          { x: 240, w: 66, topY: 630, col: COMIC.amber },
+          { x: 350, w: 84, topY: 575, col: COMIC.emerald },
+          { x: 465, w: 62, topY: 665, col: COMIC.amber }
+        ];
+        for (let t = 0; t < towers.length; t++) {
+          const tw = towers[t];
+          const bob = Math.sin(localT * 2.2 + t) * 7;
+          ctx.fillStyle = tw.col;
+          ctx.strokeStyle = COMIC.ink;
+          ctx.lineWidth = 4.5;
+          ctx.beginPath();
+          ctx.moveTo(tw.x, tw.topY + bob);
+          ctx.lineTo(tw.x + tw.w * 0.5, tw.topY - 48 + bob);
+          ctx.lineTo(tw.x + tw.w, tw.topY + bob);
+          ctx.lineTo(tw.x + tw.w - 6, 990);
+          ctx.lineTo(tw.x + 6, 990);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Top-Right Skewed Panel: Breach Shockwave Ring (Magenta + Crimson Halftone)
+        const s2 = (1 - p2) * 120;
+        drawSkewedComicPanel(
+          ctx,
+          [
+            [655 + s2, 514],
+            [948 + s2, 514],
+            [948 + s2, 985],
+            [595 + s2, 985]
+          ],
+          { bg: '#FFE4E6', halftone: HALFTONES.magenta, shadowDx: 9, shadowDy: 10, lineW: 6 }
+        );
+
+        // Pulsing crimson-magenta rift ring inside top-right panel
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(655, 514);
+        ctx.lineTo(948, 514);
+        ctx.lineTo(948, 985);
+        ctx.lineTo(595, 985);
+        ctx.closePath();
+        ctx.clip();
+
+        drawComicSpeedlines(ctx, 785, 745, 42, 230, 24, COMIC.crimson, localT, false);
+        const ringPulse = 56 + Math.sin(localT * 8) * 14;
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.arc(785, 745, ringPulse, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = COMIC.magenta;
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.arc(785, 745, ringPulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Bottom Wide Skewed Hero Panel: Fractured Solar Turbine Core + Nova Approaching
+        const s3 = (1 - p3) * 140;
+        drawSkewedComicPanel(
+          ctx,
+          [
+            [132, 1008 + s3],
+            [948, 1008 + s3],
+            [948, 1630 + s3],
+            [132, 1630 + s3]
+          ],
+          { bg: '#FEF3C7', halftone: HALFTONES.amber, shadowDx: 10, shadowDy: 12, lineW: 7 }
+        );
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(132, 1008 + s3);
+        ctx.lineTo(948, 1008 + s3);
+        ctx.lineTo(948, 1630 + s3);
+        ctx.lineTo(132, 1630 + s3);
+        ctx.closePath();
+        ctx.clip();
+
+        drawComicSpeedlines(ctx, 645, 1300 + s3, 110, 460, 32, 'rgba(20, 22, 31, 0.24)', localT, true);
+
+        // Large illustrated Aether Turbine Ring with cracked breach sector
+        ctx.save();
+        ctx.translate(650, 1295 + s3);
+        ctx.rotate(localT * 0.45);
+
+        ctx.fillStyle = COMIC.cobalt;
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 168, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = COMIC.amber;
+        ctx.beginPath();
+        ctx.arc(0, 0, 118, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 8 turbine vanes
+        for (let v = 0; v < 8; v++) {
+          ctx.save();
+          ctx.rotate((v / 8) * Math.PI * 2);
+          ctx.fillStyle = v === 2 ? COMIC.magenta : COMIC.white;
+          ctx.fillRect(-14, -162, 28, 44);
+          ctx.strokeRect(-14, -162, 28, 44);
+          ctx.restore();
+        }
+
+        // Fractured magenta rift core
+        ctx.fillStyle = COMIC.magenta;
+        ctx.beginPath();
+        ctx.arc(0, 0, 52 + Math.sin(localT * 10) * 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Illustrated Sky Warden Pilot Nova banking in from left
+        const novaX = 305 + Math.sin(localT * 2.4) * 18;
+        const novaY = 1320 + s3 + Math.cos(localT * 3.1) * 14;
+        drawPilotNova(ctx, novaX, novaY, 1.32, 0.14, localT, 'dive');
+
+        // Comic action starburst callout ("BREACH!")
+        const burstPop = easeOutBack(Math.max(0, Math.min(1, (localT - 0.8) / 0.45)));
+        drawActionStarburst(
+          ctx,
+          815,
+          1115 + s3,
+          96,
+          56,
+          12,
+          COMIC.magenta,
+          COMIC.white,
+          'BREACH!',
+          -0.18,
+          burstPop
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 5. SCENE 02 (11.0s–22.0s): NOVA'S JET-GLIDER DIVE
+      //    Dramatic Diagonal Dive Panel + Crimson Speedlines + Glider Trail
+      // =========================================================================
+
+      function renderScene02(ctx, localT, sceneDur) {
+        const diveProg = easeInOutCubic(Math.min(1, localT / sceneDur));
+        const enter = easeOutCubic(Math.min(1, localT / 0.65));
+
+        ctx.fillStyle = COMIC.paper;
+        ctx.fillRect(115, 495, 850, 1155);
+
+        // Main angled action panel spanning the stage with cobalt-cyan halftone sky
+        drawSkewedComicPanel(
+          ctx,
+          [
+            [132, 514],
+            [948, 514],
+            [948, 1630],
+            [132, 1630]
+          ],
+          { bg: '#E0F2FE', halftone: HALFTONES.cobalt, shadowDx: 10, shadowDy: 12, lineW: 7 }
+        );
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(132, 514);
+        ctx.lineTo(948, 514);
+        ctx.lineTo(948, 1630);
+        ctx.lineTo(132, 1630);
+        ctx.closePath();
+        ctx.clip();
+
+        // Diagonal crimson & ink motion speedlines emphasizing high-velocity dive
+        ctx.save();
+        ctx.strokeStyle = COMIC.crimson;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 34; i++) {
+          const spread = -360 + i * 26;
+          const shift = ((localT * 640 + i * 95) % 920) - 120;
+          ctx.lineWidth = i % 4 === 0 ? 5 : 2.5;
+          ctx.beginPath();
+          ctx.moveTo(220 + spread + shift * 0.65, 520 + shift);
+          ctx.lineTo(220 + spread + shift * 0.65 + 110, 520 + shift + 185);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Twin emerald & amber jet-glider vapor ribbons trailing Nova's dive path
+        const trailX0 = 330;
+        const trailY0 = 660;
+        const trailX1 = 635;
+        const trailY1 = 1235;
+
+        ctx.save();
+        ctx.strokeStyle = COMIC.emerald;
+        ctx.lineWidth = 18;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(trailX0, trailY0);
+        ctx.quadraticCurveTo(445, 965, trailX1, trailY1);
+        ctx.stroke();
+
+        ctx.strokeStyle = COMIC.amber;
+        ctx.lineWidth = 7;
+        ctx.beginPath();
+        ctx.moveTo(trailX0 + 28, trailY0 - 10);
+        ctx.quadraticCurveTo(475, 955, trailX1 + 24, trailY1 - 12);
+        ctx.stroke();
+        ctx.restore();
+
+        // Falling amber turbine core below Nova
+        const coreX = 720 - diveProg * 45;
+        const coreY = 1355 + Math.sin(localT * 6) * 14;
+        ctx.save();
+        ctx.translate(coreX, coreY);
+        ctx.fillStyle = COMIC.amber;
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 74, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = COMIC.crimson;
+        ctx.beginPath();
+        ctx.arc(0, 0, 34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // Pilot Nova diving diagonally at full throttle
+        const novaX = 360 + diveProg * 285;
+        const novaY = 710 + diveProg * 525;
+        const novaScale = (1.35 + diveProg * 0.25) * enter;
+        drawPilotNova(ctx, novaX, novaY, novaScale, 0.56, localT, 'dive');
+
+        // Comic action callout ("WHOOSH!")
+        const burstS = easeOutBack(Math.max(0, Math.min(1, (localT - 0.5) / 0.45)));
+        drawActionStarburst(
+          ctx,
+          285,
+          1395,
+          102,
+          58,
+          14,
+          COMIC.amber,
+          COMIC.ink,
+          'WHOOSH!',
+          0.16,
+          burstS
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. SCENE 03 (22.0s–33.0s): CHRONO-SENTINEL CLASH
+      //    Split Diagonal Comic Panels + Nova vs Chrono-Automaton + Plasma Arc
+      // =========================================================================
+
+      function renderScene03(ctx, localT, sceneDur) {
+        const clashPulse = Math.sin(localT * 7.5);
+        const sLeft = (1 - easeOutCubic(Math.min(1, localT / 0.7))) * -110;
+        const sRight = (1 - easeOutCubic(Math.max(0, Math.min(1, (localT - 0.25) / 0.7)))) * 110;
+
+        ctx.fillStyle = COMIC.paperWarm;
+        ctx.fillRect(115, 495, 850, 1155);
+
+        // Upper-Left Skewed Panel: Pilot Nova unleashing twin plasma arc
+        drawSkewedComicPanel(
+          ctx,
+          [
+            [132 + sLeft, 514],
+            [680 + sLeft, 514],
+            [560 + sLeft, 1085],
+            [132 + sLeft, 1085]
+          ],
+          { bg: '#CCFBF1', halftone: HALFTONES.emerald, shadowDx: 9, shadowDy: 10, lineW: 6 }
+        );
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(132 + sLeft, 514);
+        ctx.lineTo(680 + sLeft, 514);
+        ctx.lineTo(560 + sLeft, 1085);
+        ctx.lineTo(132 + sLeft, 1085);
+        ctx.closePath();
+        ctx.clip();
+
+        drawComicSpeedlines(ctx, 355 + sLeft, 810, 80, 340, 22, 'rgba(16, 185, 129, 0.35)', localT, false);
+        drawPilotNova(ctx, 345 + sLeft, 825 + clashPulse * 8, 1.38, 0.12, localT, 'strike');
+
+        // Jagged cyan-gold energy arc firing forward
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(435 + sLeft, 785);
+        ctx.lineTo(510 + sLeft, 745);
+        ctx.lineTo(565 + sLeft, 795);
+        ctx.stroke();
+
+        ctx.strokeStyle = COMIC.cyan;
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.restore();
+
+        // Lower-Right Skewed Panel: Chrono-Automaton Sentinel blocking with chrono-shield
+        drawSkewedComicPanel(
+          ctx,
+          [
+            [455 + sRight, 1035],
+            [948 + sRight, 1035],
+            [948 + sRight, 1630],
+            [335 + sRight, 1630]
+          ],
+          { bg: '#FCE7F3', halftone: HALFTONES.magenta, shadowDx: 9, shadowDy: 10, lineW: 6 }
+        );
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(455 + sRight, 1035);
+        ctx.lineTo(948 + sRight, 1035);
+        ctx.lineTo(948 + sRight, 1630);
+        ctx.lineTo(335 + sRight, 1630);
+        ctx.closePath();
+        ctx.clip();
+
+        drawComicSpeedlines(ctx, 710 + sRight, 1315, 95, 360, 24, 'rgba(255, 42, 109, 0.32)', localT, true);
+        drawChronoSentinel(ctx, 715 + sRight, 1310 - clashPulse * 6, 1.42, -0.08, localT);
+
+        // Hexagonal magenta temporal shield barrier
+        ctx.strokeStyle = COMIC.magenta;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(495 + sRight, 1175);
+        ctx.lineTo(535 + sRight, 1265);
+        ctx.lineTo(525 + sRight, 1375);
+        ctx.lineTo(485 + sRight, 1465);
+        ctx.stroke();
+        ctx.restore();
+
+        // Center clash starburst ("CLASH!")
+        const burstS = easeOutBack(Math.max(0, Math.min(1, (localT - 0.6) / 0.45)));
+        drawActionStarburst(
+          ctx,
+          540,
+          1055,
+          98,
+          54,
+          14,
+          COMIC.crimson,
+          COMIC.white,
+          'CLASH!',
+          -0.12,
+          burstS
+        );
+      }
+
+      // =========================================================================
+      // 7. SCENE 04 (33.0s–44.0s): SOLAR OVERDRIVE SURGE
+      //    Radiant Golden Solar Halo + Nova Triumphant + Restored Sky Citadel
+      // =========================================================================
+
+      function renderScene04(ctx, localT, sceneDur) {
+        const surge = easeOutCubic(Math.min(1, localT / 1.1));
+        const pulse = Math.sin(localT * 6.4);
+
+        ctx.fillStyle = COMIC.paper;
+        ctx.fillRect(115, 495, 850, 1155);
+
+        // Full heroic comic panel with bright solar-amber & cyan halftone radiance
+        drawSkewedComicPanel(
+          ctx,
+          [
+            [132, 514],
+            [948, 514],
+            [948, 1630],
+            [132, 1630]
+          ],
+          { bg: '#FEF9C3', halftone: HALFTONES.amber, shadowDx: 10, shadowDy: 12, lineW: 7 }
+        );
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(132, 514);
+        ctx.lineTo(948, 514);
+        ctx.lineTo(948, 1630);
+        ctx.lineTo(132, 1630);
+        ctx.closePath();
+        ctx.clip();
+
+        // Radiating comic solar overdrive rays from behind Nova
+        const centerX = 540;
+        const centerY = 1045;
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.rotate(localT * 0.35);
+
+        const rayCount = 24;
+        for (let r = 0; r < rayCount; r++) {
+          const a0 = (r / rayCount) * Math.PI * 2;
+          const a1 = ((r + 0.52) / rayCount) * Math.PI * 2;
+          ctx.fillStyle = r % 2 === 0 ? 'rgba(255, 183, 3, 0.42)' : 'rgba(0, 168, 232, 0.22)';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a0) * 620, Math.sin(a0) * 620);
+          ctx.lineTo(Math.cos(a1) * 620, Math.sin(a1) * 620);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Restored golden solar halo ring with bold comic ink outline
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.scale(surge, surge);
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.arc(0, 0, 235 + pulse * 8, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = COMIC.amber;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 235 + pulse * 8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Floating skyward citadel silhouette below Nova
+        ctx.fillStyle = COMIC.emerald;
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(265, 1455);
+        ctx.lineTo(540, 1345);
+        ctx.lineTo(815, 1455);
+        ctx.lineTo(760, 1595);
+        ctx.lineTo(320, 1595);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Triumphant Pilot Nova in solar overdrive stance
+        drawPilotNova(ctx, 540, 1055 + pulse * 10, 1.62, 0, localT, 'strike');
+
+        // Top-right comic burst ("SOLAR!")
+        const burstS = easeOutBack(Math.max(0, Math.min(1, (localT - 0.65) / 0.45)));
+        drawActionStarburst(
+          ctx,
+          795,
+          665,
+          104,
+          58,
+          14,
+          COMIC.amber,
+          COMIC.ink,
+          'SOLAR!',
+          0.14,
+          burstS
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. TOP HEADER, SCENE INDICATOR & STRICTLY 2-LINE KINETIC KARAOKE CAPTIONS
+      // =========================================================================
+
+      function wrapWordsToMaxLines(ctx, wordItems, maxWidth, maxLines) {
+        const lines = [];
+        let current = [];
+
+        for (let i = 0; i < wordItems.length; i++) {
+          const item = wordItems[i];
+          const test = current.concat(item);
+          const str = test.map(function (w) { return w.text; }).join(' ');
+          if (ctx.measureText(str).width <= maxWidth || current.length === 0) {
+            current.push(item);
+          } else {
+            lines.push(current);
+            current = [item];
+            if (lines.length === maxLines) break;
+          }
+        }
+
+        if (lines.length < maxLines && current.length > 0) {
+          lines.push(current);
+        } else if (lines.length === maxLines && current.length > 0) {
+          const last = lines[maxLines - 1];
+          for (let j = 0; j < current.length; j++) {
+            last.push(current[j]);
+          }
+        }
+
+        return lines;
+      }
+
+      function renderTopHeaderAndKaraoke(ctx, scene, sceneIndex, localT) {
+        const leftX = 96;
+        const maxW = 984 - 96; // 888px
+
+        ctx.save();
+
+        // Bold ink accent bar on left of topic header
+        ctx.fillStyle = COMIC.magenta;
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 3;
+        ctx.fillRect(leftX, 55, 12, 40);
+        ctx.strokeRect(leftX, 55, 12, 40);
+
+        // 1. Topic header at y: 52..98px, x: 96..984px
+        ctx.font = '44px "Bangers", Impact, sans-serif';
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.letterSpacing = '1.5px';
+        ctx.fillStyle = COMIC.ink;
+        ctx.fillText('CHRONO-STRIKER · SKY WARDENS', leftX + 24, 54, maxW - 24);
+
+        // 2. Very next line scene indicator at y: 106..146px, x: 96..984px
+        ctx.font = '800 24px "Inter", sans-serif';
+        ctx.fillStyle = COMIC.cobalt;
+        ctx.fillText(scene.label, leftX, 110, maxW);
+
+        // Comic ink panel divider rule inside vertical gap (y: 146..215px)
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(leftX, 178);
+        ctx.lineTo(leftX + maxW, 178);
+        ctx.stroke();
+
+        // 3. Top-zone big-font kinetic karaoke subtitles at y: 215..415px, x: 96..984px (maxLines = 2)
+        const rawWords = scene.narration.split(/\s+/).filter(Boolean);
+        const wordItems = rawWords.map(function (txt, idx) {
+          return { text: txt, index: idx };
+        });
+
+        let fontSize = 42;
+        ctx.font = `900 ${fontSize}px "Inter", sans-serif`;
+        let lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+
+        const lastStr = lines[lines.length - 1].map(function (w) { return w.text; }).join(' ');
+        if (ctx.measureText(lastStr).width > maxW) {
+          fontSize = 36;
+          ctx.font = `900 ${fontSize}px "Inter", sans-serif`;
+          lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+        }
+
+        const activeWordIdx = FemaleVoiceNarrator.getSyncedWordIndex(
+          scene,
+          sceneIndex,
+          localT,
+          wordItems.length
+        );
+
+        const lineHeight = 68;
+        const totalBlockH = lines.length * lineHeight;
+        // Vertically centered inside y: 215..415px (midpoint y = 315px)
+        const startY = 315 - totalBlockH * 0.5 + lineHeight * 0.5;
+        const spaceW = ctx.measureText(' ').width;
+
+        for (let l = 0; l < lines.length; l++) {
+          const lineWords = lines[l];
+          const widths = lineWords.map(function (w) {
+            return ctx.measureText(w.text).width;
+          });
+          const lineTotalW =
+            widths.reduce(function (sum, w) { return sum + w; }, 0) +
+            Math.max(0, lineWords.length - 1) * spaceW;
+
+          let cursorX = leftX + (maxW - lineTotalW) * 0.5;
+          const lineCenterY = startY + l * lineHeight;
+
+          for (let w = 0; w < lineWords.length; w++) {
+            const item = lineWords[w];
+            const isActive = item.index === activeWordIdx;
+            const isSpoken = item.index < activeWordIdx;
+            const popScale = isActive ? 1.1 : 1.0;
+            const liftY = isActive ? -6 : 0;
+
+            ctx.save();
+            ctx.translate(cursorX + widths[w] * 0.5, lineCenterY + liftY);
+            ctx.scale(popScale, popScale);
+            ctx.font = `900 ${fontSize}px "Inter", sans-serif`;
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'center';
+
+            if (isActive) {
+              const padX = 12;
+              const pillH = fontSize + 16;
+              // Hard comic offset shadow + amber highlight pill + crisp ink border
+              ctx.fillStyle = COMIC.ink;
+              roundRectPath(
+                ctx,
+                -widths[w] * 0.5 - padX + 4,
+                -pillH * 0.5 + 5,
+                widths[w] + padX * 2,
+                pillH,
+                8
+              );
+              ctx.fill();
+
+              ctx.fillStyle = COMIC.amber;
+              roundRectPath(
+                ctx,
+                -widths[w] * 0.5 - padX,
+                -pillH * 0.5,
+                widths[w] + padX * 2,
+                pillH,
+                8
+              );
+              ctx.fill();
+
+              ctx.strokeStyle = COMIC.ink;
+              ctx.lineWidth = 3.5;
+              ctx.stroke();
+
+              ctx.fillStyle = COMIC.ink;
+            } else if (isSpoken) {
+              ctx.fillStyle = COMIC.ink;
+            } else {
+              ctx.fillStyle = COMIC.inkSoft;
+            }
+
+            ctx.fillText(item.text, 0, 1);
+            ctx.restore();
+
+            cursorX += widths[w] + spaceW;
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. MASTER FRAME RENDERER, KINETIC COMIC TRANSITIONS & ANIMATION LOOP
+      // =========================================================================
+
+      function getSceneIndexAt(t) {
+        for (let i = 0; i < SCENES.length; i++) {
+          if (t >= SCENES[i].start && t < SCENES[i].end) {
+            return i;
+          }
+        }
+        return SCENES.length - 1;
+      }
+
+      function renderComicWipeTransition(ctx, localT, sceneDur, sceneIndex) {
+        const transInDur = 0.42;
+        if (localT >= transInDur) return;
+
+        const u = 1 - easeInOutCubic(localT / transInDur);
+        const stripColors = [COMIC.cyan, COMIC.magenta, COMIC.amber, COMIC.emerald];
+        const col = stripColors[sceneIndex % stripColors.length];
+
+        ctx.save();
+        roundRectPath(ctx, 115, 495, 850, 1155, 16);
+        ctx.clip();
+
+        // Diagonal comic wipe bar sweeping out at scene start
+        const wipeWidth = 850 * u;
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(965 - wipeWidth, 495);
+        ctx.lineTo(965, 495);
+        ctx.lineTo(965, 1650);
+        ctx.lineTo(965 - wipeWidth - 110, 1650);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 6;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function renderFrame(masterT) {
+        const scaleX = canvas.width / VIRTUAL_W;
+        const scaleY = canvas.height / VIRTUAL_H;
+
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const sceneIndex = getSceneIndexAt(masterT);
+        const scene = SCENES[sceneIndex];
+        const localT = Math.max(0, masterT - scene.start);
+        const sceneDur = scene.end - scene.start;
+
+        // Automatically narrate scene entry via FemaleVoiceNarrator
+        if (sceneIndex !== currentSceneIndex) {
+          currentSceneIndex = sceneIndex;
+          lastSpokenSceneIndex = sceneIndex;
+          FemaleVoiceNarrator.speakScene(sceneIndex, false);
+        }
+
+        // 1. Cream Comic Paper Background with subtle Ben-Day dot pattern
+        ctx.fillStyle = COMIC.paper;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+        if (HALFTONES.inkDots) {
+          ctx.fillStyle = HALFTONES.inkDots;
+          ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+        }
+
+        // 2. Top Header, Scene Indicator & 2-Line Max Kinetic Karaoke Captions
+        renderTopHeaderAndKaraoke(ctx, scene, sceneIndex, localT);
+
+        // 3. Downward-shifted Comic Stage strictly inside x: 115..965, y: 495..1650
+        ctx.save();
+        roundRectPath(ctx, 115, 495, 850, 1155, 16);
+        ctx.clip();
+
+        if (sceneIndex === 0) {
+          renderScene01(ctx, localT, sceneDur);
+        } else if (sceneIndex === 1) {
+          renderScene02(ctx, localT, sceneDur);
+        } else if (sceneIndex === 2) {
+          renderScene03(ctx, localT, sceneDur);
+        } else {
+          renderScene04(ctx, localT, sceneDur);
+        }
+
+        // Dynamic comic panel wipe transition
+        renderComicWipeTransition(ctx, localT, sceneDur, sceneIndex);
+        ctx.restore();
+
+        // Outer comic stage ink border & 4-scene indicator pips in bottom margin (y: 1745px)
+        ctx.save();
+        ctx.strokeStyle = COMIC.ink;
+        ctx.lineWidth = 7;
+        roundRectPath(ctx, 115, 495, 850, 1155, 16);
+        ctx.stroke();
+
+        const pipGap = 42;
+        const pipStartX = 540 - ((SCENES.length - 1) * pipGap) * 0.5;
+        for (let i = 0; i < SCENES.length; i++) {
+          const isCur = i === sceneIndex;
+          const px = pipStartX + i * pipGap;
+          ctx.fillStyle = isCur ? COMIC.magenta : COMIC.paperWarm;
+          ctx.strokeStyle = COMIC.ink;
+          ctx.lineWidth = 3.5;
+          roundRectPath(ctx, px - (isCur ? 18 : 7), 1737, isCur ? 36 : 14, 14, 5);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        ctx.restore();
+
+        // Update hairline 6px top progress bar
+        const pct = Math.max(0, Math.min(100, (masterT / TOTAL_DURATION) * 100));
+        progressFill.style.width = pct.toFixed(2) + '%';
+      }
+
+      function animationLoop(now) {
+        if (lastRafTimestamp === null) {
+          lastRafTimestamp = now;
+        }
+        const rawDt = (now - lastRafTimestamp) / 1000;
+        lastRafTimestamp = now;
+        const dt = Math.max(0, Math.min(0.05, rawDt));
+
+        if (isPlaying) {
+          masterTime += dt;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            currentSceneIndex = -1;
+            lastSpokenSceneIndex = -1;
+          }
+        }
+
+        renderFrame(masterTime);
+        requestAnimationFrame(animationLoop);
+      }
+
+      renderFrame(0);
+      requestAnimationFrame(animationLoop);
+    })();
+  </script>
+</body>
+</html>

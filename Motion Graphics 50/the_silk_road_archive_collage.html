@@ -1,0 +1,1827 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>THE SILK ROAD: ARCHIVE COLLAGE — Newspaper Archive Collage Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Archival Broadsheet Serif, Condensed Display & Typewriter Monospace */
+    @import url('https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,700;0,800;0,900;1,700;1,900&family=Source+Serif+4:ital,opsz,wght@0,8..60,600;0,8..60,700;0,8..60,800;1,8..60,600&display=swap');
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #14110e;
+      font-family: 'Source Serif 4', Georgia, serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Full-screen responsive 9:16 vertical archive stage */
+    #reel-viewport {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #f2e6cf;
+      box-shadow: 0 28px 95px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(242, 230, 207, 0.12);
+      cursor: pointer;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Non-button floating pill cue when browser blocks autoplay speech */
+    #voice-cue {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 20px;
+      border-radius: 9999px;
+      background: rgba(24, 21, 18, 0.94);
+      border: 2px solid #b32c24;
+      color: #f8f2e4;
+      font-family: 'Courier Prime', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    #voice-cue.hidden-cue {
+      opacity: 0;
+      transform: translate(-50%, 12px);
+    }
+
+    #voice-cue-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 9999px;
+      background: #b32c24;
+      box-shadow: 0 0 10px #b32c24;
+    }
+  </style>
+</head>
+<body>
+  <!-- Full-screen 9:16 vertical Newspaper Archive Collage stage (strictly zero <button> elements in DOM) -->
+  <div id="reel-viewport" aria-label="THE SILK ROAD: ARCHIVE COLLAGE Reel">
+    <canvas id="reel-canvas"></canvas>
+  </div>
+
+  <!-- Non-button floating pill cue for autoplay voice activation -->
+  <div id="voice-cue" role="status" aria-live="polite">
+    <span id="voice-cue-dot"></span>
+    <span id="voice-cue-text">Tap anywhere to enable female voice</span>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL DIMENSIONS, 48-SECOND TIMELINE & ARCHIVAL CARAVAN SCRIPT
+      // =========================================================================
+      const LOGICAL_WIDTH = 1080;
+      const LOGICAL_HEIGHT = 1920;
+      const TOTAL_DURATION = 48.0; // 4 scenes x 12.0s = 48.0s deterministic master loop
+
+      const SCENES = [
+        {
+          id: 1,
+          label: "Scene 01 · Chang'an Dispatch",
+          start: 0.0,
+          end: 12.0,
+          narration:
+            "From imperial Chang'an, packed silk bales, mulberry paper rolls, and caravan ledgers set out across arid frontier passes.",
+          words: [
+            'From', 'imperial', "Chang'an,", 'packed', 'silk', 'bales,',
+            'mulberry', 'paper', 'rolls,', 'and', 'caravan', 'ledgers',
+            'set', 'out', 'across', 'arid', 'frontier', 'passes.'
+          ]
+        },
+        {
+          id: 2,
+          label: 'Scene 02 · Oasis & Mountain Passes',
+          start: 12.0,
+          end: 24.0,
+          narration:
+            'Along the Taklamakan and Pamir corridors, desert oases and high mountain trails linked camel trains from valley to valley.',
+          words: [
+            'Along', 'the', 'Taklamakan', 'and', 'Pamir', 'corridors,',
+            'desert', 'oases', 'and', 'high', 'mountain', 'trails',
+            'linked', 'camel', 'trains', 'from', 'valley', 'to', 'valley.'
+          ]
+        },
+        {
+          id: 3,
+          label: 'Scene 03 · Spice, Glass & Astrolabes',
+          start: 24.0,
+          end: 36.0,
+          narration:
+            'Aromatic spices, blown glass vessels, and brass astrolabes traveled alongside merchants who mapped stars by night.',
+          words: [
+            'Aromatic', 'spices,', 'blown', 'glass', 'vessels,', 'and',
+            'brass', 'astrolabes', 'traveled', 'alongside', 'merchants',
+            'who', 'mapped', 'stars', 'by', 'night.'
+          ]
+        },
+        {
+          id: 4,
+          label: 'Scene 04 · Samarkand & Shared Ideas',
+          start: 36.0,
+          end: 48.0,
+          narration:
+            'In Samarkand and distant bazaars, papermaking, astronomy, and languages mingled into a lasting human archive.',
+          words: [
+            'In', 'Samarkand', 'and', 'distant', 'bazaars,', 'papermaking,',
+            'astronomy,', 'and', 'languages', 'mingled', 'into', 'a',
+            'lasting', 'human', 'archive.'
+          ]
+        }
+      ];
+
+      // Aged Parchment, Newsprint Ink, Vermilion Seal, Saffron Spice & Brass Palette
+      const SILK_ARCHIVE = {
+        parchmentTop: '#F4E8D2',
+        parchmentMid: '#EAD9BA',
+        parchmentBot: '#DEC79F',
+        clippingCream: '#FAF4E8',
+        clippingAged: '#EFE1C5',
+        inkCharcoal: '#1A1816',
+        inkSlate: '#3B3630',
+        inkMuted: '#685E52',
+        vermilion: '#B32C24',
+        vermilionSoft: 'rgba(179, 44, 36, 0.14)',
+        indigoInk: '#1E3F54',
+        saffron: '#C6841D',
+        saffronLight: '#E5A83B',
+        brass: '#B88934',
+        brassBright: '#DFB359',
+        brassDeep: '#6D4C16',
+        sandWood: '#8A5A32',
+        sandDark: '#54351B',
+        jadePatina: '#3B6E60'
+      };
+
+      // =========================================================================
+      // 2. DETERMINISTIC EASING & INTERPOLATION HELPERS
+      // =========================================================================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeInOutSCurve(t) {
+        const c = clamp(t, 0, 1);
+        return c * c * (3 - 2 * c);
+      }
+
+      function cubicOutExpoRamp(t) {
+        const c = clamp(t, 0, 1);
+        return c === 1 ? 1 : 1 - Math.pow(2, -10 * c);
+      }
+
+      function stampSpring(t) {
+        const c = clamp(t, 0, 1);
+        if (c < 0.65) {
+          return easeInOutSCurve(c / 0.65) * 1.12;
+        }
+        return lerp(1.12, 1.0, (c - 0.65) / 0.35);
+      }
+
+      function getLoopEnvelope(t) {
+        const fadeIn = easeInOutSCurve(clamp(t / 0.45, 0, 1));
+        const fadeOut = easeInOutSCurve(clamp((TOTAL_DURATION - t) / 0.45, 0, 1));
+        return fadeIn * fadeOut;
+      }
+
+      function getSceneCrossfade(localTime, duration) {
+        const inA = easeInOutSCurve(clamp(localTime / 0.35, 0, 1));
+        const outA = easeInOutSCurve(clamp((duration - localTime) / 0.35, 0, 1));
+        return inA * outA;
+      }
+
+      // =========================================================================
+      // 3. STRICT ENGLISH FEMALE TTS NARRATOR ONLY (NO MUSIC / NO SFX)
+      // =========================================================================
+      class FemaleVoiceNarrator {
+        constructor() {
+          this.supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+          this.selectedVoice = null;
+          this.voiceUnlocked = false;
+          this.activeSceneIndex = -1;
+          this.spokenWordIndex = 0;
+          this.lastBoundaryTime = 0;
+          this.keepAliveTimer = null;
+
+          if (!window.__activeUtterances) {
+            window.__activeUtterances = [];
+          }
+
+          this.cueEl = document.getElementById('voice-cue');
+          this.cueTextEl = document.getElementById('voice-cue-text');
+
+          if (this.supported) {
+            this.refreshVoices();
+            window.speechSynthesis.addEventListener('voiceschanged', () => {
+              this.refreshVoices();
+            });
+
+            // 10s keep-alive pause/resume cycle while speaking && !paused
+            this.keepAliveTimer = window.setInterval(() => {
+              try {
+                if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+                  window.speechSynthesis.pause();
+                  window.speechSynthesis.resume();
+                }
+              } catch (_) {}
+            }, 10000);
+          } else {
+            this.updateCueState(false);
+          }
+        }
+
+        isMaleVoice(nameLower) {
+          const maleTokens = [
+            'daniel', 'alex', 'david', 'mark', 'fred', 'thomas',
+            'oliver', 'arthur', 'george', 'guy', 'ryan', 'aaron', 'male'
+          ];
+          return maleTokens.some((token) => nameLower.includes(token));
+        }
+
+        isPreferredFemaleVoice(voice) {
+          if (!voice) return false;
+          const lang = (voice.lang || '').toLowerCase();
+          const name = (voice.name || '').toLowerCase();
+
+          const isEnglish = lang === 'en-us' || lang === 'en-gb' || lang.startsWith('en');
+          if (!isEnglish) return false;
+          if (this.isMaleVoice(name)) return false;
+
+          const femaleTokens = [
+            'samantha', 'victoria', 'karen', 'moira', 'tessa',
+            'aria', 'jenny', 'zira', 'sonia', 'libby',
+            'google us english', 'google uk english female', 'female'
+          ];
+          return femaleTokens.some((token) => name.includes(token));
+        }
+
+        refreshVoices() {
+          try {
+            const voices = window.speechSynthesis.getVoices() || [];
+            const femaleMatches = voices.filter((v) => this.isPreferredFemaleVoice(v));
+            if (femaleMatches.length > 0) {
+              femaleMatches.sort((a, b) => {
+                const aScore = (a.lang || '').toLowerCase().startsWith('en-us') ? 2 :
+                               (a.lang || '').toLowerCase().startsWith('en-gb') ? 1 : 0;
+                const bScore = (b.lang || '').toLowerCase().startsWith('en-us') ? 2 :
+                               (b.lang || '').toLowerCase().startsWith('en-gb') ? 1 : 0;
+                return bScore - aScore;
+              });
+              this.selectedVoice = femaleMatches[0];
+            } else {
+              const nonMaleEn = voices.find((v) => {
+                const lang = (v.lang || '').toLowerCase();
+                const name = (v.name || '').toLowerCase();
+                return lang.startsWith('en') && !this.isMaleVoice(name);
+              });
+              this.selectedVoice = nonMaleEn || null;
+            }
+          } catch (_) {
+            this.selectedVoice = null;
+          }
+        }
+
+        updateCueState(unlocked) {
+          this.voiceUnlocked = unlocked;
+          if (!this.cueEl) return;
+          if (unlocked) {
+            this.cueEl.classList.add('hidden-cue');
+          } else {
+            this.cueEl.classList.remove('hidden-cue');
+            if (this.cueTextEl) {
+              this.cueTextEl.textContent = 'Tap anywhere to enable female voice';
+            }
+          }
+        }
+
+        safeCancelIfNeeded() {
+          if (!this.supported) return;
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (_) {}
+        }
+
+        speakScene(sceneIndex, fromUserGesture) {
+          if (!this.supported) return;
+          const scene = SCENES[sceneIndex];
+          if (!scene) return;
+
+          this.refreshVoices();
+
+          try {
+            this.safeCancelIfNeeded();
+
+            const utterance = new SpeechSynthesisUtterance(scene.narration);
+            utterance.lang = 'en-US';
+            utterance.rate = 0.99;
+            utterance.pitch = 1.05;
+            utterance.volume = 1.0;
+            if (this.selectedVoice) {
+              utterance.voice = this.selectedVoice;
+            }
+
+            this.spokenWordIndex = 0;
+            this.lastBoundaryTime = performance.now();
+
+            utterance.onboundary = (event) => {
+              if (event.name === 'word') {
+                const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+                const prefix = scene.narration.slice(0, charIdx).trim();
+                const wordCount = prefix.length === 0 ? 0 : prefix.split(/\s+/).length;
+                this.spokenWordIndex = clamp(wordCount, 0, scene.words.length - 1);
+                this.lastBoundaryTime = performance.now();
+                if (!this.voiceUnlocked) {
+                  this.updateCueState(true);
+                }
+              }
+            };
+
+            utterance.onstart = () => {
+              this.updateCueState(true);
+            };
+
+            utterance.onend = () => {
+              const idx = window.__activeUtterances.indexOf(utterance);
+              if (idx !== -1) {
+                window.__activeUtterances.splice(idx, 1);
+              }
+            };
+
+            utterance.onerror = (ev) => {
+              const idx = window.__activeUtterances.indexOf(utterance);
+              if (idx !== -1) {
+                window.__activeUtterances.splice(idx, 1);
+              }
+              if (ev && (ev.error === 'not-allowed' || ev.error === 'audio-busy')) {
+                if (!fromUserGesture) {
+                  this.updateCueState(false);
+                }
+              }
+            };
+
+            window.__activeUtterances.push(utterance);
+            window.speechSynthesis.speak(utterance);
+
+            if (fromUserGesture) {
+              this.updateCueState(true);
+            }
+          } catch (_) {
+            if (!fromUserGesture) {
+              this.updateCueState(false);
+            }
+          }
+        }
+
+        onSceneChange(sceneIndex, isPlaying, fromUserGesture) {
+          this.activeSceneIndex = sceneIndex;
+          this.spokenWordIndex = 0;
+          if (isPlaying) {
+            this.speakScene(sceneIndex, Boolean(fromUserGesture));
+          }
+        }
+
+        unlockAndStart(currentSceneIndex, isPlaying) {
+          if (!this.supported) return;
+          try {
+            if (window.speechSynthesis.paused) {
+              window.speechSynthesis.resume();
+            }
+          } catch (_) {}
+          this.updateCueState(true);
+          if (isPlaying) {
+            this.speakScene(currentSceneIndex, true);
+          }
+        }
+
+        setPaused(paused, currentSceneIndex) {
+          if (!this.supported) return;
+          try {
+            if (paused) {
+              if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+                window.speechSynthesis.cancel();
+              }
+            } else {
+              this.speakScene(currentSceneIndex, true);
+            }
+          } catch (_) {}
+        }
+      }
+
+      // =========================================================================
+      // 4. RESPONSIVE 9:16 CANVAS SCALING & PROCEDURAL PARCHMENT/HALFTONE PATTERNS
+      // =========================================================================
+      const viewportEl = document.getElementById('reel-viewport');
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+
+      let dpr = 1;
+
+      // Pre-render fine aged newsprint grain & fiber speckles
+      const parchmentGrainCanvas = document.createElement('canvas');
+      parchmentGrainCanvas.width = 256;
+      parchmentGrainCanvas.height = 256;
+      (function buildParchmentGrain() {
+        const gCtx = parchmentGrainCanvas.getContext('2d');
+        const img = gCtx.createImageData(256, 256);
+        const data = img.data;
+        for (let i = 0; i < data.length; i += 4) {
+          const idx = i / 4;
+          const n = Math.sin(idx * 16.413 + 3.89) * 43758.5453;
+          const frac = n - Math.floor(n);
+          if (frac > 0.74) {
+            data[i] = 92;
+            data[i + 1] = 74;
+            data[i + 2] = 52;
+            data[i + 3] = 15;
+          } else if (frac < 0.22) {
+            data[i] = 255;
+            data[i + 1] = 251;
+            data[i + 2] = 242;
+            data[i + 3] = 26;
+          } else {
+            data[i + 3] = 0;
+          }
+        }
+        gCtx.putImageData(img, 0, 0);
+      })();
+
+      // Pre-render woodcut / halftone stipple pattern for archival plates
+      const woodcutScreenCanvas = document.createElement('canvas');
+      woodcutScreenCanvas.width = 16;
+      woodcutScreenCanvas.height = 16;
+      (function buildWoodcutScreen() {
+        const wCtx = woodcutScreenCanvas.getContext('2d');
+        wCtx.fillStyle = 'rgba(26, 24, 22, 0.17)';
+        wCtx.beginPath();
+        wCtx.arc(4, 4, 1.85, 0, Math.PI * 2);
+        wCtx.arc(12, 12, 1.85, 0, Math.PI * 2);
+        wCtx.fill();
+      })();
+
+      let parchmentPattern = null;
+      let woodcutPattern = null;
+
+      function resizeViewport() {
+        const availW = window.innerWidth;
+        const availH = window.innerHeight;
+        const targetRatio = LOGICAL_WIDTH / LOGICAL_HEIGHT; // 9:16 = 0.5625
+
+        let displayW = availW;
+        let displayH = displayW / targetRatio;
+
+        if (displayH > availH) {
+          displayH = availH;
+          displayW = displayH * targetRatio;
+        }
+
+        viewportEl.style.width = `${Math.floor(displayW)}px`;
+        viewportEl.style.height = `${Math.floor(displayH)}px`;
+
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(LOGICAL_WIDTH * dpr);
+        canvas.height = Math.round(LOGICAL_HEIGHT * dpr);
+
+        parchmentPattern = ctx.createPattern(parchmentGrainCanvas, 'repeat');
+        woodcutPattern = ctx.createPattern(woodcutScreenCanvas, 'repeat');
+      }
+
+      window.addEventListener('resize', resizeViewport);
+      resizeViewport();
+
+      // =========================================================================
+      // 5. DETERMINISTIC MASTER TIMELINE
+      // =========================================================================
+      const narrator = new FemaleVoiceNarrator();
+
+      let masterTime = 0;
+      let lastFrameTimestamp = null;
+      let isPlaying = true;
+      let currentSceneIdx = 0;
+
+      function getSceneAtTime(t) {
+        const wrapped = ((t % TOTAL_DURATION) + TOTAL_DURATION) % TOTAL_DURATION;
+        for (let i = 0; i < SCENES.length; i++) {
+          if (wrapped >= SCENES[i].start && wrapped < SCENES[i].end) {
+            const dur = SCENES[i].end - SCENES[i].start;
+            return {
+              index: i,
+              scene: SCENES[i],
+              localTime: wrapped - SCENES[i].start,
+              duration: dur,
+              progress: (wrapped - SCENES[i].start) / dur,
+              wrappedTime: wrapped
+            };
+          }
+        }
+        const last = SCENES[SCENES.length - 1];
+        const lastDur = last.end - last.start;
+        return {
+          index: SCENES.length - 1,
+          scene: last,
+          localTime: lastDur,
+          duration: lastDur,
+          progress: 1,
+          wrappedTime: wrapped
+        };
+      }
+
+      function computeActiveWordIndex(sceneInfo, nowMs) {
+        const words = sceneInfo.scene.words;
+        const speakingSpan = Math.min(sceneInfo.duration * 0.65, 7.6);
+        const clockWordIdx = clamp(
+          Math.floor((sceneInfo.localTime / speakingSpan) * words.length),
+          0,
+          words.length - 1
+        );
+
+        const timeSinceBoundary = (nowMs - narrator.lastBoundaryTime) / 1000;
+        if (narrator.voiceUnlocked && isPlaying && timeSinceBoundary < 1.2) {
+          const diff = Math.abs(narrator.spokenWordIndex - clockWordIdx);
+          if (diff <= 2) {
+            return narrator.spokenWordIndex;
+          }
+          return Math.round(lerp(narrator.spokenWordIndex, clockWordIdx, 0.45));
+        }
+
+        return clockWordIdx;
+      }
+
+      // =========================================================================
+      // 6. FULL-SCREEN AGED PARCHMENT SHEET, LEDGER GRID & WATERMARK STAMPS
+      // =========================================================================
+      function drawFullScreenSilkParchment(t) {
+        // Warm aged parchment & newsprint gradient across full 1080x1920 viewport
+        const bgGrad = ctx.createLinearGradient(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+        bgGrad.addColorStop(0, SILK_ARCHIVE.parchmentTop);
+        bgGrad.addColorStop(0.55, SILK_ARCHIVE.parchmentMid);
+        bgGrad.addColorStop(1, SILK_ARCHIVE.parchmentBot);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // Faint archival ledger grid lines & index numbers
+        ctx.strokeStyle = 'rgba(26, 24, 22, 0.055)';
+        ctx.lineWidth = 1;
+        for (let ly = 160; ly < LOGICAL_HEIGHT; ly += 64) {
+          ctx.beginPath();
+          ctx.moveTo(0, ly);
+          ctx.lineTo(LOGICAL_WIDTH, ly);
+          ctx.stroke();
+        }
+        for (let lx = 96; lx <= 984; lx += 222) {
+          ctx.beginPath();
+          ctx.moveTo(lx, 0);
+          ctx.lineTo(lx, LOGICAL_HEIGHT);
+          ctx.stroke();
+        }
+
+        // Subtle archive index codes along outer margin
+        ctx.save();
+        ctx.font = '700 13px "Courier Prime", monospace';
+        ctx.fillStyle = 'rgba(26, 24, 22, 0.24)';
+        ctx.textAlign = 'left';
+        ctx.fillText('SR-01', 36, 520);
+        ctx.fillText('SR-02', 36, 980);
+        ctx.fillText('SR-03', 36, 1440);
+        ctx.textAlign = 'right';
+        ctx.fillText('FOLIO A', LOGICAL_WIDTH - 36, 520);
+        ctx.fillText('FOLIO B', LOGICAL_WIDTH - 36, 980);
+        ctx.fillText('FOLIO C', LOGICAL_WIDTH - 36, 1440);
+        ctx.restore();
+
+        // Subtle circular archive watermark stamps
+        ctx.save();
+        ctx.translate(LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2 + 120);
+        ctx.rotate(-0.34);
+        ctx.strokeStyle = 'rgba(184, 137, 52, 0.09)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, -160, 145, 0, Math.PI * 2);
+        ctx.arc(0, 220, 165, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '900 32px "Courier Prime", monospace';
+        ctx.fillStyle = 'rgba(184, 137, 52, 0.085)';
+        ctx.fillText('SILK ARCHIVE', 0, -160);
+        ctx.fillText('CARAVAN LOG', 0, 220);
+        ctx.restore();
+
+        // Subtle drifting cotton micro-fibers
+        for (let f = 0; f < 26; f++) {
+          const s1 = Math.sin(f * 18.31 + 2.11) * 43758.5453;
+          const s2 = Math.sin(f * 49.63 + 1.47) * 24634.6345;
+          const fx = (s1 - Math.floor(s1)) * LOGICAL_WIDTH;
+          const fy = (s2 - Math.floor(s2)) * LOGICAL_HEIGHT;
+          const drift = Math.sin(t * 0.35 + f) * 6;
+
+          ctx.strokeStyle = 'rgba(84, 53, 27, 0.13)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(fx + drift, fy);
+          ctx.quadraticCurveTo(fx + drift + 12, fy - 6, fx + drift + 22, fy + 4);
+          ctx.stroke();
+        }
+
+        // Newsprint grain overlay
+        if (parchmentPattern) {
+          ctx.fillStyle = parchmentPattern;
+          ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+        }
+
+        // Subtle archival edge vignette
+        const vig = ctx.createRadialGradient(
+          LOGICAL_WIDTH / 2,
+          LOGICAL_HEIGHT / 2,
+          450,
+          LOGICAL_WIDTH / 2,
+          LOGICAL_HEIGHT / 2,
+          1180
+        );
+        vig.addColorStop(0, 'rgba(26, 24, 22, 0)');
+        vig.addColorStop(1, 'rgba(54, 41, 24, 0.18)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+      }
+
+      // =========================================================================
+      // 7. TOP CHROME, PROGRESS BAR & STRICT 2-LINE KARAOKE SUBTITLES (y: 0–415px)
+      // =========================================================================
+      function drawTopChromeAndSubtitles(sceneInfo, activeWordIdx) {
+        const { wrappedTime, scene } = sceneInfo;
+
+        ctx.save();
+
+        // 1) Hairline top progress bar across top edge (y: 0–6px)
+        ctx.fillStyle = 'rgba(26, 24, 22, 0.14)';
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, 6);
+
+        const totalProgress = clamp(wrappedTime / TOTAL_DURATION, 0, 1);
+        const barGrad = ctx.createLinearGradient(0, 0, LOGICAL_WIDTH, 0);
+        barGrad.addColorStop(0, SILK_ARCHIVE.inkCharcoal);
+        barGrad.addColorStop(0.55, SILK_ARCHIVE.vermilion);
+        barGrad.addColorStop(1, SILK_ARCHIVE.saffron);
+        ctx.fillStyle = barGrad;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH * totalProgress, 6);
+
+        // 2) Topic line at top (y: 52–98px, x: 96–984px): "THE SILK ROAD: ARCHIVE COLLAGE"
+        ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+        ctx.font = '900 32px "Playfair Display", Georgia, serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText('THE SILK ROAD: ARCHIVE COLLAGE', 96, 54);
+
+        // Right-aligned archival ledger stamp
+        ctx.font = '700 16px "Courier Prime", monospace';
+        ctx.textAlign = 'right';
+        ctx.fillStyle = isPlaying ? SILK_ARCHIVE.vermilion : SILK_ARCHIVE.saffron;
+        ctx.fillText(isPlaying ? `LEDGER · 0${sceneInfo.index + 1}/04` : 'PAUSED · TAP', 984, 62);
+
+        // Crisp double rule below topic line
+        ctx.strokeStyle = SILK_ARCHIVE.inkCharcoal;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(96, 96);
+        ctx.lineTo(984, 96);
+        ctx.stroke();
+
+        // 3) Scene line immediately below (y: 106–146px, x: 96–984px)
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '700 24px "Courier Prime", monospace';
+        ctx.fillStyle = SILK_ARCHIVE.indigoInk;
+        ctx.fillText(scene.label.toUpperCase(), 96, 108);
+
+        // Deliberate vertical gap (y: 146–215px)
+        // 4) Top-zone big-font kinetic karaoke subtitles (y: 215–415px, x: 96–984px)
+        // Strictly capped at 2 lines maximum (maxLines = 2)
+        drawArchiveKaraokeSubtitles(scene.words, activeWordIdx);
+
+        // Clean vertical gap (y: 415–495px) with archival rule
+        ctx.strokeStyle = 'rgba(26, 24, 22, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(96, 446);
+        ctx.lineTo(984, 446);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawArchiveKaraokeSubtitles(words, activeWordIdx) {
+        const maxWidth = 984 - 96; // 888px
+        const startX = 96;
+        const zoneTop = 215;
+        const zoneHeight = 200; // y: 215–415px
+        const fontSize = 45;
+        const lineHeight = 62;
+        const spaceWidth = 14;
+
+        ctx.font = `900 ${fontSize}px "Playfair Display", Georgia, serif`;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+
+        function buildLinesFrom(startIdx) {
+          const built = [];
+          let currentLine = [];
+          let currentWidth = 0;
+
+          for (let i = startIdx; i < words.length; i++) {
+            const w = words[i];
+            const wWidth = ctx.measureText(w).width;
+            const addedWidth = currentLine.length === 0 ? wWidth : spaceWidth + wWidth;
+
+            if (currentWidth + addedWidth <= maxWidth) {
+              currentLine.push({ text: w, index: i, width: wWidth });
+              currentWidth += addedWidth;
+            } else {
+              if (currentLine.length > 0) {
+                built.push({ items: currentLine, totalWidth: currentWidth });
+              }
+              if (built.length >= 2) {
+                return { lines: built, coveredUntil: i - 1, overflowed: true };
+              }
+              currentLine = [{ text: w, index: i, width: wWidth }];
+              currentWidth = wWidth;
+            }
+          }
+
+          if (currentLine.length > 0 && built.length < 2) {
+            built.push({ items: currentLine, totalWidth: currentWidth });
+          }
+          return { lines: built, coveredUntil: words.length - 1, overflowed: false };
+        }
+
+        let result = buildLinesFrom(0);
+        if (result.overflowed && activeWordIdx > result.coveredUntil) {
+          for (let candidate = 1; candidate < words.length; candidate++) {
+            const testRes = buildLinesFrom(candidate);
+            const firstIdx = testRes.lines[0]?.items[0]?.index ?? candidate;
+            const lastIdx =
+              testRes.lines[testRes.lines.length - 1]?.items.slice(-1)[0]?.index ?? candidate;
+            if ((activeWordIdx >= firstIdx && activeWordIdx <= lastIdx) || !testRes.overflowed) {
+              result = testRes;
+              break;
+            }
+          }
+        }
+
+        const lines = result.lines.slice(0, 2);
+        const totalBlockHeight = lines.length * lineHeight;
+        const blockTop = zoneTop + (zoneHeight - totalBlockHeight) / 2;
+
+        lines.forEach((line, lineIdx) => {
+          const yCenter = blockTop + lineIdx * lineHeight + lineHeight / 2;
+          let cursorX = startX;
+
+          line.items.forEach((wordObj) => {
+            const isActive = wordObj.index === activeWordIdx;
+            const isPast = wordObj.index < activeWordIdx;
+
+            if (isActive) {
+              ctx.fillStyle = SILK_ARCHIVE.vermilion;
+              ctx.fillRect(
+                cursorX - 7,
+                yCenter - fontSize * 0.56,
+                wordObj.width + 14,
+                fontSize * 1.12
+              );
+              ctx.fillStyle = SILK_ARCHIVE.clippingCream;
+            } else if (isPast) {
+              ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+            } else {
+              ctx.fillStyle = 'rgba(26, 24, 22, 0.42)';
+            }
+
+            ctx.fillText(wordObj.text, cursorX, yCenter);
+            cursorX += wordObj.width + spaceWidth;
+          });
+        });
+      }
+
+      // =========================================================================
+      // 8. SHARED DECKLE CLIPPING, COLUMN RULE & ARCHIVAL PIN HELPERS
+      // =========================================================================
+      function drawDeckleClipping(cx, cy, w, h, angle, fillColor, pinColor, drawContentFn) {
+        const halfW = w / 2;
+        const halfH = h / 2;
+
+        const traceDecklePath = (ox, oy) => {
+          ctx.beginPath();
+          const segX = 24;
+          const segY = 24;
+
+          ctx.moveTo(ox - halfW, oy - halfH);
+          for (let x = -halfW + segX; x <= halfW; x += segX) {
+            const tooth = Math.sin(x * 0.19) * 3.2;
+            ctx.lineTo(ox + x, oy - halfH + tooth);
+          }
+          for (let y = -halfH + segY; y <= halfH; y += segY) {
+            const tooth = Math.cos(y * 0.23) * 3.2;
+            ctx.lineTo(ox + halfW + tooth, oy + y);
+          }
+          for (let x = halfW - segX; x >= -halfW; x -= segX) {
+            const tooth = Math.sin(x * 0.17 + 1.1) * 3.2;
+            ctx.lineTo(ox + x, oy + halfH + tooth);
+          }
+          for (let y = halfH - segY; y >= -halfH; y -= segY) {
+            const tooth = Math.cos(y * 0.21 + 0.7) * 3.2;
+            ctx.lineTo(ox - halfW + tooth, oy + y);
+          }
+          ctx.closePath();
+        };
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(angle);
+
+        // 3D layered shadow beneath clipping
+        traceDecklePath(10, 12);
+        ctx.fillStyle = 'rgba(26, 24, 22, 0.22)';
+        ctx.fill();
+
+        // Main newsprint/parchment clipping sheet
+        traceDecklePath(0, 0);
+        ctx.fillStyle = fillColor || SILK_ARCHIVE.clippingCream;
+        ctx.fill();
+
+        if (parchmentPattern) {
+          ctx.fillStyle = parchmentPattern;
+          ctx.fill();
+        }
+
+        ctx.strokeStyle = 'rgba(26, 24, 22, 0.52)';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        ctx.save();
+        traceDecklePath(-2, -2);
+        ctx.clip();
+        if (drawContentFn) {
+          drawContentFn(w, h);
+        }
+        ctx.restore();
+
+        if (pinColor) {
+          ctx.fillStyle = 'rgba(26, 24, 22, 0.26)';
+          ctx.beginPath();
+          ctx.arc(3, -halfH + 20, 9.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = pinColor;
+          ctx.beginPath();
+          ctx.arc(0, -halfH + 17, 9.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = SILK_ARCHIVE.inkCharcoal;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+          ctx.beginPath();
+          ctx.arc(-3, -halfH + 14, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      function drawEditorialColumnLines(x, startY, width, lineCount, gap) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(26, 24, 22, 0.65)';
+        for (let i = 0; i < lineCount; i++) {
+          const y = startY + i * gap;
+          const isLast = i === lineCount - 1;
+          const w = isLast ? width * 0.68 : width;
+          ctx.fillRect(x, y, w, 4.2);
+        }
+        ctx.restore();
+      }
+
+      function roundRectPath(context, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        context.beginPath();
+        context.moveTo(x + radius, y);
+        context.arcTo(x + w, y, x + w, y + h, radius);
+        context.arcTo(x + w, y + h, x, y + h, radius);
+        context.arcTo(x, y + h, x, y, radius);
+        context.arcTo(x, y, x + w, y, radius);
+        context.closePath();
+      }
+
+      // =========================================================================
+      // 9. FOUR SILK ROAD ARCHIVE COLLAGE SCENES (STAGE: y: 495–1650px, x: 115–965px)
+      // =========================================================================
+
+      // --- SCENE 01: Chang'an Dispatch (00:00–00:12) ---
+      // Imperial Chang'an dispatch ledger, woven silk bolts & mulberry paper rolls, and
+      // stamped red vermilion seal clipping with 3D-layered parallax depth.
+      function renderScene01(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+        const parallaxX = lerp(-18, 18, easeInOutSCurve(p));
+        const slideIn = cubicOutExpoRamp(clamp(p / 0.48, 0, 1));
+
+        ctx.save();
+
+        // 1) Upper-Left: Rolled Mulberry Paper Scrolls & Woven Silk Bolts Clipping (y: 510..995, x: 125..535)
+        drawDeckleClipping(
+          lerp(295, 330, slideIn) + parallaxX * 0.45,
+          750,
+          405,
+          465,
+          -0.018,
+          SILK_ARCHIVE.clippingCream,
+          SILK_ARCHIVE.vermilion,
+          (w, h) => {
+            const l = -w / 2 + 24;
+            const top = -h / 2 + 32;
+
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.font = '700 16px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.vermilion;
+            ctx.fillText("CHANG'AN GATE · CARGO MANIFEST", l, top);
+
+            ctx.font = '900 32px "Playfair Display", Georgia, serif';
+            ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.fillText('SILK & PAPER ROLLS', l, top + 24);
+
+            // Woodcut/halftone illustration of stacked silk bolts & paper scroll
+            const boxY = top + 74;
+            ctx.fillStyle = '#DFD0B2';
+            ctx.fillRect(l, boxY, w - 48, 175);
+            if (woodcutPattern) {
+              ctx.fillStyle = woodcutPattern;
+              ctx.fillRect(l, boxY, w - 48, 175);
+            }
+            ctx.strokeStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.lineWidth = 1.8;
+            ctx.strokeRect(l, boxY, w - 48, 175);
+
+            // Three bound silk/paper cylinders
+            const boltColors = [SILK_ARCHIVE.saffron, SILK_ARCHIVE.indigoInk, SILK_ARCHIVE.vermilion];
+            boltColors.forEach((col, bIdx) => {
+              const by = boxY + 24 + bIdx * 48;
+              ctx.fillStyle = col;
+              roundRectPath(ctx, l + 24, by, w - 96, 30, 14);
+              ctx.fill();
+              ctx.strokeStyle = SILK_ARCHIVE.inkCharcoal;
+              ctx.lineWidth = 1.8;
+              ctx.stroke();
+
+              // Twine tie band in center
+              ctx.fillStyle = SILK_ARCHIVE.clippingCream;
+              ctx.fillRect(l + (w - 48) / 2 - 7, by - 2, 14, 34);
+            });
+
+            drawEditorialColumnLines(l, boxY + 194, w - 48, 5, 16);
+          }
+        );
+
+        // 2) Upper-Right: Caravan Toll Ledger & Stamped Seal Clipping (y: 510..995, x: 550..955)
+        const stampScale = stampSpring(clamp((p - 0.25) / 0.35, 0, 1));
+        drawDeckleClipping(
+          lerp(775, 750, slideIn) + parallaxX * 0.72,
+          750,
+          405,
+          465,
+          0.02,
+          SILK_ARCHIVE.clippingAged,
+          SILK_ARCHIVE.indigoInk,
+          (w, h) => {
+            const l = -w / 2 + 24;
+            const top = -h / 2 + 32;
+
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.font = '700 16px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.indigoInk;
+            ctx.fillText('IMPERIAL PASS · FOLIO 104', l, top);
+
+            ctx.font = '900 32px "Playfair Display", Georgia, serif';
+            ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.fillText('FRONTIER LEDGER', l, top + 24);
+
+            drawEditorialColumnLines(l, top + 78, w - 48, 8, 17);
+
+            // Vermilion archival seal stamp on lower-right of ledger card
+            ctx.save();
+            ctx.translate(w / 2 - 96, h / 2 - 84 + Math.sin(t * 1.5) * 2.5);
+            ctx.scale(stampScale, stampScale);
+            ctx.rotate(-0.15);
+            ctx.strokeStyle = SILK_ARCHIVE.vermilion;
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, 58, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.font = '700 12px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.vermilion;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('CARAVAN', 0, -14);
+            ctx.font = '900 20px "Playfair Display", Georgia, serif';
+            ctx.fillText('CLEARED', 0, 4);
+            ctx.font = '700 12px "Courier Prime", monospace';
+            ctx.fillText('EAST GATE', 0, 22);
+            ctx.restore();
+          }
+        );
+
+        // 3) Lower Broadsheet Dispatch Clipping: Desert Gate Departure Notice (y: 1020..1620, x: 125..955)
+        drawDeckleClipping(
+          540 + parallaxX * 0.92,
+          1320,
+          825,
+          560,
+          0.01,
+          SILK_ARCHIVE.clippingCream,
+          SILK_ARCHIVE.saffron,
+          (w, h) => {
+            const l = -w / 2 + 34;
+            const top = -h / 2 + 34;
+
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.font = '700 17px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.vermilion;
+            ctx.fillText('EASTERN TERMINUS · JADE GATE DISPATCH', l, top);
+
+            ctx.font = '900 46px "Playfair Display", Georgia, serif';
+            ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.fillText('BOUND FOR THE WESTERN BASINS', l, top + 28);
+
+            ctx.strokeStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(l, top + 86);
+            ctx.lineTo(w / 2 - 34, top + 86);
+            ctx.stroke();
+
+            // Woodcut caravan silhouette panel inside dispatch
+            const panelY = top + 106;
+            const panelW = w - 68;
+            const panelH = 195;
+            ctx.fillStyle = '#E2D3B5';
+            ctx.fillRect(l, panelY, panelW, panelH);
+            if (woodcutPattern) {
+              ctx.fillStyle = woodcutPattern;
+              ctx.fillRect(l, panelY, panelW, panelH);
+            }
+            ctx.strokeStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.lineWidth = 1.8;
+            ctx.strokeRect(l, panelY, panelW, panelH);
+
+            // Stylized camel train silhouettes & desert dunes
+            ctx.fillStyle = SILK_ARCHIVE.inkSlate;
+            ctx.beginPath();
+            ctx.moveTo(l, panelY + panelH);
+            ctx.quadraticCurveTo(l + panelW * 0.35, panelY + 115, l + panelW * 0.68, panelY + 148);
+            ctx.quadraticCurveTo(l + panelW * 0.85, panelY + 165, l + panelW, panelY + 132);
+            ctx.lineTo(l + panelW, panelY + panelH);
+            ctx.closePath();
+            ctx.fill();
+
+            [160, 340, 520, 675].forEach((cxOff, cIdx) => {
+              const cx = l + cxOff + Math.sin(t * 1.2 + cIdx) * 8;
+              const cy = panelY + 132 - (cIdx % 2) * 8;
+              ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+              // Camel body & hump
+              ctx.beginPath();
+              ctx.ellipse(cx, cy, 24, 12, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.beginPath();
+              ctx.arc(cx - 4, cy - 12, 11, 0, Math.PI * 2);
+              ctx.fill();
+              // Neck & head
+              ctx.fillRect(cx + 16, cy - 26, 7, 22);
+              ctx.fillRect(cx + 16, cy - 28, 15, 7);
+              // Legs
+              ctx.fillRect(cx - 16, cy + 8, 4, 18);
+              ctx.fillRect(cx + 12, cy + 8, 4, 18);
+            });
+
+            drawEditorialColumnLines(l, panelY + panelH + 22, 365, 6, 16);
+            drawEditorialColumnLines(l + 392, panelY + panelH + 22, 365, 6, 16);
+          }
+        );
+
+        ctx.restore();
+      }
+
+      // --- SCENE 02: Oasis & Mountain Passes (00:12–00:24) ---
+      // Archival caravan route map clipping showing animated route progression from Chang'an
+      // through Dunhuang, Turpan & Pamir passes to Samarkand, paired with oasis & mountain clippings.
+      function renderScene02(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+        const parallaxX = lerp(-20, 20, easeInOutSCurve(p));
+        const routeDraw = easeInOutSCurve(clamp(p / 0.72, 0, 1));
+
+        ctx.save();
+
+        // 1) Primary Route Map Clipping (y: 505..1125, x: 125..955)
+        drawDeckleClipping(
+          540 + parallaxX * 0.5,
+          815,
+          825,
+          585,
+          -0.01,
+          SILK_ARCHIVE.clippingAged,
+          SILK_ARCHIVE.vermilion,
+          (w, h) => {
+            const halfW = w / 2;
+            const halfH = h / 2;
+
+            // Map title bar inside clipping
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.font = '700 17px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.vermilion;
+            ctx.fillText('ARCHIVAL CARAVAN CHART · TARIM & PAMIR CORRIDORS', -halfW + 28, -halfH + 24);
+
+            // Stylized mountain range triangles along northern & western ridge
+            const peaks = [
+              { x: -165, y: -135, s: 56 },
+              { x: -95, y: -155, s: 68 },
+              { x: -20, y: -130, s: 52 },
+              { x: 55, y: -165, s: 74 },
+              { x: 135, y: -140, s: 60 }
+            ];
+            ctx.fillStyle = 'rgba(84, 53, 27, 0.24)';
+            ctx.strokeStyle = 'rgba(26, 24, 22, 0.45)';
+            ctx.lineWidth = 1.6;
+            peaks.forEach((pk) => {
+              ctx.beginPath();
+              ctx.moveTo(pk.x - pk.s, pk.y + pk.s * 0.65);
+              ctx.lineTo(pk.x, pk.y - pk.s * 0.55);
+              ctx.lineTo(pk.x + pk.s, pk.y + pk.s * 0.65);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+            });
+
+            // Waypoints along Silk Road corridor (Right to Left: Chang'an -> Dunhuang -> Kashgar -> Samarkand)
+            const stops = [
+              { x: 315, y: 115, name: "CHANG'AN" },
+              { x: 105, y: 42, name: 'DUNHUANG' },
+              { x: -115, y: 78, name: 'KASHGAR' },
+              { x: -310, y: 15, name: 'SAMARKAND' }
+            ];
+
+            // Animated dashed route line along waypoints
+            ctx.strokeStyle = SILK_ARCHIVE.vermilion;
+            ctx.lineWidth = 4.5;
+            ctx.setLineDash([12, 8]);
+            ctx.beginPath();
+            const totalSegs = stops.length - 1;
+            const exactSeg = routeDraw * totalSegs;
+            const fullSegs = Math.floor(exactSeg);
+            const partialFrac = exactSeg - fullSegs;
+
+            for (let i = 0; i <= fullSegs && i < stops.length; i++) {
+              if (i === 0) ctx.moveTo(stops[i].x, stops[i].y);
+              else ctx.lineTo(stops[i].x, stops[i].y);
+            }
+            if (fullSegs < totalSegs && partialFrac > 0) {
+              const a = stops[fullSegs];
+              const b = stops[fullSegs + 1];
+              ctx.lineTo(lerp(a.x, b.x, partialFrac), lerp(a.y, b.y, partialFrac));
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Traveling caravan marker along active route progress
+            const activeSegFloat = routeDraw * totalSegs;
+            const segIdx = Math.min(totalSegs - 1, Math.floor(activeSegFloat));
+            const segLocal = activeSegFloat - segIdx;
+            const carX = lerp(stops[segIdx].x, stops[segIdx + 1].x, segLocal);
+            const carY = lerp(stops[segIdx].y, stops[segIdx + 1].y, segLocal);
+
+            ctx.fillStyle = SILK_ARCHIVE.saffronLight;
+            ctx.beginPath();
+            ctx.arc(carX, carY, 13 + Math.sin(t * 6) * 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            // Stop pins & labels
+            stops.forEach((st, idx) => {
+              ctx.fillStyle = idx === 0 ? SILK_ARCHIVE.indigoInk : SILK_ARCHIVE.vermilion;
+              ctx.beginPath();
+              ctx.arc(st.x, st.y, 7.5, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.font = '700 16px "Courier Prime", monospace';
+              ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+              ctx.textAlign = 'center';
+              ctx.fillText(st.name, st.x, st.y + 20);
+            });
+
+            // Bottom route distance summary inside map plate
+            ctx.textAlign = 'left';
+            ctx.font = '700 16px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.inkSlate;
+            ctx.fillText(
+              'OVERLAND CORRIDOR · ~6,400 KM ACROSS STEPPES, DESERTS & HIGH PASSES',
+              -halfW + 28,
+              halfH - 36
+            );
+          }
+        );
+
+        // 2) Lower-Left Clipping: Oasis Springs & Date Groves (y: 1150..1620, x: 125..530)
+        drawDeckleClipping(
+          328 + parallaxX * 0.85,
+          1385,
+          400,
+          435,
+          -0.022,
+          SILK_ARCHIVE.clippingCream,
+          SILK_ARCHIVE.jadePatina,
+          (w, h) => {
+            const l = -w / 2 + 24;
+            const top = -h / 2 + 30;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.font = '700 16px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.jadePatina;
+            ctx.fillText('OASIS WAYSTATION · WATER & PASTURE', l, top);
+
+            ctx.font = '900 30px "Playfair Display", Georgia, serif';
+            ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.fillText('SPRINGS IN THE DUNES', l, top + 24);
+
+            // Woodcut oasis pond & palm silhouettes
+            const py = top + 72;
+            ctx.fillStyle = '#D3DFD8';
+            ctx.fillRect(l, py, w - 48, 155);
+            if (woodcutPattern) {
+              ctx.fillStyle = woodcutPattern;
+              ctx.fillRect(l, py, w - 48, 155);
+            }
+            ctx.strokeStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.lineWidth = 1.8;
+            ctx.strokeRect(l, py, w - 48, 155);
+
+            // Oasis water pool
+            ctx.fillStyle = SILK_ARCHIVE.indigoInk;
+            ctx.beginPath();
+            ctx.ellipse(0, py + 98, 118, 28, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            drawEditorialColumnLines(l, py + 174, w - 48, 5, 16);
+          }
+        );
+
+        // 3) Lower-Right Clipping: High Mountain Pass Log (y: 1150..1620, x: 550..955)
+        drawDeckleClipping(
+          752 + parallaxX * 0.95,
+          1385,
+          400,
+          435,
+          0.022,
+          SILK_ARCHIVE.clippingCream,
+          SILK_ARCHIVE.saffron,
+          (w, h) => {
+            const l = -w / 2 + 24;
+            const top = -h / 2 + 30;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.font = '700 16px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.saffron;
+            ctx.fillText('ALTITUDE RECORD · SEASONAL WINDOWS', l, top);
+
+            ctx.font = '900 30px "Playfair Display", Georgia, serif';
+            ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.fillText('PAMIR & TIAN SHAN', l, top + 24);
+
+            drawEditorialColumnLines(l, top + 76, w - 48, 13, 18);
+          }
+        );
+
+        ctx.restore();
+      }
+
+      // --- SCENE 03: Spice, Glass & Astrolabes (00:24–00:36) ---
+      // Archival collage of spice ledger cards, blown glass vessel engraving, and a rotating
+      // brass astrolabe star-map plate with coordinate rings and callout annotations.
+      function renderScene03(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+        const parallaxX = lerp(-18, 18, easeInOutSCurve(p));
+        const astroSpin = t * 0.55;
+
+        ctx.save();
+
+        // 1) Left Clipping: Brass Astrolabe & Celestial Star Chart (y: 510..1185, x: 125..625)
+        drawDeckleClipping(
+          375 + parallaxX * 0.55,
+          845,
+          495,
+          645,
+          -0.015,
+          SILK_ARCHIVE.clippingCream,
+          SILK_ARCHIVE.brass,
+          (w, h) => {
+            const cx = 0;
+            const cy = 22;
+            const r = 185;
+
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.font = '700 16px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.brassDeep;
+            ctx.fillText('CELESTIAL INSTRUMENT · LATITUDE & STARS', -w / 2 + 26, -h / 2 + 26);
+
+            ctx.font = '900 32px "Playfair Display", Georgia, serif';
+            ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.fillText('BRASS ASTROLABE', -w / 2 + 26, -h / 2 + 50);
+
+            // Outer brass astrolabe mater ring
+            const bGrad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+            bGrad.addColorStop(0, SILK_ARCHIVE.brassBright);
+            bGrad.addColorStop(0.5, SILK_ARCHIVE.brass);
+            bGrad.addColorStop(1, SILK_ARCHIVE.brassDeep);
+            ctx.fillStyle = bGrad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            // Inner dark star plate & rotating rete pointers
+            ctx.fillStyle = '#23201D';
+            ctx.beginPath();
+            ctx.arc(cx, cy, r - 24, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(astroSpin);
+
+            ctx.strokeStyle = SILK_ARCHIVE.brassBright;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(0, 0, r - 48, 0, Math.PI * 2);
+            ctx.arc(0, 0, r - 92, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Star pointer flame tips around rete
+            for (let k = 0; k < 8; k++) {
+              const ang = (k / 8) * Math.PI * 2;
+              const px = Math.cos(ang) * (r - 56);
+              const py = Math.sin(ang) * (r - 56);
+              ctx.fillStyle = k % 2 === 0 ? SILK_ARCHIVE.saffronLight : SILK_ARCHIVE.clippingCream;
+              ctx.beginPath();
+              ctx.arc(px, py, 6, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Sighting rule (alidade) across diameter
+            ctx.strokeStyle = SILK_ARCHIVE.brassBright;
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.moveTo(-r + 14, 0);
+            ctx.lineTo(r - 14, 0);
+            ctx.stroke();
+
+            ctx.restore();
+
+            // Center pivot pin
+            ctx.fillStyle = SILK_ARCHIVE.vermilion;
+            ctx.beginPath();
+            ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        );
+
+        // 2) Right-Top Clipping: Aromatic Spices & Resin Ledger (y: 510..855, x: 645..955)
+        drawDeckleClipping(
+          800 + parallaxX * 0.8,
+          682,
+          310,
+          335,
+          0.022,
+          SILK_ARCHIVE.clippingAged,
+          SILK_ARCHIVE.saffron,
+          (w, h) => {
+            const l = -w / 2 + 20;
+            const top = -h / 2 + 26;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.font = '700 15px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.saffron;
+            ctx.fillText('SPICE TRADE', l, top);
+
+            ctx.font = '900 28px "Playfair Display", Georgia, serif';
+            ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.fillText('SAFFRON & MYRRH', l, top + 22);
+
+            // Saffron & spice mound illustration
+            ctx.fillStyle = SILK_ARCHIVE.saffron;
+            ctx.beginPath();
+            ctx.arc(-48, top + 115, 36, Math.PI, 0);
+            ctx.fill();
+
+            ctx.fillStyle = SILK_ARCHIVE.vermilion;
+            ctx.beginPath();
+            ctx.arc(38, top + 115, 30, Math.PI, 0);
+            ctx.fill();
+
+            drawEditorialColumnLines(l, top + 136, w - 40, 6, 15);
+          }
+        );
+
+        // 3) Right-Bottom Clipping: Blown Glass Vessel Plate (y: 875..1185, x: 645..955)
+        drawDeckleClipping(
+          800 + parallaxX * 0.92,
+          1030,
+          310,
+          300,
+          -0.018,
+          SILK_ARCHIVE.clippingCream,
+          SILK_ARCHIVE.indigoInk,
+          (w, h) => {
+            const l = -w / 2 + 20;
+            const top = -h / 2 + 24;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.font = '700 15px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.indigoInk;
+            ctx.fillText('GLASSWARE', l, top);
+
+            ctx.font = '900 28px "Playfair Display", Georgia, serif';
+            ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.fillText('BLOWN AMPHORAE', l, top + 22);
+
+            // Stylized engraved glass ewer/flask outline
+            ctx.strokeStyle = SILK_ARCHIVE.indigoInk;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.ellipse(0, top + 118, 38, 46, 0, 0, Math.PI * 2);
+            ctx.moveTo(-14, top + 74);
+            ctx.lineTo(-10, top + 56);
+            ctx.lineTo(10, top + 56);
+            ctx.lineTo(14, top + 74);
+            ctx.stroke();
+
+            drawEditorialColumnLines(l, top + 178, w - 40, 4, 15);
+          }
+        );
+
+        // 4) Bottom Spanning Clipping: Cultural Exchange Summary Strip (y: 1210..1620, x: 125..955)
+        const quoteAlpha = cubicOutExpoRamp(clamp((p - 0.2) / 0.4, 0, 1));
+        drawDeckleClipping(
+          540 + parallaxX * 0.98,
+          1415,
+          825,
+          375,
+          0.012,
+          SILK_ARCHIVE.clippingCream,
+          SILK_ARCHIVE.vermilion,
+          (w, h) => {
+            ctx.save();
+            ctx.globalAlpha = quoteAlpha;
+            const l = -w / 2 + 34;
+            const top = -h / 2 + 30;
+
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.font = '700 17px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.vermilion;
+            ctx.fillText('MERCHANT & SCHOLAR EXCHANGE · CARGO & CELESTIAL NAVIGATION', l, top);
+
+            ctx.font = '900 38px "Playfair Display", Georgia, serif';
+            ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.fillText('GOODS CARRIED IN BASKETS, STARS IN BRASS', l, top + 28);
+
+            drawEditorialColumnLines(l, top + 88, 365, 9, 17);
+            drawEditorialColumnLines(l + 392, top + 88, 365, 9, 17);
+            ctx.restore();
+          }
+        );
+
+        ctx.restore();
+      }
+
+      // --- SCENE 04: Samarkand & Shared Ideas (00:36–00:48) ---
+      // Grand multi-clipping archival collage uniting Samarkand manuscript folios, papermaking
+      // sheets, shared multilingual script specimens, and a closing archive stamp.
+      function renderScene04(sceneInfo) {
+        const p = sceneInfo.progress;
+        const t = sceneInfo.wrappedTime;
+        const parallaxX = lerp(-16, 16, easeInOutSCurve(p));
+        const assemble = cubicOutExpoRamp(clamp(p / 0.55, 0, 1));
+
+        ctx.save();
+
+        // 1) Top Masthead Clipping: "SAMARKAND · CROSSROADS OF IDEAS" (y: 505..655)
+        drawDeckleClipping(
+          540 + parallaxX * 0.4,
+          lerp(535, 580, assemble),
+          825,
+          144,
+          -0.012,
+          SILK_ARCHIVE.clippingCream,
+          SILK_ARCHIVE.vermilion,
+          (w, h) => {
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            ctx.font = '700 16px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.inkMuted;
+            ctx.fillText('CENTRAL ASIAN FOLIO · PAPER, ASTRONOMY & TRANSLATION', 0, -h / 2 + 16);
+
+            ctx.font = '900 48px "Playfair Display", Georgia, serif';
+            ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.fillText('SAMARKAND & SHARED IDEAS', 0, -h / 2 + 40);
+
+            ctx.strokeStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-w / 2 + 32, h / 2 - 22);
+            ctx.lineTo(w / 2 - 32, h / 2 - 22);
+            ctx.stroke();
+          }
+        );
+
+        // 2) Left Column Clipping: Samarkand Paper Mill & Manuscript Folio (y: 670..1245)
+        drawDeckleClipping(
+          lerp(285, 332, assemble) + parallaxX * 0.72,
+          955,
+          405,
+          535,
+          -0.018,
+          SILK_ARCHIVE.clippingAged,
+          SILK_ARCHIVE.jadePatina,
+          (w, h) => {
+            const l = -w / 2 + 24;
+            const top = -h / 2 + 32;
+
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.font = '700 16px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.jadePatina;
+            ctx.fillText('FOLIO VIII · RAG & HEMP PAPER', l, top);
+
+            ctx.font = '900 32px "Playfair Display", Georgia, serif';
+            ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.fillText('MANUSCRIPT LEAVES', l, top + 24);
+
+            // Illuminated geometric medallion motif on folio sheet
+            const medCx = 0;
+            const medCy = top + 165;
+            ctx.save();
+            ctx.translate(medCx, medCy);
+            ctx.rotate(t * 0.18);
+            ctx.strokeStyle = SILK_ARCHIVE.indigoInk;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, 66, 0, Math.PI * 2);
+            ctx.stroke();
+
+            for (let k = 0; k < 8; k++) {
+              const a = (k / 8) * Math.PI * 2;
+              ctx.save();
+              ctx.rotate(a);
+              ctx.fillStyle = k % 2 === 0 ? SILK_ARCHIVE.saffron : SILK_ARCHIVE.vermilion;
+              ctx.beginPath();
+              ctx.moveTo(0, -56);
+              ctx.lineTo(14, -18);
+              ctx.lineTo(-14, -18);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+            ctx.restore();
+
+            drawEditorialColumnLines(l, top + 250, w - 48, 8, 17);
+          }
+        );
+
+        // 3) Right Column Clipping: Multilingual Trade & Science Compendium (y: 670..1245)
+        drawDeckleClipping(
+          lerp(795, 748, assemble) + parallaxX * 0.88,
+          955,
+          405,
+          535,
+          0.02,
+          SILK_ARCHIVE.clippingCream,
+          SILK_ARCHIVE.indigoInk,
+          (w, h) => {
+            const l = -w / 2 + 24;
+            const top = -h / 2 + 32;
+
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.font = '700 16px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.indigoInk;
+            ctx.fillText('BAZAAR COMPENDIUM · SHARED KNOWLEDGE', l, top);
+
+            ctx.font = '900 32px "Playfair Display", Georgia, serif';
+            ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.fillText('IDEAS IN TRANSIT', l, top + 24);
+
+            const subColW = (w - 64) / 2;
+            drawEditorialColumnLines(l, top + 78, subColW, 21, 17);
+            drawEditorialColumnLines(l + subColW + 16, top + 78, subColW, 21, 17);
+          }
+        );
+
+        // 4) Bottom Closing Archive Folio Strip with Stamp Seal (y: 1260..1625, x: 125..955)
+        const stampScale = stampSpring(clamp((p - 0.3) / 0.35, 0, 1));
+        drawDeckleClipping(
+          540 + parallaxX * 0.96,
+          1440,
+          825,
+          310,
+          -0.008,
+          SILK_ARCHIVE.clippingCream,
+          SILK_ARCHIVE.vermilion,
+          (w, h) => {
+            const l = -w / 2 + 32;
+            const top = -h / 2 + 28;
+
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.font = '700 17px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.vermilion;
+            ctx.fillText('COMPLETE ARCHIVE · SILK, PAPER, SPICE & IDEAS', l, top);
+
+            ctx.font = '900 36px "Playfair Display", Georgia, serif';
+            ctx.fillStyle = SILK_ARCHIVE.inkCharcoal;
+            ctx.fillText('A LIVING CHRONICLE OF EXCHANGE', l, top + 28);
+
+            drawEditorialColumnLines(l, top + 84, 520, 7, 16);
+
+            ctx.save();
+            ctx.translate(w / 2 - 115, 38 + Math.sin(t * 1.6) * 3);
+            ctx.scale(stampScale, stampScale);
+            ctx.rotate(-0.14);
+            ctx.strokeStyle = SILK_ARCHIVE.vermilion;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(0, 0, 76, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, 66, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.font = '700 13px "Courier Prime", monospace';
+            ctx.fillStyle = SILK_ARCHIVE.vermilion;
+            ctx.fillText('ARCHIVE', 0, -18);
+            ctx.font = '900 23px "Playfair Display", Georgia, serif';
+            ctx.fillText('SILK ROAD', 0, 5);
+            ctx.font = '700 12px "Courier Prime", monospace';
+            ctx.fillText('VERIFIED', 0, 27);
+            ctx.restore();
+          }
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. MASTER RENDER & DELTA-TIME LOOP
+      // =========================================================================
+      function renderFrame(nowMs) {
+        const sceneInfo = getSceneAtTime(masterTime);
+        const loopEnv = getLoopEnvelope(sceneInfo.wrappedTime);
+        const sceneFade = getSceneCrossfade(sceneInfo.localTime, sceneInfo.duration);
+
+        if (sceneInfo.index !== currentSceneIdx) {
+          currentSceneIdx = sceneInfo.index;
+          narrator.onSceneChange(currentSceneIdx, isPlaying, narrator.voiceUnlocked);
+        }
+
+        const activeWordIdx = computeActiveWordIndex(sceneInfo, nowMs);
+
+        ctx.save();
+        ctx.scale(dpr, dpr);
+
+        // 1) Full-screen aged parchment, ledger grid, archive watermarks & newsprint grain
+        drawFullScreenSilkParchment(sceneInfo.wrappedTime);
+
+        // Seamless 48s loop wrap envelope
+        ctx.save();
+        ctx.globalAlpha = loopEnv;
+
+        // 2) Top hairline progress bar, topic header, scene line & 2-line karaoke subtitles
+        drawTopChromeAndSubtitles(sceneInfo, activeWordIdx);
+
+        // 3) Downward-shifted primary collage stage (y: 495–1650px, x: 115–965px)
+        ctx.save();
+        ctx.globalAlpha = loopEnv * sceneFade;
+        if (sceneInfo.index === 0) {
+          renderScene01(sceneInfo);
+        } else if (sceneInfo.index === 1) {
+          renderScene02(sceneInfo);
+        } else if (sceneInfo.index === 2) {
+          renderScene03(sceneInfo);
+        } else {
+          renderScene04(sceneInfo);
+        }
+        ctx.restore();
+
+        ctx.restore();
+        ctx.restore();
+      }
+
+      function animateLoop(timestamp) {
+        if (lastFrameTimestamp === null) {
+          lastFrameTimestamp = timestamp;
+        }
+        const deltaSeconds = Math.min((timestamp - lastFrameTimestamp) / 1000, 0.1);
+        lastFrameTimestamp = timestamp;
+
+        if (isPlaying) {
+          masterTime += deltaSeconds;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            currentSceneIdx = -1;
+          }
+        }
+
+        renderFrame(timestamp);
+        window.requestAnimationFrame(animateLoop);
+      }
+
+      // =========================================================================
+      // 11. AUTOPLAY ATTEMPT, GESTURE VOICE UNLOCK & PLAY/PAUSE TOGGLE
+      // =========================================================================
+      function handleFirstUserGesture() {
+        if (!narrator.voiceUnlocked) {
+          narrator.unlockAndStart(currentSceneIdx, isPlaying);
+        }
+      }
+
+      window.addEventListener('pointerdown', handleFirstUserGesture, { passive: true });
+      window.addEventListener('touchstart', handleFirstUserGesture, { passive: true });
+      window.addEventListener('keydown', handleFirstUserGesture, { passive: true });
+
+      viewportEl.addEventListener('click', () => {
+        if (!narrator.voiceUnlocked) {
+          narrator.unlockAndStart(currentSceneIdx, true);
+          isPlaying = true;
+          lastFrameTimestamp = performance.now();
+          return;
+        }
+        isPlaying = !isPlaying;
+        lastFrameTimestamp = performance.now();
+        narrator.setPaused(!isPlaying, currentSceneIdx);
+      });
+
+      window.addEventListener('load', () => {
+        resizeViewport();
+        narrator.onSceneChange(0, true, false);
+        lastFrameTimestamp = performance.now();
+        window.requestAnimationFrame(animateLoop);
+      });
+    })();
+  </script>
+</body>
+</html>

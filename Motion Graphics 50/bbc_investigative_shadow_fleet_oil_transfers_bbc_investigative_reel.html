@@ -1,0 +1,1510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BBC INVESTIGATIVE · SHADOW FLEET OIL TRANSFERS — BBC Investigative Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,800&family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap');
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #070A0F;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Full-bleed responsive stage centering the 9:16 BBC Investigative reel */
+    #stage-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 34%, #152136 0%, #06090E 88%);
+      overflow: hidden;
+    }
+
+    /* 9:16 portrait container scaling cleanly across mobile, tablet, and desktop */
+    #reel-frame {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      height: 100vh;
+      max-width: 100vw;
+      max-height: calc(100vw * 16 / 9);
+      overflow: hidden;
+      background-color: #0B1018;
+      box-shadow: 0 44px 115px rgba(0, 0, 0, 0.88), 0 0 0 1px rgba(148, 163, 184, 0.16);
+      cursor: pointer;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Hairline 6px top progress bar */
+    #top-progress-track {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 6px;
+      background: rgba(248, 250, 252, 0.12);
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    #top-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #E11D48 0%, #06B6D4 35%, #F59E0B 68%, #10B981 100%);
+      transition: width 50ms linear;
+    }
+
+    .scene-segment-tick {
+      position: absolute;
+      top: 0;
+      width: 2px;
+      height: 6px;
+      background: #F8FAFC;
+      z-index: 22;
+    }
+
+    /* Clean non-<button> visual pill cue shown only when speechSynthesis awaits first gesture */
+    #voice-cue-pill {
+      position: absolute;
+      bottom: 42px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 22px;
+      border-radius: 9999px;
+      background: #0F172A;
+      border: 1px solid rgba(248, 250, 252, 0.24);
+      color: #F8FAFC;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      box-shadow: 0 14px 32px rgba(2, 6, 23, 0.65);
+      opacity: 0;
+      transition: opacity 220ms ease, transform 220ms ease;
+      white-space: nowrap;
+    }
+
+    #voice-cue-pill.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-4px);
+    }
+
+    #voice-cue-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 9999px;
+      background-color: #E11D48;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-shell">
+    <div id="reel-frame" role="region" aria-label="BBC Investigative Shadow Fleet Oil Transfers Reel">
+      <div id="top-progress-track">
+        <div id="top-progress-fill"></div>
+        <div class="scene-segment-tick" style="left: 25.00%;"></div>
+        <div class="scene-segment-tick" style="left: 50.00%;"></div>
+        <div class="scene-segment-tick" style="left: 75.00%;"></div>
+      </div>
+      <canvas id="reel-canvas"></canvas>
+      <div id="voice-cue-pill" aria-live="polite">
+        <span id="voice-cue-dot"></span>
+        <span id="voice-cue-text">Tap anywhere to enable female voice</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * BBC INVESTIGATIVE · SHADOW FLEET OIL TRANSFERS
+     * BBC Investigative Motion Graphics Reel (9:16 — 1080x1920 Logical)
+     *
+     * Spatial & Architectural Rules Enforced:
+     * 1. Zero <button> elements anywhere in the DOM. Full canvas tap/click toggles
+     *    play/pause and unlocks/resumes female English speechSynthesis.
+     * 2. Top layout hierarchy & spacing buffers:
+     *    - y: 0..6px                  -> Hairline progress bar
+     *    - y: 52..98px, x: 96..984    -> Topic header ("BBC INVESTIGATIVE · SHADOW FLEET")
+     *    - y: 106..146px, x: 96..984  -> Scene line ("Scene 01 · AIS Transponder Darkening", etc.)
+     *    - y: 146..215px              -> Deliberate vertical gap
+     *    - y: 215..415px, x: 96..984  -> Top-zone big-font kinetic karaoke subtitles (max 2 lines)
+     *    - y: 415..495px              -> Second clean vertical gap
+     *    - y: 495..1650px, x: 115..965-> Downward-shifted BBC Investigative stage
+     * 3. Four timeline-synchronized scenes (42.0s total: 10.5s each):
+     *    - Scene 01 (00:00-10:50 / 0.0s-10.5s):   Scene 01 · AIS Transponder Darkening
+     *    - Scene 02 (10:50-21:00 / 10.5s-21.0s):  Scene 02 · Ship-To-Ship Oil Transfers
+     *    - Scene 03 (21:00-31:50 / 21.0s-31.5s):  Scene 03 · Synthetic Aperture Radar Track
+     *    - Scene 04 (31:50-42:00 / 31.5s-42.0s):  Scene 04 · Flag Hopping & Insurance Trail
+     * 4. FemaleVoiceNarrator uses window.speechSynthesis locked strictly to an
+     *    English female voice, zero music/SFX/oscillators/noise, GC utterance
+     *    retention, 10s pause/resume keep-alive, and word-boundary karaoke sync.
+     * =========================================================================
+     */
+
+    (function () {
+      'use strict';
+
+      const VIRTUAL_W = 1080;
+      const VIRTUAL_H = 1920;
+      const TOTAL_DURATION = 42.0; // 4 x 10.5s = 42.0s
+
+      // BBC Investigative Newsroom & Broadcast Telemetry Palette
+      const BBC = {
+        bgDeep: '#0B1018',
+        bgPanel: '#111927',
+        bgCard: '#162133',
+        borderRule: 'rgba(148, 163, 184, 0.22)',
+        crimson: '#E11D48',
+        crimsonSoft: 'rgba(225, 29, 72, 0.16)',
+        cyan: '#06B6D4',
+        cyanSoft: 'rgba(6, 182, 212, 0.16)',
+        amber: '#F59E0B',
+        amberSoft: 'rgba(245, 158, 11, 0.16)',
+        emerald: '#10B981',
+        emeraldSoft: 'rgba(16, 185, 129, 0.16)',
+        offWhite: '#F8FAFC',
+        slateMuted: 'rgba(248, 250, 252, 0.38)',
+        ocean: '#0F2438',
+        landmass: '#1A2B3C',
+        coastLine: '#38BDF8'
+      };
+
+      // Four timeline-synchronized investigative scenes (42.0s total)
+      const SCENES = [
+        {
+          id: 1,
+          label: 'Scene 01 · AIS Transponder Darkening',
+          start: 0.0,
+          end: 10.5,
+          narration:
+            'Investigators track ageing crude tankers as they switch off public AIS transponders inside maritime choke points to vanish from routine tracking.'
+        },
+        {
+          id: 2,
+          label: 'Scene 02 · Ship-To-Ship Oil Transfers',
+          start: 10.5,
+          end: 21.0,
+          narration:
+            'Offshore transfers lock two hulls side by side in international waters, pumping sanctioned crude from dark tankers into receiving vessels.'
+        },
+        {
+          id: 3,
+          label: 'Scene 03 · Synthetic Aperture Radar Track',
+          start: 21.0,
+          end: 31.5,
+          narration:
+            'Spaceborne radar penetrates cloud cover and night darkness, exposing hull signatures where AIS broadcast signals abruptly go silent.'
+        },
+        {
+          id: 4,
+          label: 'Scene 04 · Flag Hopping & Insurance Trail',
+          start: 31.5,
+          end: 42.0,
+          narration:
+            'Rapid flag changes, shell ownership registries, and unverified maritime cover obscure accountability along global oil delivery routes.'
+        }
+      ];
+
+      // DOM references
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+      const reelFrame = document.getElementById('reel-frame');
+      const progressFill = document.getElementById('top-progress-fill');
+      const voiceCuePill = document.getElementById('voice-cue-pill');
+      const voiceCueText = document.getElementById('voice-cue-text');
+
+      // Playback & timeline state
+      let masterTime = 0.0;
+      let isPlaying = true;
+      let lastRafTimestamp = null;
+      let currentSceneIndex = -1;
+      let lastSpokenSceneIndex = -1;
+
+      // Global GC-safe utterance retention array
+      window.__activeUtterances = window.__activeUtterances || [];
+
+      // =========================================================================
+      // 1. FEMALE VOICE NARRATOR (English Female SpeechSynthesis Only)
+      // =========================================================================
+
+      const FemaleVoiceNarrator = (function () {
+        const PREFERRED_FEMALE = [
+          'samantha', 'victoria', 'karen', 'moira', 'tessa', 'aria', 'jenny',
+          'zira', 'sonia', 'libby', 'google us english', 'google uk english female',
+          'female', 'ava', 'allison', 'susan', 'serena', 'fiona', 'kate', 'hazel',
+          'natasha', 'claire', 'emma', 'olivia', 'charlotte'
+        ];
+
+        const REJECTED_MALE = [
+          'daniel', 'alex', 'david', 'mark', 'fred', 'thomas', 'oliver',
+          'arthur', 'george', 'guy', 'ryan', 'aaron', 'male', 'jorge',
+          'diego', 'lee', 'tom', 'ralph', 'rishi', 'arvind'
+        ];
+
+        let selectedVoice = null;
+        let speechUnlocked = false;
+        let blockedNeedsGesture = false;
+        let isSpeaking = false;
+        let activeSceneIdx = -1;
+        let boundaryWordIdx = -1;
+        let boundaryUpdatedAt = 0;
+
+        function isMaleVoice(lowerName) {
+          for (let i = 0; i < REJECTED_MALE.length; i++) {
+            const token = REJECTED_MALE[i];
+            if (token === 'male') {
+              if (/\bmale\b/.test(lowerName) && !lowerName.includes('female')) {
+                return true;
+              }
+            } else if (lowerName.includes(token)) {
+              return true;
+            }
+          }
+          return false;
+        }
+
+        function scoreVoice(voice) {
+          if (!voice) return -1;
+          const lang = (voice.lang || '').toLowerCase();
+          const name = (voice.name || '').toLowerCase();
+
+          if (!lang.startsWith('en')) return -1;
+          if (isMaleVoice(name)) return -1;
+
+          let score = 0;
+          if (lang === 'en-gb') score += 16;
+          else if (lang === 'en-us') score += 15;
+          else score += 6;
+
+          for (let i = 0; i < PREFERRED_FEMALE.length; i++) {
+            if (name.includes(PREFERRED_FEMALE[i])) {
+              score += 42;
+            }
+          }
+
+          if (
+            name.includes('natural') ||
+            name.includes('neural') ||
+            name.includes('enhanced') ||
+            name.includes('premium')
+          ) {
+            score += 12;
+          }
+
+          return score;
+        }
+
+        function selectFemaleVoice() {
+          if (!('speechSynthesis' in window)) return null;
+          const voices = window.speechSynthesis.getVoices() || [];
+          if (voices.length === 0) return null;
+
+          let best = null;
+          let bestScore = -1;
+
+          for (let i = 0; i < voices.length; i++) {
+            const s = scoreVoice(voices[i]);
+            if (s > bestScore) {
+              bestScore = s;
+              best = voices[i];
+            }
+          }
+
+          if (!best) {
+            for (let i = 0; i < voices.length; i++) {
+              const v = voices[i];
+              const lang = (v.lang || '').toLowerCase();
+              const name = (v.name || '').toLowerCase();
+              if (lang.startsWith('en') && !isMaleVoice(name)) {
+                best = v;
+                break;
+              }
+            }
+          }
+
+          selectedVoice = best;
+          return selectedVoice;
+        }
+
+        function updateCuePill() {
+          if (blockedNeedsGesture && !speechUnlocked) {
+            voiceCueText.textContent = 'Tap anywhere to enable female voice';
+            voiceCuePill.classList.add('visible');
+          } else {
+            voiceCuePill.classList.remove('visible');
+          }
+        }
+
+        function speakScene(sceneIdx, fromUserGesture) {
+          if (!('speechSynthesis' in window)) return;
+          const scene = SCENES[sceneIdx];
+          if (!scene || !scene.narration) return;
+
+          if (fromUserGesture) {
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+          }
+
+          selectFemaleVoice();
+
+          const hasActiveOrPending =
+            window.speechSynthesis.speaking || window.speechSynthesis.pending;
+          if (hasActiveOrPending) {
+            try {
+              window.speechSynthesis.cancel();
+            } catch (e) {}
+          }
+
+          const utter = new SpeechSynthesisUtterance(scene.narration);
+          utter.lang = selectedVoice && selectedVoice.lang ? selectedVoice.lang : 'en-GB';
+          if (selectedVoice) {
+            utter.voice = selectedVoice;
+          }
+          utter.rate = 0.96;
+          utter.pitch = 1.03;
+          utter.volume = 1.0;
+
+          activeSceneIdx = sceneIdx;
+          boundaryWordIdx = -1;
+          boundaryUpdatedAt = performance.now();
+
+          utter.onstart = function () {
+            isSpeaking = true;
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+            updateCuePill();
+          };
+
+          utter.onboundary = function (event) {
+            if (!event) return;
+            if (event.name === 'word' || typeof event.charIndex === 'number') {
+              const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+              const slice = scene.narration.slice(0, charIdx + 1);
+              const tokens = slice.trim().split(/\s+/).filter(Boolean);
+              boundaryWordIdx = Math.max(0, tokens.length - 1);
+              activeSceneIdx = sceneIdx;
+              boundaryUpdatedAt = performance.now();
+            }
+          };
+
+          utter.onend = function () {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+          };
+
+          utter.onerror = function (err) {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+            if (err && (err.error === 'not-allowed' || err.error === 'audio-busy')) {
+              if (!speechUnlocked) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }
+          };
+
+          window.__activeUtterances.push(utter);
+
+          try {
+            window.speechSynthesis.speak(utter);
+            setTimeout(function () {
+              if (!speechUnlocked && !window.speechSynthesis.speaking && !isSpeaking) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }, 380);
+          } catch (e) {
+            blockedNeedsGesture = true;
+            updateCuePill();
+          }
+        }
+
+        function getSyncedWordIndex(scene, sceneIdx, localT, totalWords) {
+          if (totalWords <= 0) return 0;
+          const sceneDur = Math.max(0.1, scene.end - scene.start);
+          const norm = Math.max(0, Math.min(0.999, localT / (sceneDur * 0.86)));
+          const clockWord = Math.min(totalWords - 1, Math.floor(norm * totalWords));
+
+          if (
+            activeSceneIdx === sceneIdx &&
+            boundaryWordIdx >= 0 &&
+            performance.now() - boundaryUpdatedAt < 2400
+          ) {
+            const clamped = Math.min(totalWords - 1, boundaryWordIdx);
+            return Math.max(
+              clamped,
+              Math.min(totalWords - 1, Math.round((clamped + clockWord) * 0.5))
+            );
+          }
+          return clockWord;
+        }
+
+        // 10-second pause/resume keep-alive while speaking && !paused
+        setInterval(function () {
+          if (!('speechSynthesis' in window)) return;
+          if (
+            isPlaying &&
+            !window.speechSynthesis.paused &&
+            (window.speechSynthesis.speaking || isSpeaking)
+          ) {
+            try {
+              window.speechSynthesis.pause();
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+        }, 10000);
+
+        if ('speechSynthesis' in window) {
+          selectFemaleVoice();
+          window.speechSynthesis.addEventListener('voiceschanged', function () {
+            selectFemaleVoice();
+            if (isPlaying && currentSceneIndex >= 0 && lastSpokenSceneIndex !== currentSceneIndex) {
+              lastSpokenSceneIndex = currentSceneIndex;
+              speakScene(currentSceneIndex, false);
+            }
+          });
+        }
+
+        return {
+          speakScene: speakScene,
+          getSyncedWordIndex: getSyncedWordIndex,
+          updateCuePill: updateCuePill,
+          isUnlocked: function () {
+            return speechUnlocked;
+          }
+        };
+      })();
+
+      // =========================================================================
+      // 2. GESTURE UNLOCK & TAP-ANYWHERE PLAY/PAUSE
+      // =========================================================================
+
+      let lastGestureTimestamp = 0;
+
+      function handleUserGesture(event) {
+        const now = performance.now();
+        if (now - lastGestureTimestamp < 220) return;
+        lastGestureTimestamp = now;
+
+        const wasUnlocked = FemaleVoiceNarrator.isUnlocked();
+
+        if (!isPlaying) {
+          isPlaying = true;
+          lastRafTimestamp = performance.now();
+          if ('speechSynthesis' in window && window.speechSynthesis.paused) {
+            try {
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else if (!wasUnlocked || lastSpokenSceneIndex !== currentSceneIndex) {
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else {
+          isPlaying = false;
+          if (
+            'speechSynthesis' in window &&
+            (window.speechSynthesis.speaking || window.speechSynthesis.pending)
+          ) {
+            try {
+              window.speechSynthesis.pause();
+            } catch (e) {}
+          }
+        }
+
+        FemaleVoiceNarrator.updateCuePill();
+      }
+
+      window.addEventListener('pointerdown', handleUserGesture);
+      window.addEventListener('touchstart', handleUserGesture, { passive: true });
+      window.addEventListener('click', handleUserGesture);
+      window.addEventListener('keydown', function (e) {
+        if (e.code === 'Space' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleUserGesture(e);
+        }
+      });
+
+      // =========================================================================
+      // 3. BBC INVESTIGATIVE GEOMETRY, TELEMETRY & EVIDENCE CARD HELPERS
+      // =========================================================================
+
+      function resizeCanvas() {
+        const rect = reelFrame.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const targetW = Math.max(1, Math.round(rect.width * dpr));
+        const targetH = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      function easeOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      function drawTankerHull(ctx, cx, cy, length, beam, headingRad, hullColor, accentColor, isDarkSignal) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(headingRad);
+
+        // Tanker hull silhouette (pointed bow on +X, stern on -X)
+        ctx.fillStyle = hullColor;
+        ctx.strokeStyle = isDarkSignal ? BBC.crimson : BBC.offWhite;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(length * 0.52, 0);
+        ctx.lineTo(length * 0.24, -beam * 0.5);
+        ctx.lineTo(-length * 0.46, -beam * 0.5);
+        ctx.lineTo(-length * 0.5, -beam * 0.32);
+        ctx.lineTo(-length * 0.5, beam * 0.32);
+        ctx.lineTo(-length * 0.46, beam * 0.5);
+        ctx.lineTo(length * 0.24, beam * 0.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Cargo tank deck partitions
+        ctx.strokeStyle = 'rgba(11, 16, 24, 0.55)';
+        ctx.lineWidth = 1.6;
+        for (let i = -2; i <= 1; i++) {
+          const tx = i * (length * 0.14);
+          ctx.beginPath();
+          ctx.moveTo(tx, -beam * 0.44);
+          ctx.lineTo(tx, beam * 0.44);
+          ctx.stroke();
+        }
+
+        // Aft bridge superstructure block
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(-length * 0.44, -beam * 0.34, length * 0.14, beam * 0.68);
+        ctx.strokeStyle = BBC.offWhite;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(-length * 0.44, -beam * 0.34, length * 0.14, beam * 0.68);
+
+        ctx.restore();
+      }
+
+      function drawEvidenceBadge(ctx, x, y, w, h, tag, detail, accentColor) {
+        ctx.save();
+        ctx.fillStyle = BBC.bgCard;
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, x, y, w, h, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(x, y, 7, h);
+
+        ctx.font = '700 13px "JetBrains Mono", monospace';
+        ctx.fillStyle = accentColor;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(tag, x + 18, y + 12, w - 30);
+
+        ctx.font = '700 19px "Inter", sans-serif';
+        ctx.fillStyle = BBC.offWhite;
+        ctx.fillText(detail, x + 18, y + 32, w - 30);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 4. SCENE 01 (00:00-10:50): AIS TRANSPONDER DARKENING
+      //    Maritime Strait Map, Live Track vs. Darkened Signal Gap & Vessel Marker
+      // =========================================================================
+
+      function renderScene01(ctx, localT) {
+        const progress = Math.min(1, localT / 9.2);
+        const pulse = (Math.sin(localT * 4.5) + 1) * 0.5;
+
+        ctx.save();
+
+        // Maritime Strait Map Plate (x: 145..935, y: 525..1545)
+        const mapX = 145;
+        const mapY = 525;
+        const mapW = 790;
+        const mapH = 1020;
+
+        ctx.fillStyle = BBC.ocean;
+        ctx.strokeStyle = BBC.borderRule;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, mapX, mapY, mapW, mapH, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        // Clip inside map plate
+        ctx.save();
+        roundRectPath(ctx, mapX, mapY, mapW, mapH, 10);
+        ctx.clip();
+
+        // Graticule latitude / longitude lines
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.11)';
+        ctx.lineWidth = 1.2;
+        for (let gx = mapX + 90; gx < mapX + mapW; gx += 110) {
+          ctx.beginPath();
+          ctx.moveTo(gx, mapY);
+          ctx.lineTo(gx, mapY + mapH);
+          ctx.stroke();
+        }
+        for (let gy = mapY + 90; gy < mapY + mapH; gy += 110) {
+          ctx.beginPath();
+          ctx.moveTo(mapX, gy);
+          ctx.lineTo(mapX + mapW, gy);
+          ctx.stroke();
+        }
+
+        // Northern & southern strait landmasses
+        ctx.fillStyle = BBC.landmass;
+        ctx.strokeStyle = BBC.coastLine;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(mapX, mapY);
+        ctx.lineTo(mapX + 490, mapY);
+        ctx.lineTo(mapX + 420, mapY + 210);
+        ctx.lineTo(mapX + 250, mapY + 285);
+        ctx.lineTo(mapX, mapY + 340);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(mapX + 340, mapY + mapH);
+        ctx.lineTo(mapX + 520, mapY + 760);
+        ctx.lineTo(mapX + 710, mapY + 670);
+        ctx.lineTo(mapX + mapW, mapY + 630);
+        ctx.lineTo(mapX + mapW, mapY + mapH);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Shipping corridor path: Live Cyan AIS Track -> Darkened Crimson Gap -> Reappearance
+        const pts = [
+          { x: mapX + 120, y: mapY + 860 },
+          { x: mapX + 270, y: mapY + 710 },
+          { x: mapX + 410, y: mapY + 560 },
+          { x: mapX + 540, y: mapY + 430 },
+          { x: mapX + 675, y: mapY + 285 }
+        ];
+
+        // 1. Broadcast AIS track (pts[0] -> pts[1]) in cyan
+        ctx.strokeStyle = BBC.cyan;
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        ctx.stroke();
+
+        // 2. Darkened transponder gap (pts[1] -> pts[3]) in dashed crimson
+        ctx.save();
+        ctx.setLineDash([12, 10]);
+        ctx.strokeStyle = BBC.crimson;
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(pts[1].x, pts[1].y);
+        ctx.lineTo(pts[3].x, pts[3].y);
+        ctx.stroke();
+        ctx.restore();
+
+        // 3. Reacquired track segment (pts[3] -> pts[4]) in amber
+        ctx.strokeStyle = BBC.amber;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(pts[3].x, pts[3].y);
+        ctx.lineTo(pts[4].x, pts[4].y);
+        ctx.stroke();
+
+        // Darkening event ring at pts[1]
+        ctx.strokeStyle = BBC.crimson;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(pts[1].x, pts[1].y, 18 + pulse * 14, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Interpolated moving crude tanker along corridor
+        const segFloat = progress * 3.2;
+        const idx = Math.min(3, Math.floor(segFloat));
+        const frac = segFloat - idx;
+        const vx = pts[idx].x + (pts[idx + 1].x - pts[idx].x) * frac;
+        const vy = pts[idx].y + (pts[idx + 1].y - pts[idx].y) * frac;
+        const heading = Math.atan2(pts[idx + 1].y - pts[idx].y, pts[idx + 1].x - pts[idx].x);
+        const inDarkZone = segFloat >= 1.0 && segFloat <= 2.2;
+
+        drawTankerHull(
+          ctx,
+          vx,
+          vy,
+          82,
+          28,
+          heading,
+          inDarkZone ? BBC.crimson : BBC.cyan,
+          BBC.amber,
+          inDarkZone
+        );
+
+        ctx.restore();
+
+        // Evidence plates inside x: 115..965, y: 495..1650
+        drawEvidenceBadge(
+          ctx,
+          145,
+          1562,
+          380,
+          74,
+          'AIS TELEMETRY LOG · 02:14 UTC',
+          'Transponder Off · 148 Hours',
+          BBC.crimson
+        );
+
+        drawEvidenceBadge(
+          ctx,
+          555,
+          1562,
+          380,
+          74,
+          'VESSEL CLASS · AFRAMAX CRUDE',
+          'DWT 114,000 · Hull Age 19 Yrs',
+          BBC.cyan
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 5. SCENE 02 (10:50-21:00): SHIP-TO-SHIP OIL TRANSFERS
+      //    Parallel Hull Docking, Transfer Hose Boom & Cargo Volume Telemetry
+      // =========================================================================
+
+      function renderScene02(ctx, localT) {
+        const dockEase = easeOutCubic(Math.min(1, localT / 1.4));
+        const flow = (localT * 0.42) % 1;
+
+        ctx.save();
+
+        const stageX = 145;
+        const stageY = 525;
+        const stageW = 790;
+        const stageH = 1020;
+
+        ctx.fillStyle = BBC.bgPanel;
+        ctx.strokeStyle = BBC.borderRule;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, stageX, stageY, stageW, stageH, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        // Offshore swells across open water
+        ctx.strokeStyle = 'rgba(6, 182, 212, 0.16)';
+        ctx.lineWidth = 2;
+        for (let w = 0; w < 9; w++) {
+          const wy = stageY + 115 + w * 92;
+          ctx.beginPath();
+          for (let wx = stageX + 30; wx <= stageX + stageW - 30; wx += 40) {
+            const waveOffset = Math.sin(wx * 0.015 + localT * 2.2 + w) * 6;
+            if (wx === stageX + 30) ctx.moveTo(wx, wy + waveOffset);
+            else ctx.lineTo(wx, wy + waveOffset);
+          }
+          ctx.stroke();
+        }
+
+        // Two tankers maneuvering side-by-side for ship-to-ship crude transfer
+        const centerX = 540;
+        const gapHalf = 158 - dockEase * 68;
+        const shipY = 920 + Math.sin(localT * 1.3) * 8;
+
+        // Left vessel: Dark Shadow Tanker (source)
+        drawTankerHull(
+          ctx,
+          centerX - gapHalf,
+          shipY,
+          250,
+          72,
+          -Math.PI * 0.5,
+          BBC.crimson,
+          BBC.amber,
+          true
+        );
+
+        // Right vessel: Receiving Tanker (destination)
+        drawTankerHull(
+          ctx,
+          centerX + gapHalf,
+          shipY,
+          240,
+          68,
+          -Math.PI * 0.5,
+          BBC.cyan,
+          BBC.emerald,
+          false
+        );
+
+        // Floating transfer hoses & animated oil cargo pulses once docked
+        if (dockEase > 0.65) {
+          const alpha = (dockEase - 0.65) / 0.35;
+          const x1 = centerX - gapHalf + 34;
+          const x2 = centerX + gapHalf - 32;
+
+          for (let h = -1; h <= 1; h++) {
+            const hy = shipY + h * 46;
+            ctx.strokeStyle = `rgba(245, 158, 11, ${alpha})`;
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.moveTo(x1, hy);
+            ctx.quadraticCurveTo((x1 + x2) * 0.5, hy + 14, x2, hy);
+            ctx.stroke();
+
+            // Animated cargo packet moving left-to-right along hose
+            const px = x1 + (x2 - x1) * ((flow + (h + 1) * 0.25) % 1);
+            ctx.fillStyle = BBC.amber;
+            ctx.beginPath();
+            ctx.arc(px, hy + 5, 6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Cargo transfer volume bar gauge inside stage
+        const gaugeX = 215;
+        const gaugeY = 1275;
+        const gaugeW = 650;
+        const gaugeH = 44;
+        const fillRatio = Math.min(1, 0.22 + localT * 0.072);
+
+        ctx.fillStyle = BBC.bgCard;
+        ctx.strokeStyle = BBC.borderRule;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, gaugeX, gaugeY, gaugeW, gaugeH, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = BBC.amber;
+        roundRectPath(ctx, gaugeX + 4, gaugeY + 4, (gaugeW - 8) * fillRatio, gaugeH - 8, 6);
+        ctx.fill();
+
+        ctx.font = '700 17px "JetBrains Mono", monospace';
+        ctx.fillStyle = BBC.offWhite;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(
+          `STS CARGO TRANSFER · ~${Math.round(fillRatio * 740)}K BARRELS PUMPED`,
+          540,
+          gaugeY + gaugeH * 0.5 + 1
+        );
+
+        drawEvidenceBadge(
+          ctx,
+          145,
+          1562,
+          380,
+          74,
+          'TRANSFER ZONE · OFFSHORE STS',
+          'Parallel Hulls · Zero Port Call',
+          BBC.amber
+        );
+
+        drawEvidenceBadge(
+          ctx,
+          555,
+          1562,
+          380,
+          74,
+          'CARGO SIGNATURE · CRUDE OIL',
+          'Multi-Hour Hose Connection',
+          BBC.emerald
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. SCENE 03 (21:00-31:50): SYNTHETIC APERTURE RADAR TRACK
+      //    SAR Orbital Scan Swath, Radar Return Cross-Sections & Dark Hull Lock
+      // =========================================================================
+
+      function renderScene03(ctx, localT) {
+        const scanSweep = ((localT * 0.36) % 1);
+
+        ctx.save();
+
+        const sarX = 145;
+        const sarY = 525;
+        const sarW = 790;
+        const sarH = 1020;
+
+        ctx.fillStyle = '#09111C';
+        ctx.strokeStyle = BBC.borderRule;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, sarX, sarY, sarW, sarH, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.save();
+        roundRectPath(ctx, sarX, sarY, sarW, sarH, 10);
+        ctx.clip();
+
+        // Radar range rings centered around primary dark target at (540, 920)
+        const targetX = 540;
+        const targetY = 920;
+        for (let r = 1; r <= 4; r++) {
+          ctx.strokeStyle = 'rgba(6, 182, 212, 0.16)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(targetX, targetY, r * 115, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Animated SAR orbital swath beam moving vertically
+        const beamY = sarY + 60 + scanSweep * (sarH - 120);
+        ctx.fillStyle = 'rgba(6, 182, 212, 0.13)';
+        ctx.fillRect(sarX, beamY - 38, sarW, 76);
+
+        ctx.strokeStyle = BBC.cyan;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(sarX, beamY);
+        ctx.lineTo(sarX + sarW, beamY);
+        ctx.stroke();
+
+        // Detected dark radar contacts (no AIS beacon emitted)
+        const contacts = [
+          { x: 540, y: 920, label: 'SAR-01 · NO AIS', color: BBC.crimson, main: true },
+          { x: 355, y: 745, label: 'SAR-02 · DARK', color: BBC.amber, main: false },
+          { x: 715, y: 1095, label: 'SAR-03 · DARK', color: BBC.amber, main: false }
+        ];
+
+        for (let i = 0; i < contacts.length; i++) {
+          const c = contacts[i];
+          const ping = (Math.sin(localT * 4 + i * 1.7) + 1) * 0.5;
+
+          // Target bracket reticle
+          ctx.strokeStyle = c.color;
+          ctx.lineWidth = 2.4;
+          const bSize = c.main ? 44 : 30;
+          ctx.strokeRect(c.x - bSize, c.y - bSize, bSize * 2, bSize * 2);
+
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, 12 + ping * 16, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.font = '700 15px "JetBrains Mono", monospace';
+          ctx.fillStyle = c.color;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(c.label, c.x + bSize + 12, c.y);
+        }
+
+        // Backscatter return signal trace along bottom of SAR frame
+        const waveY = 1365;
+        ctx.strokeStyle = BBC.cyan;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let x = sarX + 45; x <= sarX + sarW - 45; x += 6) {
+          const distToTarget = Math.abs(x - targetX);
+          const spike =
+            distToTarget < 52
+              ? Math.cos((distToTarget / 52) * Math.PI * 0.5) * 72 * (0.8 + 0.2 * Math.sin(localT * 9))
+              : Math.sin(x * 0.09 + localT * 5) * 9;
+          const py = waveY - spike;
+          if (x === sarX + 45) ctx.moveTo(x, py);
+          else ctx.lineTo(x, py);
+        }
+        ctx.stroke();
+
+        ctx.restore();
+
+        drawEvidenceBadge(
+          ctx,
+          145,
+          1562,
+          380,
+          74,
+          'SPACEBORNE SAR · C-BAND',
+          'Cloud & Night Penetration',
+          BBC.cyan
+        );
+
+        drawEvidenceBadge(
+          ctx,
+          555,
+          1562,
+          380,
+          74,
+          'SIGNAL DISCREPANCY',
+          'Radar Echo · Zero AIS Packet',
+          BBC.crimson
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. SCENE 04 (31:50-42:00): FLAG HOPPING & INSURANCE TRAIL
+      //    Registry Hopping Chain, Shell Ownership Nodes & Coverage Audit Cards
+      // =========================================================================
+
+      function renderScene04(ctx, localT) {
+        const reveal = easeOutCubic(Math.min(1, localT / 1.5));
+
+        ctx.save();
+
+        const auditX = 145;
+        const auditY = 525;
+        const auditW = 790;
+        const auditH = 1020;
+
+        ctx.fillStyle = BBC.bgPanel;
+        ctx.strokeStyle = BBC.borderRule;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, auditX, auditY, auditW, auditH, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        // Three-stage corporate & registry chain from top to bottom
+        const nodes = [
+          {
+            y: 615,
+            code: 'HOP 01 · FLAG REGISTRY',
+            title: 'Repeated Flag-of-Convenience Re-Registration',
+            meta: '3 Flag Changes in 14 Months · IMO Identity Kept',
+            accent: BBC.amber
+          },
+          {
+            y: 895,
+            code: 'HOP 02 · SHELL OWNERSHIP',
+            title: 'Layered Offshore Holding & Nominee Directors',
+            meta: 'Beneficial Owner Masked Behind Multi-Tier Entities',
+            accent: BBC.cyan
+          },
+          {
+            y: 1175,
+            code: 'HOP 03 · P&I INSURANCE GAP',
+            title: 'Unverified Oil Spill & Salvage Liability Cover',
+            meta: 'High Coastal Risk Along Narrow Shipping Straits',
+            accent: BBC.crimson
+          }
+        ];
+
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          const nodeAlpha = Math.max(0, Math.min(1, (reveal * 1.35 - i * 0.25)));
+
+          ctx.save();
+          ctx.globalAlpha = nodeAlpha;
+          ctx.fillStyle = BBC.bgCard;
+          ctx.strokeStyle = n.accent;
+          ctx.lineWidth = 2.4;
+          roundRectPath(ctx, 200, n.y, 680, 178, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = n.accent;
+          ctx.fillRect(200, n.y, 12, 178);
+
+          ctx.font = '700 15px "JetBrains Mono", monospace';
+          ctx.fillStyle = n.accent;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillText(n.code, 232, n.y + 22);
+
+          ctx.font = '800 26px "Inter", sans-serif';
+          ctx.fillStyle = BBC.offWhite;
+          ctx.fillText(n.title, 232, n.y + 54, 620);
+
+          ctx.font = '600 19px "Inter", sans-serif';
+          ctx.fillStyle = 'rgba(248, 250, 252, 0.78)';
+          ctx.fillText(n.meta, 232, n.y + 104, 620);
+
+          // Connecting vertical vector line between cards
+          if (i < nodes.length - 1) {
+            ctx.strokeStyle = BBC.borderRule;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(540, n.y + 178);
+            ctx.lineTo(540, nodes[i + 1].y);
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+
+        drawEvidenceBadge(
+          ctx,
+          145,
+          1562,
+          380,
+          74,
+          'CORPORATE AUDIT',
+          'Multi-Jurisdiction Paper Trail',
+          BBC.cyan
+        );
+
+        drawEvidenceBadge(
+          ctx,
+          555,
+          1562,
+          380,
+          74,
+          'MARITIME RISK FINDING',
+          'Accountability & Spill Exposure',
+          BBC.emerald
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. TOP HEADER, SCENE LINE & STRICTLY 2-LINE KINETIC KARAOKE SUBTITLES
+      // =========================================================================
+
+      function wrapWordsToMaxLines(ctx, wordItems, maxWidth, maxLines) {
+        const lines = [];
+        let current = [];
+
+        for (let i = 0; i < wordItems.length; i++) {
+          const item = wordItems[i];
+          const test = current.concat(item);
+          const str = test.map(function (w) { return w.text; }).join(' ');
+          if (ctx.measureText(str).width <= maxWidth || current.length === 0) {
+            current.push(item);
+          } else {
+            lines.push(current);
+            current = [item];
+            if (lines.length === maxLines) break;
+          }
+        }
+
+        if (lines.length < maxLines && current.length > 0) {
+          lines.push(current);
+        } else if (lines.length === maxLines && current.length > 0) {
+          const last = lines[maxLines - 1];
+          for (let j = 0; j < current.length; j++) {
+            last.push(current[j]);
+          }
+        }
+
+        return lines;
+      }
+
+      function renderTopHeaderAndKaraoke(ctx, scene, sceneIndex, localT) {
+        const leftX = 96;
+        const maxW = 984 - 96; // 888px
+        const sceneAccents = [BBC.crimson, BBC.amber, BBC.cyan, BBC.emerald];
+        const accent = sceneAccents[sceneIndex % sceneAccents.length];
+
+        ctx.save();
+
+        // BBC Investigative broadcast accent bar beside topic header
+        ctx.fillStyle = BBC.crimson;
+        ctx.fillRect(leftX, 55, 8, 38);
+
+        // 1. Topic header at y: 52..98px, x: 96..984px
+        ctx.font = '800 32px "Fraunces", Georgia, serif';
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = BBC.offWhite;
+        ctx.fillText('BBC INVESTIGATIVE · SHADOW FLEET', leftX + 18, 56, maxW - 18);
+
+        // 2. Very next line scene indicator at y: 106..146px, x: 96..984px
+        ctx.font = '700 23px "Inter", sans-serif';
+        ctx.fillStyle = accent;
+        ctx.fillText(scene.label, leftX, 110, maxW);
+
+        // Hairline editorial divider inside vertical gap (y: 146..215px)
+        ctx.strokeStyle = BBC.borderRule;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(leftX, 180);
+        ctx.lineTo(leftX + maxW, 180);
+        ctx.stroke();
+
+        // 3. Top-zone big-font kinetic karaoke subtitles at y: 215..415px, x: 96..984px (maxLines = 2)
+        const rawWords = scene.narration.split(/\s+/).filter(Boolean);
+        const wordItems = rawWords.map(function (txt, idx) {
+          return { text: txt, index: idx };
+        });
+
+        let fontSize = 40;
+        ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+        let lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+
+        const lastStr = lines[lines.length - 1].map(function (w) { return w.text; }).join(' ');
+        if (ctx.measureText(lastStr).width > maxW) {
+          fontSize = 35;
+          ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+          lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+        }
+
+        const activeWordIdx = FemaleVoiceNarrator.getSyncedWordIndex(
+          scene,
+          sceneIndex,
+          localT,
+          wordItems.length
+        );
+
+        const lineHeight = 66;
+        const totalBlockH = lines.length * lineHeight;
+        // Vertically centered inside y: 215..415px (midpoint y = 315px)
+        const startY = 315 - totalBlockH * 0.5 + lineHeight * 0.5;
+        const spaceW = ctx.measureText(' ').width;
+
+        for (let l = 0; l < lines.length; l++) {
+          const lineWords = lines[l];
+          const widths = lineWords.map(function (w) {
+            return ctx.measureText(w.text).width;
+          });
+          const lineTotalW =
+            widths.reduce(function (sum, w) { return sum + w; }, 0) +
+            Math.max(0, lineWords.length - 1) * spaceW;
+
+          let cursorX = leftX + (maxW - lineTotalW) * 0.5;
+          const lineCenterY = startY + l * lineHeight;
+
+          for (let w = 0; w < lineWords.length; w++) {
+            const item = lineWords[w];
+            const isActive = item.index === activeWordIdx;
+            const isSpoken = item.index < activeWordIdx;
+            const popScale = isActive ? 1.08 : 1.0;
+            const liftY = isActive ? -5 : 0;
+
+            ctx.save();
+            ctx.translate(cursorX + widths[w] * 0.5, lineCenterY + liftY);
+            ctx.scale(popScale, popScale);
+            ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'center';
+
+            if (isActive) {
+              const padX = 11;
+              const pillH = fontSize + 14;
+              ctx.fillStyle = accent;
+              roundRectPath(
+                ctx,
+                -widths[w] * 0.5 - padX,
+                -pillH * 0.5,
+                widths[w] + padX * 2,
+                pillH,
+                6
+              );
+              ctx.fill();
+              ctx.fillStyle = '#070A0F';
+            } else if (isSpoken) {
+              ctx.fillStyle = BBC.offWhite;
+            } else {
+              ctx.fillStyle = BBC.slateMuted;
+            }
+
+            ctx.fillText(item.text, 0, 1);
+            ctx.restore();
+
+            cursorX += widths[w] + spaceW;
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. BBC NEWSROOM GRID, TRANSITIONS, DEBUG STATE & 60FPS LOOP
+      // =========================================================================
+
+      function drawNewsroomGrid(ctx) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+        ctx.lineWidth = 1;
+
+        for (let x = 96; x <= 984; x += 148) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, VIRTUAL_H);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function renderBroadcastTransition(ctx, localT) {
+        const transDur = 0.4;
+        if (localT >= transDur) return;
+
+        const u = 1 - easeInOutCubic(localT / transDur);
+        ctx.save();
+        roundRectPath(ctx, 115, 495, 850, 1155, 10);
+        ctx.clip();
+
+        ctx.fillStyle = 'rgba(6, 182, 212, 0.14)';
+        ctx.fillRect(115, 495, 850 * u, 1155);
+        ctx.restore();
+      }
+
+      function getSceneIndexAt(t) {
+        for (let i = 0; i < SCENES.length; i++) {
+          if (t >= SCENES[i].start && t < SCENES[i].end) {
+            return i;
+          }
+        }
+        return SCENES.length - 1;
+      }
+
+      function renderFrame(masterT) {
+        const scaleX = canvas.width / VIRTUAL_W;
+        const scaleY = canvas.height / VIRTUAL_H;
+
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const sceneIndex = getSceneIndexAt(masterT);
+        const scene = SCENES[sceneIndex];
+        const localT = Math.max(0, masterT - scene.start);
+
+        if (sceneIndex !== currentSceneIndex) {
+          currentSceneIndex = sceneIndex;
+          lastSpokenSceneIndex = sceneIndex;
+          FemaleVoiceNarrator.speakScene(sceneIndex, false);
+        }
+
+        // 1. Deep BBC Investigative Newsroom Backdrop & Column Guides
+        const grad = ctx.createLinearGradient(0, 0, 0, VIRTUAL_H);
+        grad.addColorStop(0, BBC.bgDeep);
+        grad.addColorStop(0.55, '#0E1624');
+        grad.addColorStop(1, BBC.bgDeep);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+        drawNewsroomGrid(ctx);
+
+        // 2. Top Header, Scene Line & 2-Line Max Kinetic Karaoke Captions
+        renderTopHeaderAndKaraoke(ctx, scene, sceneIndex, localT);
+
+        // 3. Downward-shifted BBC Stage strictly inside x: 115..965, y: 495..1650
+        ctx.save();
+        roundRectPath(ctx, 115, 495, 850, 1155, 10);
+        ctx.fillStyle = 'rgba(13, 20, 32, 0.78)';
+        ctx.fill();
+        ctx.clip();
+
+        if (sceneIndex === 0) {
+          renderScene01(ctx, localT);
+        } else if (sceneIndex === 1) {
+          renderScene02(ctx, localT);
+        } else if (sceneIndex === 2) {
+          renderScene03(ctx, localT);
+        } else {
+          renderScene04(ctx, localT);
+        }
+
+        renderBroadcastTransition(ctx, localT);
+        ctx.restore();
+
+        // Outer BBC Investigative stage border & chapter pips below stage (y: 1738px)
+        ctx.save();
+        ctx.strokeStyle = BBC.borderRule;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, 115, 495, 850, 1155, 10);
+        ctx.stroke();
+
+        const pipGap = 44;
+        const pipStartX = 540 - ((SCENES.length - 1) * pipGap) * 0.5;
+        for (let i = 0; i < SCENES.length; i++) {
+          const isCur = i === sceneIndex;
+          const px = pipStartX + i * pipGap;
+          ctx.fillStyle = isCur ? BBC.crimson : 'rgba(248, 250, 252, 0.22)';
+          roundRectPath(ctx, px - (isCur ? 18 : 6), 1738, isCur ? 36 : 12, 10, 5);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        ctx.restore();
+
+        // Update hairline 6px top progress bar
+        const pct = Math.max(0, Math.min(100, (masterT / TOTAL_DURATION) * 100));
+        progressFill.style.width = pct.toFixed(2) + '%';
+
+        // Expose deterministic debug state for automated verification
+        window.__reelDebug = {
+          masterTime: Number(masterTime.toFixed(3)),
+          totalDuration: TOTAL_DURATION,
+          sceneIndex: sceneIndex,
+          sceneLabel: scene.label,
+          localTime: Number(localT.toFixed(3)),
+          isPlaying: isPlaying,
+          buttonCount: document.querySelectorAll('button').length
+        };
+      }
+
+      function animationLoop(now) {
+        if (lastRafTimestamp === null) {
+          lastRafTimestamp = now;
+        }
+        const rawDt = (now - lastRafTimestamp) / 1000;
+        lastRafTimestamp = now;
+        const dt = Math.max(0, Math.min(0.05, rawDt));
+
+        if (isPlaying) {
+          masterTime += dt;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            currentSceneIndex = -1;
+            lastSpokenSceneIndex = -1;
+          }
+        }
+
+        renderFrame(masterTime);
+        requestAnimationFrame(animationLoop);
+      }
+
+      renderFrame(0);
+      requestAnimationFrame(animationLoop);
+    })();
+  </script>
+</body>
+</html>

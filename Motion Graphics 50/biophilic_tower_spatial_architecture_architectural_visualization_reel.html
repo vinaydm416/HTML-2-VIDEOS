@@ -1,0 +1,1556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BIOPHILIC TOWER · SPATIAL ARCHITECTURE — Architectural Visualization Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,800;9..144,900&family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap');
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0B101B;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Full-bleed responsive stage centering the 9:16 architectural reel */
+    #stage-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 38%, #182338 0%, #070A12 88%);
+      overflow: hidden;
+    }
+
+    /* 9:16 portrait container scaling cleanly across mobile, tablet, and desktop */
+    #reel-frame {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      height: 100vh;
+      max-width: 100vw;
+      max-height: calc(100vw * 16 / 9);
+      overflow: hidden;
+      background-color: #F6F3EC;
+      box-shadow: 0 40px 105px rgba(0, 0, 0, 0.85), 0 0 0 1.5px rgba(255, 255, 255, 0.14);
+      cursor: pointer;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Hairline 6px top progress bar */
+    #top-progress-track {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 6px;
+      background: rgba(15, 23, 42, 0.14);
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    #top-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #1D4ED8 0%, #C85A32 45%, #059669 78%, #D97706 100%);
+      transition: width 50ms linear;
+    }
+
+    .scene-segment-tick {
+      position: absolute;
+      top: 0;
+      width: 2px;
+      height: 6px;
+      background: #F6F3EC;
+      z-index: 22;
+    }
+
+    /* Clean non-<button> visual pill cue shown only when speechSynthesis awaits first gesture */
+    #voice-cue-pill {
+      position: absolute;
+      bottom: 42px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 22px;
+      border-radius: 9999px;
+      background: #0F172A;
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      color: #F8FAFC;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      box-shadow: 0 14px 32px rgba(2, 6, 23, 0.45);
+      opacity: 0;
+      transition: opacity 220ms ease, transform 220ms ease;
+      white-space: nowrap;
+    }
+
+    #voice-cue-pill.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-4px);
+    }
+
+    #voice-cue-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 9999px;
+      background-color: #38BDF8;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-shell">
+    <div id="reel-frame" role="region" aria-label="Biophilic Tower Spatial Architecture Reel">
+      <div id="top-progress-track">
+        <div id="top-progress-fill"></div>
+        <div class="scene-segment-tick" style="left: 26.19%;"></div>
+        <div class="scene-segment-tick" style="left: 52.38%;"></div>
+        <div class="scene-segment-tick" style="left: 76.19%;"></div>
+      </div>
+      <canvas id="reel-canvas"></canvas>
+      <div id="voice-cue-pill" aria-live="polite">
+        <span id="voice-cue-dot"></span>
+        <span id="voice-cue-text">Tap anywhere to enable female voice</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * BIOPHILIC TOWER · SPATIAL ARCHITECTURE
+     * Architectural Visualization Motion Graphics Reel (9:16 — 1080x1920 Logical)
+     *
+     * Spatial & Architectural Rules Enforced:
+     * 1. Zero <button> elements anywhere in the DOM. Any stage tap/click/key
+     *    unlocks speechSynthesis on first gesture and toggles play/pause.
+     *    Floating pill cue ("Tap anywhere to enable female voice") appears only
+     *    when speechSynthesis awaits first gesture, hiding once active.
+     * 2. Top layout hierarchy & spacing buffers:
+     *    - y: 0..6px                  -> Hairline progress bar
+     *    - y: 52..98px, x: 96..984    -> Topic header ("BIOPHILIC TOWER · SPATIAL ARCHITECTURE")
+     *    - y: 106..146px, x: 96..984  -> Scene line ("Scene 01 · Structural Core & Exoskeleton")
+     *    - y: 146..215px              -> Deliberate vertical gap
+     *    - y: 215..415px, x: 96..984  -> Top-zone big-font kinetic karaoke subtitles (max 2 lines)
+     *    - y: 415..495px              -> Second clean vertical gap
+     *    - y: 495..1650px, x: 115..965-> Architectural cutaway stage, structural plates,
+     *                                    core shafts, solar rays, callouts & zoning
+     * 3. Four timeline-synchronized scenes (~42.0s total):
+     *    - Scene 01 (0.0s–11.0s):  Scene 01 · Structural Core & Exoskeleton
+     *    - Scene 02 (11.0s–22.0s): Scene 02 · Section Cutaway & Sky-Gardens
+     *    - Scene 03 (22.0s–32.0s): Scene 03 · Solar Louvers & Thermal Chimney
+     *    - Scene 04 (32.0s–42.0s): Scene 04 · Exploded Spatial Program
+     * 4. FemaleVoiceNarrator uses window.speechSynthesis locked strictly to an
+     *    English female voice, zero music/SFX/oscillators/noise, GC utterance
+     *    retention, 10s pause/resume keep-alive, and word-boundary karaoke sync.
+     * =========================================================================
+     */
+
+    (function () {
+      'use strict';
+
+      const VIRTUAL_W = 1080;
+      const VIRTUAL_H = 1920;
+      const TOTAL_DURATION = 42.0; // 11.0 + 11.0 + 10.0 + 10.0 = 42.0s
+
+      // Architectural Palette: Cobalt Blue, Terracotta Copper, Emerald Garden, Amber Sun, Drafting Cream/Slate
+      const ARCH = {
+        paper: '#F6F3EC',
+        draftingWash: '#EDE8DC',
+        ink: '#0F172A',
+        inkSoft: 'rgba(15, 23, 42, 0.34)',
+        gridMinor: 'rgba(29, 78, 216, 0.065)',
+        gridMajor: 'rgba(29, 78, 216, 0.14)',
+        cobalt: '#1D4ED8',
+        cobaltDark: '#1E3A8A',
+        cobaltLight: '#DBEAFE',
+        terracotta: '#C85A32',
+        terracottaLight: '#FDE8DF',
+        copper: '#B45309',
+        emerald: '#059669',
+        emeraldBright: '#10B981',
+        emeraldLight: '#D1FAE5',
+        amber: '#D97706',
+        sunBeam: 'rgba(245, 158, 11, 0.22)',
+        glassCyan: 'rgba(56, 189, 248, 0.28)',
+        slatePanel: '#E2E8F0',
+        white: '#FFFFFF'
+      };
+
+      // Timeline-synchronized scenes (0.0s to 42.0s)
+      const SCENES = [
+        {
+          id: 1,
+          label: 'Scene 01 · Structural Core & Exoskeleton',
+          start: 0.0,
+          end: 11.0,
+          narration:
+            'A central reinforced core shaft anchors post-tensioned floor plates while a perimeter steel diagrid exoskeleton carries lateral wind loads.'
+        },
+        {
+          id: 2,
+          label: 'Scene 02 · Section Cutaway & Sky-Gardens',
+          start: 11.0,
+          end: 22.0,
+          narration:
+            'Section cutaways reveal stepped sky-garden terraces woven between timber-soffit office levels, bringing lush greenery and fresh air inside.'
+        },
+        {
+          id: 3,
+          label: 'Scene 03 · Solar Louvers & Thermal Chimney',
+          start: 22.0,
+          end: 32.0,
+          narration:
+            'Angled copper-bronze solar louvers filter low amber daylight deep into floor plates as warm air rises naturally up the central thermal chimney.'
+        },
+        {
+          id: 4,
+          label: 'Scene 04 · Exploded Spatial Program',
+          start: 32.0,
+          end: 42.0,
+          narration:
+            'An exploded axonometric program separates the sunlit atrium, research laboratories, and public civic concourse into clear spatial strata.'
+        }
+      ];
+
+      // DOM references
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+      const reelFrame = document.getElementById('reel-frame');
+      const progressFill = document.getElementById('top-progress-fill');
+      const voiceCuePill = document.getElementById('voice-cue-pill');
+      const voiceCueText = document.getElementById('voice-cue-text');
+
+      // Playback & timeline state
+      let masterTime = 0.0;
+      let isPlaying = true;
+      let lastRafTimestamp = null;
+      let currentSceneIndex = -1;
+      let lastSpokenSceneIndex = -1;
+
+      // Global GC-safe utterance retention array
+      window.__activeUtterances = window.__activeUtterances || [];
+
+      // =========================================================================
+      // 1. FEMALE VOICE NARRATOR (English Female SpeechSynthesis Only)
+      // =========================================================================
+
+      const FemaleVoiceNarrator = (function () {
+        const PREFERRED_FEMALE = [
+          'samantha', 'victoria', 'karen', 'moira', 'tessa', 'aria', 'jenny',
+          'zira', 'sonia', 'libby', 'google us english', 'google uk english female',
+          'female', 'ava', 'allison', 'susan', 'serena', 'fiona', 'kate', 'hazel',
+          'natasha', 'claire', 'emma', 'olivia', 'charlotte'
+        ];
+
+        const REJECTED_MALE = [
+          'daniel', 'alex', 'david', 'mark', 'fred', 'thomas', 'oliver',
+          'arthur', 'george', 'guy', 'ryan', 'aaron', 'male', 'jorge',
+          'diego', 'lee', 'tom', 'ralph', 'rishi', 'arvind'
+        ];
+
+        let selectedVoice = null;
+        let speechUnlocked = false;
+        let blockedNeedsGesture = false;
+        let isSpeaking = false;
+        let activeSceneIdx = -1;
+        let boundaryWordIdx = -1;
+        let boundaryUpdatedAt = 0;
+
+        function isMaleVoice(lowerName) {
+          for (let i = 0; i < REJECTED_MALE.length; i++) {
+            const token = REJECTED_MALE[i];
+            if (token === 'male') {
+              if (/\bmale\b/.test(lowerName) && !lowerName.includes('female')) {
+                return true;
+              }
+            } else if (lowerName.includes(token)) {
+              return true;
+            }
+          }
+          return false;
+        }
+
+        function scoreVoice(voice) {
+          if (!voice) return -1;
+          const lang = (voice.lang || '').toLowerCase();
+          const name = (voice.name || '').toLowerCase();
+
+          if (!lang.startsWith('en')) return -1;
+          if (isMaleVoice(name)) return -1;
+
+          let score = 0;
+          if (lang === 'en-us') score += 15;
+          else if (lang === 'en-gb') score += 12;
+          else score += 6;
+
+          for (let i = 0; i < PREFERRED_FEMALE.length; i++) {
+            if (name.includes(PREFERRED_FEMALE[i])) {
+              score += 42;
+            }
+          }
+
+          if (
+            name.includes('natural') ||
+            name.includes('neural') ||
+            name.includes('enhanced') ||
+            name.includes('premium')
+          ) {
+            score += 12;
+          }
+
+          return score;
+        }
+
+        function selectFemaleVoice() {
+          if (!('speechSynthesis' in window)) return null;
+          const voices = window.speechSynthesis.getVoices() || [];
+          if (voices.length === 0) return null;
+
+          let best = null;
+          let bestScore = -1;
+
+          for (let i = 0; i < voices.length; i++) {
+            const s = scoreVoice(voices[i]);
+            if (s > bestScore) {
+              bestScore = s;
+              best = voices[i];
+            }
+          }
+
+          if (!best) {
+            for (let i = 0; i < voices.length; i++) {
+              const v = voices[i];
+              const lang = (v.lang || '').toLowerCase();
+              const name = (v.name || '').toLowerCase();
+              if (lang.startsWith('en') && !isMaleVoice(name)) {
+                best = v;
+                break;
+              }
+            }
+          }
+
+          selectedVoice = best;
+          return selectedVoice;
+        }
+
+        function updateCuePill() {
+          if (blockedNeedsGesture && !speechUnlocked) {
+            voiceCueText.textContent = 'Tap anywhere to enable female voice';
+            voiceCuePill.classList.add('visible');
+          } else {
+            voiceCuePill.classList.remove('visible');
+          }
+        }
+
+        function speakScene(sceneIdx, fromUserGesture) {
+          if (!('speechSynthesis' in window)) return;
+          const scene = SCENES[sceneIdx];
+          if (!scene || !scene.narration) return;
+
+          if (fromUserGesture) {
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+          }
+
+          selectFemaleVoice();
+
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (e) {}
+
+          const utter = new SpeechSynthesisUtterance(scene.narration);
+          utter.lang = 'en-US';
+          if (selectedVoice) {
+            utter.voice = selectedVoice;
+          }
+          utter.rate = 0.98;
+          utter.pitch = 1.04;
+          utter.volume = 1.0;
+
+          activeSceneIdx = sceneIdx;
+          boundaryWordIdx = -1;
+          boundaryUpdatedAt = performance.now();
+
+          utter.onstart = function () {
+            isSpeaking = true;
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+            updateCuePill();
+          };
+
+          utter.onboundary = function (event) {
+            if (!event) return;
+            if (event.name === 'word' || typeof event.charIndex === 'number') {
+              const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+              const slice = scene.narration.slice(0, charIdx + 1);
+              const tokens = slice.trim().split(/\s+/).filter(Boolean);
+              boundaryWordIdx = Math.max(0, tokens.length - 1);
+              activeSceneIdx = sceneIdx;
+              boundaryUpdatedAt = performance.now();
+            }
+          };
+
+          utter.onend = function () {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+          };
+
+          utter.onerror = function (err) {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+            if (err && (err.error === 'not-allowed' || err.error === 'audio-busy')) {
+              if (!speechUnlocked) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }
+          };
+
+          window.__activeUtterances.push(utter);
+
+          try {
+            window.speechSynthesis.speak(utter);
+            setTimeout(function () {
+              if (!speechUnlocked && !window.speechSynthesis.speaking && !isSpeaking) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }, 380);
+          } catch (e) {
+            blockedNeedsGesture = true;
+            updateCuePill();
+          }
+        }
+
+        function getSyncedWordIndex(scene, sceneIdx, localT, totalWords) {
+          if (totalWords <= 0) return 0;
+          const sceneDur = Math.max(0.1, scene.end - scene.start);
+          const norm = Math.max(0, Math.min(0.999, localT / (sceneDur * 0.85)));
+          const clockWord = Math.min(totalWords - 1, Math.floor(norm * totalWords));
+
+          if (
+            activeSceneIdx === sceneIdx &&
+            boundaryWordIdx >= 0 &&
+            performance.now() - boundaryUpdatedAt < 2400
+          ) {
+            const clamped = Math.min(totalWords - 1, boundaryWordIdx);
+            return Math.max(
+              clamped,
+              Math.min(totalWords - 1, Math.round((clamped + clockWord) * 0.5))
+            );
+          }
+          return clockWord;
+        }
+
+        // 10-second pause/resume keep-alive while speaking && !paused
+        setInterval(function () {
+          if (!('speechSynthesis' in window)) return;
+          if (
+            isPlaying &&
+            !window.speechSynthesis.paused &&
+            (window.speechSynthesis.speaking || isSpeaking)
+          ) {
+            try {
+              window.speechSynthesis.pause();
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+        }, 10000);
+
+        if ('speechSynthesis' in window) {
+          selectFemaleVoice();
+          window.speechSynthesis.addEventListener('voiceschanged', function () {
+            selectFemaleVoice();
+            if (isPlaying && currentSceneIndex >= 0 && lastSpokenSceneIndex !== currentSceneIndex) {
+              lastSpokenSceneIndex = currentSceneIndex;
+              speakScene(currentSceneIndex, false);
+            }
+          });
+        }
+
+        return {
+          speakScene: speakScene,
+          getSyncedWordIndex: getSyncedWordIndex,
+          updateCuePill: updateCuePill,
+          isUnlocked: function () {
+            return speechUnlocked;
+          }
+        };
+      })();
+
+      // =========================================================================
+      // 2. GESTURE UNLOCK & TAP-ANYWHERE PLAY/PAUSE
+      // =========================================================================
+
+      let lastGestureTimestamp = 0;
+
+      function handleUserGesture(event) {
+        const now = performance.now();
+        if (now - lastGestureTimestamp < 220) return;
+        lastGestureTimestamp = now;
+
+        const wasUnlocked = FemaleVoiceNarrator.isUnlocked();
+
+        if (!isPlaying) {
+          isPlaying = true;
+          lastRafTimestamp = performance.now();
+          if ('speechSynthesis' in window && window.speechSynthesis.paused) {
+            try {
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else if (!wasUnlocked || lastSpokenSceneIndex !== currentSceneIndex) {
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else {
+          isPlaying = false;
+          if (
+            'speechSynthesis' in window &&
+            (window.speechSynthesis.speaking || window.speechSynthesis.pending)
+          ) {
+            try {
+              window.speechSynthesis.pause();
+            } catch (e) {}
+          }
+        }
+
+        FemaleVoiceNarrator.updateCuePill();
+      }
+
+      window.addEventListener('pointerdown', handleUserGesture);
+      window.addEventListener('touchstart', handleUserGesture, { passive: true });
+      window.addEventListener('click', handleUserGesture);
+      window.addEventListener('keydown', function (e) {
+        if (e.code === 'Space' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleUserGesture(e);
+        }
+      });
+
+      // =========================================================================
+      // 3. ARCHITECTURAL DRAFTING & AXONOMETRIC GEOMETRY UTILITIES
+      // =========================================================================
+
+      function resizeCanvas() {
+        const rect = reelFrame.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const targetW = Math.max(1, Math.round(rect.width * dpr));
+        const targetH = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      function easeOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      /**
+       * Projects a local 3D coordinate (u, v, zUp) around an isometric origin (ox, oy)
+       * with subtle yaw oscillation for living 3D architectural inspection.
+       */
+      function isoProject(ox, oy, u, v, zUp, yawRad) {
+        const cosY = Math.cos(yawRad);
+        const sinY = Math.sin(yawRad);
+        const rx = u * cosY - v * sinY;
+        const ry = u * sinY + v * cosY;
+        const px = ox + (rx - ry) * 0.866;
+        const py = oy + (rx + ry) * 0.5 - zUp;
+        return { x: px, y: py };
+      }
+
+      /**
+       * Draws a crisp architectural material callout pill + leader line inside stage bounds.
+       */
+      function drawMaterialCallout(ctx, x1, y1, x2, y2, boxX, boxY, boxW, boxH, tag, accentCol) {
+        ctx.save();
+
+        // Leader polyline with anchor point
+        ctx.strokeStyle = ARCH.ink;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.lineTo(boxX <= x2 ? boxX + boxW : boxX, y2);
+        ctx.stroke();
+
+        ctx.fillStyle = accentCol;
+        ctx.strokeStyle = ARCH.ink;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(x1, y1, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Crisp architectural tag badge
+        ctx.fillStyle = ARCH.white;
+        ctx.strokeStyle = ARCH.ink;
+        ctx.lineWidth = 2.2;
+        roundRectPath(ctx, boxX, boxY, boxW, boxH, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = accentCol;
+        roundRectPath(ctx, boxX, boxY, 8, boxH, 4);
+        ctx.fill();
+
+        ctx.font = '700 17px "JetBrains Mono", monospace';
+        ctx.fillStyle = ARCH.ink;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tag, boxX + 16, boxY + boxH * 0.5 + 0.5, boxW - 22);
+
+        ctx.restore();
+      }
+
+      /**
+       * Draws a stepped botanical tree/shrub cluster along a sky-garden terrace.
+       */
+      function drawGardenPlanterCluster(ctx, x, y, scale, sway) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(scale, scale);
+
+        // Planter trough
+        ctx.fillStyle = ARCH.terracotta;
+        ctx.strokeStyle = ARCH.ink;
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(-26, -12, 52, 12);
+        ctx.strokeRect(-26, -12, 52, 12);
+
+        // Layered emerald foliage crowns
+        ctx.fillStyle = ARCH.emeraldBright;
+        ctx.beginPath();
+        ctx.arc(-12 + sway * 2, -22, 14, 0, Math.PI * 2);
+        ctx.arc(10 - sway * 2, -20, 12, 0, Math.PI * 2);
+        ctx.arc(0 + sway * 3, -32, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 4. SCENE 01 (0.0s–11.0s): STRUCTURAL CORE & EXOSKELETON
+      //    3D Isometric Diagrid Frame, Floor Plates & Central Core Shaft
+      // =========================================================================
+
+      function renderScene01(ctx, localT, sceneDur) {
+        const yaw = Math.sin(localT * 0.65) * 0.14;
+        const buildProg = easeOutCubic(Math.min(1, localT / 1.4));
+        const ox = 540;
+        const oy = 1455;
+        const halfSpan = 165;
+        const totalH = 740 * buildProg;
+        const floorCount = 6;
+
+        // Subtle architectural plinth shadow on ground plane
+        const g0 = isoProject(ox, oy, -halfSpan, -halfSpan, 0, yaw);
+        const g1 = isoProject(ox, oy, halfSpan, -halfSpan, 0, yaw);
+        const g2 = isoProject(ox, oy, halfSpan, halfSpan, 0, yaw);
+        const g3 = isoProject(ox, oy, -halfSpan, halfSpan, 0, yaw);
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(29, 78, 216, 0.08)';
+        ctx.strokeStyle = ARCH.ink;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(g0.x, g0.y);
+        ctx.lineTo(g1.x, g1.y);
+        ctx.lineTo(g2.x, g2.y);
+        ctx.lineTo(g3.x, g3.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Central reinforced concrete core shaft (cobalt-slate drafting elevation)
+        const coreHalf = 46;
+        for (let f = 0; f < floorCount; f++) {
+          const z0 = (f / floorCount) * totalH;
+          const z1 = ((f + 0.86) / floorCount) * totalH;
+          const pA0 = isoProject(ox, oy, -coreHalf, -coreHalf, z0, yaw);
+          const pB0 = isoProject(ox, oy, coreHalf, -coreHalf, z0, yaw);
+          const pC0 = isoProject(ox, oy, coreHalf, coreHalf, z0, yaw);
+          const pD0 = isoProject(ox, oy, -coreHalf, coreHalf, z0, yaw);
+
+          const pA1 = isoProject(ox, oy, -coreHalf, -coreHalf, z1, yaw);
+          const pB1 = isoProject(ox, oy, coreHalf, -coreHalf, z1, yaw);
+          const pC1 = isoProject(ox, oy, coreHalf, coreHalf, z1, yaw);
+
+          // Left core face (Cobalt tint)
+          ctx.fillStyle = ARCH.cobaltLight;
+          ctx.strokeStyle = ARCH.ink;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(pD0.x, pD0.y);
+          ctx.lineTo(pC0.x, pC0.y);
+          ctx.lineTo(pC1.x, pC1.y);
+          ctx.lineTo(
+            isoProject(ox, oy, -coreHalf, coreHalf, z1, yaw).x,
+            isoProject(ox, oy, -coreHalf, coreHalf, z1, yaw).y
+          );
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Right core face (Warm Terracotta-Slate tint)
+          ctx.fillStyle = ARCH.terracottaLight;
+          ctx.beginPath();
+          ctx.moveTo(pC0.x, pC0.y);
+          ctx.lineTo(pB0.x, pB0.y);
+          ctx.lineTo(pB1.x, pB1.y);
+          ctx.lineTo(pC1.x, pC1.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Post-tensioned structural floor plate slab at each level
+          const s0 = isoProject(ox, oy, -halfSpan, -halfSpan, z1, yaw);
+          const s1 = isoProject(ox, oy, halfSpan, -halfSpan, z1, yaw);
+          const s2 = isoProject(ox, oy, halfSpan, halfSpan, z1, yaw);
+          const s3 = isoProject(ox, oy, -halfSpan, halfSpan, z1, yaw);
+
+          ctx.fillStyle = f % 2 === 0 ? 'rgba(255, 255, 255, 0.72)' : 'rgba(219, 234, 254, 0.56)';
+          ctx.strokeStyle = ARCH.cobaltDark;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(s0.x, s0.y);
+          ctx.lineTo(s1.x, s1.y);
+          ctx.lineTo(s2.x, s2.y);
+          ctx.lineTo(s3.x, s3.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          void pA0;
+          void pA1;
+        }
+
+        // Steel diagrid exoskeleton struts across front & side facades
+        ctx.strokeStyle = ARCH.terracotta;
+        ctx.lineWidth = 3.2;
+        const diagSteps = 6;
+        for (let d = 0; d < diagSteps; d++) {
+          const zBot = (d / diagSteps) * totalH;
+          const zTop = ((d + 1) / diagSteps) * totalH;
+
+          // Front-left facade (v = halfSpan, u from -halfSpan to +halfSpan)
+          const flA0 = isoProject(ox, oy, -halfSpan, halfSpan, zBot, yaw);
+          const flB0 = isoProject(ox, oy, halfSpan, halfSpan, zBot, yaw);
+          const flA1 = isoProject(ox, oy, -halfSpan, halfSpan, zTop, yaw);
+          const flB1 = isoProject(ox, oy, halfSpan, halfSpan, zTop, yaw);
+
+          ctx.beginPath();
+          ctx.moveTo(flA0.x, flA0.y);
+          ctx.lineTo(flB1.x, flB1.y);
+          ctx.moveTo(flB0.x, flB0.y);
+          ctx.lineTo(flA1.x, flA1.y);
+          ctx.stroke();
+
+          // Front-right facade (u = halfSpan, v from -halfSpan to +halfSpan)
+          const frA0 = isoProject(ox, oy, halfSpan, -halfSpan, zBot, yaw);
+          const frB0 = isoProject(ox, oy, halfSpan, halfSpan, zBot, yaw);
+          const frA1 = isoProject(ox, oy, halfSpan, -halfSpan, zTop, yaw);
+          const frB1 = isoProject(ox, oy, halfSpan, halfSpan, zTop, yaw);
+
+          ctx.beginPath();
+          ctx.moveTo(frA0.x, frA0.y);
+          ctx.lineTo(frB1.x, frB1.y);
+          ctx.moveTo(frB0.x, frB0.y);
+          ctx.lineTo(frA1.x, frA1.y);
+          ctx.stroke();
+        }
+
+        // Architectural Material Callouts inside x: 115..965, y: 495..1650
+        const topCorePt = isoProject(ox, oy, 0, 0, totalH, yaw);
+        const midLeftPt = isoProject(ox, oy, -halfSpan * 0.7, halfSpan, totalH * 0.65, yaw);
+        const midRightPt = isoProject(ox, oy, halfSpan, halfSpan * 0.4, totalH * 0.35, yaw);
+
+        drawMaterialCallout(
+          ctx,
+          topCorePt.x,
+          topCorePt.y,
+          topCorePt.x + 85,
+          625,
+          565,
+          595,
+          365,
+          44,
+          'CORE · REINFORCED CONC.',
+          ARCH.cobalt
+        );
+
+        drawMaterialCallout(
+          ctx,
+          midLeftPt.x,
+          midLeftPt.y,
+          midLeftPt.x - 45,
+          960,
+          145,
+          930,
+          315,
+          44,
+          'DIAGRID · STRUCTURAL STEEL',
+          ARCH.terracotta
+        );
+
+        drawMaterialCallout(
+          ctx,
+          midRightPt.x,
+          midRightPt.y,
+          midRightPt.x + 55,
+          1265,
+          610,
+          1235,
+          325,
+          44,
+          'SLAB · POST-TENSIONED',
+          ARCH.emerald
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 5. SCENE 02 (11.0s–22.0s): SECTION CUTAWAY & SKY-GARDENS
+      //    Architectural Section Cut Through Stepped Sky-Gardens & Timber Levels
+      // =========================================================================
+
+      function renderScene02(ctx, localT, sceneDur) {
+        const wipe = easeInOutCubic(Math.min(1, localT / 1.2));
+        const sway = Math.sin(localT * 2.1);
+
+        const secX = 250;
+        const secW = 580;
+        const baseY = 1545;
+        const secH = 920;
+        const topY = baseY - secH;
+
+        ctx.save();
+
+        // Architectural elevation frame & hatch background
+        ctx.fillStyle = ARCH.white;
+        ctx.strokeStyle = ARCH.ink;
+        ctx.lineWidth = 3;
+        ctx.fillRect(secX, topY, secW, secH);
+        ctx.strokeRect(secX, topY, secW, secH);
+
+        // 5 floor tiers from ground concourse to upper sky-garden
+        const levels = 5;
+        const tierH = secH / levels;
+
+        for (let i = 0; i < levels; i++) {
+          const ly = baseY - i * tierH;
+          const isGardenTier = i === 1 || i === 3;
+          const gardenOffset = isGardenTier ? Math.round(75 * wipe) : 0;
+
+          // Interior room bay fill
+          ctx.fillStyle = isGardenTier ? ARCH.emeraldLight : ARCH.cobaltLight;
+          ctx.fillRect(secX + 18, ly - tierH + 14, secW - gardenOffset - 36, tierH - 18);
+
+          // Timber ceiling soffit accent line
+          ctx.strokeStyle = ARCH.copper;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(secX + 24, ly - tierH + 18);
+          ctx.lineTo(secX + secW - gardenOffset - 24, ly - tierH + 18);
+          ctx.stroke();
+
+          // Floor slab cut line (bold architectural section line)
+          ctx.fillStyle = ARCH.ink;
+          ctx.fillRect(secX - 18, ly - 10, secW - gardenOffset + 18, 10);
+
+          // Stepped cantilevered sky-garden terrace & lush planters
+          if (isGardenTier) {
+            const terrX = secX + secW - gardenOffset;
+            const terrW = gardenOffset + 45;
+            ctx.fillStyle = ARCH.emerald;
+            ctx.strokeStyle = ARCH.ink;
+            ctx.lineWidth = 2.6;
+            ctx.fillRect(terrX - 10, ly - 14, terrW, 14);
+            ctx.strokeRect(terrX - 10, ly - 14, terrW, 14);
+
+            if (gardenOffset > 30) {
+              drawGardenPlanterCluster(ctx, terrX + 26, ly - 14, 0.95, sway);
+            }
+          }
+        }
+
+        // Vertical core shaft running through section
+        ctx.fillStyle = ARCH.slatePanel;
+        ctx.strokeStyle = ARCH.ink;
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(secX + 115, topY, 68, secH);
+        ctx.strokeRect(secX + 115, topY, 68, secH);
+
+        // Section cut elevation callouts
+        drawMaterialCallout(
+          ctx,
+          secX + secW + 25,
+          baseY - tierH * 1.1,
+          845,
+          1265,
+          640,
+          1235,
+          305,
+          44,
+          'TERRACE · SKY GARDEN',
+          ARCH.emerald
+        );
+
+        drawMaterialCallout(
+          ctx,
+          secX + 260,
+          baseY - tierH * 2.6,
+          460,
+          815,
+          150,
+          785,
+          300,
+          44,
+          'SOFFIT · GLULAM TIMBER',
+          ARCH.copper
+        );
+
+        drawMaterialCallout(
+          ctx,
+          secX + 149,
+          topY + 95,
+          149,
+          565,
+          150,
+          522,
+          290,
+          44,
+          'CORE · VERTICAL CIRC.',
+          ARCH.cobalt
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. SCENE 03 (22.0s–32.0s): SOLAR LOUVERS & THERMAL CHIMNEY
+      //    Copper Solar Louvers, Amber Daylight Rays & Buoyant Thermal Chimney
+      // =========================================================================
+
+      function renderScene03(ctx, localT, sceneDur) {
+        const sunAngle = -0.52 + Math.sin(localT * 0.8) * 0.14;
+        const louverTilt = 0.42 + Math.sin(localT * 1.1) * 0.12;
+
+        ctx.save();
+
+        // Building facade & thermal chimney section (x: 340..840, y: 550..1580)
+        const bx = 355;
+        const by = 620;
+        const bw = 460;
+        const bh = 940;
+
+        // Thermal chimney shaft along right side of building
+        const chimX = bx + bw - 92;
+        ctx.fillStyle = ARCH.terracottaLight;
+        ctx.strokeStyle = ARCH.ink;
+        ctx.lineWidth = 3;
+        ctx.fillRect(chimX, by - 55, 92, bh + 55);
+        ctx.strokeRect(chimX, by - 55, 92, bh + 55);
+
+        // Floor plates across living/work zone
+        for (let f = 0; f < 5; f++) {
+          const fy = by + 135 + f * 185;
+          ctx.fillStyle = ARCH.draftingWash;
+          ctx.fillRect(bx, fy, bw - 92, 14);
+          ctx.strokeStyle = ARCH.ink;
+          ctx.lineWidth = 2.4;
+          ctx.strokeRect(bx, fy, bw - 92, 14);
+        }
+
+        // Angled copper-bronze solar fin louvers along left daylight facade
+        const finCount = 12;
+        for (let i = 0; i < finCount; i++) {
+          const finY = by + 60 + i * 74;
+          ctx.save();
+          ctx.translate(bx - 16, finY);
+          ctx.rotate(louverTilt);
+          ctx.fillStyle = ARCH.copper;
+          ctx.strokeStyle = ARCH.ink;
+          ctx.lineWidth = 2.4;
+          ctx.fillRect(-38, -5, 76, 10);
+          ctx.strokeRect(-38, -5, 76, 10);
+          ctx.restore();
+        }
+
+        // Warm amber daylight rays entering through solar louvers
+        ctx.save();
+        for (let r = 0; r < 5; r++) {
+          const rayY = by + 140 + r * 175;
+          ctx.fillStyle = ARCH.sunBeam;
+          ctx.beginPath();
+          ctx.moveTo(bx - 12, rayY - 18);
+          ctx.lineTo(chimX - 18, rayY + 55 + Math.tan(sunAngle) * 180);
+          ctx.lineTo(chimX - 18, rayY + 115 + Math.tan(sunAngle) * 180);
+          ctx.lineTo(bx - 12, rayY + 28);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // Rising warm air buoyancy arrows inside thermal chimney
+        ctx.strokeStyle = ARCH.terracotta;
+        ctx.lineWidth = 3.5;
+        for (let a = 0; a < 4; a++) {
+          const progress = ((localT * 0.42 + a * 0.25) % 1);
+          const ay = by + bh - 40 - progress * (bh - 110);
+          const ax = chimX + 46 + Math.sin(progress * Math.PI * 2 + a) * 12;
+
+          ctx.beginPath();
+          ctx.moveTo(ax, ay + 46);
+          ctx.lineTo(ax, ay);
+          ctx.lineTo(ax - 11, ay + 14);
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(ax + 11, ay + 14);
+          ctx.stroke();
+        }
+
+        // Architectural callouts
+        drawMaterialCallout(
+          ctx,
+          bx - 28,
+          by + 208,
+          bx - 55,
+          755,
+          135,
+          725,
+          245,
+          44,
+          'LOUVERS · SOLAR FIN',
+          ARCH.copper
+        );
+
+        drawMaterialCallout(
+          ctx,
+          chimX + 46,
+          by - 25,
+          chimX + 46,
+          545,
+          565,
+          505,
+          365,
+          44,
+          'CHIMNEY · BUOYANT EXHAUST',
+          ARCH.terracotta
+        );
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. SCENE 04 (32.0s–42.0s): EXPLODED SPATIAL PROGRAM
+      //    Exploded Axonometric Strata: Sky Atrium, Research Lab, Civic Concourse
+      // =========================================================================
+
+      function renderScene04(ctx, localT, sceneDur) {
+        const explode = easeOutCubic(Math.min(1, localT / 1.35));
+        const yaw = Math.sin(localT * 0.6) * 0.12;
+        const ox = 540;
+        const baseOy = 1485;
+        const halfW = 195;
+        const halfD = 125;
+
+        const strata = [
+          {
+            name: '01 · CIVIC CONCOURSE',
+            zBase: 0,
+            explodeLift: 0,
+            fill: ARCH.cobaltLight,
+            accent: ARCH.cobalt,
+            labelX: 145,
+            labelY: 1445
+          },
+          {
+            name: '02 · RESEARCH LABS',
+            zBase: 195,
+            explodeLift: 175 * explode,
+            fill: ARCH.terracottaLight,
+            accent: ARCH.terracotta,
+            labelX: 615,
+            labelY: 1055
+          },
+          {
+            name: '03 · BIOPHILIC ATRIUM',
+            zBase: 390,
+            explodeLift: 345 * explode,
+            fill: ARCH.emeraldLight,
+            accent: ARCH.emerald,
+            labelX: 145,
+            labelY: 665
+          }
+        ];
+
+        ctx.save();
+
+        // Dashed vertical spatial alignment guide lines between exploded strata
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.28)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 7]);
+        const corners = [
+          [-halfW, -halfD],
+          [halfW, -halfD],
+          [halfW, halfD],
+          [-halfW, halfD]
+        ];
+        for (let c = 0; c < corners.length; c++) {
+          const pBot = isoProject(ox, baseOy, corners[c][0], corners[c][1], 16, yaw);
+          const pTop = isoProject(
+            ox,
+            baseOy,
+            corners[c][0],
+            corners[c][1],
+            406 + 345 * explode,
+            yaw
+          );
+          ctx.beginPath();
+          ctx.moveTo(pBot.x, pBot.y);
+          ctx.lineTo(pTop.x, pTop.y);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+
+        // Render each exploded programmatic floor plate & spatial zone block
+        for (let s = 0; s < strata.length; s++) {
+          const st = strata[s];
+          const z0 = st.zBase + st.explodeLift;
+          const z1 = z0 + 18;
+
+          const q0 = isoProject(ox, baseOy, -halfW, -halfD, z0, yaw);
+          const q1 = isoProject(ox, baseOy, halfW, -halfD, z0, yaw);
+          const q2 = isoProject(ox, baseOy, halfW, halfD, z0, yaw);
+          const q3 = isoProject(ox, baseOy, -halfW, halfD, z0, yaw);
+
+          const t0 = isoProject(ox, baseOy, -halfW, -halfD, z1, yaw);
+          const t1 = isoProject(ox, baseOy, halfW, -halfD, z1, yaw);
+          const t2 = isoProject(ox, baseOy, halfW, halfD, z1, yaw);
+          const t3 = isoProject(ox, baseOy, -halfW, halfD, z1, yaw);
+
+          // Slab edge depth
+          ctx.fillStyle = st.accent;
+          ctx.strokeStyle = ARCH.ink;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(q3.x, q3.y);
+          ctx.lineTo(q2.x, q2.y);
+          ctx.lineTo(t2.x, t2.y);
+          ctx.lineTo(t3.x, t3.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Top programmatic plate surface
+          ctx.fillStyle = st.fill;
+          ctx.beginPath();
+          ctx.moveTo(t0.x, t0.y);
+          ctx.lineTo(t1.x, t1.y);
+          ctx.lineTo(t2.x, t2.y);
+          ctx.lineTo(t3.x, t3.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Programmatic zone badge inside stage bounds
+          const anchor = isoProject(
+            ox,
+            baseOy,
+            s === 1 ? halfW * 0.6 : -halfW * 0.6,
+            halfD * 0.5,
+            z1,
+            yaw
+          );
+          const badgeW = 325;
+          const badgeH = 44;
+          const bxPos = Math.max(130, Math.min(950 - badgeW, st.labelX));
+          const byPos = Math.max(510, Math.min(1590, st.labelY));
+
+          drawMaterialCallout(
+            ctx,
+            anchor.x,
+            anchor.y,
+            bxPos + (bxPos < anchor.x ? badgeW : 0),
+            byPos + badgeH * 0.5,
+            bxPos,
+            byPos,
+            badgeW,
+            badgeH,
+            st.name,
+            st.accent
+          );
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. TOP HEADER, SCENE LINE & STRICTLY 2-LINE KINETIC KARAOKE SUBTITLES
+      // =========================================================================
+
+      function wrapWordsToMaxLines(ctx, wordItems, maxWidth, maxLines) {
+        const lines = [];
+        let current = [];
+
+        for (let i = 0; i < wordItems.length; i++) {
+          const item = wordItems[i];
+          const test = current.concat(item);
+          const str = test.map(function (w) { return w.text; }).join(' ');
+          if (ctx.measureText(str).width <= maxWidth || current.length === 0) {
+            current.push(item);
+          } else {
+            lines.push(current);
+            current = [item];
+            if (lines.length === maxLines) break;
+          }
+        }
+
+        if (lines.length < maxLines && current.length > 0) {
+          lines.push(current);
+        } else if (lines.length === maxLines && current.length > 0) {
+          const last = lines[maxLines - 1];
+          for (let j = 0; j < current.length; j++) {
+            last.push(current[j]);
+          }
+        }
+
+        return lines;
+      }
+
+      function renderTopHeaderAndKaraoke(ctx, scene, sceneIndex, localT) {
+        const leftX = 96;
+        const maxW = 984 - 96; // 888px
+
+        ctx.save();
+
+        // Architectural drafting marker tick beside topic header
+        ctx.fillStyle = ARCH.cobalt;
+        ctx.fillRect(leftX, 56, 10, 38);
+
+        // 1. Topic header at y: 52..98px, x: 96..984px
+        ctx.font = '800 32px "Fraunces", Georgia, serif';
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = ARCH.ink;
+        ctx.fillText('BIOPHILIC TOWER · SPATIAL ARCHITECTURE', leftX + 20, 56, maxW - 20);
+
+        // 2. Very next line scene indicator at y: 106..146px, x: 96..984px
+        ctx.font = '700 23px "Inter", sans-serif';
+        ctx.fillStyle = ARCH.terracotta;
+        ctx.fillText(scene.label, leftX, 110, maxW);
+
+        // Drafting hairline separator inside vertical gap (y: 146..215px)
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.16)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(leftX, 180);
+        ctx.lineTo(leftX + maxW, 180);
+        ctx.stroke();
+
+        // 3. Top-zone big-font kinetic karaoke subtitles at y: 215..415px, x: 96..984px (maxLines = 2)
+        const rawWords = scene.narration.split(/\s+/).filter(Boolean);
+        const wordItems = rawWords.map(function (txt, idx) {
+          return { text: txt, index: idx };
+        });
+
+        let fontSize = 40;
+        ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+        let lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+
+        const lastStr = lines[lines.length - 1].map(function (w) { return w.text; }).join(' ');
+        if (ctx.measureText(lastStr).width > maxW) {
+          fontSize = 35;
+          ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+          lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+        }
+
+        const activeWordIdx = FemaleVoiceNarrator.getSyncedWordIndex(
+          scene,
+          sceneIndex,
+          localT,
+          wordItems.length
+        );
+
+        const lineHeight = 66;
+        const totalBlockH = lines.length * lineHeight;
+        // Vertically centered inside y: 215..415px (midpoint y = 315px)
+        const startY = 315 - totalBlockH * 0.5 + lineHeight * 0.5;
+        const spaceW = ctx.measureText(' ').width;
+
+        for (let l = 0; l < lines.length; l++) {
+          const lineWords = lines[l];
+          const widths = lineWords.map(function (w) {
+            return ctx.measureText(w.text).width;
+          });
+          const lineTotalW =
+            widths.reduce(function (sum, w) { return sum + w; }, 0) +
+            Math.max(0, lineWords.length - 1) * spaceW;
+
+          let cursorX = leftX + (maxW - lineTotalW) * 0.5;
+          const lineCenterY = startY + l * lineHeight;
+
+          for (let w = 0; w < lineWords.length; w++) {
+            const item = lineWords[w];
+            const isActive = item.index === activeWordIdx;
+            const isSpoken = item.index < activeWordIdx;
+            const popScale = isActive ? 1.08 : 1.0;
+            const liftY = isActive ? -5 : 0;
+
+            ctx.save();
+            ctx.translate(cursorX + widths[w] * 0.5, lineCenterY + liftY);
+            ctx.scale(popScale, popScale);
+            ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'center';
+
+            if (isActive) {
+              const padX = 11;
+              const pillH = fontSize + 14;
+              ctx.fillStyle = ARCH.cobalt;
+              roundRectPath(
+                ctx,
+                -widths[w] * 0.5 - padX,
+                -pillH * 0.5,
+                widths[w] + padX * 2,
+                pillH,
+                8
+              );
+              ctx.fill();
+              ctx.fillStyle = ARCH.white;
+            } else if (isSpoken) {
+              ctx.fillStyle = ARCH.ink;
+            } else {
+              ctx.fillStyle = ARCH.inkSoft;
+            }
+
+            ctx.fillText(item.text, 0, 1);
+            ctx.restore();
+
+            cursorX += widths[w] + spaceW;
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. DRAFTING SHEET BACKGROUND, TRANSITIONS & 60FPS ANIMATION LOOP
+      // =========================================================================
+
+      function drawArchitecturalGrid(ctx) {
+        const minorStep = 40;
+        const majorStep = 200;
+
+        ctx.save();
+        ctx.strokeStyle = ARCH.gridMinor;
+        ctx.lineWidth = 1;
+        for (let x = 0; x <= VIRTUAL_W; x += minorStep) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, VIRTUAL_H);
+          ctx.stroke();
+        }
+        for (let y = 0; y <= VIRTUAL_H; y += minorStep) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(VIRTUAL_W, y);
+          ctx.stroke();
+        }
+
+        ctx.strokeStyle = ARCH.gridMajor;
+        ctx.lineWidth = 1.4;
+        for (let x = 0; x <= VIRTUAL_W; x += majorStep) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, VIRTUAL_H);
+          ctx.stroke();
+        }
+        for (let y = 0; y <= VIRTUAL_H; y += majorStep) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(VIRTUAL_W, y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function renderSpatialTransition(ctx, localT) {
+        const transDur = 0.45;
+        if (localT >= transDur) return;
+
+        const u = 1 - easeInOutCubic(localT / transDur);
+        ctx.save();
+        roundRectPath(ctx, 115, 495, 850, 1155, 18);
+        ctx.clip();
+
+        ctx.fillStyle = 'rgba(29, 78, 216, 0.14)';
+        ctx.fillRect(115, 495, 850 * u, 1155);
+        ctx.restore();
+      }
+
+      function getSceneIndexAt(t) {
+        for (let i = 0; i < SCENES.length; i++) {
+          if (t >= SCENES[i].start && t < SCENES[i].end) {
+            return i;
+          }
+        }
+        return SCENES.length - 1;
+      }
+
+      function renderFrame(masterT) {
+        const scaleX = canvas.width / VIRTUAL_W;
+        const scaleY = canvas.height / VIRTUAL_H;
+
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const sceneIndex = getSceneIndexAt(masterT);
+        const scene = SCENES[sceneIndex];
+        const localT = Math.max(0, masterT - scene.start);
+        const sceneDur = scene.end - scene.start;
+
+        // Speak scene narration automatically on scene entry
+        if (sceneIndex !== currentSceneIndex) {
+          currentSceneIndex = sceneIndex;
+          lastSpokenSceneIndex = sceneIndex;
+          FemaleVoiceNarrator.speakScene(sceneIndex, false);
+        }
+
+        // 1. Architectural Cream Drafting Sheet & Grid
+        ctx.fillStyle = ARCH.paper;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+        drawArchitecturalGrid(ctx);
+
+        // 2. Top Header, Scene Line & 2-Line Max Kinetic Karaoke Captions
+        renderTopHeaderAndKaraoke(ctx, scene, sceneIndex, localT);
+
+        // 3. Downward-shifted Architectural Cutaway Stage strictly inside x: 115..965, y: 495..1650
+        ctx.save();
+        roundRectPath(ctx, 115, 495, 850, 1155, 18);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+        ctx.fill();
+        ctx.clip();
+
+        if (sceneIndex === 0) {
+          renderScene01(ctx, localT, sceneDur);
+        } else if (sceneIndex === 1) {
+          renderScene02(ctx, localT, sceneDur);
+        } else if (sceneIndex === 2) {
+          renderScene03(ctx, localT, sceneDur);
+        } else {
+          renderScene04(ctx, localT, sceneDur);
+        }
+
+        renderSpatialTransition(ctx, localT);
+        ctx.restore();
+
+        // Outer architectural viewport border & scene markers below stage (y: 1738px)
+        ctx.save();
+        ctx.strokeStyle = ARCH.ink;
+        ctx.lineWidth = 3;
+        roundRectPath(ctx, 115, 495, 850, 1155, 18);
+        ctx.stroke();
+
+        const pipGap = 44;
+        const pipStartX = 540 - ((SCENES.length - 1) * pipGap) * 0.5;
+        for (let i = 0; i < SCENES.length; i++) {
+          const isCur = i === sceneIndex;
+          const px = pipStartX + i * pipGap;
+          ctx.fillStyle = isCur ? ARCH.cobalt : 'rgba(15, 23, 42, 0.18)';
+          roundRectPath(ctx, px - (isCur ? 18 : 6), 1738, isCur ? 36 : 12, 10, 5);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        ctx.restore();
+
+        // Update hairline 6px top progress bar
+        const pct = Math.max(0, Math.min(100, (masterT / TOTAL_DURATION) * 100));
+        progressFill.style.width = pct.toFixed(2) + '%';
+      }
+
+      function animationLoop(now) {
+        if (lastRafTimestamp === null) {
+          lastRafTimestamp = now;
+        }
+        const rawDt = (now - lastRafTimestamp) / 1000;
+        lastRafTimestamp = now;
+        const dt = Math.max(0, Math.min(0.05, rawDt));
+
+        if (isPlaying) {
+          masterTime += dt;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            currentSceneIndex = -1;
+            lastSpokenSceneIndex = -1;
+          }
+        }
+
+        renderFrame(masterTime);
+        requestAnimationFrame(animationLoop);
+      }
+
+      renderFrame(0);
+      requestAnimationFrame(animationLoop);
+    })();
+  </script>
+</body>
+</html>

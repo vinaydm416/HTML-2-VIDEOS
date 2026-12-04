@@ -1,0 +1,1750 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>THE VANISHING SIGNAL — Netflix Documentary Investigative Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #050608;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Full-bleed responsive stage centering the 9:16 Netflix Documentary frame */
+    #stage-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 42%, #111622 0%, #040507 82%);
+      overflow: hidden;
+    }
+
+    /* 9:16 portrait container scaling cleanly across mobile, tablet, and desktop */
+    #reel-frame {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      height: 100vh;
+      max-width: 100vw;
+      max-height: calc(100vw * 16 / 9);
+      overflow: hidden;
+      background-color: #070a0f;
+      box-shadow: 0 36px 100px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      cursor: pointer;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Hairline top progress bar (y: 0..6px, Netflix Crimson #E50914) */
+    #top-progress-track {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.14);
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    #top-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #b80710 0%, #e50914 70%, #ff3b45 100%);
+      box-shadow: 0 0 14px rgba(229, 9, 20, 0.85);
+      transition: width 50ms linear;
+    }
+
+    .scene-segment-tick {
+      position: absolute;
+      top: 0;
+      width: 2px;
+      height: 6px;
+      background: rgba(7, 10, 15, 0.85);
+      z-index: 22;
+    }
+
+    /* Clean non-<button> floating pill cue */
+    #voice-cue-pill {
+      position: absolute;
+      bottom: 44px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 24px;
+      border-radius: 9999px;
+      background: rgba(12, 16, 24, 0.92);
+      border: 1.5px solid rgba(229, 9, 20, 0.75);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.75), 0 0 22px rgba(229, 9, 20, 0.35);
+      opacity: 0;
+      transition: opacity 240ms ease, transform 240ms ease;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+    }
+
+    #voice-cue-pill.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-4px);
+    }
+
+    #voice-cue-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 9999px;
+      background-color: #e50914;
+      box-shadow: 0 0 10px #e50914;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-shell">
+    <div id="reel-frame" role="region" aria-label="The Vanishing Signal Netflix Documentary Investigative Reel">
+      <div id="top-progress-track">
+        <div id="top-progress-fill"></div>
+        <div class="scene-segment-tick" style="left: 25%;"></div>
+        <div class="scene-segment-tick" style="left: 50%;"></div>
+        <div class="scene-segment-tick" style="left: 75%;"></div>
+      </div>
+      <canvas id="reel-canvas"></canvas>
+      <div id="voice-cue-pill" aria-live="polite">
+        <span id="voice-cue-dot"></span>
+        <span id="voice-cue-text">Tap anywhere to enable female voice</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * THE VANISHING SIGNAL · DEEP SEA CABLE SABOTAGE
+     * Netflix Documentary Investigative Style Motion Graphics Reel
+     * Logical Resolution: 1080 x 1920 (9:16 Vertical)
+     *
+     * Architectural Design:
+     * 1. FemaleVoiceNarrator (window.speechSynthesis only — zero Web Audio/SFX):
+     *    - Strict English female voice selection & male voice rejection.
+     *    - lang: 'en-US', rate: 1.0, pitch: 1.05, volume: 1.0.
+     *    - Active utterances pinned in window.__activeUtterances until onend/onerror.
+     *    - Safe cancel() guard (only when speaking || pending) + 10s keep-alive.
+     *    - Synchronous first-gesture unlock + non-<button> floating pill cue.
+     * 2. Layout & Typography Zone Architecture (1080x1920):
+     *    - y: 0..6px                -> Hairline crimson top progress bar
+     *    - y: 52..98px, x: 96..984  -> Topic header: "THE VANISHING SIGNAL"
+     *    - y: 106..146px, x: 96..984 -> Scene indicator: "Scene 01 · The Blackout Depth"
+     *    - y: 146..215px            -> Clean editorial vertical spacing gap
+     *    - y: 215..415px, x: 96..984 -> Kinetic karaoke captions (strict maxLines = 2)
+     *    - y: 415..495px            -> Second vertical spacing gap
+     *    - y: 495..1650px, x: 115..965 -> Downward-shifted investigative 3D & volumetric
+     *                                     documentary stage (centered y: 980..1180px)
+     * 3. Netflix Documentary Visual System:
+     *    - Deep abyssal teal (#082032), volcanic Netflix crimson (#E50914), phosphor
+     *      sonar cyan (#00E5FF), warning amber (#FFB300), obsidian slate (#0A0B0E).
+     *    - Volumetric light shafts, chiaroscuro spotlights, animated 35mm film grain,
+     *      and crimson forensic evidence threads.
+     * =========================================================================
+     */
+
+    (function () {
+      'use strict';
+
+      const VIRTUAL_W = 1080;
+      const VIRTUAL_H = 1920;
+      const TOTAL_DURATION = 28.0; // 4 scenes x 7.0 seconds each
+
+      // Netflix Documentary Atmospheric Palette
+      const PALETTE = {
+        obsidian: '#07090d',
+        abyssalTeal: '#082032',
+        deepMarine: '#0d324d',
+        crimson: '#e50914',
+        crimsonGlow: 'rgba(229, 9, 20, 0.55)',
+        cyan: '#00e5ff',
+        cyanSoft: 'rgba(0, 229, 255, 0.25)',
+        amber: '#ffb300',
+        gold: '#f5c518',
+        violet: '#a855f7',
+        paperWhite: '#f8fafc',
+        unspokenText: 'rgba(248, 250, 252, 0.36)',
+        borderDim: 'rgba(255, 255, 255, 0.14)'
+      };
+
+      // Four 7-second investigative Netflix Documentary scenes (00:00 to 00:28)
+      const SCENES = [
+        {
+          id: 1,
+          label: 'Scene 01 · The Blackout Depth',
+          start: 0.0,
+          end: 7.0,
+          narration:
+            'At three thousand meters beneath the Atlantic, a vital fiber trunk went completely dark.'
+        },
+        {
+          id: 2,
+          label: 'Scene 02 · Ghost AIS Transponder',
+          start: 7.0,
+          end: 14.0,
+          narration:
+            'Hours earlier, an unflagged vessel disabled its beacon directly above the seabed ridge.'
+        },
+        {
+          id: 3,
+          label: 'Scene 03 · Forensic Sonar Scan',
+          start: 14.0,
+          end: 21.0,
+          narration:
+            'Side-scan sonar revealed a razor-clean trench carved straight through armored steel.'
+        },
+        {
+          id: 4,
+          label: 'Scene 04 · The Global Chokepoint',
+          start: 21.0,
+          end: 28.0,
+          narration:
+            'Ninety-nine percent of intercontinental data depends on fragile threads in the dark.'
+        }
+      ];
+
+      // DOM References
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+      const reelFrame = document.getElementById('reel-frame');
+      const progressFill = document.getElementById('top-progress-fill');
+      const voiceCuePill = document.getElementById('voice-cue-pill');
+      const voiceCueText = document.getElementById('voice-cue-text');
+
+      // Master playback state
+      let masterTime = 0.0;
+      let isPlaying = true;
+      let lastRafTimestamp = null;
+      let currentSceneIndex = -1;
+      let lastSpokenSceneIndex = -1;
+
+      // Global utterance retention array preventing Chromium GC muting
+      window.__activeUtterances = window.__activeUtterances || [];
+
+      // =========================================================================
+      // 1. FEMALE VOICE NARRATOR (Strict English Female SpeechSynthesis Only)
+      // =========================================================================
+
+      const FemaleVoiceNarrator = (function () {
+        const PREFERRED_FEMALE = [
+          'samantha', 'victoria', 'karen', 'moira', 'tessa', 'aria', 'jenny',
+          'zira', 'sonia', 'libby', 'google us english', 'google uk english female',
+          'female', 'ava', 'allison', 'susan', 'serena', 'fiona', 'kate', 'hazel',
+          'natasha', 'claire', 'emma', 'olivia', 'charlotte'
+        ];
+
+        const REJECTED_MALE = [
+          'daniel', 'alex', 'david', 'mark', 'fred', 'thomas', 'oliver',
+          'arthur', 'george', 'guy', 'ryan', 'aaron', 'male', 'jorge',
+          'diego', 'lee', 'tom', 'ralph', 'rishi', 'arvind'
+        ];
+
+        let selectedVoice = null;
+        let speechUnlocked = false;
+        let blockedNeedsGesture = false;
+        let isSpeaking = false;
+        let activeSceneIdx = -1;
+        let boundaryWordIdx = -1;
+        let boundaryUpdatedAt = 0;
+
+        function isMaleVoice(lowerName) {
+          for (let i = 0; i < REJECTED_MALE.length; i++) {
+            const token = REJECTED_MALE[i];
+            if (token === 'male') {
+              if (/\bmale\b/.test(lowerName) && !lowerName.includes('female')) {
+                return true;
+              }
+            } else if (lowerName.includes(token)) {
+              return true;
+            }
+          }
+          return false;
+        }
+
+        function scoreVoice(voice) {
+          if (!voice) return -1;
+          const lang = (voice.lang || '').toLowerCase();
+          const name = (voice.name || '').toLowerCase();
+
+          if (!lang.startsWith('en')) return -1;
+          if (isMaleVoice(name)) return -1;
+
+          let score = 0;
+          if (lang === 'en-us') score += 15;
+          else if (lang === 'en-gb') score += 12;
+          else score += 6;
+
+          for (let i = 0; i < PREFERRED_FEMALE.length; i++) {
+            if (name.includes(PREFERRED_FEMALE[i])) {
+              score += 42;
+            }
+          }
+
+          if (
+            name.includes('natural') ||
+            name.includes('neural') ||
+            name.includes('enhanced') ||
+            name.includes('premium')
+          ) {
+            score += 12;
+          }
+
+          return score;
+        }
+
+        function selectFemaleVoice() {
+          if (!('speechSynthesis' in window)) return null;
+          const voices = window.speechSynthesis.getVoices() || [];
+          if (voices.length === 0) return null;
+
+          let best = null;
+          let bestScore = -1;
+
+          for (let i = 0; i < voices.length; i++) {
+            const s = scoreVoice(voices[i]);
+            if (s > bestScore) {
+              bestScore = s;
+              best = voices[i];
+            }
+          }
+
+          if (!best) {
+            for (let i = 0; i < voices.length; i++) {
+              const v = voices[i];
+              const lang = (v.lang || '').toLowerCase();
+              const name = (v.name || '').toLowerCase();
+              if (lang.startsWith('en') && !isMaleVoice(name)) {
+                best = v;
+                break;
+              }
+            }
+          }
+
+          selectedVoice = best;
+          return selectedVoice;
+        }
+
+        function updateCuePill() {
+          if (blockedNeedsGesture && !speechUnlocked) {
+            voiceCueText.textContent = 'Tap anywhere to enable female voice';
+            voiceCuePill.classList.add('visible');
+          } else if (!isPlaying) {
+            voiceCueText.textContent = 'Paused · Tap anywhere to resume';
+            voiceCuePill.classList.add('visible');
+          } else {
+            voiceCuePill.classList.remove('visible');
+          }
+        }
+
+        function speakScene(sceneIdx, fromUserGesture) {
+          if (!('speechSynthesis' in window)) return;
+          const scene = SCENES[sceneIdx];
+          if (!scene || !scene.narration) return;
+
+          if (fromUserGesture) {
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+          }
+
+          selectFemaleVoice();
+
+          // Never call speechSynthesis.cancel() unless speaking || pending
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (e) {}
+
+          const utter = new SpeechSynthesisUtterance(scene.narration);
+          utter.lang = 'en-US';
+          if (selectedVoice) {
+            utter.voice = selectedVoice;
+          }
+          utter.rate = 1.0;
+          utter.pitch = 1.05;
+          utter.volume = 1.0;
+
+          activeSceneIdx = sceneIdx;
+          boundaryWordIdx = -1;
+          boundaryUpdatedAt = performance.now();
+
+          utter.onstart = function () {
+            isSpeaking = true;
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+            updateCuePill();
+          };
+
+          utter.onboundary = function (event) {
+            if (!event) return;
+            if (event.name === 'word' || typeof event.charIndex === 'number') {
+              const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+              const slice = scene.narration.slice(0, charIdx + 1);
+              const tokens = slice.trim().split(/\s+/).filter(Boolean);
+              boundaryWordIdx = Math.max(0, tokens.length - 1);
+              activeSceneIdx = sceneIdx;
+              boundaryUpdatedAt = performance.now();
+            }
+          };
+
+          utter.onend = function () {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+          };
+
+          utter.onerror = function (err) {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+            if (err && (err.error === 'not-allowed' || err.error === 'audio-busy')) {
+              if (!speechUnlocked) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }
+          };
+
+          window.__activeUtterances.push(utter);
+
+          try {
+            window.speechSynthesis.speak(utter);
+            setTimeout(function () {
+              if (!speechUnlocked && !window.speechSynthesis.speaking && !isSpeaking) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }, 380);
+          } catch (e) {
+            blockedNeedsGesture = true;
+            updateCuePill();
+          }
+        }
+
+        function getSyncedWordIndex(scene, sceneIdx, localT, totalWords) {
+          if (totalWords <= 0) return 0;
+          const sceneDur = Math.max(0.1, scene.end - scene.start);
+          const norm = Math.max(0, Math.min(0.999, localT / (sceneDur * 0.84)));
+          const clockWord = Math.min(totalWords - 1, Math.floor(norm * totalWords));
+
+          if (
+            activeSceneIdx === sceneIdx &&
+            boundaryWordIdx >= 0 &&
+            performance.now() - boundaryUpdatedAt < 2300
+          ) {
+            const clamped = Math.min(totalWords - 1, boundaryWordIdx);
+            return Math.max(
+              clamped,
+              Math.min(totalWords - 1, Math.round((clamped + clockWord) * 0.5))
+            );
+          }
+          return clockWord;
+        }
+
+        // 10-second pause()/resume() keep-alive interval while speaking && !paused
+        setInterval(function () {
+          if (!('speechSynthesis' in window)) return;
+          if (
+            isPlaying &&
+            !window.speechSynthesis.paused &&
+            (window.speechSynthesis.speaking || isSpeaking)
+          ) {
+            try {
+              window.speechSynthesis.pause();
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+        }, 10000);
+
+        if ('speechSynthesis' in window) {
+          selectFemaleVoice();
+          window.speechSynthesis.addEventListener('voiceschanged', function () {
+            selectFemaleVoice();
+            if (isPlaying && currentSceneIndex >= 0 && lastSpokenSceneIndex !== currentSceneIndex) {
+              lastSpokenSceneIndex = currentSceneIndex;
+              speakScene(currentSceneIndex, false);
+            }
+          });
+        }
+
+        return {
+          speakScene: speakScene,
+          getSyncedWordIndex: getSyncedWordIndex,
+          updateCuePill: updateCuePill,
+          isUnlocked: function () {
+            return speechUnlocked;
+          }
+        };
+      })();
+
+      // =========================================================================
+      // 2. SYNCHRONOUS USER GESTURE UNLOCK & PLAY/PAUSE INTERACTION
+      // =========================================================================
+
+      let lastGestureTimestamp = 0;
+
+      function handleUserGesture(event) {
+        const now = performance.now();
+        if (now - lastGestureTimestamp < 220) return;
+        lastGestureTimestamp = now;
+
+        const wasUnlocked = FemaleVoiceNarrator.isUnlocked();
+
+        if (!isPlaying) {
+          isPlaying = true;
+          lastRafTimestamp = performance.now();
+          if ('speechSynthesis' in window && window.speechSynthesis.paused) {
+            try {
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else if (!wasUnlocked || lastSpokenSceneIndex !== currentSceneIndex) {
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else {
+          isPlaying = false;
+          if ('speechSynthesis' in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+            try {
+              window.speechSynthesis.pause();
+            } catch (e) {}
+          }
+        }
+
+        FemaleVoiceNarrator.updateCuePill();
+      }
+
+      window.addEventListener('pointerdown', handleUserGesture);
+      window.addEventListener('touchstart', handleUserGesture, { passive: true });
+      window.addEventListener('click', handleUserGesture);
+      window.addEventListener('keydown', function (e) {
+        if (e.code === 'Space' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleUserGesture(e);
+        }
+      });
+
+      // =========================================================================
+      // 3. HIGH-DPI RESPONSIVE CANVAS & DOCUMENTARY FILM GRAIN ENGINE
+      // =========================================================================
+
+      function resizeCanvas() {
+        const rect = reelFrame.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const targetW = Math.max(1, Math.round(rect.width * dpr));
+        const targetH = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Pre-rendered cinema film grain tile shifted dynamically each frame
+      const grainCanvas = document.createElement('canvas');
+      grainCanvas.width = 240;
+      grainCanvas.height = 240;
+      const grainCtx = grainCanvas.getContext('2d');
+      (function buildFilmGrain() {
+        const imgData = grainCtx.createImageData(240, 240);
+        const data = imgData.data;
+        let seed = 90210;
+        for (let i = 0; i < data.length; i += 4) {
+          seed = (seed * 16807) % 2147483647;
+          const v = (seed & 0xff);
+          data[i] = v;
+          data[i + 1] = v;
+          data[i + 2] = v;
+          data[i + 3] = 18;
+        }
+        grainCtx.putImageData(imgData, 0, 0);
+      })();
+      const filmGrainPattern = ctx.createPattern(grainCanvas, 'repeat');
+
+      function easeOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      function drawForensicCallout(ctx, anchorX, anchorY, boxX, boxY, title, subtitle, accentColor) {
+        ctx.save();
+        // Crimson / Cyan evidence leader thread
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(anchorX, anchorY);
+        const elbowX = anchorX + (boxX > anchorX ? 46 : -46);
+        ctx.lineTo(elbowX, boxY + 26);
+        ctx.lineTo(boxX + (boxX > anchorX ? 0 : 250), boxY + 26);
+        ctx.stroke();
+
+        // Pulsing target ring at anchor
+        ctx.fillStyle = accentColor;
+        ctx.beginPath();
+        ctx.arc(anchorX, anchorY, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(anchorX, anchorY, 15, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Dark translucent evidence card
+        const cardW = 268;
+        const cardH = 66;
+        ctx.fillStyle = 'rgba(7, 11, 18, 0.88)';
+        roundRectPath(ctx, boxX, boxY, cardW, cardH, 8);
+        ctx.fill();
+
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Left accent bar
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(boxX + 10, boxY + 12, 4, cardH - 24);
+
+        ctx.font = '700 17px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = accentColor;
+        ctx.fillText(title, boxX + 24, boxY + 12);
+
+        ctx.font = '600 16px "JetBrains Mono", monospace';
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fillText(subtitle, boxX + 24, boxY + 36);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 4. SCENE 01 (00:00–00:07): THE BLACKOUT DEPTH (ABYSSAL FIBER TRUNK)
+      // =========================================================================
+
+      function renderScene01(ctx, localT, sceneDur) {
+        const enter = easeOutCubic(Math.min(1, localT / 1.1));
+        // Fault triggers around 2.6s into Scene 01
+        const faultProgress = easeInOutCubic(Math.max(0, Math.min(1, (localT - 2.3) / 1.3)));
+        const pulse = 0.5 + 0.5 * Math.sin(localT * 7.5);
+
+        ctx.save();
+
+        // Deep abyssal teal-to-obsidian radial atmosphere inside stage
+        const bgGrad = ctx.createRadialGradient(540, 740, 40, 540, 1080, 680);
+        bgGrad.addColorStop(0, '#0f3d5e');
+        bgGrad.addColorStop(0.55, '#071d2e');
+        bgGrad.addColorStop(1, '#05080d');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(115, 495, 850, 1155);
+
+        // Volumetric underwater light shafts descending from ocean surface
+        for (let r = 0; r < 5; r++) {
+          const rayAngle = -0.22 + r * 0.11 + Math.sin(localT * 0.6 + r) * 0.025;
+          const topX = 300 + r * 125;
+          const spread = 95 + r * 18;
+          const rayGrad = ctx.createLinearGradient(topX, 495, topX + Math.sin(rayAngle) * 750, 1450);
+          rayGrad.addColorStop(0, 'rgba(0, 229, 255, 0.14)');
+          rayGrad.addColorStop(0.6, 'rgba(14, 116, 144, 0.05)');
+          rayGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+
+          ctx.fillStyle = rayGrad;
+          ctx.beginPath();
+          ctx.moveTo(topX - 35, 495);
+          ctx.lineTo(topX + 35, 495);
+          ctx.lineTo(topX + spread + 160, 1520);
+          ctx.lineTo(topX - spread + 110, 1520);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Abyssal seabed trench contour (y: 1290..1650px)
+        ctx.beginPath();
+        ctx.moveTo(115, 1650);
+        ctx.lineTo(115, 1345);
+        ctx.bezierCurveTo(320, 1310, 460, 1410, 595, 1385);
+        ctx.bezierCurveTo(730, 1360, 860, 1295, 965, 1320);
+        ctx.lineTo(965, 1650);
+        ctx.closePath();
+        const bedGrad = ctx.createLinearGradient(0, 1300, 0, 1650);
+        bedGrad.addColorStop(0, '#0c2436');
+        bedGrad.addColorStop(1, '#04070b');
+        ctx.fillStyle = bedGrad;
+        ctx.fill();
+
+        // Topographic depth grid lines across seabed
+        ctx.strokeStyle = 'rgba(0, 229, 255, 0.12)';
+        ctx.lineWidth = 1.5;
+        for (let g = 0; g < 6; g++) {
+          const gy = 1365 + g * 46;
+          ctx.beginPath();
+          ctx.moveTo(115, gy);
+          ctx.quadraticCurveTo(540, gy + 38, 965, gy - 12);
+          ctx.stroke();
+        }
+
+        // 3D Armored Submarine Fiber-Optic Cable sweeping across the abyssal trench
+        const cableStart = { x: 115, y: 890 };
+        const cableBreak = { x: 555, y: 1125 };
+        const cableEnd = { x: 965, y: 1275 };
+
+        // Outer armored steel jacket (dark metallic cylinder with specular highlight)
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#182433';
+        ctx.lineWidth = 44;
+        ctx.beginPath();
+        ctx.moveTo(cableStart.x, cableStart.y);
+        ctx.quadraticCurveTo(340, 1025, cableBreak.x, cableBreak.y);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#2d435c';
+        ctx.lineWidth = 12;
+        ctx.beginPath();
+        ctx.moveTo(cableStart.x, cableStart.y - 10);
+        ctx.quadraticCurveTo(340, 1015, cableBreak.x, cableBreak.y - 10);
+        ctx.stroke();
+
+        // Downstream segment (goes dark after faultProgress)
+        ctx.strokeStyle = '#121b26';
+        ctx.lineWidth = 42;
+        ctx.beginPath();
+        ctx.moveTo(cableBreak.x + 12, cableBreak.y + 6);
+        ctx.quadraticCurveTo(760, 1215, cableEnd.x, cableEnd.y);
+        ctx.stroke();
+
+        // Luminous optical data core inside cable
+        const upstreamColor = faultProgress > 0.4 ? PALETTE.crimson : PALETTE.cyan;
+        ctx.save();
+        ctx.shadowColor = upstreamColor;
+        ctx.shadowBlur = 24;
+        ctx.strokeStyle = upstreamColor;
+        ctx.lineWidth = 9;
+        ctx.beginPath();
+        ctx.moveTo(cableStart.x, cableStart.y);
+        ctx.quadraticCurveTo(340, 1025, cableBreak.x, cableBreak.y);
+        ctx.stroke();
+
+        // Downstream optical core fades out into complete blackout
+        const downstreamAlpha = Math.max(0.06, 1 - faultProgress);
+        ctx.globalAlpha = downstreamAlpha;
+        ctx.shadowColor = PALETTE.cyan;
+        ctx.strokeStyle = PALETTE.cyan;
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(cableBreak.x + 12, cableBreak.y + 6);
+        ctx.quadraticCurveTo(760, 1215, cableEnd.x, cableEnd.y);
+        ctx.stroke();
+        ctx.restore();
+
+        // Animated light packets traveling along the fiber trunk
+        for (let p = 0; p < 6; p++) {
+          const tPacket = ((localT * 0.75 + p * 0.16) % 1);
+          if (faultProgress > 0.5 && tPacket > 0.52) continue;
+          const px = 115 + tPacket * 850;
+          const py = 890 + tPacket * 385 + Math.sin(tPacket * Math.PI) * 35;
+          ctx.fillStyle = tPacket < 0.52 ? upstreamColor : PALETTE.cyan;
+          ctx.beginPath();
+          ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Dramatic Crimson Fault Shockwave at cableBreak (555, 1125)
+        if (faultProgress > 0.05) {
+          const ringR = 26 + ((localT * 95) % 165) * faultProgress;
+          const ringAlpha = Math.max(0, (1 - ringR / 195) * faultProgress);
+          ctx.strokeStyle = `rgba(229, 9, 20, ${ringAlpha.toFixed(3)})`;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(cableBreak.x, cableBreak.y, ringR, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Glowing rupture core
+          const coreGrad = ctx.createRadialGradient(
+            cableBreak.x, cableBreak.y, 2,
+            cableBreak.x, cableBreak.y, 48 * faultProgress
+          );
+          coreGrad.addColorStop(0, '#ffffff');
+          coreGrad.addColorStop(0.35, PALETTE.crimson);
+          coreGrad.addColorStop(1, 'rgba(229, 9, 20, 0)');
+          ctx.fillStyle = coreGrad;
+          ctx.beginPath();
+          ctx.arc(cableBreak.x, cableBreak.y, 48 * faultProgress, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Suspended bioluminescent marine snow particles drifting upward
+        for (let m = 0; m < 28; m++) {
+          const mx = 140 + ((m * 197) % 800);
+          const my = 540 + (((m * 313) - localT * (18 + (m % 5) * 6)) % 950 + 950) % 950;
+          ctx.fillStyle = m % 4 === 0 ? 'rgba(0, 229, 255, 0.35)' : 'rgba(248, 250, 252, 0.22)';
+          ctx.beginPath();
+          ctx.arc(mx, my, 1.8 + (m % 3), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Forensic Telemetry Callout Overlay
+        if (enter > 0.3) {
+          drawForensicCallout(
+            ctx,
+            cableBreak.x,
+            cableBreak.y,
+            585,
+            875,
+            faultProgress > 0.45 ? 'TRUNK FAULT · 02:14 UTC' : 'ATLANTIC TRUNK · ACTIVE',
+            'DEPTH 3,140M // -42.8 dB',
+            faultProgress > 0.45 ? PALETTE.crimson : PALETTE.cyan
+          );
+        }
+
+        // Bottom HUD depth scale bar (y: 1575px)
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.65)';
+        ctx.fillText('47°19\'N 29°44\'W  ·  MID-ATLANTIC RIDGE SECTOR 04', 540, 1585);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 5. SCENE 02 (00:07–00:14): GHOST AIS TRANSPONDER & DRAGGING ANCHOR
+      // =========================================================================
+
+      function renderScene02(ctx, localT, sceneDur) {
+        const enter = easeOutCubic(Math.min(1, localT / 0.9));
+        const vesselProgress = easeInOutCubic(Math.min(1, localT / 6.2));
+        const aisDisabled = localT > 2.4;
+
+        ctx.save();
+
+        // Dark bathymetric tactical radar backdrop
+        ctx.fillStyle = '#050c14';
+        ctx.fillRect(115, 495, 850, 1155);
+
+        // Bathymetric contour rings centered around seabed ridge (540, 1085)
+        const radarCX = 540;
+        const radarCY = 1095;
+
+        for (let c = 1; c <= 6; c++) {
+          const r = c * 74;
+          ctx.strokeStyle = c % 2 === 0
+            ? 'rgba(0, 229, 255, 0.16)'
+            : 'rgba(14, 116, 144, 0.24)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(radarCX, radarCY, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Crosshair latitude/longitude axes
+        ctx.strokeStyle = 'rgba(0, 229, 255, 0.14)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(135, radarCY);
+        ctx.lineTo(945, radarCY);
+        ctx.moveTo(radarCX, 545);
+        ctx.lineTo(radarCX, 1560);
+        ctx.stroke();
+
+        // Sweeping emerald-cyan radar sector beam
+        const sweepAngle = -Math.PI * 0.65 + localT * 1.35;
+        ctx.save();
+        ctx.translate(radarCX, radarCY);
+        ctx.rotate(sweepAngle);
+        const sweepGrad = ctx.createRadialGradient(0, 0, 10, 0, 0, 440);
+        sweepGrad.addColorStop(0, 'rgba(0, 229, 255, 0.28)');
+        sweepGrad.addColorStop(1, 'rgba(0, 229, 255, 0)');
+        ctx.fillStyle = sweepGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.arc(0, 0, 440, -0.45, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(0, 229, 255, 0.7)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(440, 0);
+        ctx.stroke();
+        ctx.restore();
+
+        // Glowing Submarine Cable Line running SW to NE across seabed ridge
+        ctx.save();
+        ctx.strokeStyle = PALETTE.cyan;
+        ctx.lineWidth = 5;
+        ctx.setLineDash([16, 10]);
+        ctx.beginPath();
+        ctx.moveTo(165, 1340);
+        ctx.lineTo(915, 860);
+        ctx.stroke();
+        ctx.restore();
+
+        // Unflagged Vessel Course Vector & Silhouette moving across ridge
+        const shipX = 275 + vesselProgress * 465;
+        const shipY = 825 + vesselProgress * 375;
+        const shipHeading = Math.atan2(375, 465);
+
+        // Historical dotted wake trail
+        ctx.save();
+        ctx.strokeStyle = aisDisabled ? 'rgba(229, 9, 20, 0.65)' : 'rgba(255, 179, 0, 0.65)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.moveTo(275, 825);
+        ctx.lineTo(shipX, shipY);
+        ctx.stroke();
+        ctx.restore();
+
+        // Dragging Anchor Chain Vector trailing beneath vessel hull toward cable intersection
+        const anchorLagX = shipX - Math.cos(shipHeading) * 95;
+        const anchorLagY = shipY - Math.sin(shipHeading) * 95 + 52;
+        ctx.strokeStyle = PALETTE.amber;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(shipX, shipY);
+        ctx.lineTo(anchorLagX, anchorLagY);
+        ctx.stroke();
+
+        // Anchor fluke icon
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.beginPath();
+        ctx.arc(anchorLagX, anchorLagY, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dramatic Volumetric Spotlight cone illuminating the unflagged vessel
+        const spotGrad = ctx.createRadialGradient(shipX, shipY, 12, shipX, shipY, 210);
+        spotGrad.addColorStop(0, aisDisabled ? 'rgba(229, 9, 20, 0.30)' : 'rgba(0, 229, 255, 0.28)');
+        spotGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = spotGrad;
+        ctx.beginPath();
+        ctx.arc(shipX, shipY, 210, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 3D Tactical Cargo Vessel Hull Silhouette (top-down + isometric superstructure)
+        ctx.save();
+        ctx.translate(shipX, shipY);
+        ctx.rotate(shipHeading);
+
+        // Outer hull
+        ctx.beginPath();
+        ctx.moveTo(64, 0);
+        ctx.lineTo(26, -22);
+        ctx.lineTo(-58, -22);
+        ctx.lineTo(-64, 0);
+        ctx.lineTo(-58, 22);
+        ctx.lineTo(26, 22);
+        ctx.closePath();
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = aisDisabled ? PALETTE.crimson : PALETTE.cyan;
+        ctx.stroke();
+
+        // Deck cargo holds & bridge
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(-34, -12, 52, 24);
+        ctx.fillStyle = aisDisabled ? PALETTE.crimson : PALETTE.amber;
+        ctx.fillRect(-48, -14, 12, 28);
+        ctx.restore();
+
+        // Pulsing AIS Beacon Ring around vessel
+        const beaconR = 26 + ((localT * 60) % 72);
+        const beaconAlpha = Math.max(0, 1 - beaconR / 98);
+        ctx.strokeStyle = aisDisabled
+          ? `rgba(229, 9, 20, ${beaconAlpha.toFixed(3)})`
+          : `rgba(0, 229, 255, ${beaconAlpha.toFixed(3)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(shipX, shipY, beaconR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Forensic Callout Card tracking vessel AIS blackout
+        drawForensicCallout(
+          ctx,
+          shipX,
+          shipY,
+          165,
+          645,
+          aisDisabled ? 'AIS DARK · MMSI UNKNOWN' : 'AIS SIGNAL · INTERCEPTED',
+          aisDisabled ? 'BEACON DISABLED // 01:48 UTC' : 'SPEED 2.1 KTS // DRAGGING',
+          aisDisabled ? PALETTE.crimson : PALETTE.amber
+        );
+
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.65)';
+        ctx.fillText('SATELLITE SAR OVERLAY  ·  UNFLAGGED HULL INTERCEPT', 540, 1585);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. SCENE 03 (00:14–00:21): FORENSIC SONAR SCAN & SEVERED CABLE JOINT
+      // =========================================================================
+
+      function renderScene03(ctx, localT, sceneDur) {
+        const enter = easeOutCubic(Math.min(1, localT / 0.9));
+        const scanSweepX = 160 + ((localT * 185) % 760);
+
+        ctx.save();
+
+        // High-contrast dark amber/obsidian side-scan sonar backdrop
+        const bgGrad = ctx.createLinearGradient(0, 495, 0, 1650);
+        bgGrad.addColorStop(0, '#0a0d12');
+        bgGrad.addColorStop(0.5, '#171208');
+        bgGrad.addColorStop(1, '#07090d');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(115, 495, 850, 1155);
+
+        // 1. Multi-Beam Side-Scan Sonar 3D Terrain Elevation Mesh (y: 1120..1535px)
+        const rows = 14;
+        const cols = 28;
+        const meshLeft = 145;
+        const meshRight = 935;
+        const meshBaseY = 1495;
+
+        for (let r = rows - 1; r >= 0; r--) {
+          const depthRatio = r / rows;
+          const rowY = meshBaseY - r * 24;
+          ctx.beginPath();
+
+          for (let c = 0; c <= cols; c++) {
+            const u = c / cols;
+            const px = meshLeft + u * (meshRight - meshLeft);
+            // Carved anchor trench right through center (u ~ 0.5)
+            const distFromTrench = Math.abs(u - 0.52);
+            const trenchCarve = distFromTrench < 0.08
+              ? -38 * (1 - distFromTrench / 0.08)
+              : 0;
+            const ridgeWave =
+              Math.sin(u * 9 + r * 0.55) * 18 +
+              Math.cos(u * 17 - r * 0.4) * 9 +
+              trenchCarve;
+            const py = rowY - ridgeWave * enter;
+
+            if (c === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+
+          ctx.strokeStyle = r % 3 === 0
+            ? 'rgba(255, 179, 0, 0.72)'
+            : 'rgba(0, 229, 255, 0.34)';
+          ctx.lineWidth = r % 3 === 0 ? 2.4 : 1.5;
+          ctx.stroke();
+        }
+
+        // 2. Dramatic Volumetric Spotlight illuminating the Severed 3D Cable Cross-Section (cy: 890px)
+        const cutX = 550;
+        const cutY = 895;
+
+        const spotCone = ctx.createRadialGradient(cutX, cutY - 60, 20, cutX, cutY, 340);
+        spotCone.addColorStop(0, 'rgba(255, 179, 0, 0.24)');
+        spotCone.addColorStop(0.55, 'rgba(229, 9, 20, 0.12)');
+        spotCone.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = spotCone;
+        ctx.beginPath();
+        ctx.arc(cutX, cutY, 340, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Left & Right Severed Armored Cable Ends with 42-degree shear angle
+        // Left cable trunk
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(155, cutY - 46);
+        ctx.lineTo(cutX - 48, cutY - 46);
+        ctx.lineTo(cutX - 18, cutY + 46);
+        ctx.lineTo(155, cutY + 46);
+        ctx.closePath();
+        const steelGrad = ctx.createLinearGradient(0, cutY - 46, 0, cutY + 46);
+        steelGrad.addColorStop(0, '#475569');
+        steelGrad.addColorStop(0.35, '#1e293b');
+        steelGrad.addColorStop(1, '#090d16');
+        ctx.fillStyle = steelGrad;
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#94a3b8';
+        ctx.stroke();
+
+        // Exposed copper power conductor & glowing severed glass fiber strands (left)
+        for (let f = -3; f <= 3; f++) {
+          const fy = cutY + f * 10;
+          const len = 34 + Math.abs(f) * 6 + Math.sin(localT * 4 + f) * 4;
+          ctx.strokeStyle = f % 2 === 0 ? PALETTE.amber : PALETTE.cyan;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(cutX - 32, fy);
+          ctx.quadraticCurveTo(cutX - 10, fy + f * 3, cutX - 32 + len, fy + f * 5);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Right severed cable trunk
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(cutX + 32, cutY - 46);
+        ctx.lineTo(925, cutY - 46);
+        ctx.lineTo(925, cutY + 46);
+        ctx.lineTo(cutX + 62, cutY + 46);
+        ctx.closePath();
+        ctx.fillStyle = steelGrad;
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#94a3b8';
+        ctx.stroke();
+
+        // Exposed frayed strands (right)
+        for (let f = -3; f <= 3; f++) {
+          const fy = cutY + f * 10;
+          const len = 28 + ((f + 4) % 3) * 8;
+          ctx.strokeStyle = f === 0 ? PALETTE.crimson : PALETTE.amber;
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.moveTo(cutX + 46, fy);
+          ctx.lineTo(cutX + 46 - len, fy - f * 4);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Crimson forensic shear-angle protractor arc around the severed gap
+        ctx.save();
+        ctx.strokeStyle = PALETTE.crimson;
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(cutX + 8, cutY, 82, -0.7, 0.9);
+        ctx.stroke();
+        ctx.restore();
+
+        // Vertical High-Frequency Sonar Scan Laser Line sweeping left-to-right
+        ctx.save();
+        const laserGrad = ctx.createLinearGradient(scanSweepX - 45, 0, scanSweepX + 10, 0);
+        laserGrad.addColorStop(0, 'rgba(0, 229, 255, 0)');
+        laserGrad.addColorStop(1, 'rgba(0, 229, 255, 0.25)');
+        ctx.fillStyle = laserGrad;
+        ctx.fillRect(scanSweepX - 45, 515, 55, 1020);
+
+        ctx.strokeStyle = PALETTE.cyan;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(scanSweepX, 515);
+        ctx.lineTo(scanSweepX, 1535);
+        ctx.stroke();
+        ctx.restore();
+
+        // Investigative Forensic Evidence Callout
+        drawForensicCallout(
+          ctx,
+          cutX + 6,
+          cutY - 12,
+          590,
+          625,
+          'EXHIBIT B · SHEAR ANGLE 42°',
+          'MECHANICAL TENSION SEVER',
+          PALETTE.crimson
+        );
+
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = 'rgba(255, 179, 0, 0.8)';
+        ctx.fillText('MULTI-BEAM SONAR  ·  450 kHz BATHYMETRIC SCAN', 540, 1585);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. SCENE 04 (00:21–00:28): THE GLOBAL CHOKEPOINT (3D ROTATING GLOBE)
+      // =========================================================================
+
+      function renderScene04(ctx, localT, sceneDur) {
+        const enter = easeOutCubic(Math.min(1, localT / 1.0));
+        const globeCX = 540;
+        const globeCY = 1045;
+        const globeR = 325 * enter;
+        const rot = localT * 0.42;
+
+        ctx.save();
+
+        // Deep cosmic chiaroscuro backdrop with volumetric spotlight halo
+        const haloGrad = ctx.createRadialGradient(globeCX, globeCY, globeR * 0.4, globeCX, globeCY, 540);
+        haloGrad.addColorStop(0, 'rgba(0, 229, 255, 0.18)');
+        haloGrad.addColorStop(0.55, 'rgba(229, 9, 20, 0.10)');
+        haloGrad.addColorStop(1, 'rgba(5, 7, 11, 1)');
+        ctx.fillStyle = haloGrad;
+        ctx.fillRect(115, 495, 850, 1155);
+
+        // Dark 3D Sphere Base with Terminator Rim Lighting
+        const sphereGrad = ctx.createRadialGradient(
+          globeCX - globeR * 0.32,
+          globeCY - globeR * 0.32,
+          globeR * 0.1,
+          globeCX,
+          globeCY,
+          globeR
+        );
+        sphereGrad.addColorStop(0, '#123854');
+        sphereGrad.addColorStop(0.65, '#071826');
+        sphereGrad.addColorStop(1, '#03060a');
+
+        ctx.beginPath();
+        ctx.arc(globeCX, globeCY, globeR, 0, Math.PI * 2);
+        ctx.fillStyle = sphereGrad;
+        ctx.fill();
+
+        // Clip latitude/longitude wireframe & illuminated continental silhouettes inside globe
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(globeCX, globeCY, globeR, 0, Math.PI * 2);
+        ctx.clip();
+
+        // Longitude meridians rotating smoothly
+        ctx.strokeStyle = 'rgba(0, 229, 255, 0.18)';
+        ctx.lineWidth = 1.6;
+        for (let m = 0; m < 12; m++) {
+          const theta = rot + (m * Math.PI) / 6;
+          const rx = Math.cos(theta) * globeR;
+          ctx.beginPath();
+          ctx.ellipse(globeCX, globeCY, Math.abs(rx), globeR, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Latitude parallels
+        for (let lat = -2; lat <= 2; lat++) {
+          const ly = globeCY + (lat / 3) * globeR;
+          const lr = Math.sqrt(Math.max(0, globeR * globeR - Math.pow((lat / 3) * globeR, 2)));
+          ctx.beginPath();
+          ctx.ellipse(globeCX, ly, lr, lr * 0.22, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Stylized illuminated landmass clusters (North America, Europe, Africa, South America)
+        const continents = [
+          { lon: -0.75, lat: -0.28, rx: 88, ry: 62 }, // North America
+          { lon: -0.45, lat: 0.35, rx: 58, ry: 78 },  // South America
+          { lon: 0.38, lat: -0.30, rx: 72, ry: 48 },  // Europe
+          { lon: 0.45, lat: 0.25, rx: 76, ry: 84 }    // Africa
+        ];
+
+        for (let c = 0; c < continents.length; c++) {
+          const cont = continents[c];
+          const lonAng = cont.lon + rot;
+          const vis = Math.cos(lonAng);
+          if (vis > -0.15) {
+            const cx = globeCX + Math.sin(lonAng) * globeR * 0.72;
+            const cy = globeCY + cont.lat * globeR * 0.82;
+            ctx.fillStyle = 'rgba(14, 116, 144, 0.36)';
+            ctx.strokeStyle = 'rgba(0, 229, 255, 0.35)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, cont.rx * Math.max(0.2, vis), cont.ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+
+        // Outer glowing cyan/crimson atmosphere rim
+        ctx.strokeStyle = 'rgba(0, 229, 255, 0.48)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(globeCX, globeCY, globeR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Multi-Hue Luminous Transoceanic Fiber-Optic Arcs arching across the globe
+        const cableArcs = [
+          {
+            p0: { x: globeCX - 185, y: globeCY - 82 },
+            ctrl: { x: globeCX - 10, y: globeCY - 235 },
+            p1: { x: globeCX + 175, y: globeCY - 95 },
+            color: PALETTE.crimson,
+            severed: true
+          },
+          {
+            p0: { x: globeCX - 170, y: globeCY - 40 },
+            ctrl: { x: globeCX - 5, y: globeCY - 140 },
+            p1: { x: globeCX + 185, y: globeCY - 55 },
+            color: PALETTE.cyan,
+            severed: false
+          },
+          {
+            p0: { x: globeCX - 135, y: globeCY + 95 },
+            ctrl: { x: globeCX + 10, y: globeCY + 20 },
+            p1: { x: globeCX + 150, y: globeCY + 70 },
+            color: PALETTE.amber,
+            severed: false
+          },
+          {
+            p0: { x: globeCX - 165, y: globeCY - 65 },
+            ctrl: { x: globeCX - 140, y: globeCY + 65 },
+            p1: { x: globeCX - 115, y: globeCY + 145 },
+            color: PALETTE.violet,
+            severed: false
+          }
+        ];
+
+        for (let a = 0; a < cableArcs.length; a++) {
+          const arc = cableArcs[a];
+          ctx.save();
+          ctx.shadowColor = arc.color;
+          ctx.shadowBlur = 16;
+          ctx.strokeStyle = arc.color;
+          ctx.lineWidth = arc.severed ? 4.5 : 3.2;
+          if (arc.severed) {
+            ctx.setLineDash([12, 8]);
+          }
+          ctx.beginPath();
+          ctx.moveTo(arc.p0.x, arc.p0.y);
+          ctx.quadraticCurveTo(arc.ctrl.x, arc.ctrl.y, arc.p1.x, arc.p1.y);
+          ctx.stroke();
+          ctx.restore();
+
+          // Landing station nodes
+          [arc.p0, arc.p1].forEach(function (pt) {
+            ctx.fillStyle = arc.color;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+
+        // Pulsing Mid-Atlantic Chokepoint Alert Node on the severed crimson trunk
+        const chokeX = globeCX - 8;
+        const chokeY = globeCY - 162;
+        const chokePulseR = 14 + ((localT * 52) % 48);
+        const chokeAlpha = Math.max(0, 1 - chokePulseR / 62);
+
+        ctx.strokeStyle = `rgba(229, 9, 20, ${chokeAlpha.toFixed(3)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(chokeX, chokeY, chokePulseR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.beginPath();
+        ctx.arc(chokeX, chokeY, 8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Forensic Global Chokepoint Callout
+        drawForensicCallout(
+          ctx,
+          chokeX,
+          chokeY,
+          575,
+          605,
+          '99% GLOBAL DATA TRAFFIC',
+          '550+ SUBSEA CABLES AT RISK',
+          PALETTE.crimson
+        );
+
+        // Bottom Stat Strip inside stage (y: 1475..1595px)
+        ctx.font = '800 34px "Bebas Neue", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = PALETTE.paperWhite;
+        ctx.fillText('1.4 MILLION KILOMETERS OF VULNERABLE GLASS FIBER', 540, 1495);
+
+        ctx.font = '700 20px "JetBrains Mono", monospace';
+        ctx.fillStyle = PALETTE.cyan;
+        ctx.fillText('REROUTING CAPACITY: CRITICAL  ·  ATLANTIC CORRIDOR', 540, 1565);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. TOP TOPIC HEADER, SCENE INDICATOR & 2-LINE MAX KARAOKE CAPTIONS
+      // =========================================================================
+
+      function wrapWordsToMaxLines(ctx, wordItems, maxWidth, maxLines) {
+        const lines = [];
+        let current = [];
+
+        for (let i = 0; i < wordItems.length; i++) {
+          const item = wordItems[i];
+          const test = current.concat(item);
+          const str = test.map(function (w) { return w.text; }).join(' ');
+          if (ctx.measureText(str).width <= maxWidth || current.length === 0) {
+            current.push(item);
+          } else {
+            lines.push(current);
+            current = [item];
+            if (lines.length === maxLines) break;
+          }
+        }
+
+        if (lines.length < maxLines && current.length > 0) {
+          lines.push(current);
+        } else if (lines.length === maxLines && current.length > 0) {
+          const last = lines[maxLines - 1];
+          for (let j = 0; j < current.length; j++) {
+            last.push(current[j]);
+          }
+        }
+
+        return lines;
+      }
+
+      function renderDocumentaryHeaderAndKaraoke(ctx, scene, sceneIndex, localT) {
+        const leftX = 96;
+        const maxW = 984 - 96; // 888px
+
+        ctx.save();
+
+        // Netflix Documentary crimson vertical badge accent on left of Topic Header
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.shadowColor = PALETTE.crimsonGlow;
+        ctx.shadowBlur = 14;
+        ctx.fillRect(leftX, 55, 8, 38);
+        ctx.shadowBlur = 0;
+
+        // 1. Topic header at y: 52..98px, x: 96..984px
+        ctx.font = '700 42px "Bebas Neue", sans-serif';
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = PALETTE.paperWhite;
+        ctx.fillText('THE VANISHING SIGNAL', leftX + 22, 52, maxW - 22);
+
+        // 2. Simple next-line scene indicator at y: 106..146px, x: 96..984px
+        ctx.font = '700 23px "JetBrains Mono", monospace';
+        ctx.fillStyle = PALETTE.crimson;
+        ctx.fillText(scene.label.toUpperCase(), leftX, 112, maxW);
+
+        // Subtle atmospheric hairline divider inside vertical gap (y: 146..215px)
+        const divGrad = ctx.createLinearGradient(leftX, 175, leftX + maxW, 175);
+        divGrad.addColorStop(0, PALETTE.crimson);
+        divGrad.addColorStop(0.35, 'rgba(255, 255, 255, 0.22)');
+        divGrad.addColorStop(1, 'rgba(255, 255, 255, 0.04)');
+        ctx.strokeStyle = divGrad;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(leftX, 175);
+        ctx.lineTo(leftX + maxW, 175);
+        ctx.stroke();
+
+        // 3. Top-zone big-font kinetic karaoke captions at y: 215..415px, x: 96..984px (maxLines = 2)
+        const rawWords = scene.narration.split(/\s+/).filter(Boolean);
+        const wordItems = rawWords.map(function (txt, idx) {
+          return { text: txt, index: idx };
+        });
+
+        let fontSize = 45;
+        ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+        let lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+
+        const lastStr = lines[lines.length - 1].map(function (w) { return w.text; }).join(' ');
+        if (ctx.measureText(lastStr).width > maxW) {
+          fontSize = 40;
+          ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+          lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+        }
+
+        const activeWordIdx = FemaleVoiceNarrator.getSyncedWordIndex(
+          scene,
+          sceneIndex,
+          localT,
+          wordItems.length
+        );
+
+        const lineHeight = 66;
+        const totalBlockH = lines.length * lineHeight;
+        // Vertically centered inside y: 215..415px (midpoint y = 315px)
+        const startY = 315 - totalBlockH * 0.5 + lineHeight * 0.5;
+        const spaceW = ctx.measureText(' ').width;
+
+        for (let l = 0; l < lines.length; l++) {
+          const lineWords = lines[l];
+          const widths = lineWords.map(function (w) {
+            return ctx.measureText(w.text).width;
+          });
+          const lineTotalW =
+            widths.reduce(function (sum, w) { return sum + w; }, 0) +
+            Math.max(0, lineWords.length - 1) * spaceW;
+
+          let cursorX = leftX + (maxW - lineTotalW) * 0.5;
+          const lineCenterY = startY + l * lineHeight;
+
+          for (let w = 0; w < lineWords.length; w++) {
+            const item = lineWords[w];
+            const isActive = item.index === activeWordIdx;
+            const isSpoken = item.index < activeWordIdx;
+            const liftY = isActive ? -7 : 0;
+
+            ctx.save();
+            ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
+
+            if (isActive) {
+              // Glowing Netflix crimson spotlight pill behind active word
+              const padX = 14;
+              const pillH = fontSize + 18;
+              ctx.shadowColor = 'rgba(229, 9, 20, 0.78)';
+              ctx.shadowBlur = 22;
+              ctx.fillStyle = PALETTE.crimson;
+              roundRectPath(
+                ctx,
+                cursorX - padX,
+                lineCenterY - pillH * 0.5 + liftY,
+                widths[w] + padX * 2,
+                pillH,
+                12
+              );
+              ctx.fill();
+              ctx.shadowBlur = 0;
+
+              ctx.fillStyle = PALETTE.paperWhite;
+            } else if (isSpoken) {
+              ctx.fillStyle = PALETTE.paperWhite;
+            } else {
+              ctx.fillStyle = PALETTE.unspokenText;
+            }
+
+            ctx.fillText(item.text, cursorX, lineCenterY + liftY);
+            ctx.restore();
+
+            cursorX += widths[w] + spaceW;
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. INVESTIGATIVE STAGE FRAME & CHAPTER PROGRESS DOTS
+      // =========================================================================
+
+      function renderInvestigativeFrameAndIndicators(ctx, sceneIndex, masterT) {
+        ctx.save();
+
+        // Subtle documentary viewport border around downward-shifted stage (x: 115..965, y: 495..1650)
+        ctx.strokeStyle = PALETTE.borderDim;
+        ctx.lineWidth = 2;
+        roundRectPath(ctx, 115, 495, 850, 1155, 22);
+        ctx.stroke();
+
+        // Corner viewfinder brackets (Netflix investigative aesthetic)
+        const bLen = 28;
+        ctx.strokeStyle = PALETTE.crimson;
+        ctx.lineWidth = 3.5;
+
+        // Top-left
+        ctx.beginPath();
+        ctx.moveTo(115, 495 + bLen);
+        ctx.lineTo(115, 495);
+        ctx.lineTo(115 + bLen, 495);
+        ctx.stroke();
+
+        // Top-right
+        ctx.beginPath();
+        ctx.moveTo(965 - bLen, 495);
+        ctx.lineTo(965, 495);
+        ctx.lineTo(965, 495 + bLen);
+        ctx.stroke();
+
+        // Bottom-left
+        ctx.beginPath();
+        ctx.moveTo(115, 1650 - bLen);
+        ctx.lineTo(115, 1650);
+        ctx.lineTo(115 + bLen, 1650);
+        ctx.stroke();
+
+        // Bottom-right
+        ctx.beginPath();
+        ctx.moveTo(965 - bLen, 1650);
+        ctx.lineTo(965, 1650);
+        ctx.lineTo(965, 1650 - bLen);
+        ctx.stroke();
+
+        // Minimal 4-chapter pill indicators at bottom margin (y: 1745px)
+        const cx = 540;
+        const y = 1745;
+        const gap = 36;
+        const startX = cx - ((SCENES.length - 1) * gap) * 0.5;
+
+        for (let i = 0; i < SCENES.length; i++) {
+          const isCur = i === sceneIndex;
+          const dx = startX + i * gap;
+          ctx.fillStyle = isCur ? PALETTE.crimson : 'rgba(248, 250, 252, 0.24)';
+          if (isCur) {
+            ctx.shadowColor = PALETTE.crimson;
+            ctx.shadowBlur = 12;
+            roundRectPath(ctx, dx - 14, y - 4, 28, 8, 4);
+          } else {
+            ctx.shadowBlur = 0;
+            roundRectPath(ctx, dx - 5, y - 4, 10, 8, 4);
+          }
+          ctx.fill();
+        }
+        ctx.shadowBlur = 0;
+
+        // Animated 35mm cinema film grain overlay across full 1080x1920 frame
+        if (filmGrainPattern) {
+          ctx.save();
+          const gx = Math.floor((masterT * 430) % 240);
+          const gy = Math.floor((masterT * 290) % 240);
+          ctx.translate(gx, gy);
+          ctx.fillStyle = filmGrainPattern;
+          ctx.fillRect(-240, -240, VIRTUAL_W + 480, VIRTUAL_H + 480);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. MASTER ANIMATION LOOP & SCENE ORCHESTRATOR
+      // =========================================================================
+
+      function getSceneIndexAt(t) {
+        for (let i = 0; i < SCENES.length; i++) {
+          if (t >= SCENES[i].start && t < SCENES[i].end) {
+            return i;
+          }
+        }
+        return SCENES.length - 1;
+      }
+
+      function renderFrame(masterT) {
+        const scaleX = canvas.width / VIRTUAL_W;
+        const scaleY = canvas.height / VIRTUAL_H;
+
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const sceneIndex = getSceneIndexAt(masterT);
+        const scene = SCENES[sceneIndex];
+        const localT = Math.max(0, masterT - scene.start);
+        const sceneDur = scene.end - scene.start;
+
+        // Trigger FemaleVoiceNarrator automatically on scene entry
+        if (sceneIndex !== currentSceneIndex) {
+          currentSceneIndex = sceneIndex;
+          lastSpokenSceneIndex = sceneIndex;
+          FemaleVoiceNarrator.speakScene(sceneIndex, false);
+        }
+
+        // Smooth dramatic cross-dissolve alpha (0.45s)
+        const fadeIn = Math.min(1, localT / 0.45);
+        const fadeOut = Math.min(1, (sceneDur - localT) / 0.45);
+        const transitionAlpha = Math.max(0.0, Math.min(1.0, Math.min(fadeIn, fadeOut)));
+
+        // 1. Deep Obsidian Chiaroscuro Documentary Backdrop
+        const masterBg = ctx.createLinearGradient(0, 0, 0, VIRTUAL_H);
+        masterBg.addColorStop(0, '#07090e');
+        masterBg.addColorStop(0.32, '#0a0e17');
+        masterBg.addColorStop(1, '#040609');
+        ctx.fillStyle = masterBg;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+
+        // Subtle crimson atmospheric top spotlight glow behind header
+        const topGlow = ctx.createRadialGradient(260, 85, 10, 260, 85, 420);
+        topGlow.addColorStop(0, 'rgba(229, 9, 20, 0.14)');
+        topGlow.addColorStop(1, 'rgba(229, 9, 20, 0)');
+        ctx.fillStyle = topGlow;
+        ctx.fillRect(0, 0, VIRTUAL_W, 480);
+
+        // 2. Top Topic Header, Scene Indicator & 2-Line Max Kinetic Karaoke Captions
+        renderDocumentaryHeaderAndKaraoke(ctx, scene, sceneIndex, localT);
+
+        // 3. Downward-shifted investigative 3D & volumetric stage inside safe zone (x: 115..965, y: 495..1650)
+        ctx.save();
+        roundRectPath(ctx, 115, 495, 850, 1155, 22);
+        ctx.clip();
+        ctx.globalAlpha = transitionAlpha;
+
+        if (sceneIndex === 0) {
+          renderScene01(ctx, localT, sceneDur);
+        } else if (sceneIndex === 1) {
+          renderScene02(ctx, localT, sceneDur);
+        } else if (sceneIndex === 2) {
+          renderScene03(ctx, localT, sceneDur);
+        } else {
+          renderScene04(ctx, localT, sceneDur);
+        }
+        ctx.restore();
+
+        // 4. Investigative viewfinder frame, chapter dots & animated 35mm film grain
+        renderInvestigativeFrameAndIndicators(ctx, sceneIndex, masterT);
+
+        ctx.restore();
+
+        // Update hairline 6px Netflix crimson top progress bar
+        const pct = Math.max(0, Math.min(100, (masterT / TOTAL_DURATION) * 100));
+        progressFill.style.width = pct.toFixed(2) + '%';
+      }
+
+      function animationLoop(now) {
+        if (lastRafTimestamp === null) {
+          lastRafTimestamp = now;
+        }
+        const rawDt = (now - lastRafTimestamp) / 1000;
+        lastRafTimestamp = now;
+        const dt = Math.max(0, Math.min(0.05, rawDt));
+
+        if (isPlaying) {
+          masterTime += dt;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            currentSceneIndex = -1;
+            lastSpokenSceneIndex = -1;
+          }
+        }
+
+        renderFrame(masterTime);
+        requestAnimationFrame(animationLoop);
+      }
+
+      renderFrame(0);
+      requestAnimationFrame(animationLoop);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,2019 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>THE MONARCH BUTTERFLY · 3,000-MILE PAPER MIGRATION — Paper Cutout Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,800;9..144,900&family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap');
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #1E1A16;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Full-bleed responsive stage centering the 9:16 Paper Cutout diorama frame */
+    #stage-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 42%, #362E26 0%, #191512 88%);
+      overflow: hidden;
+    }
+
+    /* 9:16 portrait container scaling cleanly across mobile, tablet, and desktop */
+    #reel-frame {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      height: 100vh;
+      max-width: 100vw;
+      max-height: calc(100vw * 16 / 9);
+      overflow: hidden;
+      background-color: #F7F1E3;
+      box-shadow: 0 36px 96px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 253, 247, 0.25);
+      cursor: pointer;
+    }
+
+    canvas#reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Hairline top progress bar (y: 0..10px, Marigold -> Terracotta -> Forest Green cardstock strip) */
+    #top-progress-track {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 10px;
+      background: rgba(35, 31, 32, 0.12);
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    #top-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #F47A20 0%, #D94E34 50%, #2E6F5E 100%);
+      box-shadow: 0 2px 8px rgba(217, 78, 52, 0.45);
+      transition: width 50ms linear;
+    }
+
+    .scene-segment-tick {
+      position: absolute;
+      top: 0;
+      width: 2px;
+      height: 10px;
+      background: #FFFDF7;
+      z-index: 22;
+    }
+
+    /* Clean non-<button> floating paper-tag pill cue */
+    #voice-cue-pill {
+      position: absolute;
+      bottom: 42px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 22px;
+      border-radius: 9999px;
+      background: #FFFDF7;
+      border: 2px solid #D94E34;
+      color: #231F20;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      box-shadow: 0 12px 28px rgba(35, 31, 32, 0.28), 0 3px 0 #D94E34;
+      opacity: 0;
+      transition: opacity 240ms ease, transform 240ms ease;
+      white-space: nowrap;
+    }
+
+    #voice-cue-pill.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-4px);
+    }
+
+    #voice-cue-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      background-color: #F47A20;
+      box-shadow: 0 0 0 3px rgba(244, 122, 32, 0.25);
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-shell">
+    <div id="reel-frame" role="region" aria-label="The Monarch Butterfly 3000-Mile Paper Migration Reel">
+      <div id="top-progress-track">
+        <div id="top-progress-fill"></div>
+        <div class="scene-segment-tick" style="left: 25%;"></div>
+        <div class="scene-segment-tick" style="left: 50%;"></div>
+        <div class="scene-segment-tick" style="left: 75%;"></div>
+      </div>
+      <canvas id="reel-canvas"></canvas>
+      <div id="voice-cue-pill" aria-live="polite">
+        <span id="voice-cue-dot"></span>
+        <span id="voice-cue-text">Tap anywhere to enable female voice</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * THE MONARCH BUTTERFLY · 3,000-MILE PAPER MIGRATION
+     * Tactile Paper Cutout Motion Graphics Reel
+     * Logical Resolution: 1080 x 1920 (9:16 Vertical)
+     *
+     * Architectural Blueprint:
+     * 1. FemaleVoiceNarrator (window.speechSynthesis only — zero Web Audio/SFX):
+     *    - Strictly English female voice selection (Samantha, Victoria, Karen,
+     *      Aria, Jenny, Zira, Sonia, Libby, Google US/UK English Female),
+     *      explicitly rejecting all male voices.
+     *    - lang: 'en-US', rate: 1.0, pitch: 1.05, volume: 1.0.
+     *    - Active utterances retained in window.__activeUtterances until onend/onerror.
+     *    - Safe cancel() guard (only when speaking || pending) + 10s keep-alive.
+     *    - Synchronous first-gesture unlock + non-<button> floating pill cue.
+     * 2. Exact Safe-Zone Layout (1080x1920):
+     *    - y: 0..10px                   -> Hairline top progress bar
+     *    - y: 52..98px, x: 96..984      -> Topic header: "THE MONARCH BUTTERFLY"
+     *    - y: 106..146px, x: 96..984    -> Scene indicator: "Scene 01 · Autumn Departure"
+     *    - y: 146..215px                -> Deliberate vertical spacing gap
+     *    - y: 215..415px, x: 96..984    -> Kinetic karaoke subtitles (maxLines = 2)
+     *    - y: 415..495px                -> Second clean vertical spacing gap
+     *    - y: 495..1650px, x: 115..965  -> Downward-shifted 3D layered paper-cutout
+     *                                      shadow-box stage (zero clipping/overlap)
+     * 3. Tactile Paper Cutout Rendering Engine:
+     *    - Offscreen procedural 300gsm fibrous cotton cardstock grain texture.
+     *    - Multi-layered directional drop shadows + crisp #FFFDF7 deckled torn edges.
+     *    - Physical paper-slide, accordion-unfold, and shadow-box depth transitions.
+     * =========================================================================
+     */
+
+    (function () {
+      'use strict';
+
+      const VIRTUAL_W = 1080;
+      const VIRTUAL_H = 1920;
+      const TOTAL_DURATION = 30.0; // 4 scenes x 7.5s = 30.0s
+
+      // Tactile 300gsm Craft Cardstock Palette
+      const PAPER = {
+        cream: '#F7F1E3',
+        creamWarm: '#EFE5D1',
+        deckleEdge: '#FFFDF7',
+        charcoal: '#231F20',
+        charcoalSoft: 'rgba(35, 31, 32, 0.36)',
+        espresso: '#3B2F2A',
+        marigold: '#F47A20',
+        marigoldLight: '#FB9B44',
+        terracotta: '#D94E34',
+        terracottaDark: '#B33922',
+        ochre: '#EAB308',
+        ochreLight: '#FACC15',
+        forestDark: '#1E4D40',
+        forestGreen: '#2E6F5E',
+        sageGreen: '#52997A',
+        sageLight: '#84BFA4',
+        cobaltSky: '#2B6CB0',
+        ceruleanSky: '#4A90D9',
+        powderBlue: '#93C5FD',
+        shadowDeep: 'rgba(35, 25, 18, 0.34)',
+        shadowSoft: 'rgba(35, 25, 18, 0.18)'
+      };
+
+      // Four timeline-synchronized Paper Cutout scenes (00:00 to 00:30)
+      const SCENES = [
+        {
+          id: 1,
+          label: 'Scene 01 · Autumn Departure',
+          start: 0.0,
+          end: 7.5,
+          narration:
+            'Every autumn, millions of fragile monarch butterflies rise from northern milkweed meadows to begin an extraordinary three-thousand-mile journey.'
+        },
+        {
+          id: 2,
+          label: 'Scene 02 · Thermal Currents',
+          start: 7.5,
+          end: 15.0,
+          narration:
+            'Riding invisible columns of warm rising air, they glide effortlessly high above rugged mountain ridges while conserving precious energy.'
+        },
+        {
+          id: 3,
+          label: 'Scene 03 · Solar Compass',
+          start: 15.0,
+          end: 22.5,
+          narration:
+            'Guided by an internal sun compass in their antennae, each generation navigates precisely southward across an entire continent.'
+        },
+        {
+          id: 4,
+          label: 'Scene 04 · Oyamel Sanctuary',
+          start: 22.5,
+          end: 30.0,
+          narration:
+            'By November, they blanket high-altitude Mexican oyamel fir forests in living amber clusters until spring awakens their return.'
+        }
+      ];
+
+      // DOM References
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+      const reelFrame = document.getElementById('reel-frame');
+      const progressFill = document.getElementById('top-progress-fill');
+      const voiceCuePill = document.getElementById('voice-cue-pill');
+      const voiceCueText = document.getElementById('voice-cue-text');
+
+      // Master playback state
+      let masterTime = 0.0;
+      let isPlaying = true;
+      let lastRafTimestamp = null;
+      let currentSceneIndex = -1;
+      let lastSpokenSceneIndex = -1;
+
+      // Global utterance retention array preventing Chromium GC muting
+      window.__activeUtterances = window.__activeUtterances || [];
+
+      // =========================================================================
+      // 1. FEMALE VOICE NARRATOR (Strict English Female SpeechSynthesis Only)
+      // =========================================================================
+
+      const FemaleVoiceNarrator = (function () {
+        const PREFERRED_FEMALE = [
+          'samantha', 'victoria', 'karen', 'moira', 'tessa', 'aria', 'jenny',
+          'zira', 'sonia', 'libby', 'google us english', 'google uk english female',
+          'female', 'ava', 'allison', 'susan', 'serena', 'fiona', 'kate', 'hazel',
+          'natasha', 'claire', 'emma', 'olivia', 'charlotte'
+        ];
+
+        const REJECTED_MALE = [
+          'daniel', 'alex', 'david', 'mark', 'fred', 'thomas', 'oliver',
+          'arthur', 'george', 'guy', 'ryan', 'aaron', 'male', 'jorge',
+          'diego', 'lee', 'tom', 'ralph', 'rishi', 'arvind'
+        ];
+
+        let selectedVoice = null;
+        let speechUnlocked = false;
+        let blockedNeedsGesture = false;
+        let isSpeaking = false;
+        let activeSceneIdx = -1;
+        let boundaryWordIdx = -1;
+        let boundaryUpdatedAt = 0;
+
+        function isMaleVoice(lowerName) {
+          for (let i = 0; i < REJECTED_MALE.length; i++) {
+            const token = REJECTED_MALE[i];
+            if (token === 'male') {
+              if (/\bmale\b/.test(lowerName) && !lowerName.includes('female')) {
+                return true;
+              }
+            } else if (lowerName.includes(token)) {
+              return true;
+            }
+          }
+          return false;
+        }
+
+        function scoreVoice(voice) {
+          if (!voice) return -1;
+          const lang = (voice.lang || '').toLowerCase();
+          const name = (voice.name || '').toLowerCase();
+
+          if (!lang.startsWith('en')) return -1;
+          if (isMaleVoice(name)) return -1;
+
+          let score = 0;
+          if (lang === 'en-us') score += 15;
+          else if (lang === 'en-gb') score += 12;
+          else score += 6;
+
+          for (let i = 0; i < PREFERRED_FEMALE.length; i++) {
+            if (name.includes(PREFERRED_FEMALE[i])) {
+              score += 42;
+            }
+          }
+
+          if (
+            name.includes('natural') ||
+            name.includes('neural') ||
+            name.includes('enhanced') ||
+            name.includes('premium')
+          ) {
+            score += 12;
+          }
+
+          return score;
+        }
+
+        function selectFemaleVoice() {
+          if (!('speechSynthesis' in window)) return null;
+          const voices = window.speechSynthesis.getVoices() || [];
+          if (voices.length === 0) return null;
+
+          let best = null;
+          let bestScore = -1;
+
+          for (let i = 0; i < voices.length; i++) {
+            const s = scoreVoice(voices[i]);
+            if (s > bestScore) {
+              bestScore = s;
+              best = voices[i];
+            }
+          }
+
+          if (!best) {
+            for (let i = 0; i < voices.length; i++) {
+              const v = voices[i];
+              const lang = (v.lang || '').toLowerCase();
+              const name = (v.name || '').toLowerCase();
+              if (lang.startsWith('en') && !isMaleVoice(name)) {
+                best = v;
+                break;
+              }
+            }
+          }
+
+          selectedVoice = best;
+          return selectedVoice;
+        }
+
+        function updateCuePill() {
+          if (blockedNeedsGesture && !speechUnlocked) {
+            voiceCueText.textContent = 'Tap anywhere to enable female voice';
+            voiceCuePill.classList.add('visible');
+          } else if (!isPlaying) {
+            voiceCueText.textContent = 'Paused · Tap anywhere to resume';
+            voiceCuePill.classList.add('visible');
+          } else {
+            voiceCuePill.classList.remove('visible');
+          }
+        }
+
+        function speakScene(sceneIdx, fromUserGesture) {
+          if (!('speechSynthesis' in window)) return;
+          const scene = SCENES[sceneIdx];
+          if (!scene || !scene.narration) return;
+
+          if (fromUserGesture) {
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+          }
+
+          selectFemaleVoice();
+
+          // Never call speechSynthesis.cancel() unless speaking || pending
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (e) {}
+
+          const utter = new SpeechSynthesisUtterance(scene.narration);
+          utter.lang = 'en-US';
+          if (selectedVoice) {
+            utter.voice = selectedVoice;
+          }
+          utter.rate = 1.0;
+          utter.pitch = 1.05;
+          utter.volume = 1.0;
+
+          activeSceneIdx = sceneIdx;
+          boundaryWordIdx = -1;
+          boundaryUpdatedAt = performance.now();
+
+          utter.onstart = function () {
+            isSpeaking = true;
+            speechUnlocked = true;
+            blockedNeedsGesture = false;
+            updateCuePill();
+          };
+
+          utter.onboundary = function (event) {
+            if (!event) return;
+            if (event.name === 'word' || typeof event.charIndex === 'number') {
+              const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+              const slice = scene.narration.slice(0, charIdx + 1);
+              const tokens = slice.trim().split(/\s+/).filter(Boolean);
+              boundaryWordIdx = Math.max(0, tokens.length - 1);
+              activeSceneIdx = sceneIdx;
+              boundaryUpdatedAt = performance.now();
+            }
+          };
+
+          utter.onend = function () {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+          };
+
+          utter.onerror = function (err) {
+            isSpeaking = false;
+            const idx = window.__activeUtterances.indexOf(utter);
+            if (idx !== -1) window.__activeUtterances.splice(idx, 1);
+            if (err && (err.error === 'not-allowed' || err.error === 'audio-busy')) {
+              if (!speechUnlocked) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }
+          };
+
+          window.__activeUtterances.push(utter);
+
+          try {
+            window.speechSynthesis.speak(utter);
+            setTimeout(function () {
+              if (!speechUnlocked && !window.speechSynthesis.speaking && !isSpeaking) {
+                blockedNeedsGesture = true;
+                updateCuePill();
+              }
+            }, 380);
+          } catch (e) {
+            blockedNeedsGesture = true;
+            updateCuePill();
+          }
+        }
+
+        function getSyncedWordIndex(scene, sceneIdx, localT, totalWords) {
+          if (totalWords <= 0) return 0;
+          const sceneDur = Math.max(0.1, scene.end - scene.start);
+          const norm = Math.max(0, Math.min(0.999, localT / (sceneDur * 0.86)));
+          const clockWord = Math.min(totalWords - 1, Math.floor(norm * totalWords));
+
+          if (
+            activeSceneIdx === sceneIdx &&
+            boundaryWordIdx >= 0 &&
+            performance.now() - boundaryUpdatedAt < 2400
+          ) {
+            const clamped = Math.min(totalWords - 1, boundaryWordIdx);
+            return Math.max(
+              clamped,
+              Math.min(totalWords - 1, Math.round((clamped + clockWord) * 0.5))
+            );
+          }
+          return clockWord;
+        }
+
+        // 10-second pause()/resume() keep-alive interval while speaking && !paused
+        setInterval(function () {
+          if (!('speechSynthesis' in window)) return;
+          if (
+            isPlaying &&
+            !window.speechSynthesis.paused &&
+            (window.speechSynthesis.speaking || isSpeaking)
+          ) {
+            try {
+              window.speechSynthesis.pause();
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+        }, 10000);
+
+        if ('speechSynthesis' in window) {
+          selectFemaleVoice();
+          window.speechSynthesis.addEventListener('voiceschanged', function () {
+            selectFemaleVoice();
+            if (isPlaying && currentSceneIndex >= 0 && lastSpokenSceneIndex !== currentSceneIndex) {
+              lastSpokenSceneIndex = currentSceneIndex;
+              speakScene(currentSceneIndex, false);
+            }
+          });
+        }
+
+        return {
+          speakScene: speakScene,
+          getSyncedWordIndex: getSyncedWordIndex,
+          updateCuePill: updateCuePill,
+          isUnlocked: function () {
+            return speechUnlocked;
+          }
+        };
+      })();
+
+      // =========================================================================
+      // 2. SYNCHRONOUS USER GESTURE UNLOCK & PLAY/PAUSE INTERACTION
+      // =========================================================================
+
+      let lastGestureTimestamp = 0;
+
+      function handleUserGesture(event) {
+        const now = performance.now();
+        if (now - lastGestureTimestamp < 220) return;
+        lastGestureTimestamp = now;
+
+        const wasUnlocked = FemaleVoiceNarrator.isUnlocked();
+
+        if (!isPlaying) {
+          isPlaying = true;
+          lastRafTimestamp = performance.now();
+          if ('speechSynthesis' in window && window.speechSynthesis.paused) {
+            try {
+              window.speechSynthesis.resume();
+            } catch (e) {}
+          }
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else if (!wasUnlocked || lastSpokenSceneIndex !== currentSceneIndex) {
+          if (currentSceneIndex >= 0) {
+            lastSpokenSceneIndex = currentSceneIndex;
+            FemaleVoiceNarrator.speakScene(currentSceneIndex, true);
+          }
+        } else {
+          isPlaying = false;
+          if (
+            'speechSynthesis' in window &&
+            (window.speechSynthesis.speaking || window.speechSynthesis.pending)
+          ) {
+            try {
+              window.speechSynthesis.pause();
+            } catch (e) {}
+          }
+        }
+
+        FemaleVoiceNarrator.updateCuePill();
+      }
+
+      window.addEventListener('pointerdown', handleUserGesture);
+      window.addEventListener('touchstart', handleUserGesture, { passive: true });
+      window.addEventListener('click', handleUserGesture);
+      window.addEventListener('keydown', function (e) {
+        if (e.code === 'Space' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleUserGesture(e);
+        }
+      });
+
+      // =========================================================================
+      // 3. PROCEDURAL 300GSM FIBROUS CRAFT PAPER TEXTURE & TORN-EDGE PRIMITIVES
+      // =========================================================================
+
+      function resizeCanvas() {
+        const rect = reelFrame.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const targetW = Math.max(1, Math.round(rect.width * dpr));
+        const targetH = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Offscreen tileable 300gsm fibrous cotton paper pattern
+      const paperGrainPattern = (function createPaperGrainPattern() {
+        const tile = document.createElement('canvas');
+        tile.width = 240;
+        tile.height = 240;
+        const pctx = tile.getContext('2d');
+
+        let seed = 419283;
+        function rand() {
+          seed = (seed * 16807) % 2147483647;
+          return (seed - 1) / 2147483646;
+        }
+
+        // Subtle cotton pulp speckles
+        for (let i = 0; i < 1800; i++) {
+          const x = rand() * 240;
+          const y = rand() * 240;
+          const isLight = rand() > 0.48;
+          pctx.fillStyle = isLight ? 'rgba(255, 253, 247, 0.16)' : 'rgba(59, 47, 42, 0.055)';
+          pctx.fillRect(x, y, 1.5, 1.5);
+        }
+
+        // Organic short cellulose paper fibers
+        pctx.lineWidth = 0.8;
+        for (let f = 0; f < 160; f++) {
+          const x = rand() * 240;
+          const y = rand() * 240;
+          const ang = rand() * Math.PI * 2;
+          const len = 4 + rand() * 9;
+          pctx.strokeStyle = rand() > 0.5 ? 'rgba(255, 253, 247, 0.22)' : 'rgba(92, 74, 56, 0.06)';
+          pctx.beginPath();
+          pctx.moveTo(x, y);
+          pctx.quadraticCurveTo(
+            x + Math.cos(ang + 0.4) * len * 0.5,
+            y + Math.sin(ang + 0.4) * len * 0.5,
+            x + Math.cos(ang) * len,
+            y + Math.sin(ang) * len
+          );
+          pctx.stroke();
+        }
+
+        return ctx.createPattern(tile, 'repeat');
+      })();
+
+      function easeOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return 1 - Math.pow(1 - x, 3);
+      }
+
+      function easeInOutCubic(t) {
+        const x = Math.max(0, Math.min(1, t));
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      }
+
+      function easeOutBack(t) {
+        const x = Math.max(0, Math.min(1, t));
+        const c1 = 1.70158;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+      }
+
+      function roundRectPath(ctx, x, y, w, h, r) {
+        const rad = Math.min(r, w * 0.5, h * 0.5);
+        ctx.beginPath();
+        ctx.moveTo(x + rad, y);
+        ctx.arcTo(x + w, y, x + w, y + h, rad);
+        ctx.arcTo(x + w, y + h, x, y + h, rad);
+        ctx.arcTo(x, y + h, x, y, rad);
+        ctx.arcTo(x, y, x + w, y, rad);
+        ctx.closePath();
+      }
+
+      /**
+       * Draws a tactile torn-edge paper sheet ridge spanning x0..x1 with a deckled
+       * white cotton tear border, directional drop shadow, and paper fiber grain.
+       */
+      function drawTornPaperLayer(ctx, x0, x1, bottomY, points, fillColor, shadowOffsetY) {
+        ctx.save();
+
+        // Build deterministic jagged deckle path along ridge points
+        const decklePts = [];
+        for (let i = 0; i < points.length - 1; i++) {
+          const p0 = points[i];
+          const p1 = points[i + 1];
+          const segDist = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+          const steps = Math.max(4, Math.floor(segDist / 14));
+          for (let s = 0; s < steps; s++) {
+            const u = s / steps;
+            const bx = p0[0] + (p1[0] - p0[0]) * u;
+            const by = p0[1] + (p1[1] - p0[1]) * u;
+            // Deterministic micro-serration along paper tear
+            const jag = Math.sin(bx * 0.23 + i * 2.1) * 2.8 + Math.cos(bx * 0.51) * 1.6;
+            decklePts.push([bx, by + jag]);
+          }
+        }
+        const lastPt = points[points.length - 1];
+        decklePts.push([lastPt[0], lastPt[1]]);
+
+        function traceSheetPath() {
+          ctx.beginPath();
+          ctx.moveTo(x0, bottomY);
+          ctx.lineTo(decklePts[0][0], decklePts[0][1]);
+          for (let k = 1; k < decklePts.length; k++) {
+            ctx.lineTo(decklePts[k][0], decklePts[k][1]);
+          }
+          ctx.lineTo(x1, bottomY);
+          ctx.closePath();
+        }
+
+        // 1. Deep directional paper-cutout drop shadow
+        ctx.shadowColor = PAPER.shadowDeep;
+        ctx.shadowBlur = 24;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = shadowOffsetY || -10;
+        ctx.fillStyle = fillColor;
+        traceSheetPath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+
+        // 2. Fibrous craft paper grain overlay clipped to sheet
+        ctx.save();
+        traceSheetPath();
+        ctx.clip();
+        if (paperGrainPattern) {
+          ctx.fillStyle = paperGrainPattern;
+          ctx.fillRect(x0, 480, x1 - x0, bottomY - 480);
+        }
+        ctx.restore();
+
+        // 3. Crisp cream-white deckled torn-paper edge along top ridge
+        ctx.strokeStyle = PAPER.deckleEdge;
+        ctx.lineWidth = 4.5;
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(decklePts[0][0], decklePts[0][1]);
+        for (let k = 1; k < decklePts.length; k++) {
+          ctx.lineTo(decklePts[k][0], decklePts[k][1]);
+        }
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      /**
+       * Draws a puffy layered paper-cutout cloud with white deckled border & shadow
+       */
+      function drawPaperCloud(ctx, cx, cy, scale) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(scale, scale);
+
+        function traceCloud() {
+          ctx.beginPath();
+          ctx.moveTo(-88, 24);
+          ctx.arc(-52, 6, 32, Math.PI * 0.72, Math.PI * 1.92);
+          ctx.arc(-8, -14, 42, Math.PI * 1.05, Math.PI * 1.95);
+          ctx.arc(44, 2, 34, Math.PI * 1.2, Math.PI * 0.25);
+          ctx.lineTo(88, 24);
+          ctx.closePath();
+        }
+
+        ctx.shadowColor = PAPER.shadowSoft;
+        ctx.shadowBlur = 16;
+        ctx.shadowOffsetX = 4;
+        ctx.shadowOffsetY = 10;
+        ctx.fillStyle = '#FFFDF7';
+        traceCloud();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+
+        // Inner cream cardstock fold shadow
+        ctx.strokeStyle = '#E6DEC8';
+        ctx.lineWidth = 2.5;
+        traceCloud();
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      /**
+       * Draws a 3D-articulated Origami / Stained-Glass Paper Cutout Monarch Butterfly
+       * with animated 3D foreshortened wing flap, white paper border, orange cardstock
+       * cells, black ink veins, and white marginal wing spots.
+       */
+      function drawPaperMonarch(ctx, x, y, scale, rotationRad, flapPhase, isSideProfile) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rotationRad);
+        ctx.scale(scale, scale);
+
+        // 3D wing foreshortening factor from flapping angle
+        const flapCos = Math.cos(flapPhase);
+        const wingSpanX = isSideProfile ? 0.35 + Math.abs(flapCos) * 0.65 : 0.42 + Math.abs(flapCos) * 0.58;
+        const wingTiltY = Math.sin(flapPhase) * 14;
+
+        // Cast shadow onto paper backdrop behind the butterfly
+        ctx.save();
+        ctx.translate(14, 22 + Math.abs(flapCos) * 10);
+        ctx.fillStyle = 'rgba(35, 25, 18, 0.26)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 74 * wingSpanX, 52, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Draw Left & Right Wing Pairs (or Front/Back overlapped pair)
+        const sides = isSideProfile ? [-1, 1] : [-1, 1];
+        for (let s = 0; s < sides.length; s++) {
+          const dir = sides[s];
+          const localSpan = isSideProfile ? (dir === -1 ? 0.48 : 0.92 * wingSpanX) : wingSpanX;
+
+          ctx.save();
+          ctx.scale(dir * localSpan, 1);
+
+          // --- FORE-WING & HIND-WING SILHOUETTE (White Deckle Paper Border) ---
+          function traceWings() {
+            ctx.beginPath();
+            // Upper forewing
+            ctx.moveTo(4, -14);
+            ctx.bezierCurveTo(36, -68 + wingTiltY, 108, -76 + wingTiltY, 118, -36 + wingTiltY);
+            ctx.bezierCurveTo(124, -8 + wingTiltY, 82, 10, 12, 6);
+            // Lower hindwing
+            ctx.moveTo(8, 6);
+            ctx.bezierCurveTo(64, 8, 92, 42 - wingTiltY * 0.4, 72, 68 - wingTiltY * 0.4);
+            ctx.bezierCurveTo(46, 86 - wingTiltY * 0.4, 14, 62, 4, 24);
+            ctx.closePath();
+          }
+
+          // White paper cutout outer border
+          ctx.shadowColor = 'rgba(35, 25, 18, 0.28)';
+          ctx.shadowBlur = 10;
+          ctx.shadowOffsetX = dir * 4;
+          ctx.shadowOffsetY = 8;
+          ctx.fillStyle = PAPER.deckleEdge;
+          traceWings();
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          ctx.strokeStyle = PAPER.deckleEdge;
+          ctx.lineWidth = 7;
+          ctx.lineJoin = 'round';
+          traceWings();
+          ctx.stroke();
+
+          // Black cardstock wing frame
+          ctx.fillStyle = PAPER.charcoal;
+          traceWings();
+          ctx.fill();
+
+          // Marigold & Amber Stained-Glass Paper Cutout Cells (Forewing)
+          ctx.fillStyle = PAPER.marigold;
+          ctx.beginPath();
+          ctx.moveTo(14, -14);
+          ctx.bezierCurveTo(38, -54 + wingTiltY, 88, -58 + wingTiltY, 96, -32 + wingTiltY);
+          ctx.bezierCurveTo(98, -14 + wingTiltY, 64, -2, 14, -2);
+          ctx.closePath();
+          ctx.fill();
+
+          // Brighter warm ochre-orange highlight cell
+          ctx.fillStyle = PAPER.marigoldLight;
+          ctx.beginPath();
+          ctx.moveTo(22, -16);
+          ctx.bezierCurveTo(40, -44 + wingTiltY, 72, -46 + wingTiltY, 78, -28 + wingTiltY);
+          ctx.bezierCurveTo(78, -16 + wingTiltY, 52, -8, 22, -8);
+          ctx.closePath();
+          ctx.fill();
+
+          // Hindwing marigold cardstock cell
+          ctx.fillStyle = PAPER.marigold;
+          ctx.beginPath();
+          ctx.moveTo(12, 12);
+          ctx.bezierCurveTo(52, 14, 72, 38 - wingTiltY * 0.4, 58, 56 - wingTiltY * 0.4);
+          ctx.bezierCurveTo(38, 68 - wingTiltY * 0.4, 16, 48, 12, 22);
+          ctx.closePath();
+          ctx.fill();
+
+          // Crisp black cardstock wing veins
+          ctx.strokeStyle = PAPER.charcoal;
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(12, -12);
+          ctx.lineTo(94, -34 + wingTiltY);
+          ctx.moveTo(12, -8);
+          ctx.lineTo(86, -16 + wingTiltY * 0.7);
+          ctx.moveTo(12, 14);
+          ctx.lineTo(62, 46 - wingTiltY * 0.3);
+          ctx.moveTo(12, 18);
+          ctx.lineTo(44, 58 - wingTiltY * 0.35);
+          ctx.stroke();
+
+          // Tiny white paper-punched marginal dots along wing border
+          ctx.fillStyle = PAPER.deckleEdge;
+          const spots = [
+            [106, -38 + wingTiltY],
+            [109, -24 + wingTiltY * 0.9],
+            [104, -12 + wingTiltY * 0.8],
+            [74, 48 - wingTiltY * 0.35],
+            [64, 62 - wingTiltY * 0.4],
+            [50, 71 - wingTiltY * 0.4]
+          ];
+          for (let sp = 0; sp < spots.length; sp++) {
+            ctx.beginPath();
+            ctx.arc(spots[sp][0], spots[sp][1], 2.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+
+        // Central folded dark espresso cardstock thorax & abdomen
+        ctx.fillStyle = PAPER.charcoal;
+        roundRectPath(ctx, -5, -24, 10, 54, 5);
+        ctx.fill();
+
+        // Delicate curled paper antennae
+        ctx.strokeStyle = PAPER.charcoal;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-2, -23);
+        ctx.quadraticCurveTo(-14, -44, -22, -46);
+        ctx.moveTo(2, -23);
+        ctx.quadraticCurveTo(14, -44, 22, -46);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      /**
+       * Draws the 3D Shadow-Box Diorama Frame around the downward-shifted stage
+       * (x: 115..965, y: 495..1650) with folded cardstock inner bevel.
+       */
+      function drawShadowBoxFrame(ctx, skyTopColor, skyBottomColor) {
+        // Sky cardstock background inside diorama
+        const skyGrad = ctx.createLinearGradient(0, 495, 0, 1650);
+        skyGrad.addColorStop(0, skyTopColor);
+        skyGrad.addColorStop(1, skyBottomColor);
+        ctx.fillStyle = skyGrad;
+        roundRectPath(ctx, 115, 495, 850, 1155, 26);
+        ctx.fill();
+
+        // Fibrous paper texture across the sky cardstock
+        if (paperGrainPattern) {
+          ctx.save();
+          roundRectPath(ctx, 115, 495, 850, 1155, 26);
+          ctx.clip();
+          ctx.fillStyle = paperGrainPattern;
+          ctx.fillRect(115, 495, 850, 1155);
+          ctx.restore();
+        }
+      }
+
+      function drawShadowBoxBevelOverlay(ctx, sceneIndex) {
+        ctx.save();
+
+        // Inner shadow-box depth bevel so layers look recessed inside a physical frame
+        ctx.strokeStyle = 'rgba(35, 25, 18, 0.24)';
+        ctx.lineWidth = 10;
+        roundRectPath(ctx, 120, 500, 840, 1145, 22);
+        ctx.stroke();
+
+        // Outer crisp cream cardstock border
+        ctx.strokeStyle = PAPER.deckleEdge;
+        ctx.lineWidth = 5;
+        roundRectPath(ctx, 115, 495, 850, 1155, 26);
+        ctx.stroke();
+
+        // Four folded paper-cutout chapter pills centered in bottom margin (y: 1745px)
+        const cx = 540;
+        const y = 1745;
+        const gap = 38;
+        const startX = cx - ((SCENES.length - 1) * gap) * 0.5;
+
+        for (let i = 0; i < SCENES.length; i++) {
+          const isCur = i === sceneIndex;
+          const dx = startX + i * gap;
+          ctx.save();
+          if (isCur) {
+            ctx.shadowColor = PAPER.shadowSoft;
+            ctx.shadowBlur = 8;
+            ctx.shadowOffsetY = 3;
+            ctx.fillStyle = PAPER.terracotta;
+            roundRectPath(ctx, dx - 16, y - 5, 32, 10, 5);
+            ctx.fill();
+            ctx.strokeStyle = PAPER.deckleEdge;
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = 'rgba(35, 31, 32, 0.22)';
+            roundRectPath(ctx, dx - 5, y - 5, 10, 10, 5);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 4. SCENE 01 (00:00–00:07.5): AUTUMN DEPARTURE
+      //    Layered Paper Milkweed Meadow + Torn Hills + Lifting Monarchs
+      // =========================================================================
+
+      function renderScene01(ctx, localT, sceneDur) {
+        const slideIn = easeOutCubic(Math.min(1, localT / 1.0));
+        const liftProgress = easeInOutCubic(Math.min(1, localT / sceneDur));
+
+        drawShadowBoxFrame(ctx, '#3A7CA5', '#A9D6E5');
+
+        // Soft warm paper sun disk behind distant hills
+        ctx.save();
+        ctx.shadowColor = PAPER.shadowSoft;
+        ctx.shadowBlur = 20;
+        ctx.fillStyle = '#FDE68A';
+        ctx.beginPath();
+        ctx.arc(760, 690, 96, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = PAPER.deckleEdge;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.restore();
+
+        // Puffy paper clouds drifting gently
+        drawPaperCloud(ctx, 290 + Math.sin(localT * 0.4) * 18, 635, 0.92);
+        drawPaperCloud(ctx, 645 - Math.cos(localT * 0.35) * 16, 755, 0.72);
+
+        // Layer 1: Distant Sage-Green Torn Paper Hill (slides up physically)
+        const hill1Offset = (1 - slideIn) * 140;
+        drawTornPaperLayer(
+          ctx,
+          115,
+          965,
+          1650,
+          [
+            [115, 1110 + hill1Offset],
+            [330, 1030 + hill1Offset],
+            [590, 1085 + hill1Offset],
+            [820, 1015 + hill1Offset],
+            [965, 1060 + hill1Offset]
+          ],
+          PAPER.sageLight,
+          -12
+        );
+
+        // Layer 2: Midground Botanical Forest-Green Torn Paper Hill
+        const hill2Offset = (1 - easeOutCubic(Math.min(1, localT / 1.15))) * 180;
+        drawTornPaperLayer(
+          ctx,
+          115,
+          965,
+          1650,
+          [
+            [115, 1215 + hill2Offset],
+            [295, 1275 + hill2Offset],
+            [560, 1185 + hill2Offset],
+            [805, 1255 + hill2Offset],
+            [965, 1205 + hill2Offset]
+          ],
+          PAPER.sageGreen,
+          -14
+        );
+
+        // Layer 3: Foreground Deep Emerald-Forest Torn Paper Meadow
+        const hill3Offset = (1 - easeOutCubic(Math.min(1, localT / 1.3))) * 220;
+        drawTornPaperLayer(
+          ctx,
+          115,
+          965,
+          1650,
+          [
+            [115, 1375 + hill3Offset],
+            [390, 1320 + hill3Offset],
+            [680, 1390 + hill3Offset],
+            [965, 1335 + hill3Offset]
+          ],
+          PAPER.forestGreen,
+          -16
+        );
+
+        // Layered Paper-Cutout Milkweed Stems, Leaves & Pink Blossom Clusters
+        function drawPaperMilkweed(baseX, baseY, stemH, swayPhase) {
+          const sway = Math.sin(localT * 1.8 + swayPhase) * 10;
+          ctx.save();
+          ctx.translate(baseX, baseY);
+
+          // Stem with cream paper edge
+          ctx.strokeStyle = PAPER.deckleEdge;
+          ctx.lineWidth = 11;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(sway * 0.5, -stemH * 0.5, sway, -stemH);
+          ctx.stroke();
+
+          ctx.strokeStyle = PAPER.forestDark;
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(sway * 0.5, -stemH * 0.5, sway, -stemH);
+          ctx.stroke();
+
+          // Opposite pairs of folded botanical paper leaves
+          const leafLevels = [0.32, 0.58, 0.8];
+          for (let l = 0; l < leafLevels.length; l++) {
+            const u = leafLevels[l];
+            const lx = sway * u;
+            const ly = -stemH * u;
+            for (let side = -1; side <= 1; side += 2) {
+              ctx.save();
+              ctx.translate(lx, ly);
+              ctx.rotate(side * 0.48);
+              ctx.shadowColor = PAPER.shadowSoft;
+              ctx.shadowBlur = 8;
+              ctx.shadowOffsetY = 5;
+              ctx.fillStyle = l % 2 === 0 ? PAPER.sageLight : PAPER.sageGreen;
+              ctx.beginPath();
+              ctx.moveTo(0, 0);
+              ctx.quadraticCurveTo(side * 44, -22, side * 86, -4);
+              ctx.quadraticCurveTo(side * 44, 18, 0, 0);
+              ctx.closePath();
+              ctx.fill();
+              ctx.shadowBlur = 0;
+              ctx.strokeStyle = PAPER.deckleEdge;
+              ctx.lineWidth = 2.5;
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+
+          // Terracotta-rose paper milkweed flower umbel at crown
+          const flowerX = sway;
+          const flowerY = -stemH;
+          const petals = [
+            [-16, -8], [16, -8], [-10, -22], [10, -22], [0, -10]
+          ];
+          for (let p = 0; p < petals.length; p++) {
+            ctx.fillStyle = p % 2 === 0 ? '#E87A90' : PAPER.terracotta;
+            ctx.beginPath();
+            ctx.arc(flowerX + petals[p][0], flowerY + petals[p][1], 13, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = PAPER.deckleEdge;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+
+        drawPaperMilkweed(275, 1465 + hill3Offset, 240, 0.2);
+        drawPaperMilkweed(795, 1455 + hill3Offset, 225, 1.5);
+
+        // Hero Articulated 3D Paper Monarch Butterfly lifting off into sky
+        const heroX = 485 + Math.sin(localT * 1.4) * 38 + liftProgress * 55;
+        const heroY = 1140 - liftProgress * 245 + Math.sin(localT * 4.2) * 14;
+        const heroRot = -0.22 + Math.sin(localT * 2.1) * 0.08;
+        drawPaperMonarch(ctx, heroX, heroY, 1.55, heroRot, localT * 6.8, false);
+
+        // Secondary companion paper butterflies rising in background
+        drawPaperMonarch(
+          ctx,
+          285 + liftProgress * 95,
+          930 - liftProgress * 150,
+          0.78,
+          -0.3,
+          localT * 7.6 + 1.1,
+          true
+        );
+        drawPaperMonarch(
+          ctx,
+          735 + liftProgress * 65,
+          985 - liftProgress * 180,
+          0.68,
+          -0.25,
+          localT * 8.2 + 2.3,
+          true
+        );
+
+        // Tactile Paper Tag Badge inside bottom-left corner of diorama
+        drawPaperTagBadge(ctx, 165, 1525, 'NORTHERN MEADOWS · 45° N', PAPER.terracotta);
+      }
+
+      // =========================================================================
+      // 5. SCENE 02 (00:07.5–00:15.0): THERMAL CURRENTS
+      //    Multi-Plane Torn Paper Mountain Ridges + Coiled Wind Ribbons
+      // =========================================================================
+
+      function renderScene02(ctx, localT, sceneDur) {
+        const slideIn = easeOutCubic(Math.min(1, localT / 1.0));
+        const soarT = localT / sceneDur;
+
+        drawShadowBoxFrame(ctx, '#2B6CB0', '#93C5FD');
+
+        // Puffy layered paper clouds at high altitude
+        drawPaperCloud(ctx, 255 + soarT * 35, 610, 0.88);
+        drawPaperCloud(ctx, 780 - soarT * 28, 665, 0.96);
+
+        // Layer 1: Distant Slate-Blue Torn Paper Mountain Peaks
+        const mtnShift1 = (1 - slideIn) * 160;
+        drawTornPaperLayer(
+          ctx,
+          115,
+          965,
+          1650,
+          [
+            [115, 1185 + mtnShift1],
+            [270, 995 + mtnShift1],
+            [435, 1135 + mtnShift1],
+            [635, 955 + mtnShift1],
+            [815, 1110 + mtnShift1],
+            [965, 1020 + mtnShift1]
+          ],
+          '#5C7AEA',
+          -14
+        );
+
+        // Snow-capped white folded paper triangles on distant peaks
+        ctx.save();
+        ctx.fillStyle = PAPER.deckleEdge;
+        ctx.beginPath();
+        ctx.moveTo(270, 995 + mtnShift1);
+        ctx.lineTo(222, 1054 + mtnShift1);
+        ctx.lineTo(252, 1044 + mtnShift1);
+        ctx.lineTo(270, 1062 + mtnShift1);
+        ctx.lineTo(290, 1042 + mtnShift1);
+        ctx.lineTo(318, 1054 + mtnShift1);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(635, 955 + mtnShift1);
+        ctx.lineTo(580, 1025 + mtnShift1);
+        ctx.lineTo(614, 1012 + mtnShift1);
+        ctx.lineTo(635, 1032 + mtnShift1);
+        ctx.lineTo(660, 1010 + mtnShift1);
+        ctx.lineTo(692, 1025 + mtnShift1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Layer 2: Midground Terracotta-Ochre Canyon Ridge
+        const mtnShift2 = (1 - easeOutCubic(Math.min(1, localT / 1.2))) * 200;
+        drawTornPaperLayer(
+          ctx,
+          115,
+          965,
+          1650,
+          [
+            [115, 1275 + mtnShift2],
+            [355, 1165 + mtnShift2],
+            [565, 1295 + mtnShift2],
+            [795, 1145 + mtnShift2],
+            [965, 1235 + mtnShift2]
+          ],
+          '#C05621',
+          -16
+        );
+
+        // Layer 3: Foreground Deep Forest-Teal Ridge
+        const mtnShift3 = (1 - easeOutCubic(Math.min(1, localT / 1.35))) * 240;
+        drawTornPaperLayer(
+          ctx,
+          115,
+          965,
+          1650,
+          [
+            [115, 1410 + mtnShift3],
+            [450, 1345 + mtnShift3],
+            [740, 1430 + mtnShift3],
+            [965, 1365 + mtnShift3]
+          ],
+          PAPER.forestDark,
+          -18
+        );
+
+        // Rising Spiraling Paper-Cutout Thermal Wind Ribbons (White & Warm Cream Strips)
+        function drawPaperThermalRibbon(centerX, baseY, height, phaseOffset) {
+          ctx.save();
+          ctx.shadowColor = PAPER.shadowSoft;
+          ctx.shadowBlur = 12;
+          ctx.shadowOffsetX = 6;
+          ctx.shadowOffsetY = 8;
+
+          const turns = 3.2;
+          const samples = 48;
+
+          // Draw thick cream paper ribbon with terracotta dashed airflow stitch
+          ctx.strokeStyle = 'rgba(255, 253, 247, 0.88)';
+          ctx.lineWidth = 14;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          for (let i = 0; i <= samples; i++) {
+            const u = i / samples;
+            const angle = u * Math.PI * 2 * turns - localT * 3.2 + phaseOffset;
+            const radius = 38 + u * 68;
+            const rx = centerX + Math.cos(angle) * radius;
+            const ry = baseY - u * height;
+            if (i === 0) ctx.moveTo(rx, ry);
+            else ctx.lineTo(rx, ry);
+          }
+          ctx.stroke();
+
+          ctx.shadowBlur = 0;
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = 0;
+
+          // Inner warm ochre-gold paper accent line
+          ctx.strokeStyle = PAPER.ochre;
+          ctx.lineWidth = 3.5;
+          ctx.setLineDash([12, 10]);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        drawPaperThermalRibbon(365, 1340, 560, 0.0);
+        drawPaperThermalRibbon(715, 1310, 540, 2.2);
+
+        // Soaring Paper Monarchs riding the rising thermal spiral (slow effortless glide)
+        const b1Angle = localT * 1.8;
+        const b1X = 365 + Math.cos(b1Angle) * 78;
+        const b1Y = 980 - soarT * 185 + Math.sin(b1Angle) * 24;
+        drawPaperMonarch(ctx, b1X, b1Y, 1.38, -0.18 + Math.cos(b1Angle) * 0.14, localT * 3.2, false);
+
+        const b2Angle = localT * 1.6 + 2.1;
+        const b2X = 715 + Math.cos(b2Angle) * 72;
+        const b2Y = 1040 - soarT * 195 + Math.sin(b2Angle) * 22;
+        drawPaperMonarch(ctx, b2X, b2Y, 1.15, -0.22 + Math.cos(b2Angle) * 0.14, localT * 3.5 + 1.4, false);
+
+        drawPaperMonarch(ctx, 535 + soarT * 45, 795 - soarT * 85, 0.76, -0.15, localT * 3.8, true);
+
+        drawPaperTagBadge(ctx, 165, 1525, 'THERMAL UPDRAFTS · 10,000 FT', PAPER.cobaltSky);
+      }
+
+      // =========================================================================
+      // 6. SCENE 03 (00:15.0–00:22.5): SOLAR COMPASS
+      //    Pleated Paper Sun Medallion + Cardstock Compass Dial + Stitched Route
+      // =========================================================================
+
+      function renderScene03(ctx, localT, sceneDur) {
+        const unfold = easeOutBack(Math.min(1, localT / 1.1));
+        const routeProg = easeInOutCubic(Math.min(1, localT / (sceneDur * 0.88)));
+
+        drawShadowBoxFrame(ctx, '#F6AD55', '#FDE68A');
+
+        // 1. Giant Pleated Paper-Cutout Sun Medallion (top-right x = 735, y = 735)
+        const sunX = 735;
+        const sunY = 735;
+        ctx.save();
+        ctx.translate(sunX, sunY);
+        ctx.scale(unfold, unfold);
+        ctx.rotate(localT * 0.14);
+
+        // Outer 16-pointed pleated paper sun rays
+        const rayCount = 16;
+        ctx.shadowColor = PAPER.shadowSoft;
+        ctx.shadowBlur = 18;
+        ctx.shadowOffsetY = 8;
+        ctx.fillStyle = PAPER.marigold;
+        ctx.beginPath();
+        for (let r = 0; r < rayCount * 2; r++) {
+          const rad = r % 2 === 0 ? 185 : 132;
+          const a = (r / (rayCount * 2)) * Math.PI * 2;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (r === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = PAPER.deckleEdge;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Inner golden-ochre paper sun circle
+        ctx.fillStyle = PAPER.ochreLight;
+        ctx.beginPath();
+        ctx.arc(0, 0, 108, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = PAPER.deckleEdge;
+        ctx.lineWidth = 4.5;
+        ctx.stroke();
+
+        // Paper-cutout compass rose ticks inside sun
+        ctx.strokeStyle = PAPER.terracotta;
+        ctx.lineWidth = 3;
+        for (let t = 0; t < 8; t++) {
+          const ta = (t / 8) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(ta) * 76, Math.sin(ta) * 76);
+          ctx.lineTo(Math.cos(ta) * 94, Math.sin(ta) * 94);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // 2. Layered Torn-Paper Stylized North American Continent Silhouette
+        ctx.save();
+        ctx.shadowColor = PAPER.shadowDeep;
+        ctx.shadowBlur = 22;
+        ctx.shadowOffsetX = 6;
+        ctx.shadowOffsetY = 12;
+        ctx.fillStyle = PAPER.sageGreen;
+
+        function traceContinent() {
+          ctx.beginPath();
+          ctx.moveTo(195, 765);
+          ctx.lineTo(485, 745);
+          ctx.lineTo(595, 865);
+          ctx.lineTo(545, 1025);
+          ctx.lineTo(445, 1145);
+          ctx.lineTo(415, 1295);
+          ctx.lineTo(475, 1415);
+          ctx.lineTo(425, 1455);
+          ctx.lineTo(345, 1345);
+          ctx.lineTo(285, 1185);
+          ctx.lineTo(205, 1035);
+          ctx.lineTo(175, 895);
+          ctx.closePath();
+        }
+
+        traceContinent();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Paper grain on continent cutout
+        if (paperGrainPattern) {
+          ctx.save();
+          traceContinent();
+          ctx.clip();
+          ctx.fillStyle = paperGrainPattern;
+          ctx.fillRect(160, 730, 460, 750);
+          ctx.restore();
+        }
+
+        ctx.strokeStyle = PAPER.deckleEdge;
+        ctx.lineWidth = 5;
+        ctx.lineJoin = 'round';
+        traceContinent();
+        ctx.stroke();
+        ctx.restore();
+
+        // 3. Tactile Cardstock Compass Rose Medallion (bottom-right x = 755, y = 1245)
+        const compX = 755;
+        const compY = 1245;
+        ctx.save();
+        ctx.translate(compX, compY);
+        ctx.scale(unfold, unfold);
+
+        ctx.shadowColor = PAPER.shadowDeep;
+        ctx.shadowBlur = 20;
+        ctx.shadowOffsetY = 10;
+        ctx.fillStyle = PAPER.cream;
+        ctx.beginPath();
+        ctx.arc(0, 0, 124, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = PAPER.terracotta;
+        ctx.lineWidth = 5;
+        ctx.stroke();
+
+        // Four cardinal folded-paper star points (N, E, S, W)
+        const dirs = [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5];
+        for (let d = 0; d < dirs.length; d++) {
+          ctx.save();
+          ctx.rotate(dirs[d]);
+          const isSouth = d === 1; // Pointing downward (South = +PI/2)
+          ctx.fillStyle = isSouth ? PAPER.terracotta : PAPER.charcoal;
+          ctx.beginPath();
+          ctx.moveTo(0, -14);
+          ctx.lineTo(84, 0);
+          ctx.lineTo(0, 14);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        ctx.fillStyle = PAPER.ochre;
+        ctx.beginPath();
+        ctx.arc(0, 0, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = PAPER.deckleEdge;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.font = '900 22px "Fraunces", serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = PAPER.charcoal;
+        ctx.fillText('N', 0, -98);
+        ctx.fillStyle = PAPER.terracotta;
+        ctx.fillText('S', 0, 98);
+        ctx.restore();
+
+        // 4. Stitched Dotted Paper Migration Route from Great Lakes (345, 835) to Central Mexico (430, 1410)
+        const p0 = [345, 835];
+        const p1 = [275, 1125];
+        const p2 = [430, 1410];
+
+        function evalRoute(u) {
+          const inv = 1 - u;
+          const x = inv * inv * p0[0] + 2 * inv * u * p1[0] + u * u * p2[0];
+          const y = inv * inv * p0[1] + 2 * inv * u * p1[1] + u * u * p2[1];
+          return [x, y];
+        }
+
+        // Full faint stitch track
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 253, 247, 0.45)';
+        ctx.lineWidth = 5;
+        ctx.setLineDash([12, 12]);
+        ctx.beginPath();
+        ctx.moveTo(p0[0], p0[1]);
+        ctx.quadraticCurveTo(p1[0], p1[1], p2[0], p2[1]);
+        ctx.stroke();
+
+        // Active terracotta stitched trail up to routeProg
+        ctx.strokeStyle = PAPER.terracotta;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        const steps = Math.max(2, Math.floor(routeProg * 50));
+        for (let s = 0; s <= steps; s++) {
+          const pt = evalRoute((s / 50));
+          if (s === 0) ctx.moveTo(pt[0], pt[1]);
+          else ctx.lineTo(pt[0], pt[1]);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Origin & Destination Paper Pin Circles
+        const pins = [p0, p2];
+        for (let k = 0; k < pins.length; k++) {
+          ctx.fillStyle = k === 0 ? PAPER.cobaltSky : PAPER.terracotta;
+          ctx.beginPath();
+          ctx.arc(pins[k][0], pins[k][1], 13, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = PAPER.deckleEdge;
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+        }
+
+        // Lead Paper Monarch Flock navigating southward along the stitched curve
+        const leadPt = evalRoute(routeProg);
+        drawPaperMonarch(ctx, leadPt[0], leadPt[1], 1.28, 2.25, localT * 6.5, false);
+
+        const wing1 = evalRoute(Math.max(0, routeProg - 0.11));
+        drawPaperMonarch(ctx, wing1[0] - 58, wing1[1] - 25, 0.82, 2.2, localT * 7.2 + 1.0, false);
+
+        const wing2 = evalRoute(Math.max(0, routeProg - 0.14));
+        drawPaperMonarch(ctx, wing2[0] + 64, wing2[1] - 32, 0.78, 2.3, localT * 7.0 + 2.1, false);
+
+        drawPaperTagBadge(ctx, 165, 1525, 'SOLAR ORIENTATION · 3,000 MI', PAPER.terracotta);
+      }
+
+      // =========================================================================
+      // 7. SCENE 04 (00:22.5–00:30.0): OYAMEL SANCTUARY
+      //    Layered Forest-Green Pine Boughs + Living Amber Monarch Clusters
+      // =========================================================================
+
+      function renderScene04(ctx, localT, sceneDur) {
+        const canopyReveal = easeOutCubic(Math.min(1, localT / 1.1));
+        const breeze = Math.sin(localT * 1.4);
+
+        drawShadowBoxFrame(ctx, '#1E4D40', '#52997A');
+
+        // Warm golden sunbeams filtering through the high-altitude fir canopy
+        ctx.save();
+        const beamGrad = ctx.createLinearGradient(540, 495, 540, 1550);
+        beamGrad.addColorStop(0, 'rgba(250, 204, 21, 0.28)');
+        beamGrad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(390, 495);
+        ctx.lineTo(690, 495);
+        ctx.lineTo(890, 1650);
+        ctx.lineTo(190, 1650);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Background Torn-Paper Sierra Madre Mountain Mist Layer
+        drawTornPaperLayer(
+          ctx,
+          115,
+          965,
+          1650,
+          [
+            [115, 1340],
+            [360, 1270],
+            [640, 1330],
+            [965, 1265]
+          ],
+          '#2E6F5E',
+          -14
+        );
+
+        // Thick Folded Espresso-Brown Paper Fir Tree Trunks on Left & Right
+        const trunks = [
+          { x: 145, w: 72 },
+          { x: 865, w: 76 }
+        ];
+        for (let t = 0; t < trunks.length; t++) {
+          const tr = trunks[t];
+          ctx.save();
+          ctx.shadowColor = PAPER.shadowDeep;
+          ctx.shadowBlur = 18;
+          ctx.fillStyle = PAPER.espresso;
+          ctx.fillRect(tr.x, 495, tr.w, 1155);
+          ctx.strokeStyle = PAPER.deckleEdge;
+          ctx.lineWidth = 4;
+          ctx.strokeRect(tr.x, 495, tr.w, 1155);
+          ctx.restore();
+        }
+
+        /**
+         * Draws a layered paper-cutout Oyamel fir pine bough with serrated needles
+         * and white deckled paper edges.
+         */
+        function drawPaperFirBough(anchorX, anchorY, dir, length, angleOffset, fillCol) {
+          ctx.save();
+          ctx.translate(anchorX, anchorY);
+          ctx.rotate(angleOffset + breeze * 0.035 * dir);
+          ctx.scale(canopyReveal, canopyReveal);
+
+          ctx.shadowColor = PAPER.shadowDeep;
+          ctx.shadowBlur = 16;
+          ctx.shadowOffsetY = 10;
+          ctx.fillStyle = fillCol;
+
+          ctx.beginPath();
+          ctx.moveTo(0, -18);
+          const teeth = 9;
+          for (let i = 1; i <= teeth; i++) {
+            const u = i / teeth;
+            const bx = dir * u * length;
+            const spread = (1 - u * 0.72) * 58;
+            ctx.lineTo(bx - dir * 14, -spread);
+            ctx.lineTo(bx, -spread * 0.45);
+          }
+          ctx.lineTo(dir * (length + 24), 0);
+          for (let i = teeth; i >= 1; i--) {
+            const u = i / teeth;
+            const bx = dir * u * length;
+            const spread = (1 - u * 0.72) * 58;
+            ctx.lineTo(bx, spread * 0.45);
+            ctx.lineTo(bx - dir * 14, spread);
+          }
+          ctx.lineTo(0, 18);
+          ctx.closePath();
+          ctx.fill();
+          ctx.shadowBlur = 0;
+
+          ctx.strokeStyle = PAPER.deckleEdge;
+          ctx.lineWidth = 3.5;
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+
+          ctx.restore();
+        }
+
+        // Multi-tiered Oyamel Fir Boughs framing top and sides of the shadow box
+        drawPaperFirBough(185, 650, 1, 410, 0.18, PAPER.forestDark);
+        drawPaperFirBough(895, 680, -1, 420, -0.2, PAPER.forestDark);
+        drawPaperFirBough(185, 895, 1, 365, 0.24, PAPER.forestGreen);
+        drawPaperFirBough(895, 925, -1, 375, -0.22, PAPER.forestGreen);
+        drawPaperFirBough(185, 1150, 1, 320, 0.26, PAPER.sageGreen);
+        drawPaperFirBough(895, 1185, -1, 330, -0.25, PAPER.sageGreen);
+
+        /**
+         * Draws a dense hanging paper-cutout cluster of folded-wing Monarchs
+         * draped like golden-marigold pine cones from the fir branches.
+         */
+        function drawMonarchPaperCluster(cx, cy, count, swayPhase) {
+          const clusterSway = Math.sin(localT * 1.6 + swayPhase) * 9;
+          ctx.save();
+          ctx.translate(cx + clusterSway, cy);
+
+          for (let i = 0; i < count; i++) {
+            const row = Math.floor(i / 3);
+            const col = (i % 3) - 1;
+            const spreadFactor = 1 - row * 0.14;
+            const bx = col * 36 * spreadFactor + Math.sin(i * 2.4) * 10;
+            const by = row * 34;
+            const microFlap = Math.sin(localT * 3.0 + i * 0.9) * 0.35;
+
+            drawPaperMonarch(
+              ctx,
+              bx,
+              by,
+              0.68,
+              0.35 + col * 0.25,
+              microFlap,
+              true
+            );
+          }
+          ctx.restore();
+        }
+
+        // Living amber paper-cutout Monarch clusters draped across the fir boughs
+        drawMonarchPaperCluster(365, 725, 11, 0.2);
+        drawMonarchPaperCluster(705, 755, 11, 1.4);
+        drawMonarchPaperCluster(335, 975, 9, 2.5);
+        drawMonarchPaperCluster(735, 1005, 9, 0.9);
+
+        // Two foreground Monarchs gently opening their marigold cardstock wings in sunbeams
+        drawPaperMonarch(
+          ctx,
+          535 + Math.sin(localT * 1.5) * 24,
+          1215 + Math.cos(localT * 1.8) * 14,
+          1.32,
+          -0.12,
+          localT * 4.2,
+          false
+        );
+
+        drawPaperTagBadge(ctx, 165, 1525, 'MICHOACÁN · OYAMEL FIR FOREST', PAPER.marigold);
+      }
+
+      /**
+       * Draws a tactile cut-paper label badge inside the diorama corner
+       */
+      function drawPaperTagBadge(ctx, x, y, text, accentColor) {
+        ctx.save();
+        ctx.font = '800 18px "JetBrains Mono", monospace';
+        const tw = ctx.measureText(text).width;
+        const bw = tw + 44;
+        const bh = 44;
+
+        ctx.shadowColor = PAPER.shadowDeep;
+        ctx.shadowBlur = 12;
+        ctx.shadowOffsetY = 5;
+        ctx.fillStyle = PAPER.deckleEdge;
+        roundRectPath(ctx, x, y, bw, bh, 10);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        ctx.fillStyle = accentColor;
+        ctx.beginPath();
+        ctx.arc(x + 18, y + bh * 0.5, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = PAPER.charcoal;
+        ctx.fillText(text, x + 32, y + bh * 0.5 + 1);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. TOP TOPIC HEADER, SCENE INDICATOR & 2-LINE MAX KARAOKE CAPTIONS
+      // =========================================================================
+
+      function wrapWordsToMaxLines(ctx, wordItems, maxWidth, maxLines) {
+        const lines = [];
+        let current = [];
+
+        for (let i = 0; i < wordItems.length; i++) {
+          const item = wordItems[i];
+          const test = current.concat(item);
+          const str = test.map(function (w) { return w.text; }).join(' ');
+          if (ctx.measureText(str).width <= maxWidth || current.length === 0) {
+            current.push(item);
+          } else {
+            lines.push(current);
+            current = [item];
+            if (lines.length === maxLines) break;
+          }
+        }
+
+        if (lines.length < maxLines && current.length > 0) {
+          lines.push(current);
+        } else if (lines.length === maxLines && current.length > 0) {
+          const last = lines[maxLines - 1];
+          for (let j = 0; j < current.length; j++) {
+            last.push(current[j]);
+          }
+        }
+
+        return lines;
+      }
+
+      function renderPaperHeaderAndKaraoke(ctx, scene, sceneIndex, localT) {
+        const leftX = 96;
+        const maxW = 984 - 96; // 888px
+
+        ctx.save();
+
+        // Tactile Marigold-Terracotta folded cardstock bookmark tab on left of Topic Header
+        ctx.shadowColor = PAPER.shadowSoft;
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = 3;
+        ctx.fillStyle = PAPER.marigold;
+        roundRectPath(ctx, leftX, 55, 10, 40, 4);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // 1. Topic header at y: 52..98px, x: 96..984px
+        ctx.font = '900 38px "Fraunces", Georgia, serif';
+        ctx.textBaseline = 'top';
+        ctx.textAlign = 'left';
+        ctx.fillStyle = PAPER.charcoal;
+        ctx.fillText('THE MONARCH BUTTERFLY', leftX + 22, 53, maxW - 22);
+
+        // 2. Very next line scene indicator at y: 106..146px, x: 96..984px
+        ctx.font = '800 24px "Inter", sans-serif';
+        ctx.fillStyle = PAPER.terracotta;
+        ctx.fillText(scene.label, leftX, 110, maxW);
+
+        // Embossed paper-crease divider rule inside vertical spacing gap (y: 146..215px)
+        ctx.strokeStyle = 'rgba(35, 31, 32, 0.14)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(leftX, 174);
+        ctx.lineTo(leftX + maxW, 174);
+        ctx.stroke();
+
+        ctx.strokeStyle = PAPER.deckleEdge;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(leftX, 176);
+        ctx.lineTo(leftX + maxW, 176);
+        ctx.stroke();
+
+        // 3. Top-zone big-font kinetic karaoke subtitles at y: 215..415px, x: 96..984px (maxLines = 2)
+        const rawWords = scene.narration.split(/\s+/).filter(Boolean);
+        const wordItems = rawWords.map(function (txt, idx) {
+          return { text: txt, index: idx };
+        });
+
+        let fontSize = 44;
+        ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+        let lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+
+        const lastStr = lines[lines.length - 1].map(function (w) { return w.text; }).join(' ');
+        if (ctx.measureText(lastStr).width > maxW) {
+          fontSize = 37;
+          ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+          lines = wrapWordsToMaxLines(ctx, wordItems, maxW, 2);
+        }
+
+        const activeWordIdx = FemaleVoiceNarrator.getSyncedWordIndex(
+          scene,
+          sceneIndex,
+          localT,
+          wordItems.length
+        );
+
+        const lineHeight = 68;
+        const totalBlockH = lines.length * lineHeight;
+        // Vertically centered inside y: 215..415px (midpoint y = 315px)
+        const startY = 315 - totalBlockH * 0.5 + lineHeight * 0.5;
+        const spaceW = ctx.measureText(' ').width;
+
+        for (let l = 0; l < lines.length; l++) {
+          const lineWords = lines[l];
+          const widths = lineWords.map(function (w) {
+            return ctx.measureText(w.text).width;
+          });
+          const lineTotalW =
+            widths.reduce(function (sum, w) { return sum + w; }, 0) +
+            Math.max(0, lineWords.length - 1) * spaceW;
+
+          let cursorX = leftX + (maxW - lineTotalW) * 0.5;
+          const lineCenterY = startY + l * lineHeight;
+
+          for (let w = 0; w < lineWords.length; w++) {
+            const item = lineWords[w];
+            const isActive = item.index === activeWordIdx;
+            const isSpoken = item.index < activeWordIdx;
+            const liftY = isActive ? -6 : 0;
+
+            ctx.save();
+            ctx.font = `800 ${fontSize}px "Inter", sans-serif`;
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left';
+
+            if (isActive) {
+              // Tactile paper-cutout badge with white deckle outline & drop shadow
+              const padX = 14;
+              const pillH = fontSize + 18;
+              ctx.shadowColor = 'rgba(35, 25, 18, 0.28)';
+              ctx.shadowBlur = 12;
+              ctx.shadowOffsetY = 5;
+              ctx.fillStyle = PAPER.terracotta;
+              roundRectPath(
+                ctx,
+                cursorX - padX,
+                lineCenterY - pillH * 0.5 + liftY,
+                widths[w] + padX * 2,
+                pillH,
+                12
+              );
+              ctx.fill();
+              ctx.shadowBlur = 0;
+              ctx.shadowOffsetY = 0;
+
+              ctx.strokeStyle = PAPER.deckleEdge;
+              ctx.lineWidth = 2.5;
+              ctx.stroke();
+
+              ctx.fillStyle = PAPER.deckleEdge;
+            } else if (isSpoken) {
+              ctx.fillStyle = PAPER.charcoal;
+            } else {
+              ctx.fillStyle = PAPER.charcoalSoft;
+            }
+
+            ctx.fillText(item.text, cursorX, lineCenterY + liftY);
+            ctx.restore();
+
+            cursorX += widths[w] + spaceW;
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 9. MASTER ANIMATION LOOP & PHYSICAL PAPER TRANSITION ORCHESTRATOR
+      // =========================================================================
+
+      function getSceneIndexAt(t) {
+        for (let i = 0; i < SCENES.length; i++) {
+          if (t >= SCENES[i].start && t < SCENES[i].end) {
+            return i;
+          }
+        }
+        return SCENES.length - 1;
+      }
+
+      function renderFrame(masterT) {
+        const scaleX = canvas.width / VIRTUAL_W;
+        const scaleY = canvas.height / VIRTUAL_H;
+
+        ctx.save();
+        ctx.scale(scaleX, scaleY);
+
+        const sceneIndex = getSceneIndexAt(masterT);
+        const scene = SCENES[sceneIndex];
+        const localT = Math.max(0, masterT - scene.start);
+        const sceneDur = scene.end - scene.start;
+
+        // Trigger FemaleVoiceNarrator automatically on scene entry
+        if (sceneIndex !== currentSceneIndex) {
+          currentSceneIndex = sceneIndex;
+          lastSpokenSceneIndex = sceneIndex;
+          FemaleVoiceNarrator.speakScene(sceneIndex, false);
+        }
+
+        // 1. Warm Cream 300gsm Craft Cardstock Backdrop
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, VIRTUAL_H);
+        bgGrad.addColorStop(0, PAPER.cream);
+        bgGrad.addColorStop(1, PAPER.creamWarm);
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+
+        if (paperGrainPattern) {
+          ctx.fillStyle = paperGrainPattern;
+          ctx.fillRect(0, 0, VIRTUAL_W, VIRTUAL_H);
+        }
+
+        // 2. Top Topic Header, Scene Indicator & 2-Line Max Kinetic Karaoke Captions
+        renderPaperHeaderAndKaraoke(ctx, scene, sceneIndex, localT);
+
+        // 3. Downward-shifted 3D Paper Cutout Shadow-Box Stage (x: 115..965, y: 495..1650)
+        // Physical paper-card slide-in / unfold transition at scene boundaries
+        const enterProg = easeOutCubic(Math.min(1, localT / 0.55));
+        const exitProg = easeInOutCubic(Math.max(0, Math.min(1, (localT - (sceneDur - 0.45)) / 0.45)));
+        const cardScale = 0.96 + 0.04 * enterProg - 0.03 * exitProg;
+        const cardOffsetY = (1 - enterProg) * 32 - exitProg * 24;
+
+        ctx.save();
+        roundRectPath(ctx, 115, 495, 850, 1155, 26);
+        ctx.clip();
+
+        ctx.translate(540, 1072.5 + cardOffsetY);
+        ctx.scale(cardScale, cardScale);
+        ctx.translate(-540, -1072.5);
+
+        if (sceneIndex === 0) {
+          renderScene01(ctx, localT, sceneDur);
+        } else if (sceneIndex === 1) {
+          renderScene02(ctx, localT, sceneDur);
+        } else if (sceneIndex === 2) {
+          renderScene03(ctx, localT, sceneDur);
+        } else {
+          renderScene04(ctx, localT, sceneDur);
+        }
+        ctx.restore();
+
+        // 4. Recessed Shadow-Box Frame Bevel & 4-Chapter Folded Paper Indicators
+        drawShadowBoxBevelOverlay(ctx, sceneIndex);
+
+        ctx.restore();
+
+        // Update hairline 10px top progress bar
+        const pct = Math.max(0, Math.min(100, (masterT / TOTAL_DURATION) * 100));
+        progressFill.style.width = pct.toFixed(2) + '%';
+      }
+
+      function animationLoop(now) {
+        if (lastRafTimestamp === null) {
+          lastRafTimestamp = now;
+        }
+        const rawDt = (now - lastRafTimestamp) / 1000;
+        lastRafTimestamp = now;
+        const dt = Math.max(0, Math.min(0.05, rawDt));
+
+        if (isPlaying) {
+          masterTime += dt;
+          if (masterTime >= TOTAL_DURATION) {
+            masterTime = masterTime % TOTAL_DURATION;
+            currentSceneIndex = -1;
+            lastSpokenSceneIndex = -1;
+          }
+        }
+
+        renderFrame(masterTime);
+        requestAnimationFrame(animationLoop);
+      }
+
+      renderFrame(0);
+      requestAnimationFrame(animationLoop);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1270 @@
+<!-- ... existing code ... -->
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SWISS GRID ARCHITECTURE · MODULAR SYSTEM</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #161513;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    /* Fullscreen Swiss archival cinema host */
+    #reel-viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 50% 35%, rgba(230, 46, 30, 0.08) 0%, rgba(22, 21, 19, 0.99) 74%),
+        #161513;
+      cursor: pointer;
+    }
+
+    /* 1080x1920 logical vertical stage */
+    #stage-frame {
+      position: relative;
+      width: 1080px;
+      height: 1920px;
+      transform-origin: center center;
+      box-shadow:
+        0 38px 110px rgba(0, 0, 0, 0.88),
+        0 0 0 1px rgba(246, 244, 239, 0.14);
+      overflow: hidden;
+      background-color: #F6F4EF;
+    }
+
+    #reel-canvas {
+      display: block;
+      width: 1080px;
+      height: 1920px;
+    }
+
+    /* Non-button floating cue shown only when speech is blocked before gesture */
+    #voice-pill {
+      position: absolute;
+      left: 50%;
+      bottom: 84px;
+      transform: translateX(-50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 14px 26px;
+      border-radius: 4px;
+      background: #111111;
+      border: 2px solid #E62E1E;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+      color: #F6F4EF;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 220ms ease, transform 220ms ease;
+    }
+
+    #voice-pill.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-4px);
+    }
+
+    .pill-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 9999px;
+      background: #E62E1E;
+      box-shadow: 0 0 12px rgba(230, 46, 30, 0.85);
+      animation: fluxPulse 1.4s ease-in-out infinite;
+    }
+
+    @keyframes fluxPulse {
+      0%, 100% { transform: scale(0.86); opacity: 0.72; }
+      50% { transform: scale(1.25); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div id="reel-viewport" role="application" aria-label="SWISS GRID ARCHITECTURE MODULAR SYSTEM">
+    <div id="stage-frame">
+      <canvas id="reel-canvas"></canvas>
+      <div id="voice-pill" aria-hidden="true">
+        <span class="pill-dot"></span>
+        <span>Tap anywhere to enable female voice</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. SWISS INTERNATIONAL TYPOGRAPHIC PALETTE & SAFE-ZONE CONSTANTS
+      // =========================================================================
+      const STAGE_W = 1080;
+      const STAGE_H = 1920;
+
+      const PALETTE = {
+        paper: '#F6F4EF',
+        paperWarm: '#EFECE4',
+        vermilion: '#E62E1E',
+        cobalt: '#0057B8',
+        amber: '#F2A900',
+        inkBlack: '#111111',
+        chalkWhite: '#FFFFFF',
+        gridRule: 'rgba(17, 17, 17, 0.13)',
+        gridAccent: 'rgba(0, 87, 184, 0.22)',
+        inkMuted: 'rgba(17, 17, 17, 0.42)'
+      };
+
+      // Mandated vertical & horizontal layout bounds on 1080x1920 stage
+      const LAYOUT = {
+        progressTopY: 0,
+        progressBottomY: 6,
+        progressHeight: 6,
+        headerLeftX: 96,
+        headerRightX: 984,
+        headerWidth: 888,
+        topicTopY: 52,
+        topicBottomY: 98,
+        sceneTopY: 106,
+        sceneBottomY: 146,
+        subtitleTopY: 215,
+        subtitleBottomY: 415,
+        stageTopY: 495,
+        stageBottomY: 1650,
+        stageLeftX: 115,
+        stageRightX: 965,
+        stageWidth: 850,
+        stageHeight: 1155,
+        stageCenterY: 1072
+      };
+
+      const TOPIC_HEADER = 'SWISS GRID ARCHITECTURE';
+
+      // 4-Scene Timeline (4 x 10.0s = 40.0s total)
+      const SCENES = [
+        {
+          id: 1,
+          label: 'Scene 01 · Baseline & Column Grid',
+          duration: 10.0,
+          accent: PALETTE.vermilion,
+          secondary: PALETTE.cobalt,
+          narration: 'Equal column ratios and rhythmic baselines lock every headline, rule, and margin into mathematical order.'
+        },
+        {
+          id: 2,
+          label: 'Scene 02 · Asymmetric Hierarchy',
+          duration: 10.0,
+          accent: PALETTE.cobalt,
+          secondary: PALETTE.vermilion,
+          narration: 'Asymmetric scale contrasts, flush-left alignment, and open white space establish immediate visual priority.'
+        },
+        {
+          id: 3,
+          label: 'Scene 03 · Circle, Square & Diagonal',
+          duration: 10.0,
+          accent: PALETTE.amber,
+          secondary: PALETTE.inkBlack,
+          narration: 'Pure circles, measured squares, and crisp diagonals intersect along grid coordinates with disciplined tension.'
+        },
+        {
+          id: 4,
+          label: 'Scene 04 · Harmonized Type & Form',
+          duration: 10.0,
+          accent: PALETTE.vermilion,
+          secondary: PALETTE.amber,
+          narration: 'Objective sans-serif typography and modular geometry unite into a clear, enduring typographic system.'
+        }
+      ];
+
+      const TOTAL_DURATION = SCENES.reduce((acc, s) => acc + s.duration, 0);
+
+      // =========================================================================
+      // 2. EASING & PROCEDURAL GEOMETRY HELPERS
+      // =========================================================================
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeInOutCubic(t) {
+        const c = clamp(t, 0, 1);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      }
+
+      function easeOutQuint(t) {
+        const c = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - c, 5);
+      }
+
+      function springEase(t, damping = 0.65, freq = 10.5) {
+        const c = clamp(t, 0, 1);
+        if (c === 0) return 0;
+        if (c === 1) return 1;
+        return 1 - Math.exp(-damping * c * 7.0) * Math.cos(freq * c);
+      }
+
+      // =========================================================================
+      // 3. ENGLISH FEMALE TEXT-TO-SPEECH NARRATOR (STRICT RULES)
+      // =========================================================================
+      window.__activeUtterances = [];
+
+      const FemaleVoiceNarrator = {
+        selectedVoice: null,
+        unlocked: false,
+        isPlaying: true,
+        activeSceneIndex: -1,
+        boundaryWordIndex: -1,
+        boundaryTimestamp: 0,
+        keepAliveTimer: null,
+        needsGestureCue: false,
+
+        init() {
+          if (!('speechSynthesis' in window)) {
+            this.needsGestureCue = false;
+            return;
+          }
+
+          this.pickFemaleEnglishVoice();
+          window.speechSynthesis.onvoiceschanged = () => {
+            this.pickFemaleEnglishVoice();
+          };
+
+          this.keepAliveTimer = window.setInterval(() => {
+            try {
+              if (
+                window.speechSynthesis &&
+                window.speechSynthesis.speaking &&
+                !window.speechSynthesis.paused
+              ) {
+                window.speechSynthesis.pause();
+                window.speechSynthesis.resume();
+              }
+            } catch (err) {
+              // Safe guard for sandboxed environments
+            }
+          }, 10000);
+        },
+
+        isEnglish(voice) {
+          const lang = (voice.lang || '').toLowerCase();
+          return lang === 'en' || lang.startsWith('en-');
+        },
+
+        isExcludedMale(voice) {
+          const name = (voice.name || '').toLowerCase();
+          const maleTokens = [
+            'daniel', 'alex', 'david', 'mark', 'fred', 'thomas',
+            'oliver', 'arthur', 'george', 'guy', 'ryan', 'aaron', 'male'
+          ];
+          return maleTokens.some(token => new RegExp(`\\b${token}\\b`, 'i').test(name));
+        },
+
+        scoreFemaleVoice(voice) {
+          const name = (voice.name || '').toLowerCase();
+          const lang = (voice.lang || '').toLowerCase();
+          let score = 0;
+
+          if (lang === 'en-us' || lang === 'en_us') score += 32;
+          else if (lang === 'en-gb' || lang === 'en_gb') score += 26;
+          else if (lang.startsWith('en')) score += 16;
+
+          const preferredFemale = [
+            'samantha', 'victoria', 'karen', 'moira', 'tessa', 'aria',
+            'jenny', 'zira', 'sonia', 'libby', 'google us english',
+            'google uk english female', 'female'
+          ];
+          for (const candidate of preferredFemale) {
+            if (name.includes(candidate)) {
+              score += 38;
+            }
+          }
+
+          if (name.includes('natural') || name.includes('neural') || name.includes('online')) {
+            score += 12;
+          }
+
+          if (this.isExcludedMale(voice)) {
+            score -= 800;
+          }
+
+          return score;
+        },
+
+        pickFemaleEnglishVoice() {
+          try {
+            const voices = window.speechSynthesis.getVoices() || [];
+            const femaleEn = voices.filter(v => this.isEnglish(v) && !this.isExcludedMale(v));
+            if (femaleEn.length > 0) {
+              femaleEn.sort((a, b) => this.scoreFemaleVoice(b) - this.scoreFemaleVoice(a));
+              this.selectedVoice = femaleEn[0];
+            } else {
+              const anyEn = voices.filter(v => this.isEnglish(v));
+              this.selectedVoice = anyEn[0] || null;
+            }
+          } catch (err) {
+            this.selectedVoice = null;
+          }
+        },
+
+        safeCancelIfActive() {
+          if (!('speechSynthesis' in window)) return;
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (err) {
+            // Safe guard
+          }
+        },
+
+        speakScene(sceneIndex, forceRestart = false) {
+          if (!('speechSynthesis' in window)) return;
+          const scene = SCENES[sceneIndex];
+          if (!scene) return;
+
+          if (!forceRestart && this.activeSceneIndex === sceneIndex && window.speechSynthesis.speaking) {
+            return;
+          }
+
+          this.activeSceneIndex = sceneIndex;
+          this.boundaryWordIndex = -1;
+          this.boundaryTimestamp = 0;
+
+          if (!this.isPlaying) return;
+
+          this.safeCancelIfActive();
+          this.pickFemaleEnglishVoice();
+
+          const utterance = new SpeechSynthesisUtterance(scene.narration);
+          utterance.lang = 'en-US';
+          if (this.selectedVoice) {
+            utterance.voice = this.selectedVoice;
+          }
+          utterance.rate = 1.0;
+          utterance.pitch = 1.05;
+          utterance.volume = 1.0;
+
+          window.__activeUtterances.push(utterance);
+
+          const cleanupUtterance = () => {
+            const idx = window.__activeUtterances.indexOf(utterance);
+            if (idx !== -1) {
+              window.__activeUtterances.splice(idx, 1);
+            }
+          };
+
+          utterance.onstart = () => {
+            this.unlocked = true;
+            this.needsGestureCue = false;
+            this.boundaryWordIndex = 0;
+            this.boundaryTimestamp = performance.now();
+            updateVoicePill();
+          };
+
+          utterance.onboundary = (event) => {
+            if (event.name === 'word' || typeof event.charIndex === 'number') {
+              const charIdx = typeof event.charIndex === 'number' ? event.charIndex : 0;
+              const prefix = scene.narration.slice(0, charIdx + 1);
+              const words = scene.narration.trim().split(/\s+/).filter(Boolean);
+              const count = prefix.trim().split(/\s+/).filter(Boolean).length;
+              this.boundaryWordIndex = clamp(count - 1, 0, Math.max(0, words.length - 1));
+              this.boundaryTimestamp = performance.now();
+            }
+          };
+
+          utterance.onend = () => {
+            const words = scene.narration.trim().split(/\s+/).filter(Boolean);
+            this.boundaryWordIndex = words.length - 1;
+            cleanupUtterance();
+          };
+
+          utterance.onerror = (event) => {
+            cleanupUtterance();
+            if (event && (event.error === 'not-allowed' || event.error === 'synthesis-failed')) {
+              if (!this.unlocked) {
+                this.needsGestureCue = true;
+                updateVoicePill();
+              }
+            }
+          };
+
+          try {
+            window.speechSynthesis.speak(utterance);
+          } catch (err) {
+            if (!this.unlocked) {
+              this.needsGestureCue = true;
+              updateVoicePill();
+            }
+          }
+        },
+
+        togglePlayPause(currentSceneIndex) {
+          if (!('speechSynthesis' in window)) {
+            this.isPlaying = !this.isPlaying;
+            return;
+          }
+
+          if (this.isPlaying) {
+            this.isPlaying = false;
+            try {
+              if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+                window.speechSynthesis.pause();
+              }
+            } catch (err) {
+              // Safe guard
+            }
+          } else {
+            this.isPlaying = true;
+            this.unlocked = true;
+            this.needsGestureCue = false;
+            updateVoicePill();
+            try {
+              if (window.speechSynthesis.paused) {
+                window.speechSynthesis.resume();
+              } else if (!window.speechSynthesis.speaking) {
+                this.speakScene(currentSceneIndex, true);
+              }
+            } catch (err) {
+              this.speakScene(currentSceneIndex, true);
+            }
+          }
+        }
+      };
+
+      // =========================================================================
+      // 4. RESPONSIVE 9:16 STAGE SCALING
+      // =========================================================================
+      const viewportEl = document.getElementById('reel-viewport');
+      const stageFrameEl = document.getElementById('stage-frame');
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+      const voicePillEl = document.getElementById('voice-pill');
+
+      function updateVoicePill() {
+        if (!voicePillEl) return;
+        if (FemaleVoiceNarrator.needsGestureCue) {
+          voicePillEl.classList.add('visible');
+        } else {
+          voicePillEl.classList.remove('visible');
+        }
+      }
+
+      function resizeViewport() {
+        const vw = window.innerWidth || document.documentElement.clientWidth || STAGE_W;
+        const vh = window.innerHeight || document.documentElement.clientHeight || STAGE_H;
+        const pad = vw < 640 ? 6 : 24;
+        const scale = Math.max(0.12, Math.min((vw - pad * 2) / STAGE_W, (vh - pad * 2) / STAGE_H));
+        stageFrameEl.style.transform = `scale(${scale})`;
+
+        const dpr = clamp(window.devicePixelRatio || 1, 1, 2);
+        canvas.width = STAGE_W * dpr;
+        canvas.height = STAGE_H * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      // =========================================================================
+      // 5. DETERMINISTIC DELTA-TIME TIMELINE STATE
+      // =========================================================================
+      let masterClock = 0;
+      let lastFrameTime = null;
+
+      function getTimelineState() {
+        const loopTime = masterClock % TOTAL_DURATION;
+        let accumulated = 0;
+        for (let i = 0; i < SCENES.length; i++) {
+          const dur = SCENES[i].duration;
+          if (loopTime < accumulated + dur || i === SCENES.length - 1) {
+            const localTime = loopTime - accumulated;
+            return {
+              sceneIndex: i,
+              scene: SCENES[i],
+              localTime,
+              localProgress: clamp(localTime / dur, 0, 1),
+              globalProgress: loopTime / TOTAL_DURATION
+            };
+          }
+          accumulated += dur;
+        }
+        return {
+          sceneIndex: 0,
+          scene: SCENES[0],
+          localTime: 0,
+          localProgress: 0,
+          globalProgress: 0
+        };
+      }
+
+      // =========================================================================
+      // 6. PROGRESS BAR, HEADER & 2-LINE KINETIC KARAOKE SUBTITLES
+      // =========================================================================
+      function drawPaperCanvasBackdrop(scene, localTime) {
+        ctx.fillStyle = PALETTE.paper;
+        ctx.fillRect(0, 0, STAGE_W, STAGE_H);
+
+        // Subtle Swiss modular alignment guides across full sheet
+        ctx.save();
+        ctx.strokeStyle = 'rgba(17, 17, 17, 0.055)';
+        ctx.lineWidth = 1;
+
+        const cols = 6;
+        const colSpan = LAYOUT.headerWidth / cols;
+        for (let c = 0; c <= cols; c++) {
+          const gx = LAYOUT.headerLeftX + c * colSpan;
+          ctx.beginPath();
+          ctx.moveTo(gx, 24);
+          ctx.lineTo(gx, STAGE_H - 24);
+          ctx.stroke();
+        }
+
+        // Baseline rhythm rules at 36px cadence
+        const rhythm = 36;
+        for (let gy = 180; gy <= STAGE_H - 40; gy += rhythm) {
+          ctx.beginPath();
+          ctx.moveTo(LAYOUT.headerLeftX, gy);
+          ctx.lineTo(LAYOUT.headerRightX, gy);
+          ctx.stroke();
+        }
+
+        // Subtle live registration crosshair drift in margin
+        const drift = Math.sin(localTime * 0.9) * 6;
+        ctx.strokeStyle = scene.accent;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(LAYOUT.headerRightX - 18, 72 + drift);
+        ctx.lineTo(LAYOUT.headerRightX + 2, 72 + drift);
+        ctx.moveTo(LAYOUT.headerRightX - 8, 62 + drift);
+        ctx.lineTo(LAYOUT.headerRightX - 8, 82 + drift);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // Hairline progress bar with 4 scene segment ticks at y: 0..6px
+      function drawHairlineProgress(globalProgress, accentColor) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(17, 17, 17, 0.12)';
+        ctx.fillRect(0, LAYOUT.progressTopY, STAGE_W, LAYOUT.progressHeight);
+
+        ctx.fillStyle = accentColor;
+        ctx.fillRect(0, LAYOUT.progressTopY, STAGE_W * clamp(globalProgress, 0, 1), LAYOUT.progressHeight);
+
+        // 4 scene segment ticks (at 0%, 25%, 50%, 75%, plus end marker)
+        ctx.fillStyle = PALETTE.inkBlack;
+        for (let s = 0; s <= SCENES.length; s++) {
+          const tickX = s === SCENES.length
+            ? STAGE_W - 2
+            : Math.round((STAGE_W * s) / SCENES.length);
+          ctx.fillRect(tickX, LAYOUT.progressTopY, 2, LAYOUT.progressHeight);
+        }
+        ctx.restore();
+      }
+
+      // Topic header (y: 52..98px) & scene label (y: 106..146px)
+      function drawHeaderZone(scene, localProgress) {
+        const spring = springEase(clamp(localProgress / 0.14, 0, 1), 0.65, 10.5);
+        const offsetX = (1 - spring) * -22;
+
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+
+        // Topic Header: y: 52..98px, x: 96..984px
+        ctx.font = '800 28px "Space Grotesk", sans-serif';
+        ctx.fillStyle = scene.accent;
+        ctx.fillText(TOPIC_HEADER, LAYOUT.headerLeftX + offsetX, 86);
+
+        // Right-aligned Swiss folio tag
+        ctx.textAlign = 'right';
+        ctx.font = '700 22px "Space Grotesk", sans-serif';
+        ctx.fillStyle = PALETTE.inkBlack;
+        ctx.fillText(`FOLIO 0${scene.id}/04`, LAYOUT.headerRightX - 28, 86);
+
+        // Scene number & scene name on the very next line: y: 106..146px, x: 96..984px
+        ctx.textAlign = 'left';
+        ctx.font = '800 34px "Inter", sans-serif';
+        ctx.fillStyle = PALETTE.inkBlack;
+        ctx.fillText(scene.label, LAYOUT.headerLeftX + offsetX, 138);
+
+        // Crisp typographic rule inside gap (y: 146..215px)
+        const ruleW = LAYOUT.headerWidth * easeOutQuint(clamp(localProgress / 0.18, 0, 1));
+        ctx.strokeStyle = PALETTE.inkBlack;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(LAYOUT.headerLeftX, 172);
+        ctx.lineTo(LAYOUT.headerLeftX + ruleW, 172);
+        ctx.stroke();
+
+        ctx.fillStyle = scene.accent;
+        ctx.fillRect(LAYOUT.headerLeftX, 169, 72, 6);
+        ctx.restore();
+      }
+
+      // Strict max 2-line kinetic karaoke subtitles at y: 215..415px, x: 96..984px
+      function layoutTwoLines(wordItems, maxWidth, fontSpec) {
+        ctx.save();
+        ctx.font = fontSpec;
+        const lines = [];
+        let current = [];
+
+        for (let i = 0; i < wordItems.length; i++) {
+          const item = wordItems[i];
+          const candidate = [...current, item];
+          const text = candidate.map(w => w.text).join(' ');
+          if (ctx.measureText(text).width <= maxWidth || current.length === 0) {
+            current.push(item);
+          } else {
+            lines.push(current);
+            current = [item];
+            if (lines.length === 2) break;
+          }
+        }
+
+        if (lines.length < 2 && current.length > 0) {
+          lines.push(current);
+        } else if (lines.length === 2 && current.length > 0) {
+          lines[1] = lines[1].concat(current);
+        }
+
+        ctx.restore();
+        return lines;
+      }
+
+      function drawKaraokeSubtitles(scene, localTime, localProgress) {
+        const words = scene.narration.trim().split(/\s+/).filter(Boolean);
+        const total = words.length;
+
+        const speakWindow = scene.duration * 0.82;
+        const detProgress = clamp(localTime / speakWindow, 0, 1);
+        const detIndex = Math.min(total - 1, Math.floor(detProgress * total));
+
+        let activeIndex = detIndex;
+        if (
+          FemaleVoiceNarrator.activeSceneIndex === scene.id - 1 &&
+          FemaleVoiceNarrator.boundaryWordIndex >= 0
+        ) {
+          const elapsedSinceBoundary = (performance.now() - FemaleVoiceNarrator.boundaryTimestamp) / 1000;
+          const smoothStep = Math.floor(clamp(elapsedSinceBoundary / 0.34, 0, 1));
+          activeIndex = clamp(
+            Math.max(FemaleVoiceNarrator.boundaryWordIndex + smoothStep, detIndex),
+            0,
+            total - 1
+          );
+        }
+
+        const fontSpec = '800 43px "Inter", sans-serif';
+        const wordItems = words.map((text, index) => ({ text, index }));
+        const lines = layoutTwoLines(wordItems, LAYOUT.headerWidth, fontSpec);
+
+        const lineSpacing = 68;
+        const startY = lines.length === 1 ? 315 : 282;
+
+        ctx.save();
+        ctx.globalAlpha = clamp(localProgress / 0.12, 0, 1);
+        ctx.font = fontSpec;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+
+        const spaceW = ctx.measureText(' ').width;
+
+        lines.forEach((lineWords, lineIdx) => {
+          const y = startY + lineIdx * lineSpacing;
+          let x = LAYOUT.headerLeftX;
+
+          lineWords.forEach((item) => {
+            const w = ctx.measureText(item.text).width;
+            const isActive = item.index === activeIndex;
+            const isSpoken = item.index < activeIndex;
+
+            if (isActive) {
+              const padX = 11;
+              const pillH = 54;
+              ctx.save();
+              ctx.fillStyle = scene.accent;
+              ctx.fillRect(x - padX, y - pillH / 2, w + padX * 2, pillH);
+              ctx.restore();
+
+              ctx.fillStyle = PALETTE.chalkWhite;
+            } else if (isSpoken) {
+              ctx.fillStyle = PALETTE.inkBlack;
+            } else {
+              ctx.fillStyle = PALETTE.inkMuted;
+            }
+
+            ctx.fillText(item.text, x, y);
+            x += w + spaceW;
+          });
+        });
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. SWISS GRID STAGE & FOUR TIMELINE-SYNCHRONIZED SCENES
+      // =========================================================================
+      function drawStageFrameAndGrid(sx, sy, sw, sh, scene, cols, rows, alpha) {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // Crisp paper surface inside stage frame
+        ctx.fillStyle = PALETTE.paperWarm;
+        ctx.fillRect(sx, sy, sw, sh);
+
+        // Column dividers
+        ctx.strokeStyle = PALETTE.gridRule;
+        ctx.lineWidth = 1.5;
+        const colW = sw / cols;
+        for (let c = 1; c < cols; c++) {
+          const x = sx + c * colW;
+          ctx.beginPath();
+          ctx.moveTo(x, sy);
+          ctx.lineTo(x, sy + sh);
+          ctx.stroke();
+        }
+
+        // Baseline / row dividers
+        const rowH = sh / rows;
+        for (let r = 1; r < rows; r++) {
+          const y = sy + r * rowH;
+          ctx.beginPath();
+          ctx.moveTo(sx, y);
+          ctx.lineTo(sx + sw, y);
+          ctx.stroke();
+        }
+
+        // Outer architectural border in crisp black
+        ctx.strokeStyle = PALETTE.inkBlack;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(sx, sy, sw, sh);
+
+        // Corner registration marks inside bounds
+        ctx.strokeStyle = scene.accent;
+        ctx.lineWidth = 2.5;
+        const mark = 20;
+        ctx.beginPath();
+        ctx.moveTo(sx + 12, sy + 12 + mark);
+        ctx.lineTo(sx + 12, sy + 12);
+        ctx.lineTo(sx + 12 + mark, sy + 12);
+
+        ctx.moveTo(sx + sw - 12 - mark, sy + sh - 12);
+        ctx.lineTo(sx + sw - 12, sy + sh - 12);
+        ctx.lineTo(sx + sw - 12, sy + sh - 12 - mark);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      /**
+       * Scene 01 (00:00–00:10): "Scene 01 · Baseline & Column Grid"
+       * Equal column ratios, baseline rules, and Swiss typographic scale blocks.
+       */
+      function renderScene01BaselineGrid(sx, sy, sw, sh, localTime, localProgress) {
+        const reveal = easeOutQuint(clamp(localProgress / 0.24, 0, 1));
+        const pulse = Math.sin(localTime * 1.6) * 0.5 + 0.5;
+
+        const colW = sw / 4;
+        const rowH = sh / 6;
+
+        // Vermilion column header block (col 0..1, row 0..2)
+        ctx.save();
+        ctx.fillStyle = PALETTE.vermilion;
+        ctx.fillRect(sx + 24, sy + 24, colW * 2 - 48, rowH * 2 - 48 * reveal * 0.5);
+
+        ctx.fillStyle = PALETTE.chalkWhite;
+        ctx.font = '900 104px "Inter", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText('01', sx + 46, sy + 42);
+
+        ctx.font = '700 22px "Space Grotesk", sans-serif';
+        ctx.fillText('MODULUS 4×6', sx + 48, sy + 162);
+
+        // Cobalt blue typographic panel (col 2..4, row 0..3)
+        const cobaltH = lerp(rowH * 2.1, rowH * 3.0, reveal);
+        ctx.fillStyle = PALETTE.cobalt;
+        ctx.fillRect(sx + colW * 2 + 24, sy + 24, colW * 2 - 48, cobaltH - 36);
+
+        ctx.fillStyle = PALETTE.chalkWhite;
+        ctx.font = '800 44px "Inter", sans-serif';
+        ctx.fillText('GRID', sx + colW * 2 + 44, sy + 46);
+        ctx.fillText('ORDER', sx + colW * 2 + 44, sy + 96);
+
+        // Black baseline specimen band across cols 0..4 at row 3..4
+        const bandY = sy + rowH * 3.1;
+        ctx.fillStyle = PALETTE.inkBlack;
+        ctx.fillRect(sx + 24, bandY, (sw - 48) * reveal, 92);
+
+        ctx.fillStyle = PALETTE.paper;
+        ctx.font = '800 32px "Space Grotesk", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('BASELINE RHYTHM · 36PT', sx + 48, bandY + 46);
+
+        // Lower column specimen cards with amber accent rule
+        const cardTop = bandY + 124;
+        const cardH = sy + sh - cardTop - 28;
+        for (let c = 0; c < 4; c++) {
+          const x = sx + c * colW + 18;
+          const w = colW - 36;
+          ctx.fillStyle = c === 2 ? PALETTE.amber : PALETTE.chalkWhite;
+          ctx.fillRect(x, cardTop, w, cardH);
+
+          ctx.strokeStyle = PALETTE.inkBlack;
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(x, cardTop, w, cardH);
+
+          ctx.fillStyle = PALETTE.inkBlack;
+          ctx.font = '800 28px "Space Grotesk", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'top';
+          ctx.fillText(`C-0${c + 1}`, x + 16, cardTop + 18);
+
+          // Rhythmic baseline ticks inside card
+          const tickCount = 6 + (c % 3);
+          for (let t = 0; t < tickCount; t++) {
+            const ty = cardTop + 72 + t * 26;
+            ctx.fillStyle = t === 0 && c === 1 ? PALETTE.vermilion : PALETTE.inkBlack;
+            ctx.fillRect(x + 16, ty, w - 32 - ((t + c) % 3) * 14, 4 + pulse * 1.5);
+          }
+        }
+
+        ctx.restore();
+      }
+
+      /**
+       * Scene 02 (00:10–00:20): "Scene 02 · Asymmetric Hierarchy"
+       * Asymmetric scale contrast, flush-left alignment, and open white space.
+       */
+      function renderScene02AsymmetricHierarchy(sx, sy, sw, sh, localTime, localProgress) {
+        const slide = easeOutQuint(clamp(localProgress / 0.25, 0, 1));
+        const shiftX = Math.sin(localTime * 1.2) * 8;
+
+        ctx.save();
+
+        // Dominant left cobalt block (asymmetric weight)
+        const leftW = sw * 0.56;
+        ctx.fillStyle = PALETTE.cobalt;
+        ctx.fillRect(sx + 28, sy + 28, leftW - 36, sh * 0.52);
+
+        ctx.fillStyle = PALETTE.chalkWhite;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '900 132px "Inter", sans-serif';
+        ctx.fillText('Aa', sx + 56, sy + 52);
+
+        ctx.font = '800 38px "Space Grotesk", sans-serif';
+        ctx.fillText('ASYMMETRY', sx + 58, sy + 216);
+        ctx.font = '600 24px "Inter", sans-serif';
+        ctx.fillText('UNBALANCED WEIGHT', sx + 58, sy + 266);
+        ctx.fillText('CLEAR HIERARCHY', sx + 58, sy + 298);
+
+        // Open Swiss paper negative-space column on right top
+        const rightX = sx + leftW + 16;
+        const rightW = sw - leftW - 44;
+
+        ctx.fillStyle = PALETTE.vermilion;
+        ctx.fillRect(rightX, sy + 28 + (1 - slide) * 40, rightW, 175);
+
+        ctx.fillStyle = PALETTE.chalkWhite;
+        ctx.font = '900 76px "Inter", sans-serif';
+        ctx.fillText('72', rightX + 24, sy + 44);
+        ctx.font = '700 20px "Space Grotesk", sans-serif';
+        ctx.fillText('SCALE RATIO', rightX + 26, sy + 144);
+
+        // Amber focal square mid-right
+        const sqSize = 180;
+        const sqY = sy + 240 + shiftX * 0.5;
+        ctx.fillStyle = PALETTE.amber;
+        ctx.fillRect(rightX + rightW - sqSize, sqY, sqSize, sqSize);
+
+        ctx.strokeStyle = PALETTE.inkBlack;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(rightX + rightW - sqSize, sqY, sqSize, sqSize);
+
+        // Lower flush-left typographic manifest
+        const lowerY = sy + sh * 0.62;
+        ctx.strokeStyle = PALETTE.inkBlack;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(sx + 28, lowerY);
+        ctx.lineTo(sx + sw - 28, lowerY);
+        ctx.stroke();
+
+        ctx.fillStyle = PALETTE.inkBlack;
+        ctx.font = '900 74px "Inter", sans-serif';
+        ctx.fillText('FLUSH LEFT', sx + 28, lowerY + 24);
+
+        ctx.fillStyle = PALETTE.vermilion;
+        ctx.font = '800 30px "Space Grotesk", sans-serif';
+        ctx.fillText('RAGGED RIGHT · BREATHING ROOM · PRECISION', sx + 28, lowerY + 122);
+
+        // Lower-right dark typographic plate
+        ctx.fillStyle = PALETTE.inkBlack;
+        ctx.fillRect(sx + 28, lowerY + 178, sw - 56, 176);
+
+        ctx.fillStyle = PALETTE.paper;
+        ctx.font = '800 44px "Inter", sans-serif';
+        ctx.fillText('NEUTRAL & OBJECTIVE', sx + 56, lowerY + 214);
+        ctx.font = '600 24px "Space Grotesk", sans-serif';
+        ctx.fillStyle = PALETTE.amber;
+        ctx.fillText('ZURICH · BASEL · 1958', sx + 56, lowerY + 282);
+
+        ctx.restore();
+      }
+
+      /**
+       * Scene 03 (00:20–00:30): "Scene 03 · Circle, Square & Diagonal"
+       * Pure circle, measured square, and crisp diagonal intersecting along grid lines.
+       */
+      function renderScene03CircleSquareDiagonal(sx, sy, sw, sh, localTime, localProgress) {
+        const enter = easeOutQuint(clamp(localProgress / 0.24, 0, 1));
+        const cx = sx + sw * 0.5;
+        const cy = sy + sh * 0.48;
+
+        ctx.save();
+
+        // Crisp diagonal axis across the stage
+        ctx.strokeStyle = PALETTE.cobalt;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(sx + 32, sy + sh - 44);
+        ctx.lineTo(sx + sw - 32, sy + 44);
+        ctx.stroke();
+
+        // Measured square in upper-left grid intersection
+        const sqX = sx + 68;
+        const sqY = sy + 72;
+        const sqW = 310 * enter;
+        ctx.fillStyle = PALETTE.amber;
+        ctx.fillRect(sqX, sqY, sqW, sqW);
+        ctx.strokeStyle = PALETTE.inkBlack;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(sqX, sqY, sqW, sqW);
+
+        // Pure vermilion circle centered with subtle geometric rotation ticks
+        const radius = 235 * enter;
+        ctx.fillStyle = PALETTE.vermilion;
+        ctx.beginPath();
+        ctx.arc(cx + 55, cy, radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = PALETTE.inkBlack;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Rotating radial index line inside circle
+        const angle = localTime * 0.55;
+        ctx.strokeStyle = PALETTE.chalkWhite;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(cx + 55, cy);
+        ctx.lineTo(cx + 55 + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+        ctx.stroke();
+
+        // Inner chalk ring
+        ctx.strokeStyle = PALETTE.chalkWhite;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx + 55, cy, radius * 0.52, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Bottom Swiss geometric legend bar
+        const barY = sy + sh - 170;
+        ctx.fillStyle = PALETTE.inkBlack;
+        ctx.fillRect(sx + 28, barY, sw - 56, 136);
+
+        ctx.fillStyle = PALETTE.vermilion;
+        ctx.beginPath();
+        ctx.arc(sx + 78, barY + 68, 22, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.amber;
+        ctx.fillRect(sx + 124, barY + 46, 44, 44);
+
+        ctx.fillStyle = PALETTE.cobalt;
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = PALETTE.cobalt;
+        ctx.beginPath();
+        ctx.moveTo(sx + 192, barY + 90);
+        ctx.lineTo(sx + 236, barY + 46);
+        ctx.stroke();
+
+        ctx.fillStyle = PALETTE.chalkWhite;
+        ctx.font = '800 32px "Space Grotesk", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('CIRCLE · SQUARE · DIAGONAL', sx + 266, barY + 68);
+
+        ctx.restore();
+      }
+
+      /**
+       * Scene 04 (00:30–00:40): "Scene 04 · Harmonized Type & Form"
+       * Unified Swiss poster-grid composition uniting sans-serif type, blocks, and form.
+       */
+      function renderScene04HarmonizedTypeForm(sx, sy, sw, sh, localTime, localProgress) {
+        const settle = easeInOutCubic(clamp(localProgress / 0.35, 0, 1));
+        const breath = Math.sin(localTime * 1.4) * 4;
+
+        ctx.save();
+
+        // Top vermilion banner block
+        ctx.fillStyle = PALETTE.vermilion;
+        ctx.fillRect(sx + 28, sy + 28, sw - 56, 210);
+
+        ctx.fillStyle = PALETTE.chalkWhite;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '900 84px "Inter", sans-serif';
+        ctx.fillText('FORM FOLLOWS', sx + 52, sy + 44);
+        ctx.font = '800 58px "Space Grotesk", sans-serif';
+        ctx.fillText('SYSTEMATIC ORDER', sx + 54, sy + 142);
+
+        // Middle two-column modular lockup
+        const midY = sy + 264;
+        const midH = 510;
+        const leftBoxW = (sw - 72) * lerp(0.46, 0.52, settle);
+
+        // Left cobalt architectural block + circle emblem
+        ctx.fillStyle = PALETTE.cobalt;
+        ctx.fillRect(sx + 28, midY, leftBoxW, midH);
+
+        ctx.fillStyle = PALETTE.amber;
+        ctx.beginPath();
+        ctx.arc(sx + 28 + leftBoxW * 0.5, midY + midH * 0.45 + breath, 125, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = PALETTE.inkBlack;
+        ctx.font = '900 44px "Inter", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('SWISS', sx + 28 + leftBoxW * 0.5, midY + midH * 0.45 + breath);
+
+        // Right black typographic specimen column
+        const rightX = sx + 44 + leftBoxW;
+        const rightW = sw - 72 - leftBoxW;
+        ctx.fillStyle = PALETTE.inkBlack;
+        ctx.fillRect(rightX, midY, rightW, midH);
+
+        ctx.fillStyle = PALETTE.paper;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '800 34px "Space Grotesk", sans-serif';
+        ctx.fillText('GROTESK', rightX + 28, midY + 34);
+
+        ctx.font = '600 22px "Inter", sans-serif';
+        ctx.fillStyle = PALETTE.amber;
+        ctx.fillText('CLARITY IN MOTION', rightX + 28, midY + 84);
+
+        // Measured typographic specimen lines
+        const specimens = ['A B C D E', '0 1 2 3 4', 'GRID · TYPE · FORM'];
+        specimens.forEach((line, idx) => {
+          ctx.fillStyle = idx === 2 ? PALETTE.vermilion : PALETTE.paper;
+          ctx.font = idx === 2 ? '800 24px "Space Grotesk", sans-serif' : '700 30px "Inter", sans-serif';
+          ctx.fillText(line, rightX + 28, midY + 170 + idx * 78);
+        });
+
+        // Bottom amber & ink baseline footer band
+        const footY = midY + midH + 26;
+        const footH = sy + sh - footY - 28;
+        ctx.fillStyle = PALETTE.amber;
+        ctx.fillRect(sx + 28, footY, sw - 56, footH);
+
+        ctx.strokeStyle = PALETTE.inkBlack;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(sx + 28, footY, sw - 56, footH);
+
+        ctx.fillStyle = PALETTE.inkBlack;
+        ctx.font = '900 42px "Space Grotesk", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('INTERNATIONAL TYPOGRAPHIC STYLE', sx + 54, footY + footH * 0.5);
+
+        ctx.restore();
+      }
+
+      function drawMainStage(state) {
+        const sx = LAYOUT.stageLeftX;
+        const sy = LAYOUT.stageTopY;
+        const sw = LAYOUT.stageWidth;
+        const sh = LAYOUT.stageHeight;
+
+        const frameAlpha = easeOutQuint(clamp(state.localProgress / 0.14, 0, 1));
+        const gridCols = state.sceneIndex === 0 ? 4 : state.sceneIndex === 1 ? 6 : 8;
+        const gridRows = state.sceneIndex === 0 ? 6 : state.sceneIndex === 1 ? 8 : 10;
+
+        drawStageFrameAndGrid(sx, sy, sw, sh, state.scene, gridCols, gridRows, frameAlpha);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(sx + 2, sy + 2, sw - 4, sh - 4);
+        ctx.clip();
+
+        if (state.sceneIndex === 0) {
+          renderScene01BaselineGrid(sx, sy, sw, sh, state.localTime, state.localProgress);
+        } else if (state.sceneIndex === 1) {
+          renderScene02AsymmetricHierarchy(sx, sy, sw, sh, state.localTime, state.localProgress);
+        } else if (state.sceneIndex === 2) {
+          renderScene03CircleSquareDiagonal(sx, sy, sw, sh, state.localTime, state.localProgress);
+        } else {
+          renderScene04HarmonizedTypeForm(sx, sy, sw, sh, state.localTime, state.localProgress);
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. MAIN RENDER, ANIMATION LOOP & INSPECTION HOOKS
+      // =========================================================================
+      function renderFrame() {
+        const state = getTimelineState();
+
+        if (
+          FemaleVoiceNarrator.isPlaying &&
+          FemaleVoiceNarrator.activeSceneIndex !== state.sceneIndex
+        ) {
+          FemaleVoiceNarrator.speakScene(state.sceneIndex, false);
+        }
+
+        ctx.save();
+        ctx.clearRect(0, 0, STAGE_W, STAGE_H);
+
+        // 1. Swiss archival paper canvas with grid & baseline rhythm
+        drawPaperCanvasBackdrop(state.scene, state.localTime);
+
+        // 2. Hairline progress bar with 4 scene segment ticks at y: 0..6px
+        drawHairlineProgress(state.globalProgress, state.scene.accent);
+
+        // 3. Topic header & scene indicator
+        drawHeaderZone(state.scene, state.localProgress);
+
+        // 4. Max 2-line kinetic karaoke subtitles in top zone (y: 215..415px)
+        drawKaraokeSubtitles(state.scene, state.localTime, state.localProgress);
+
+        // 5. Swiss grid main stage (y: 495..1650px, x: 115..965px)
+        drawMainStage(state);
+
+        ctx.restore();
+      }
+
+      // Expose deterministic inspection helpers without altering default auto-playback
+      window.__swissReelDebug = {
+        seekTo(seconds) {
+          masterClock = clamp(Number(seconds) || 0, 0, TOTAL_DURATION - 0.001);
+          renderFrame();
+          return getTimelineState();
+        },
+        getState() {
+          return Object.assign({}, getTimelineState(), {
+            masterClock,
+            totalDuration: TOTAL_DURATION,
+            isPlaying: FemaleVoiceNarrator.isPlaying,
+            voiceUnlocked: FemaleVoiceNarrator.unlocked
+          });
+        }
+      };
+
+      function loop(timestamp) {
+        if (lastFrameTime === null) {
+          lastFrameTime = timestamp;
+        }
+        const dt = Math.min(0.1, Math.max(0, (timestamp - lastFrameTime) / 1000));
+        lastFrameTime = timestamp;
+
+        if (FemaleVoiceNarrator.isPlaying) {
+          masterClock += dt;
+        }
+
+        renderFrame();
+        window.requestAnimationFrame(loop);
+      }
+
+      // =========================================================================
+      // 9. GESTURE UNLOCK & PLAY/PAUSE TOGGLE (ZERO <button>)
+      // =========================================================================
+      let lastGestureTime = 0;
+
+      function handleUserGesture(event) {
+        if (event && event.type === 'keydown') {
+          const keyId = event.code || event.key;
+          if (keyId === 'Space' || keyId === 'Enter') {
+            event.preventDefault();
+          } else {
+            return;
+          }
+        }
+
+        const now = performance.now();
+        if (now - lastGestureTime < 250) return;
+        lastGestureTime = now;
+
+        const currentIdx = getTimelineState().sceneIndex;
+
+        if (!FemaleVoiceNarrator.unlocked) {
+          FemaleVoiceNarrator.unlocked = true;
+          FemaleVoiceNarrator.isPlaying = true;
+          FemaleVoiceNarrator.needsGestureCue = false;
+          updateVoicePill();
+          FemaleVoiceNarrator.speakScene(currentIdx, true);
+          return;
+        }
+
+        FemaleVoiceNarrator.togglePlayPause(currentIdx);
+      }
+
+      function init() {
+        resizeViewport();
+        FemaleVoiceNarrator.init();
+
+        if ('speechSynthesis' in window) {
+          try {
+            FemaleVoiceNarrator.speakScene(0, true);
+            window.setTimeout(() => {
+              if (!window.speechSynthesis.speaking && !FemaleVoiceNarrator.unlocked) {
+                FemaleVoiceNarrator.needsGestureCue = true;
+                updateVoicePill();
+              }
+            }, 350);
+          } catch (err) {
+            FemaleVoiceNarrator.needsGestureCue = true;
+            updateVoicePill();
+          }
+        }
+
+        window.addEventListener('resize', resizeViewport);
+        viewportEl.addEventListener('pointerdown', handleUserGesture);
+        viewportEl.addEventListener('touchstart', handleUserGesture, { passive: true });
+        viewportEl.addEventListener('click', handleUserGesture);
+        window.addEventListener('keydown', handleUserGesture);
+
+        window.requestAnimationFrame(loop);
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>

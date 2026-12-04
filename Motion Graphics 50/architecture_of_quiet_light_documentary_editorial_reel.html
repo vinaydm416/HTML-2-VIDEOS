@@ -1,0 +1,1473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Architecture of Quiet Light — Documentary Editorial Reel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    /* Reset and lock full viewport without scrollbars */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b0a09;
+      color: #f2ece1;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+
+    /* Full-bleed stage container centered for 9:16 vertical presentation */
+    #stage-root {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at 50% 45%, rgba(44, 38, 31, 0.45) 0%, rgba(11, 10, 9, 0.98) 72%),
+        #0b0a09;
+      cursor: pointer;
+    }
+
+    /* Logical 1080x1920 canvas scaled proportionally via JS */
+    #reel-canvas {
+      display: block;
+      border-radius: 12px;
+      box-shadow:
+        0 28px 90px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(242, 236, 225, 0.08);
+      background-color: #110f0d;
+    }
+
+    /* Sleek non-<button> floating voice-unlock pill cue */
+    #voice-pill {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 20px;
+      border-radius: 9999px;
+      background: rgba(21, 18, 15, 0.86);
+      border: 1px solid rgba(201, 162, 106, 0.45);
+      color: #f2ece1;
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      transition: opacity 0.45s ease, transform 0.45s ease;
+    }
+
+    #voice-pill.is-hidden {
+      opacity: 0;
+      transform: translateX(-50%) translateY(10px);
+    }
+
+    #voice-pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 9999px;
+      background-color: #c9a26a;
+      animation: gentlePulse 2.2s ease-in-out infinite;
+    }
+
+    @keyframes gentlePulse {
+      0%, 100% { opacity: 0.35; transform: scale(0.9); }
+      50% { opacity: 1; transform: scale(1.15); }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-root" role="region" aria-label="Architecture of Quiet Light Documentary Editorial Reel">
+    <canvas id="reel-canvas"></canvas>
+    <div id="voice-pill" aria-live="polite">
+      <span id="voice-pill-dot"></span>
+      <span id="voice-pill-text">Tap anywhere to enable female voice</span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. LOGICAL CONSTANTS & EDITORIAL COLOR TOKENS (1080x1920 9:16 SPACE)
+      // =========================================================================
+      const LOGICAL_WIDTH = 1080;
+      const LOGICAL_HEIGHT = 1920;
+
+      const PALETTE = {
+        obsidian: '#110f0d',
+        charcoal: '#191613',
+        deepSlate: '#231f1b',
+        shadowSlate: '#2e2924',
+        ivory: '#f3ede2',
+        parchment: '#d8cfc0',
+        mutedStone: '#9b9183',
+        hairline: 'rgba(243, 237, 226, 0.16)',
+        hairlineStrong: 'rgba(243, 237, 226, 0.32)',
+        brass: '#c9a26a',
+        brassSoft: 'rgba(201, 162, 106, 0.28)',
+        ochreGlow: 'rgba(226, 188, 132, 0.22)',
+        sunBeam: 'rgba(248, 226, 188, 0.34)',
+        inkDark: '#120f0c'
+      };
+
+      // Strict Spatial Zones in 1080x1920 coordinate space:
+      // - Hairline top progress bar: y = 0..4px
+      // - Topic header: y = 52..98px, x = 96..984px
+      // - Scene number & name: y = 106..146px, x = 96..984px
+      // - Deliberate gap: y = 146..215px
+      // - Top-zone kinetic karaoke subtitles: y = 215..415px, x = 96..984px, maxLines = 2
+      // - Second gap: y = 415..495px
+      // - Downward-shifted main visual frame: y = 495..1650px, x = 115..965px, centered near y = 1072px
+      const ZONES = {
+        progressTop: 0,
+        progressHeight: 4,
+        headerX: 96,
+        headerWidth: 888,
+        topicY: 54,
+        topicHeight: 44,
+        sceneY: 108,
+        sceneHeight: 38,
+        subtitleX: 96,
+        subtitleY: 215,
+        subtitleWidth: 888,
+        subtitleHeight: 200,
+        subtitleMaxLines: 2,
+        visualX: 115,
+        visualY: 495,
+        visualWidth: 850,
+        visualHeight: 1155
+      };
+
+      // =========================================================================
+      // 2. DOCUMENTARY EDITORIAL SCENE DATA & TIMELINE
+      // =========================================================================
+      const SCENES = [
+        {
+          id: 'scene-01',
+          indexLabel: 'Scene 01',
+          title: 'Morning Aperture',
+          duration: 11.5,
+          accentWord: 'aperture',
+          narration:
+            'A narrow morning aperture turns raw daylight into a quiet architectural instrument across still stone.',
+          subtitles: [
+            'A narrow morning aperture turns raw daylight',
+            'into a quiet architectural instrument across still stone.'
+          ],
+          plateType: 'aperture'
+        },
+        {
+          id: 'scene-02',
+          indexLabel: 'Scene 02',
+          title: 'Shadow Geometry',
+          duration: 11.5,
+          accentWord: 'geometry',
+          narration:
+            'As the sun climbs slowly, shifting shadow geometry measures time without a single ticking hand.',
+          subtitles: [
+            'As the sun climbs slowly, shifting shadow geometry',
+            'measures time without a single ticking hand.'
+          ],
+          plateType: 'shadow'
+        },
+        {
+          id: 'scene-03',
+          indexLabel: 'Scene 03',
+          title: 'Tactile Matter',
+          duration: 11.5,
+          accentWord: 'tactile',
+          narration:
+            'Rough limestone and woven linen hold diffused warmth, recording every subtle grain of natural light.',
+          subtitles: [
+            'Rough limestone and woven linen hold diffused warmth,',
+            'recording every subtle grain of natural light.'
+          ],
+          plateType: 'matter'
+        },
+        {
+          id: 'scene-04',
+          indexLabel: 'Scene 04',
+          title: 'Evening Stillness',
+          duration: 11.5,
+          accentWord: 'stillness',
+          narration:
+            'At dusk, amber horizon glow settles into deep slate stillness, leaving calm structure in memory.',
+          subtitles: [
+            'At dusk, amber horizon glow settles into deep slate stillness,',
+            'leaving calm structure in memory.'
+          ],
+          plateType: 'stillness'
+        }
+      ];
+
+      const TOTAL_DURATION = SCENES.reduce(function (acc, s) {
+        return acc + s.duration;
+      }, 0);
+
+      // =========================================================================
+      // 3. DETERMINISTIC GRAIN & PROCEDURAL PHOTOGRAPHIC PLATE GENERATOR
+      // =========================================================================
+      function createSeededRng(seed) {
+        let state = seed >>> 0;
+        return function next() {
+          state = (1664525 * state + 1013904223) >>> 0;
+          return state / 4294967296;
+        };
+      }
+
+      // Pre-render a seamless film-grain tile once to keep runtime buttery smooth
+      const grainCanvas = document.createElement('canvas');
+      grainCanvas.width = 240;
+      grainCanvas.height = 240;
+      (function buildGrainTile() {
+        const gCtx = grainCanvas.getContext('2d');
+        const imgData = gCtx.createImageData(grainCanvas.width, grainCanvas.height);
+        const rng = createSeededRng(90210);
+        for (let i = 0; i < imgData.data.length; i += 4) {
+          const val = Math.floor(rng() * 255);
+          const alpha = Math.floor(rng() * 24);
+          imgData.data[i] = val;
+          imgData.data[i + 1] = Math.min(255, val + 6);
+          imgData.data[i + 2] = Math.max(0, val - 8);
+          imgData.data[i + 3] = alpha;
+        }
+        gCtx.putImageData(imgData, 0, 0);
+      })();
+
+      // Pre-render tactile stone/linen micro-texture for high-craft documentary plates
+      const matterTextureCanvas = document.createElement('canvas');
+      matterTextureCanvas.width = 320;
+      matterTextureCanvas.height = 320;
+      (function buildMatterTexture() {
+        const mCtx = matterTextureCanvas.getContext('2d');
+        const rng = createSeededRng(44109);
+        mCtx.fillStyle = '#1c1814';
+        mCtx.fillRect(0, 0, 320, 320);
+
+        // Subtle woven linen warp & weft lines
+        for (let y = 0; y < 320; y += 4) {
+          mCtx.fillStyle = y % 8 === 0
+            ? 'rgba(243, 237, 226, 0.035)'
+            : 'rgba(10, 9, 8, 0.08)';
+          mCtx.fillRect(0, y, 320, 1.5);
+        }
+        for (let x = 0; x < 320; x += 6) {
+          mCtx.fillStyle = 'rgba(201, 162, 106, 0.025)';
+          mCtx.fillRect(x, 0, 1.5, 320);
+        }
+
+        // Limestone mineral flecks and micro-pitting
+        for (let i = 0; i < 650; i++) {
+          const px = rng() * 320;
+          const py = rng() * 320;
+          const r = 0.6 + rng() * 2.2;
+          const bright = rng() > 0.55;
+          mCtx.fillStyle = bright
+            ? 'rgba(243, 237, 226, ' + (0.02 + rng() * 0.06).toFixed(3) + ')'
+            : 'rgba(8, 7, 6, ' + (0.05 + rng() * 0.14).toFixed(3) + ')';
+          mCtx.beginPath();
+          mCtx.arc(px, py, r, 0, Math.PI * 2);
+          mCtx.fill();
+        }
+      })();
+
+      // =========================================================================
+      // 4. FEMALE VOICE NARRATOR (STRICT ENGLISH FEMALE VOICE ONLY)
+      // =========================================================================
+      const FEMALE_VOICE_PATTERNS = [
+        /\bsamantha\b/i,
+        /\bvictoria\b/i,
+        /\bkaren\b/i,
+        /\bmoira\b/i,
+        /\btessa\b/i,
+        /\baria\b/i,
+        /\bjenny\b/i,
+        /\bzira\b/i,
+        /\bsonia\b/i,
+        /\blibby\b/i,
+        /\bgoogle us english\b/i,
+        /\bgoogle uk english female\b/i,
+        /\bfemale\b/i,
+        /\bfiona\b/i,
+        /\bserena\b/i,
+        /\bkate\b/i,
+        /\bnora\b/i,
+        /\bclaire\b/i,
+        /\bemma\b/i,
+        /\bava\b/i,
+        /\ballison\b/i,
+        /\bzoe\b/i,
+        /\bhazel\b/i,
+        /\bsusan\b/i
+      ];
+
+      const MALE_VOICE_PATTERNS = [
+        /\bdaniel\b/i,
+        /\balex\b/i,
+        /\bdavid\b/i,
+        /\bmark\b/i,
+        /\bfred\b/i,
+        /\bthomas\b/i,
+        /\boliver\b/i,
+        /\barthur\b/i,
+        /\bgeorge\b/i,
+        /\bguy\b/i,
+        /\bryan\b/i,
+        /\baaron\b/i,
+        /\bmale\b/i,
+        /\brishi\b/i,
+        /\bjames\b/i,
+        /\bpaul\b/i,
+        /\bgoogle uk english male\b/i
+      ];
+
+      window.__activeUtterances = window.__activeUtterances || [];
+
+      function isEnglishVoice(voice) {
+        if (!voice || !voice.lang) return false;
+        return /^en([-_][A-Za-z0-9]+)?$/i.test(voice.lang.trim());
+      }
+
+      function isExplicitlyMaleVoice(voice) {
+        const name = (voice && voice.name) ? voice.name : '';
+        return MALE_VOICE_PATTERNS.some(function (rx) {
+          return rx.test(name);
+        });
+      }
+
+      function scoreFemaleEnglishVoice(voice) {
+        if (!isEnglishVoice(voice) || isExplicitlyMaleVoice(voice)) return -1;
+        const name = voice.name || '';
+        const lang = voice.lang || '';
+        let score = 0;
+
+        if (/^en-US$/i.test(lang)) score += 20;
+        else if (/^en-GB$/i.test(lang)) score += 16;
+        else score += 10;
+
+        for (let i = 0; i < FEMALE_VOICE_PATTERNS.length; i++) {
+          if (FEMALE_VOICE_PATTERNS[i].test(name)) {
+            score += 45 - i;
+            break;
+          }
+        }
+
+        if (voice.localService) score += 4;
+        if (voice.default) score += 2;
+        return score;
+      }
+
+      function selectFemaleEnglishVoice(voices) {
+        if (!Array.isArray(voices) || voices.length === 0) return null;
+        let bestVoice = null;
+        let bestScore = -1;
+        for (let i = 0; i < voices.length; i++) {
+          const v = voices[i];
+          const s = scoreFemaleEnglishVoice(v);
+          if (s > bestScore) {
+            bestScore = s;
+            bestVoice = v;
+          }
+        }
+        return bestVoice;
+      }
+
+      function FemaleVoiceNarrator(onWordBoundary, onVoiceUnlocked, onUnlockRequired) {
+        this.supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+        this.voices = [];
+        this.selectedVoice = null;
+        this.unlocked = false;
+        this.lastSpokenSceneIndex = -1;
+        this.onWordBoundary = onWordBoundary || function () {};
+        this.onVoiceUnlocked = onVoiceUnlocked || function () {};
+        this.onUnlockRequired = onUnlockRequired || function () {};
+        this.keepAliveTimer = null;
+
+        const self = this;
+
+        this.refreshVoices = function () {
+          if (!self.supported) return;
+          try {
+            const list = window.speechSynthesis.getVoices();
+            if (Array.isArray(list) && list.length > 0) {
+              self.voices = list;
+              self.selectedVoice = selectFemaleEnglishVoice(list);
+            }
+          } catch (err) {
+            // Safely ignore voice query errors
+          }
+        };
+
+        this.startKeepAlive = function () {
+          if (self.keepAliveTimer !== null) return;
+          self.keepAliveTimer = window.setInterval(function () {
+            if (!self.supported) return;
+            try {
+              if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+                window.speechSynthesis.pause();
+                window.speechSynthesis.resume();
+              }
+            } catch (err) {
+              // Ignore keep-alive edge errors
+            }
+          }, 10000);
+        };
+
+        this.safeCancelIfActive = function () {
+          if (!self.supported) return;
+          try {
+            if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (err) {
+            // Ignore cancel edge errors
+          }
+        };
+
+        this.speakScene = function (sceneIndex, force) {
+          if (!self.supported) return false;
+          if (!force && self.lastSpokenSceneIndex === sceneIndex) return true;
+
+          const scene = SCENES[sceneIndex];
+          if (!scene || !scene.narration) return false;
+
+          self.refreshVoices();
+          const chosenVoice = self.selectedVoice;
+
+          // Strictly require a verified non-male English voice; if none found yet, do not speak male
+          if (!chosenVoice && self.voices.length > 0) {
+            return false;
+          }
+
+          try {
+            self.safeCancelIfActive();
+
+            const utterance = new SpeechSynthesisUtterance(scene.narration);
+            utterance.lang = (chosenVoice && chosenVoice.lang) ? chosenVoice.lang : 'en-US';
+            if (chosenVoice) {
+              utterance.voice = chosenVoice;
+            }
+            utterance.rate = 0.97;
+            utterance.pitch = 1.04;
+            utterance.volume = 1.0;
+
+            window.__activeUtterances.push(utterance);
+
+            const cleanupUtterance = function () {
+              const idx = window.__activeUtterances.indexOf(utterance);
+              if (idx !== -1) {
+                window.__activeUtterances.splice(idx, 1);
+              }
+            };
+
+            utterance.onstart = function () {
+              self.unlocked = true;
+              self.lastSpokenSceneIndex = sceneIndex;
+              self.startKeepAlive();
+              self.onVoiceUnlocked();
+            };
+
+            utterance.onboundary = function (event) {
+              if (event && event.name === 'word') {
+                const charIndex = typeof event.charIndex === 'number' ? event.charIndex : 0;
+                self.onWordBoundary(sceneIndex, charIndex);
+              }
+            };
+
+            utterance.onend = function () {
+              cleanupUtterance();
+            };
+
+            utterance.onerror = function (ev) {
+              cleanupUtterance();
+              if (!self.unlocked && ev && (ev.error === 'not-allowed' || ev.error === 'audio-busy')) {
+                self.onUnlockRequired();
+              }
+            };
+
+            window.speechSynthesis.speak(utterance);
+            self.lastSpokenSceneIndex = sceneIndex;
+            return true;
+          } catch (err) {
+            return false;
+          }
+        };
+
+        this.pause = function () {
+          if (!self.supported) return;
+          try {
+            if (window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+              window.speechSynthesis.pause();
+            }
+          } catch (err) {
+            // Ignore
+          }
+        };
+
+        this.resumeOrSpeak = function (sceneIndex) {
+          if (!self.supported) return;
+          try {
+            if (window.speechSynthesis.paused) {
+              window.speechSynthesis.resume();
+              return;
+            }
+            if (!window.speechSynthesis.speaking) {
+              self.speakScene(sceneIndex, true);
+            }
+          } catch (err) {
+            // Ignore
+          }
+        };
+
+        this.refreshVoices();
+        if (this.supported && typeof window.speechSynthesis.addEventListener === 'function') {
+          window.speechSynthesis.addEventListener('voiceschanged', function () {
+            self.refreshVoices();
+            if (self.unlocked && !window.speechSynthesis.speaking && self.lastSpokenSceneIndex >= 0) {
+              self.speakScene(self.lastSpokenSceneIndex, true);
+            }
+          });
+        }
+      }
+
+      // =========================================================================
+      // 5. DETERMINISTIC TIMELINE & KARAOKE SUBTITLE ENGINE
+      // =========================================================================
+      function tokenizeSubtitleLines(lines) {
+        const parsedLines = [];
+        let globalWordIndex = 0;
+
+        for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+          const rawLine = lines[lineIdx];
+          const tokens = rawLine.split(/(\s+)/);
+          const lineItems = [];
+          let charCursor = 0;
+
+          for (let t = 0; t < tokens.length; t++) {
+            const part = tokens[t];
+            if (!part) continue;
+            if (/^\s+$/.test(part)) {
+              lineItems.push({
+                isSpace: true,
+                text: part,
+                startChar: charCursor,
+                endChar: charCursor + part.length,
+                wordIndex: -1
+              });
+            } else {
+              lineItems.push({
+                isSpace: false,
+                text: part,
+                cleanWord: part.replace(/[^a-zA-Z0-9'-]/g, '').toLowerCase(),
+                startChar: charCursor,
+                endChar: charCursor + part.length,
+                wordIndex: globalWordIndex
+              });
+              globalWordIndex += 1;
+            }
+            charCursor += part.length;
+          }
+
+          parsedLines.push(lineItems);
+        }
+
+        return {
+          lines: parsedLines,
+          totalWords: Math.max(1, globalWordIndex)
+        };
+      }
+
+      const preParsedSubtitles = SCENES.map(function (scene) {
+        return tokenizeSubtitleLines(scene.subtitles);
+      });
+
+      function getSceneAtTime(masterTime) {
+        const wrapped = ((masterTime % TOTAL_DURATION) + TOTAL_DURATION) % TOTAL_DURATION;
+        let accumulated = 0;
+
+        for (let i = 0; i < SCENES.length; i++) {
+          const dur = SCENES[i].duration;
+          if (wrapped >= accumulated && wrapped < accumulated + dur) {
+            return {
+              sceneIndex: i,
+              scene: SCENES[i],
+              sceneTime: wrapped - accumulated,
+              sceneProgress: (wrapped - accumulated) / dur,
+              masterTime: wrapped,
+              masterProgress: wrapped / TOTAL_DURATION
+            };
+          }
+          accumulated += dur;
+        }
+
+        const lastIdx = SCENES.length - 1;
+        return {
+          sceneIndex: lastIdx,
+          scene: SCENES[lastIdx],
+          sceneTime: SCENES[lastIdx].duration,
+          sceneProgress: 1,
+          masterTime: wrapped,
+          masterProgress: wrapped / TOTAL_DURATION
+        };
+      }
+
+      function computeActiveWordIndex(sceneIndex, sceneTime, sceneDuration, speechCharIndex) {
+        const parsed = preParsedSubtitles[sceneIndex];
+        const totalWords = parsed.totalWords;
+        const fullNarration = SCENES[sceneIndex].narration;
+
+        // Time-based deterministic anchor (active slightly after scene start, finishing cleanly)
+        const activeWindowStart = 0.35;
+        const activeWindowEnd = Math.max(activeWindowStart + 1.0, sceneDuration * 0.84);
+        const norm = Math.max(0, Math.min(1, (sceneTime - activeWindowStart) / (activeWindowEnd - activeWindowStart)));
+        const timeWordIndex = Math.min(totalWords - 1, Math.floor(norm * totalWords));
+
+        if (typeof speechCharIndex === 'number' && speechCharIndex >= 0 && fullNarration.length > 0) {
+          const speechRatio = Math.max(0, Math.min(1, speechCharIndex / fullNarration.length));
+          const speechWordIndex = Math.min(totalWords - 1, Math.floor(speechRatio * totalWords));
+          // Blend smoothly so word highlight remains locked even if boundary events are sparse
+          return Math.max(timeWordIndex, speechWordIndex);
+        }
+
+        return timeWordIndex;
+      }
+
+      // =========================================================================
+      // 6. PROCEDURAL DOCUMENTARY EDITORIAL PLATE RENDERERS (ZONE: y 495..1650)
+      // =========================================================================
+      function drawRoundedRect(ctx, x, y, w, h, r) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.arcTo(x + w, y, x + w, y + h, radius);
+        ctx.arcTo(x + w, y + h, x, y + h, radius);
+        ctx.arcTo(x, y + h, x, y, radius);
+        ctx.arcTo(x, y, x + w, y, radius);
+        ctx.closePath();
+      }
+
+      function drawEditorialFrame(ctx, t, sceneProgress) {
+        const x = ZONES.visualX;
+        const y = ZONES.visualY;
+        const w = ZONES.visualWidth;
+        const h = ZONES.visualHeight;
+
+        // Subtle outer architectural registration marks outside frame corners
+        ctx.save();
+        ctx.strokeStyle = PALETTE.hairlineStrong;
+        ctx.lineWidth = 1.5;
+        const markLen = 18;
+        const pad = 14;
+
+        // Top-left & top-right ticks
+        ctx.beginPath();
+        ctx.moveTo(x - pad, y - pad + markLen);
+        ctx.lineTo(x - pad, y - pad);
+        ctx.lineTo(x - pad + markLen, y - pad);
+
+        ctx.moveTo(x + w + pad - markLen, y - pad);
+        ctx.lineTo(x + w + pad, y - pad);
+        ctx.lineTo(x + w + pad, y - pad + markLen);
+
+        // Bottom-left & bottom-right ticks
+        ctx.moveTo(x - pad, y + h + pad - markLen);
+        ctx.lineTo(x - pad, y + h + pad);
+        ctx.lineTo(x - pad + markLen, y + h + pad);
+
+        ctx.moveTo(x + w + pad - markLen, y + h + pad);
+        ctx.lineTo(x + w + pad, y + h + pad);
+        ctx.lineTo(x + w + pad, y + h + pad - markLen);
+        ctx.stroke();
+        ctx.restore();
+
+        // Clip inside main editorial plate
+        ctx.save();
+        drawRoundedRect(ctx, x, y, w, h, 8);
+        ctx.clip();
+
+        // Slow, intentional camera drift & subtle scale inside plate
+        const driftX = Math.sin(t * 0.22 + sceneProgress * 1.4) * 18;
+        const driftY = Math.cos(t * 0.17 + sceneProgress * 1.1) * 14;
+        const zoomScale = 1.015 + sceneProgress * 0.035;
+
+        ctx.save();
+        ctx.translate(x + w / 2 + driftX, y + h / 2 + driftY);
+        ctx.scale(zoomScale, zoomScale);
+        ctx.translate(-(x + w / 2), -(y + h / 2));
+
+        // Base dark architectural studio backdrop
+        const baseGrad = ctx.createLinearGradient(x, y, x + w, y + h);
+        baseGrad.addColorStop(0, '#181512');
+        baseGrad.addColorStop(0.55, '#13100e');
+        baseGrad.addColorStop(1, '#0d0b09');
+        ctx.fillStyle = baseGrad;
+        ctx.fillRect(x - 40, y - 40, w + 80, h + 80);
+
+        if (sceneProgress >= 0) {
+          // Dispatch to active scene plate renderer
+          const active = getSceneAtTime(t);
+          if (active.scene.plateType === 'aperture') {
+            renderPlateAperture(ctx, x, y, w, h, t, active.sceneProgress);
+          } else if (active.scene.plateType === 'shadow') {
+            renderPlateShadowGeometry(ctx, x, y, w, h, t, active.sceneProgress);
+          } else if (active.scene.plateType === 'matter') {
+            renderPlateTactileMatter(ctx, x, y, w, h, t, active.sceneProgress);
+          } else if (active.scene.plateType === 'stillness') {
+            renderPlateEveningStillness(ctx, x, y, w, h, t, active.sceneProgress);
+          }
+        }
+
+        ctx.restore();
+
+        // Photographic vignette & halation overlay across plate
+        const vig = ctx.createRadialGradient(
+          x + w * 0.5,
+          y + h * 0.48,
+          w * 0.18,
+          x + w * 0.5,
+          y + h * 0.5,
+          h * 0.65
+        );
+        vig.addColorStop(0, 'rgba(17, 15, 13, 0)');
+        vig.addColorStop(0.75, 'rgba(12, 10, 8, 0.24)');
+        vig.addColorStop(1, 'rgba(7, 6, 5, 0.68)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(x, y, w, h);
+
+        // Inner hairline border
+        drawRoundedRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, 8);
+        ctx.strokeStyle = 'rgba(243, 237, 226, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // PLATE 01: Morning Aperture — Vertical slot daylight cutting through monolithic wall
+      function renderPlateAperture(ctx, x, y, w, h, t, progress) {
+        const beamShift = Math.sin(progress * Math.PI * 0.85) * 32;
+        const slotX = x + w * 0.24 + beamShift * 0.35;
+        const slotW = 74;
+        const slotTop = y + 120;
+        const slotBot = y + h - 130;
+
+        // Left monolithic plaster/stone wall
+        const leftWallGrad = ctx.createLinearGradient(x, y, slotX + slotW, y);
+        leftWallGrad.addColorStop(0, '#171411');
+        leftWallGrad.addColorStop(0.85, '#25201b');
+        leftWallGrad.addColorStop(1, '#362e26');
+        ctx.fillStyle = leftWallGrad;
+        ctx.fillRect(x - 30, y - 30, slotX - x + 30, h + 60);
+
+        // Right recessed wall receiving the angled light shaft
+        const rightWallGrad = ctx.createLinearGradient(slotX + slotW, y, x + w, y);
+        rightWallGrad.addColorStop(0, '#2c251e');
+        rightWallGrad.addColorStop(0.45, '#1d1915');
+        rightWallGrad.addColorStop(1, '#120f0d');
+        ctx.fillStyle = rightWallGrad;
+        ctx.fillRect(slotX + slotW, y - 30, x + w - (slotX + slotW) + 30, h + 60);
+
+        // Angled morning daylight shaft & halation bloom
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(slotX, slotTop);
+        ctx.lineTo(slotX + slotW, slotTop);
+        ctx.lineTo(slotX + slotW + 260 + beamShift, slotBot + 90);
+        ctx.lineTo(slotX + 145 + beamShift, slotBot + 90);
+        ctx.closePath();
+
+        const beamGrad = ctx.createLinearGradient(slotX, slotTop, slotX + 290, slotBot);
+        beamGrad.addColorStop(0, 'rgba(248, 228, 190, 0.36)');
+        beamGrad.addColorStop(0.45, 'rgba(217, 178, 122, 0.14)');
+        beamGrad.addColorStop(1, 'rgba(201, 162, 106, 0.01)');
+        ctx.fillStyle = beamGrad;
+        ctx.fill();
+        ctx.restore();
+
+        // Crisp illuminated aperture slot
+        const apertureGlow = ctx.createLinearGradient(slotX, slotTop, slotX + slotW, slotTop);
+        apertureGlow.addColorStop(0, 'rgba(250, 236, 206, 0.72)');
+        apertureGlow.addColorStop(0.5, 'rgba(255, 246, 224, 0.92)');
+        apertureGlow.addColorStop(1, 'rgba(232, 194, 138, 0.55)');
+        ctx.fillStyle = apertureGlow;
+        ctx.fillRect(slotX, slotTop, slotW, slotBot - slotTop);
+
+        // Architectural datum lines & floor horizon
+        const floorY = y + h - 220;
+        ctx.strokeStyle = 'rgba(243, 237, 226, 0.22)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x + 48, floorY);
+        ctx.lineTo(x + w - 48, floorY);
+        ctx.stroke();
+
+        // Warm light pool resting on the floor plane
+        const floorLight = ctx.createLinearGradient(slotX + 90, floorY, slotX + 360, floorY + 140);
+        floorLight.addColorStop(0, 'rgba(238, 204, 152, 0.28)');
+        floorLight.addColorStop(1, 'rgba(201, 162, 106, 0)');
+        ctx.fillStyle = floorLight;
+        ctx.beginPath();
+        ctx.moveTo(slotX + 120 + beamShift * 0.6, floorY);
+        ctx.lineTo(slotX + 245 + beamShift * 0.8, floorY);
+        ctx.lineTo(slotX + 330 + beamShift, floorY + 150);
+        ctx.lineTo(slotX + 160 + beamShift * 0.7, floorY + 150);
+        ctx.closePath();
+        ctx.fill();
+
+        // Minimal editorial caption inside bottom corner of plate
+        drawPlateCaption(ctx, x + 52, y + h - 78, 'FIG. 01 — NORTH APERTURE AT 07:15');
+      }
+
+      // PLATE 02: Shadow Geometry — Intersecting architectural planes & sundial cast shadows
+      function renderPlateShadowGeometry(ctx, x, y, w, h, t, progress) {
+        const cx = x + w * 0.5;
+        const cy = y + h * 0.47;
+        const sunAngle = -0.58 + progress * 0.44 + Math.sin(t * 0.25) * 0.03;
+
+        // Warm directional wash from upper-left
+        const wash = ctx.createRadialGradient(x + w * 0.18, y + h * 0.16, 40, cx, cy, w * 0.95);
+        wash.addColorStop(0, 'rgba(235, 199, 145, 0.22)');
+        wash.addColorStop(0.5, 'rgba(130, 108, 82, 0.08)');
+        wash.addColorStop(1, 'rgba(14, 12, 10, 0)');
+        ctx.fillStyle = wash;
+        ctx.fillRect(x - 20, y - 20, w + 40, h + 40);
+
+        // Background geometric grid (subtle architectural elevation)
+        ctx.strokeStyle = 'rgba(243, 237, 226, 0.07)';
+        ctx.lineWidth = 1;
+        const step = 85;
+        for (let gx = x + 90; gx < x + w - 80; gx += step) {
+          ctx.beginPath();
+          ctx.moveTo(gx, y + 110);
+          ctx.lineTo(gx, y + h - 150);
+          ctx.stroke();
+        }
+        for (let gy = y + 140; gy < y + h - 140; gy += step) {
+          ctx.beginPath();
+          ctx.moveTo(x + 70, gy);
+          ctx.lineTo(x + w - 70, gy);
+          ctx.stroke();
+        }
+
+        // Cast shadow polygon projected along sunAngle
+        const dx = Math.cos(sunAngle) * 290;
+        const dy = Math.sin(sunAngle) * 290;
+
+        ctx.save();
+        ctx.fillStyle = 'rgba(7, 6, 5, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(cx - 130, cy - 150);
+        ctx.lineTo(cx + 130, cy - 150);
+        ctx.lineTo(cx + 130 + dx, cy - 150 + dy);
+        ctx.lineTo(cx - 130 + dx, cy - 150 + dy);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Architectural cube / lintel mass in warm stone & shadow slate
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Top sunlit plane
+        ctx.fillStyle = '#cfc3b0';
+        ctx.beginPath();
+        ctx.moveTo(-130, -150);
+        ctx.lineTo(25, -225);
+        ctx.lineTo(180, -150);
+        ctx.lineTo(25, -75);
+        ctx.closePath();
+        ctx.fill();
+
+        // Left lit facade
+        ctx.fillStyle = '#8b7e6d';
+        ctx.beginPath();
+        ctx.moveTo(-130, -150);
+        ctx.lineTo(25, -75);
+        ctx.lineTo(25, 135);
+        ctx.lineTo(-130, 60);
+        ctx.closePath();
+        ctx.fill();
+
+        // Right shaded facade
+        ctx.fillStyle = '#332d27';
+        ctx.beginPath();
+        ctx.moveTo(25, -75);
+        ctx.lineTo(180, -150);
+        ctx.lineTo(180, 60);
+        ctx.lineTo(25, 135);
+        ctx.closePath();
+        ctx.fill();
+
+        // Brushed brass azimuth axis line
+        ctx.strokeStyle = PALETTE.brass;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(25, 135, 190, -0.35, 0.55);
+        ctx.stroke();
+
+        ctx.restore();
+
+        drawPlateCaption(ctx, x + 52, y + h - 78, 'FIG. 02 — AZIMUTH SHADOW PROJECTION');
+      }
+
+      // PLATE 03: Tactile Matter — Layered limestone slab, woven linen drape & brass plumb line
+      function renderPlateTactileMatter(ctx, x, y, w, h, t, progress) {
+        const matPattern = ctx.createPattern(matterTextureCanvas, 'repeat');
+
+        // Textured stone & linen field
+        ctx.save();
+        ctx.fillStyle = matPattern || '#1c1814';
+        ctx.fillRect(x - 20, y - 20, w + 40, h + 40);
+        ctx.restore();
+
+        // Soft raking side light from left
+        const rakeGrad = ctx.createLinearGradient(x, y, x + w, y + h * 0.25);
+        rakeGrad.addColorStop(0, 'rgba(243, 237, 226, 0.22)');
+        rakeGrad.addColorStop(0.45, 'rgba(201, 162, 106, 0.08)');
+        rakeGrad.addColorStop(1, 'rgba(12, 10, 8, 0.55)');
+        ctx.fillStyle = rakeGrad;
+        ctx.fillRect(x - 20, y - 20, w + 40, h + 40);
+
+        // Carved limestone block on left-center
+        const stoneX = x + 110;
+        const stoneY = y + 190;
+        const stoneW = 360;
+        const stoneH = 620;
+
+        const stoneGrad = ctx.createLinearGradient(stoneX, stoneY, stoneX + stoneW, stoneY + stoneH);
+        stoneGrad.addColorStop(0, '#a89c8a');
+        stoneGrad.addColorStop(0.5, '#7c7162');
+        stoneGrad.addColorStop(1, '#443c33');
+        drawRoundedRect(ctx, stoneX, stoneY, stoneW, stoneH, 6);
+        ctx.fillStyle = stoneGrad;
+        ctx.fill();
+
+        // Subtle horizontal strata lines on stone
+        ctx.strokeStyle = 'rgba(243, 237, 226, 0.14)';
+        ctx.lineWidth = 1.5;
+        for (let sy = stoneY + 68; sy < stoneY + stoneH - 40; sy += 68) {
+          ctx.beginPath();
+          ctx.moveTo(stoneX + 16, sy + Math.sin(sy * 0.03) * 4);
+          ctx.lineTo(stoneX + stoneW - 16, sy - Math.sin(sy * 0.03) * 4);
+          ctx.stroke();
+        }
+
+        // Overlapping raw linen fold on right with gentle breathe
+        const foldShift = Math.sin(progress * Math.PI + t * 0.4) * 14;
+        const linenX = x + 360 + foldShift;
+        const linenY = y + 310;
+        const linenW = 365;
+        const linenH = 560;
+
+        const linenGrad = ctx.createLinearGradient(linenX, linenY, linenX + linenW, linenY + linenH);
+        linenGrad.addColorStop(0, '#dfd5c5');
+        linenGrad.addColorStop(0.55, '#b8ab97');
+        linenGrad.addColorStop(1, '#6f6456');
+        drawRoundedRect(ctx, linenX, linenY, linenW, linenH, 6);
+        ctx.fillStyle = linenGrad;
+        ctx.fill();
+
+        // Vertical linen drape folds
+        for (let f = 1; f <= 5; f++) {
+          const fx = linenX + (linenW / 6) * f;
+          ctx.strokeStyle = f % 2 === 0
+            ? 'rgba(255, 250, 240, 0.22)'
+            : 'rgba(20, 16, 13, 0.22)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(fx, linenY + 12);
+          ctx.bezierCurveTo(
+            fx - 10,
+            linenY + linenH * 0.35,
+            fx + 10,
+            linenY + linenH * 0.68,
+            fx,
+            linenY + linenH - 12
+          );
+          ctx.stroke();
+        }
+
+        // Fine vertical brass plumb line cutting down across specimen
+        const plumbX = x + w * 0.56;
+        ctx.strokeStyle = PALETTE.brass;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(plumbX, y + 110);
+        ctx.lineTo(plumbX, y + h - 180);
+        ctx.stroke();
+
+        // Plumb bob weight at bottom of line
+        ctx.fillStyle = PALETTE.brass;
+        ctx.beginPath();
+        ctx.moveTo(plumbX, y + h - 205);
+        ctx.lineTo(plumbX + 12, y + h - 178);
+        ctx.lineTo(plumbX, y + h - 160);
+        ctx.lineTo(plumbX - 12, y + h - 178);
+        ctx.closePath();
+        ctx.fill();
+
+        drawPlateCaption(ctx, x + 52, y + h - 78, 'FIG. 03 — LIMESTONE & UNBLEACHED LINEN');
+      }
+
+      // PLATE 04: Evening Stillness — Quiet twilight horizon, low brass glow & calm colonnade
+      function renderPlateEveningStillness(ctx, x, y, w, h, t, progress) {
+        const horizonY = y + h * 0.62 + Math.sin(t * 0.2) * 8;
+
+        // Upper twilight sky gradient (deep slate -> warm ochre band)
+        const skyGrad = ctx.createLinearGradient(x, y, x, horizonY);
+        skyGrad.addColorStop(0, '#0e0c0b');
+        skyGrad.addColorStop(0.52, '#1d1814');
+        skyGrad.addColorStop(0.84, '#5c4630');
+        skyGrad.addColorStop(1, '#c99b63');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(x - 20, y - 20, w + 40, horizonY - y + 25);
+
+        // Low lingering dusk sun / horizon glow
+        const sunX = x + w * 0.52 + (progress - 0.5) * 44;
+        const sunGlow = ctx.createRadialGradient(sunX, horizonY - 12, 8, sunX, horizonY - 12, 260);
+        sunGlow.addColorStop(0, 'rgba(248, 224, 182, 0.68)');
+        sunGlow.addColorStop(0.35, 'rgba(201, 162, 106, 0.26)');
+        sunGlow.addColorStop(1, 'rgba(201, 162, 106, 0)');
+        ctx.fillStyle = sunGlow;
+        ctx.fillRect(x - 20, y - 20, w + 40, h + 40);
+
+        // Quiet architectural colonnade pillars silhouetted against dusk band
+        const pillarPositions = [0.2, 0.4, 0.6, 0.8];
+        for (let i = 0; i < pillarPositions.length; i++) {
+          const px = x + w * pillarPositions[i] - 18;
+          const pw = 36;
+          const pt = y + 240;
+          const pb = horizonY + 12;
+
+          ctx.fillStyle = '#120f0d';
+          ctx.fillRect(px, pt, pw, pb - pt);
+
+          // Subtle rim highlight along left edge of pillar
+          ctx.strokeStyle = 'rgba(232, 194, 138, 0.22)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(px, pt);
+          ctx.lineTo(px, pb);
+          ctx.stroke();
+        }
+
+        // Upper architrave beam
+        ctx.fillStyle = '#100d0b';
+        ctx.fillRect(x + 60, y + 205, w - 120, 38);
+
+        // Still water / dark slate reflection basin below horizon
+        const basinGrad = ctx.createLinearGradient(x, horizonY, x, y + h);
+        basinGrad.addColorStop(0, '#2a221b');
+        basinGrad.addColorStop(0.35, '#15120f');
+        basinGrad.addColorStop(1, '#0b0908');
+        ctx.fillStyle = basinGrad;
+        ctx.fillRect(x - 20, horizonY, w + 40, y + h - horizonY + 20);
+
+        // Calm horizontal reflection ripples
+        ctx.strokeStyle = 'rgba(232, 194, 138, 0.16)';
+        ctx.lineWidth = 1.2;
+        for (let r = 1; r <= 7; r++) {
+          const ry = horizonY + r * 34;
+          const span = Math.max(40, 210 - r * 20);
+          ctx.beginPath();
+          ctx.moveTo(sunX - span * 0.5, ry);
+          ctx.lineTo(sunX + span * 0.5, ry);
+          ctx.stroke();
+        }
+
+        // Crisp horizon line
+        ctx.strokeStyle = 'rgba(243, 237, 226, 0.28)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x + 40, horizonY);
+        ctx.lineTo(x + w - 40, horizonY);
+        ctx.stroke();
+
+        drawPlateCaption(ctx, x + 52, y + h - 78, 'FIG. 04 — DUSK HORIZON & BASIN STILLNESS');
+      }
+
+      function drawPlateCaption(ctx, cx, cy, text) {
+        ctx.save();
+        ctx.font = '500 20px "IBM Plex Mono", monospace';
+        ctx.fillStyle = 'rgba(243, 237, 226, 0.72)';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, cx, cy);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. TOP CHROME, KARAOKE SUBTITLES & FILM GRAIN COMPOSITOR
+      // =========================================================================
+      function drawTopProgressBar(ctx, masterProgress) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(243, 237, 226, 0.12)';
+        ctx.fillRect(0, ZONES.progressTop, LOGICAL_WIDTH, ZONES.progressHeight);
+
+        const clamped = Math.max(0, Math.min(1, masterProgress));
+        ctx.fillStyle = PALETTE.brass;
+        ctx.fillRect(0, ZONES.progressTop, LOGICAL_WIDTH * clamped, ZONES.progressHeight);
+        ctx.restore();
+      }
+
+      function drawEditorialHeader(ctx, scene) {
+        ctx.save();
+
+        // Topic header at top: y = 52..98px, x = 96..984px
+        ctx.font = '600 24px "IBM Plex Mono", monospace';
+        ctx.fillStyle = PALETTE.brass;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText('ARCHITECTURE OF QUIET LIGHT', ZONES.headerX, ZONES.topicY + 6);
+
+        // Thin architectural rule between topic and scene title
+        ctx.strokeStyle = PALETTE.hairline;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(ZONES.headerX, ZONES.topicY + 42);
+        ctx.lineTo(ZONES.headerX + 420, ZONES.topicY + 42);
+        ctx.stroke();
+
+        // Simple next-line scene number & name: y = 106..146px, x = 96..984px
+        ctx.font = '500 28px "Cormorant Garamond", Georgia, serif';
+        ctx.fillStyle = PALETTE.parchment;
+        ctx.textBaseline = 'top';
+        const sceneLine = scene.indexLabel + '  ·  ' + scene.title;
+        ctx.fillText(sceneLine, ZONES.headerX, ZONES.sceneY + 2);
+
+        ctx.restore();
+      }
+
+      function drawKaraokeSubtitles(ctx, sceneIndex, activeWordIndex, sceneProgress, accentWord) {
+        const parsed = preParsedSubtitles[sceneIndex];
+        const linesToRender = parsed.lines.slice(0, ZONES.subtitleMaxLines);
+
+        // Gentle unhurried entrance opacity across first 8% of scene
+        const entranceAlpha = Math.min(1, sceneProgress / 0.08);
+
+        ctx.save();
+        ctx.globalAlpha = entranceAlpha;
+
+        const fontSize = 48;
+        const lineHeight = 64;
+        const blockHeight = linesToRender.length * lineHeight;
+        const startY = ZONES.subtitleY + Math.max(12, (ZONES.subtitleHeight - blockHeight) * 0.42);
+
+        ctx.font = '500 ' + fontSize + 'px "Cormorant Garamond", Georgia, serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+
+        for (let l = 0; l < linesToRender.length; l++) {
+          const items = linesToRender[l];
+          const yPos = startY + l * lineHeight;
+          let cursorX = ZONES.subtitleX;
+
+          for (let i = 0; i < items.length; i++) {
+            const item = items[i];
+            const width = ctx.measureText(item.text).width;
+
+            if (item.isSpace) {
+              cursorX += width;
+              continue;
+            }
+
+            const isCurrent = item.wordIndex === activeWordIndex;
+            const isPast = item.wordIndex < activeWordIndex;
+            const isAccent = accentWord && item.cleanWord === accentWord.toLowerCase();
+
+            // Subtle karaoke highlight sweep behind active word
+            if (isCurrent) {
+              ctx.save();
+              ctx.fillStyle = 'rgba(201, 162, 106, 0.20)';
+              drawRoundedRect(ctx, cursorX - 6, yPos - 2, width + 12, fontSize + 8, 5);
+              ctx.fill();
+
+              ctx.fillStyle = PALETTE.brass;
+              ctx.fillRect(cursorX - 4, yPos + fontSize + 5, width + 8, 2.5);
+              ctx.restore();
+            }
+
+            if (isCurrent) {
+              ctx.fillStyle = '#fff9ee';
+            } else if (isAccent) {
+              ctx.fillStyle = PALETTE.brass;
+            } else if (isPast) {
+              ctx.fillStyle = PALETTE.ivory;
+            } else {
+              ctx.fillStyle = 'rgba(216, 207, 192, 0.62)';
+            }
+
+            ctx.fillText(item.text, cursorX, yPos);
+            cursorX += width;
+          }
+        }
+
+        ctx.restore();
+      }
+
+      function drawGlobalFilmGrain(ctx, masterTime) {
+        const pattern = ctx.createPattern(grainCanvas, 'repeat');
+        if (!pattern) return;
+        const shiftX = (Math.floor(masterTime * 29) % 240);
+        const shiftY = (Math.floor(masterTime * 41) % 240);
+
+        ctx.save();
+        ctx.translate(-shiftX, -shiftY);
+        ctx.fillStyle = pattern;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH + 240, LOGICAL_HEIGHT + 240);
+        ctx.restore();
+      }
+
+      function drawPauseIndicatorIfPaused(ctx, isPaused) {
+        if (!isPaused) return;
+        ctx.save();
+        ctx.fillStyle = 'rgba(17, 15, 13, 0.72)';
+        drawRoundedRect(ctx, LOGICAL_WIDTH - 236, 54, 140, 40, 20);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(201, 162, 106, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.font = '500 18px "IBM Plex Mono", monospace';
+        ctx.fillStyle = PALETTE.parchment;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('PAUSED', LOGICAL_WIDTH - 166, 74);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. RESPONSIVE 9:16 VIEWPORT SCALING & MASTER LOOP
+      // =========================================================================
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+      const stageRoot = document.getElementById('stage-root');
+      const voicePill = document.getElementById('voice-pill');
+      const voicePillText = document.getElementById('voice-pill-text');
+
+      let dprScale = 1;
+
+      function resizeCanvasToViewport() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const aspect = LOGICAL_WIDTH / LOGICAL_HEIGHT; // 9 / 16 = 0.5625
+
+        let displayW = vw;
+        let displayH = displayW / aspect;
+
+        if (displayH > vh) {
+          displayH = vh;
+          displayW = displayH * aspect;
+        }
+
+        // Keep clean margins on larger viewports while fitting snugly on mobile
+        const fitFactor = Math.min(vw, vh) < 640 ? 1.0 : 0.96;
+        displayW = Math.floor(displayW * fitFactor);
+        displayH = Math.floor(displayH * fitFactor);
+
+        const devicePixelRatioVal = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.style.width = displayW + 'px';
+        canvas.style.height = displayH + 'px';
+        canvas.width = Math.max(1, Math.round(displayW * devicePixelRatioVal));
+        canvas.height = Math.max(1, Math.round(displayH * devicePixelRatioVal));
+
+        dprScale = canvas.width / LOGICAL_WIDTH;
+      }
+
+      let masterTime = 0;
+      let isPlaying = true;
+      let lastFrameTimestamp = null;
+      let currentSceneIndex = 0;
+      let activeWordIndex = 0;
+      let latestSpeechCharIndex = -1;
+      let voiceUnlocked = false;
+
+      function hideVoicePill() {
+        voiceUnlocked = true;
+        if (voicePill && !voicePill.classList.contains('is-hidden')) {
+          voicePill.classList.add('is-hidden');
+        }
+      }
+
+      function showVoicePill(msg) {
+        if (!voicePill) return;
+        if (msg && voicePillText) {
+          voicePillText.textContent = msg;
+        }
+        voicePill.classList.remove('is-hidden');
+      }
+
+      const narrator = new FemaleVoiceNarrator(
+        function onWordBoundary(sceneIdx, charIdx) {
+          if (sceneIdx === currentSceneIndex) {
+            latestSpeechCharIndex = charIdx;
+          }
+        },
+        function onVoiceUnlocked() {
+          hideVoicePill();
+        },
+        function onUnlockRequired() {
+          if (!voiceUnlocked) {
+            showVoicePill('Tap anywhere to enable female voice');
+          }
+        }
+      );
+
+      function renderFrame(state) {
+        ctx.save();
+        ctx.scale(dprScale, dprScale);
+
+        // Background canvas fill
+        ctx.fillStyle = PALETTE.obsidian;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // Subtle top-to-bottom ambient vignette
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, LOGICAL_HEIGHT);
+        bgGrad.addColorStop(0, '#14110f');
+        bgGrad.addColorStop(0.5, '#100e0c');
+        bgGrad.addColorStop(1, '#0b0908');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+
+        // 1. Hairline top progress bar (y: 0..4px)
+        drawTopProgressBar(ctx, state.masterProgress);
+
+        // 2. Editorial topic & scene header (y: 52..146px)
+        drawEditorialHeader(ctx, state.scene);
+
+        // 3. Top-zone big-font kinetic karaoke subtitles (y: 215..415px, maxLines = 2)
+        drawKaraokeSubtitles(
+          ctx,
+          state.sceneIndex,
+          activeWordIndex,
+          state.sceneProgress,
+          state.scene.accentWord
+        );
+
+        // 4. Downward-shifted main visual plate (y: 495..1650px)
+        drawEditorialFrame(ctx, state.masterTime, state.sceneProgress);
+
+        // 5. Subtle editorial film grain across entire frame
+        drawGlobalFilmGrain(ctx, state.masterTime);
+
+        // 6. Subtle pause badge when paused
+        drawPauseIndicatorIfPaused(ctx, !isPlaying);
+
+        ctx.restore();
+      }
+
+      function stepTimeline(timestamp) {
+        if (lastFrameTimestamp === null) {
+          lastFrameTimestamp = timestamp;
+        }
+        const rawDelta = (timestamp - lastFrameTimestamp) / 1000;
+        lastFrameTimestamp = timestamp;
+
+        // Clamp delta time to prevent jumps when tab is backgrounded
+        const delta = Math.min(Math.max(rawDelta, 0), 0.1);
+
+        if (isPlaying) {
+          masterTime += delta;
+        }
+
+        const state = getSceneAtTime(masterTime);
+
+        // Detect scene transition
+        if (state.sceneIndex !== currentSceneIndex) {
+          currentSceneIndex = state.sceneIndex;
+          latestSpeechCharIndex = -1;
+          activeWordIndex = 0;
+          if (isPlaying) {
+            narrator.speakScene(currentSceneIndex, false);
+          }
+        }
+
+        activeWordIndex = computeActiveWordIndex(
+          state.sceneIndex,
+          state.sceneTime,
+          state.scene.duration,
+          latestSpeechCharIndex
+        );
+
+        renderFrame(state);
+
+        window.requestAnimationFrame(stepTimeline);
+      }
+
+      // =========================================================================
+      // 9. INTERACTION HANDLERS (FULL CANVAS TAP/CLICK TO UNLOCK & TOGGLE)
+      // =========================================================================
+      function handleUserInteraction(event) {
+        if (event && event.type === 'keydown') {
+          const key = event.key;
+          if (key !== ' ' && key !== 'Enter') {
+            return;
+          }
+          event.preventDefault();
+        }
+
+        if (!voiceUnlocked) {
+          // First gesture: unlock female narration synchronously and keep/start playback
+          isPlaying = true;
+          narrator.unlocked = true;
+          hideVoicePill();
+          narrator.speakScene(currentSceneIndex, true);
+          return;
+        }
+
+        // Subsequent gestures toggle play/pause cleanly
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          narrator.resumeOrSpeak(currentSceneIndex);
+        } else {
+          narrator.pause();
+        }
+      }
+
+      window.addEventListener('resize', resizeCanvasToViewport);
+      stageRoot.addEventListener('pointerdown', handleUserInteraction, { passive: true });
+      window.addEventListener('keydown', handleUserInteraction);
+
+      // Initialize layout, attempt auto-start narration, and launch loop
+      resizeCanvasToViewport();
+      const initialState = getSceneAtTime(0);
+      renderFrame(initialState);
+
+      const autoStarted = narrator.speakScene(0, true);
+      if (autoStarted && narrator.supported && window.speechSynthesis.speaking) {
+        hideVoicePill();
+      } else {
+        showVoicePill('Tap anywhere to enable female voice');
+      }
+
+      window.requestAnimationFrame(stepTimeline);
+    })();
+  </script>
+</body>
+</html>
