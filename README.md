@@ -1,8 +1,18 @@
 - [index.html](https://vinaydm416.github.io/html-2-videos-templates/index.html)
 - [motion_graphics_guide_with_images.html](https://vinaydm416.github.io/html-2-videos-templates/motion_graphics_guide_with_images.html)
 
-----------
---------------
+# 🎬 HTML-2-VIDEOS Studio
+
+**Total Templates: 190**
+
+| Section | Link | Count |
+| :--- | :--- | :---: |
+| **EXTRA** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/EXTRA) | 55 |
+| **Motion Graphics 50** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/Motion%20Graphics%2050) | 86 |
+| **YOUTUBE 16X9** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/YOUTUBE%2016X9) | 49 |
+
+<details>
+<summary><b>📁 EXTRA (55)</b></summary>
 
 ### 📂 AI_AND_TECH (18)
 
