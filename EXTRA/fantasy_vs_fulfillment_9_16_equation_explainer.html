@@ -1,0 +1,1335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fantasy vs. Fulfillment — 9:16 Equation Explainer</title>
+  <!-- Load Google Fonts: Montserrat (bold display) & Plus Jakarta Sans (clean UI/karaoke) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Reset and dark cinema surround */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #0E1015;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      font-family: 'Plus Jakarta Sans', 'Montserrat', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    /* Strict 9:16 vertical stage shell */
+    #reel-frame {
+      position: relative;
+      height: 100vh;
+      width: calc(100vh * (9 / 16));
+      max-width: 100vw;
+      max-height: calc(100vw * (16 / 9));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: #FFFFFF;
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+
+    /* Single HTML5 Canvas element rendering 100% of graphics, equations, and captions */
+    canvas#stage {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="reel-frame">
+    <canvas id="stage" width="720" height="1280"></canvas>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. STAGE DIMENSIONS, TIMELINE & SCRIPT SPECIFICATION (720x1280 @ 24fps)
+      // =========================================================================
+      const WIDTH = 720;
+      const HEIGHT = 1280;
+      const FPS = 24;
+      const FRAME_MS = 1000 / FPS;
+      const LOOP_DURATION = 15.0; // Seamless 15-second progressive loop
+
+      // Safe horizontal bounds [52px, 668px] for header & top-zone karaoke captions
+      const SAFE_LEFT = 52;
+      const SAFE_RIGHT = 668;
+      const SAFE_WIDTH = SAFE_RIGHT - SAFE_LEFT; // 616px
+
+      // Downward-shifted main stage bounds (y >= 310px, >= 60px gap below karaoke)
+      const STAGE_TOP = 310;
+      const STAGE_BOTTOM = 1236;
+      const STAGE_LEFT = 52;
+      const STAGE_RIGHT = 668;
+      const STAGE_W = STAGE_RIGHT - STAGE_LEFT; // 616px
+      const STAGE_H = STAGE_BOTTOM - STAGE_TOP; // 926px
+
+      // Color Palette Tokens
+      const PALETTE = {
+        pureWhite: '#FFFFFF',
+        inkBlack: '#111111',
+        slateLabel: '#4A5568',
+        hairline: 'rgba(17, 17, 17, 0.11)',
+        cardBorder: 'rgba(17, 17, 17, 0.09)',
+        cardTint: 'rgba(248, 249, 251, 0.88)',
+        pillGoal: '#FFD84D',     // Warm yellow
+        pillDeadline: '#5BC8F5', // Bright sky-blue
+        pillPlan: '#F26CA7',     // Vibrant magenta-pink
+        pillAction: '#7CE052'    // Fresh lime-green
+      };
+
+      // Global deterministic script array across 5 synchronized scenes
+      window.__REEL_SCRIPT = [
+        {
+          id: 0,
+          startSec: 0.0,
+          endSec: 2.0,
+          sceneLabel: 'Scene 01 · Note To Self',
+          accentColor: PALETTE.pillGoal,
+          text: 'Note to self: the difference between wishing and winning is structure.'
+        },
+        {
+          id: 1,
+          startSec: 2.0,
+          endSec: 4.5,
+          sceneLabel: 'Scene 02 · Fantasy',
+          accentColor: PALETTE.pillGoal,
+          text: 'A fantasy is simply a goal floating without a real deadline.'
+        },
+        {
+          id: 2,
+          startSec: 4.5,
+          endSec: 7.0,
+          sceneLabel: 'Scene 03 · Objective',
+          accentColor: PALETTE.pillDeadline,
+          text: 'Pair that goal with a firm deadline, and it becomes a clear objective.'
+        },
+        {
+          id: 3,
+          startSec: 7.0,
+          endSec: 9.5,
+          sceneLabel: 'Scene 04 · Intention',
+          accentColor: PALETTE.pillPlan,
+          text: 'Add a step-by-step plan, and your objective transforms into true intention.'
+        },
+        {
+          id: 4,
+          startSec: 9.5,
+          endSec: 15.0,
+          sceneLabel: 'Scene 05 · Success & Fulfillment',
+          accentColor: PALETTE.pillAction,
+          text: 'Take consistent action for success, and make it personal for lasting fulfillment.'
+        }
+      ];
+
+      // =========================================================================
+      // 2. DETERMINISTIC MATH, EASING & OFF-SCREEN MATTE PAPER TEXTURE
+      // =========================================================================
+      function clamp(v, min, max) {
+        return v < min ? min : v > max ? max : v;
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function invLerp(a, b, v) {
+        if (Math.abs(b - a) < 1e-6) return 1;
+        return clamp((v - a) / (b - a), 0, 1);
+      }
+
+      function easeOutCubic(t) {
+        t = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - t, 3);
+      }
+
+      function easeOutQuart(t) {
+        t = clamp(t, 0, 1);
+        return 1 - Math.pow(1 - t, 4);
+      }
+
+      function easeInOutCubic(t) {
+        t = clamp(t, 0, 1);
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      // Custom spring bounce (scale 0 -> ~1.08 -> 1.0)
+      function easeSpringPop(t) {
+        t = clamp(t, 0, 1);
+        if (t === 0) return 0;
+        if (t === 1) return 1;
+        const c4 = (2 * Math.PI) / 3.2;
+        return Math.pow(2, -9.5 * t) * Math.sin((t * 10 - 0.75) * c4) + 1;
+      }
+
+      function createSeededRandom(seed) {
+        let s = seed >>> 0;
+        return function () {
+          s += 0x6D2B79F5;
+          let t = Math.imul(s ^ (s >>> 15), 1 | s);
+          t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      // Pre-render subtle tactile matte paper texture onto an offscreen canvas (1x draw per frame)
+      const PAPER_CANVAS = (function () {
+        const off = document.createElement('canvas');
+        off.width = WIDTH;
+        off.height = HEIGHT;
+        const octx = off.getContext('2d');
+
+        // Crisp pure white base (#FFFFFF)
+        octx.fillStyle = PALETTE.pureWhite;
+        octx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        // Subtle warm-neutral edge vignette for tactile print card depth
+        const edgeGrad = octx.createRadialGradient(
+          WIDTH / 2,
+          HEIGHT / 2,
+          260,
+          WIDTH / 2,
+          HEIGHT / 2,
+          760
+        );
+        edgeGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+        edgeGrad.addColorStop(1, 'rgba(235, 238, 242, 0.36)');
+        octx.fillStyle = edgeGrad;
+        octx.fillRect(0, 0, WIDTH, HEIGHT);
+
+        // Deterministic micro-speckles and fine cotton paper fibers
+        const rand = createSeededRandom(20261205);
+        for (let i = 0; i < 1600; i++) {
+          const x = rand() * WIDTH;
+          const y = rand() * HEIGHT;
+          const r = 0.6 + rand() * 1.1;
+          const isWarm = rand() > 0.45;
+          octx.fillStyle = isWarm
+            ? `rgba(195, 190, 178, ${(0.04 + rand() * 0.05).toFixed(3)})`
+            : `rgba(165, 172, 184, ${(0.035 + rand() * 0.045).toFixed(3)})`;
+          octx.fillRect(x, y, r, r);
+        }
+
+        octx.lineWidth = 0.65;
+        for (let i = 0; i < 140; i++) {
+          const x = rand() * WIDTH;
+          const y = rand() * HEIGHT;
+          const ang = rand() * Math.PI * 2;
+          const len = 4 + rand() * 9;
+          octx.strokeStyle = `rgba(170, 175, 185, ${(0.035 + rand() * 0.04).toFixed(3)})`;
+          octx.beginPath();
+          octx.moveTo(x, y);
+          octx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+          octx.stroke();
+        }
+
+        return off;
+      })();
+
+      // Deterministic celebratory confetti sparkles for Finale (12.8s -> 15.0s)
+      const FINALE_CONFETTI = (function () {
+        const rand = createSeededRandom(5512908);
+        const colors = [
+          PALETTE.pillGoal,
+          PALETTE.pillDeadline,
+          PALETTE.pillPlan,
+          PALETTE.pillAction,
+          PALETTE.inkBlack
+        ];
+        const items = [];
+        for (let i = 0; i < 32; i++) {
+          items.push({
+            originX: 110 + rand() * 500,
+            originY: 1060 + rand() * 110,
+            vx: (rand() - 0.5) * 180,
+            vy: -95 - rand() * 165,
+            gravity: 190 + rand() * 80,
+            size: 4 + rand() * 5,
+            rotSpeed: (rand() - 0.5) * 10,
+            phase: rand() * Math.PI * 2,
+            color: colors[i % colors.length],
+            isCircle: i % 3 === 0
+          });
+        }
+        return items;
+      })();
+
+      // =========================================================================
+      // 3. ALWAYS-AUTOPLAY ENGLISH FEMALE TTS NARRATOR (window.speechSynthesis)
+      // =========================================================================
+      window.__activeUtterances = window.__activeUtterances || [];
+
+      class FemaleVoiceNarrator {
+        constructor() {
+          this.supported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+          this.selectedVoice = null;
+          this.currentSceneId = -1;
+          this.isSpeaking = false;
+          this.activeSpeechSceneId = -1;
+          this.activeWordCharIndex = -1;
+          this.keepAliveTimer = null;
+          this.isPausedByUser = false;
+
+          this.preferredFemaleTokens = [
+            'samantha', 'victoria', 'karen', 'moira', 'tessa',
+            'aria', 'jenny', 'zira', 'sonia', 'libby',
+            'google us english', 'google uk english female',
+            'natural', 'female', 'ava', 'allison', 'susan',
+            'hazel', 'serena', 'kate', 'fiona', 'veena'
+          ];
+
+          this.rejectedMaleTokens = [
+            'daniel', 'alex', 'david', 'mark', 'fred',
+            'thomas', 'oliver', 'arthur', 'george', 'guy',
+            'ryan', 'aaron', 'male', 'microsoft david',
+            'microsoft mark', 'microsoft guy', 'google uk english male',
+            'rishi', 'lee', 'gordon', 'james', 'bruce', 'ralph'
+          ];
+
+          if (this.supported) {
+            this.resolveFemaleVoice();
+            window.speechSynthesis.onvoiceschanged = () => {
+              this.resolveFemaleVoice();
+              if (!this.isPausedByUser && this.currentSceneId >= 0 && !this.isSpeaking) {
+                this.speakScene(this.currentSceneId, true);
+              }
+            };
+          }
+        }
+
+        resolveFemaleVoice() {
+          if (!this.supported) return null;
+          let voices = [];
+          try {
+            voices = window.speechSynthesis.getVoices() || [];
+          } catch (e) {
+            voices = [];
+          }
+          if (!voices.length) return null;
+
+          const englishVoices = voices.filter((v) => {
+            const lang = (v.lang || '').toLowerCase();
+            return lang === 'en' || lang.startsWith('en-') || lang.startsWith('en_');
+          });
+
+          const pool = englishVoices.length > 0 ? englishVoices : voices;
+
+          const nonMaleVoices = pool.filter((v) => {
+            const nameLower = (v.name || '').toLowerCase();
+            return !this.rejectedMaleTokens.some((tok) => nameLower.includes(tok));
+          });
+
+          const candidates = nonMaleVoices.length > 0 ? nonMaleVoices : pool;
+
+          let bestVoice = null;
+          let bestScore = -999;
+
+          for (let i = 0; i < candidates.length; i++) {
+            const v = candidates[i];
+            const nameLower = (v.name || '').toLowerCase();
+            const langLower = (v.lang || '').toLowerCase();
+            let score = 0;
+
+            for (let j = 0; j < this.preferredFemaleTokens.length; j++) {
+              if (nameLower.includes(this.preferredFemaleTokens[j])) {
+                score += 60 - j;
+                break;
+              }
+            }
+
+            if (langLower.includes('en-us')) score += 14;
+            else if (langLower.includes('en-gb')) score += 12;
+            else if (langLower.startsWith('en')) score += 6;
+
+            if (v.localService) score += 2;
+
+            if (score > bestScore) {
+              bestScore = score;
+              bestVoice = v;
+            }
+          }
+
+          this.selectedVoice = bestVoice;
+          return bestVoice;
+        }
+
+        startKeepAlive() {
+          this.stopKeepAlive();
+          this.keepAliveTimer = setInterval(() => {
+            if (!this.supported) return;
+            try {
+              if (window.speechSynthesis.speaking && !this.isPausedByUser) {
+                window.speechSynthesis.pause();
+                window.speechSynthesis.resume();
+              }
+            } catch (e) {
+              // Ignore browser quirks
+            }
+          }, 10000);
+        }
+
+        stopKeepAlive() {
+          if (this.keepAliveTimer !== null) {
+            clearInterval(this.keepAliveTimer);
+            this.keepAliveTimer = null;
+          }
+        }
+
+        speakScene(sceneId, forceRestart) {
+          if (!this.supported || this.isPausedByUser) return;
+          if (!forceRestart && this.currentSceneId === sceneId && this.isSpeaking) {
+            return;
+          }
+
+          const scene = window.__REEL_SCRIPT[sceneId];
+          if (!scene) return;
+
+          this.currentSceneId = sceneId;
+          this.activeSpeechSceneId = sceneId;
+          this.activeWordCharIndex = 0;
+
+          if (!this.selectedVoice) {
+            this.resolveFemaleVoice();
+          }
+
+          try {
+            window.speechSynthesis.cancel();
+            window.speechSynthesis.resume();
+          } catch (e) {
+            // Ignore
+          }
+
+          const utterance = new SpeechSynthesisUtterance(scene.text);
+          if (this.selectedVoice) {
+            utterance.voice = this.selectedVoice;
+            utterance.lang = this.selectedVoice.lang || 'en-US';
+          } else {
+            utterance.lang = 'en-US';
+          }
+
+          // Clear, warm female narration rate tuned to fit each scene window
+          utterance.pitch = 1.06;
+          utterance.rate = sceneId === 0 ? 1.12 : 1.06;
+          utterance.volume = 1.0;
+
+          window.__activeUtterances.push(utterance);
+
+          const cleanup = () => {
+            const idx = window.__activeUtterances.indexOf(utterance);
+            if (idx !== -1) {
+              window.__activeUtterances.splice(idx, 1);
+            }
+            if (window.__activeUtterances.length === 0) {
+              this.isSpeaking = false;
+              this.stopKeepAlive();
+            }
+          };
+
+          utterance.onstart = () => {
+            this.isSpeaking = true;
+            this.activeSpeechSceneId = sceneId;
+            this.startKeepAlive();
+          };
+
+          utterance.onboundary = (event) => {
+            if (event && (event.name === 'word' || typeof event.charIndex === 'number')) {
+              this.activeSpeechSceneId = sceneId;
+              this.activeWordCharIndex = event.charIndex;
+            }
+          };
+
+          utterance.onend = () => cleanup();
+          utterance.onerror = () => cleanup();
+
+          try {
+            window.speechSynthesis.resume();
+            window.speechSynthesis.speak(utterance);
+          } catch (e) {
+            cleanup();
+          }
+        }
+
+        pause() {
+          this.isPausedByUser = true;
+          if (!this.supported) return;
+          try {
+            window.speechSynthesis.pause();
+          } catch (e) {
+            // Ignore
+          }
+          this.stopKeepAlive();
+        }
+
+        resume(currentTimeSec) {
+          this.isPausedByUser = false;
+          if (!this.supported) return;
+          try {
+            if (window.speechSynthesis.paused) {
+              window.speechSynthesis.resume();
+              this.startKeepAlive();
+              return;
+            }
+          } catch (e) {
+            // Ignore
+          }
+          const scene = getSceneAtTime(currentTimeSec);
+          this.speakScene(scene.id, true);
+        }
+      }
+
+      const narrator = new FemaleVoiceNarrator();
+
+      // =========================================================================
+      // 4. TOP-ZONE KARAOKE TOKENIZER & SAFE-MARGIN LINE WRAPPER [52px, 668px]
+      // =========================================================================
+      function getSceneAtTime(t) {
+        const loopT = ((t % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
+        for (let i = 0; i < window.__REEL_SCRIPT.length; i++) {
+          const s = window.__REEL_SCRIPT[i];
+          if (loopT >= s.startSec && loopT < s.endSec) {
+            return s;
+          }
+        }
+        return window.__REEL_SCRIPT[0];
+      }
+
+      function tokenizeSceneWords(text) {
+        const tokens = [];
+        const regex = /\S+/g;
+        let match;
+        while ((match = regex.exec(text)) !== null) {
+          tokens.push({
+            word: match[0],
+            startChar: match.index,
+            endChar: match.index + match[0].length
+          });
+        }
+        return tokens;
+      }
+
+      const SCENE_TOKENS = window.__REEL_SCRIPT.map((s) => tokenizeSceneWords(s.text));
+
+      function buildKaraokeLayout(ctx, sceneId, fontSize) {
+        const tokens = SCENE_TOKENS[sceneId];
+        const maxLineWidth = SAFE_WIDTH - 24;
+        ctx.font = `600 ${fontSize}px 'Plus Jakarta Sans', 'Inter', sans-serif`;
+
+        const spaceWidth = ctx.measureText(' ').width + 6;
+        const measured = tokens.map((tok, idx) => ({
+          ...tok,
+          index: idx,
+          width: ctx.measureText(tok.word).width
+        }));
+
+        const totalWidth = measured.reduce((acc, item) => acc + item.width + spaceWidth, -spaceWidth);
+        const balancedTarget = Math.min(maxLineWidth, Math.max(maxLineWidth * 0.56, totalWidth / 2 + 26));
+
+        const lines = [];
+        let currentLine = [];
+        let currentWidth = 0;
+
+        for (let i = 0; i < measured.length; i++) {
+          const item = measured[i];
+          const needed = currentLine.length === 0 ? item.width : spaceWidth + item.width;
+
+          if (
+            currentLine.length > 0 &&
+            (currentWidth + needed > maxLineWidth ||
+              (lines.length === 0 && currentWidth + needed > balancedTarget && measured.length - i >= 3))
+          ) {
+            lines.push({ words: currentLine, width: currentWidth });
+            currentLine = [item];
+            currentWidth = item.width;
+          } else {
+            currentLine.push(item);
+            currentWidth += needed;
+          }
+        }
+        if (currentLine.length > 0) {
+          lines.push({ words: currentLine, width: currentWidth });
+        }
+
+        let widest = 0;
+        for (let i = 0; i < lines.length; i++) {
+          if (lines[i].width > widest) widest = lines[i].width;
+        }
+
+        if ((widest > maxLineWidth || lines.length > 3) && fontSize > 24) {
+          return buildKaraokeLayout(ctx, sceneId, fontSize - 1);
+        }
+
+        return { lines, fontSize, spaceWidth };
+      }
+
+      // =========================================================================
+      // 5. FAST ZERO-BLUR CANVAS DRAWING UTILITIES
+      // =========================================================================
+      const canvas = document.getElementById('stage');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      function fillRoundedRect(ctx, x, y, w, h, r, fillStyle) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + w - radius, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+        ctx.lineTo(x + w, y + h - radius);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        ctx.lineTo(x + radius, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+        ctx.fillStyle = fillStyle;
+        ctx.fill();
+      }
+
+      function strokeRoundedRect(ctx, x, y, w, h, r, strokeStyle, lineWidth) {
+        const radius = Math.min(r, w / 2, h / 2);
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + w - radius, y);
+        ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+        ctx.lineTo(x + w, y + h - radius);
+        ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+        ctx.lineTo(x + radius, y + h);
+        ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+        ctx.lineWidth = lineWidth;
+        ctx.strokeStyle = strokeStyle;
+        ctx.stroke();
+      }
+
+      // Tapered organic hand-drawn marker brush underline (zero blur)
+      function drawHandBrushUnderline(ctx, startX, endX, baseY, progress, color, thickness) {
+        const p = clamp(progress, 0, 1);
+        if (p <= 0.005) return;
+
+        const activeEndX = lerp(startX, endX, easeOutCubic(p));
+        const span = activeEndX - startX;
+        if (span <= 2) return;
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        // Primary tapered marker stroke
+        const steps = 18;
+        for (let i = 0; i < steps; i++) {
+          const f0 = i / steps;
+          const f1 = (i + 1) / steps;
+          const x0 = startX + span * f0;
+          const x1 = startX + span * f1;
+          // Subtle hand-drawn organic arch
+          const y0 = baseY + Math.sin(f0 * Math.PI) * -2.2 + Math.sin(f0 * 9.5) * 0.6;
+          const y1 = baseY + Math.sin(f1 * Math.PI) * -2.2 + Math.sin(f1 * 9.5) * 0.6;
+
+          // Tapered entry & exit width
+          const taper = Math.sin(Math.min(1, f0 * 1.04) * Math.PI * 0.85 + 0.15);
+          ctx.lineWidth = Math.max(2.2, thickness * (0.55 + 0.55 * taper));
+
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+        }
+
+        // Secondary slight bristle accent stroke
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = Math.max(1.5, thickness * 0.36);
+        ctx.beginPath();
+        ctx.moveTo(startX + 4, baseY + thickness * 0.42);
+        ctx.quadraticCurveTo(
+          startX + span * 0.5,
+          baseY + thickness * 0.25,
+          activeEndX - 3,
+          baseY + thickness * 0.48
+        );
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 6. TOP HEADER & TOP-ZONE KARAOKE SUBTITLES (STRICTLY IN [52px, 668px])
+      // =========================================================================
+      function drawTopHeaderAndKaraoke(ctx, loopT, scene) {
+        // 1. Hairline top progress bar at y = 0..4px
+        const progress = clamp(loopT / LOOP_DURATION, 0, 1);
+        ctx.fillStyle = 'rgba(17, 17, 17, 0.08)';
+        ctx.fillRect(0, 0, WIDTH, 4);
+
+        const barGrad = ctx.createLinearGradient(0, 0, WIDTH, 0);
+        barGrad.addColorStop(0.0, PALETTE.pillGoal);
+        barGrad.addColorStop(0.35, PALETTE.pillDeadline);
+        barGrad.addColorStop(0.7, PALETTE.pillPlan);
+        barGrad.addColorStop(1.0, PALETTE.pillAction);
+        ctx.fillStyle = barGrad;
+        ctx.fillRect(0, 0, WIDTH * progress, 4);
+
+        ctx.save();
+        ctx.textBaseline = 'top';
+
+        // 2. Topic Header at y = 46px (29px, weight 600, #111111)
+        ctx.textAlign = 'left';
+        ctx.font = "600 29px 'Plus Jakarta Sans', 'Montserrat', sans-serif";
+        ctx.fillStyle = PALETTE.inkBlack;
+        ctx.fillText('Fantasy vs. Fulfillment', SAFE_LEFT, 46);
+
+        // 3. Scene Label on next line at y = 82px (23px, weight 500, #4A5568)
+        ctx.font = "500 23px 'Plus Jakarta Sans', 'Montserrat', sans-serif";
+        ctx.fillStyle = PALETTE.slateLabel;
+        ctx.fillText(scene.sceneLabel, SAFE_LEFT, 82);
+
+        // Right-aligned loop clock strictly inside SAFE_RIGHT (668px)
+        ctx.textAlign = 'right';
+        ctx.font = "500 22px 'Plus Jakarta Sans', 'Montserrat', sans-serif";
+        ctx.fillStyle = '#64748B';
+        ctx.fillText(`${loopT.toFixed(1)}s / 15.0s`, SAFE_RIGHT, 83);
+
+        // Subtle divider at y = 118px (>= 38px gap below y=82px label before karaoke at y=144px)
+        ctx.fillStyle = PALETTE.hairline;
+        ctx.fillRect(SAFE_LEFT, 118, SAFE_WIDTH, 1.5);
+
+        // 4. Top-Zone Kinetic Karaoke Subtitles (y = 144px..248px, 28px weight 600, 2-3 lines max)
+        const tokens = SCENE_TOKENS[scene.id];
+        const sceneDuration = scene.endSec - scene.startSec;
+        const sceneElapsed = clamp(loopT - scene.startSec, 0, sceneDuration);
+        const clockProgress = clamp(sceneElapsed / (sceneDuration * 0.86), 0, 0.999);
+        let activeWordIdx = Math.floor(clockProgress * tokens.length);
+
+        if (
+          narrator.isSpeaking &&
+          narrator.activeSpeechSceneId === scene.id &&
+          narrator.activeWordCharIndex >= 0
+        ) {
+          for (let i = 0; i < tokens.length; i++) {
+            if (narrator.activeWordCharIndex >= tokens[i].startChar) {
+              activeWordIdx = i;
+            }
+          }
+        }
+
+        const layout = buildKaraokeLayout(ctx, scene.id, 28);
+        const lineHeight = 38;
+        const startY = layout.lines.length <= 2 ? 148 : 138;
+
+        ctx.font = `600 ${layout.fontSize}px 'Plus Jakarta Sans', 'Montserrat', sans-serif`;
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+
+        for (let lIdx = 0; lIdx < layout.lines.length; lIdx++) {
+          const line = layout.lines[lIdx];
+          let cursorX = SAFE_LEFT + (SAFE_WIDTH - line.width) / 2;
+          const centerY = startY + lIdx * lineHeight + 16;
+
+          for (let wIdx = 0; wIdx < line.words.length; wIdx++) {
+            const wObj = line.words[wIdx];
+            const isPast = wObj.index < activeWordIdx;
+            const isCurrent = wObj.index === activeWordIdx;
+
+            if (isCurrent) {
+              const padX = 8;
+              const padY = 4;
+              const pillW = wObj.width + padX * 2;
+              const pillH = layout.fontSize + padY * 2;
+              const pillX = clamp(cursorX - padX, SAFE_LEFT, SAFE_RIGHT - pillW);
+
+              fillRoundedRect(ctx, pillX, centerY - pillH / 2, pillW, pillH, 7, scene.accentColor);
+              ctx.fillStyle = PALETTE.inkBlack;
+              ctx.fillText(wObj.word, cursorX, centerY + 1);
+            } else {
+              ctx.fillStyle = isPast ? PALETTE.inkBlack : 'rgba(17, 17, 17, 0.42)';
+              ctx.fillText(wObj.word, cursorX, centerY + 1);
+            }
+
+            cursorX += wObj.width + layout.spaceWidth;
+          }
+        }
+
+        // Bottom hairline of top caption zone (y = 264px; >= 46px clearance before STAGE_TOP = 310px)
+        ctx.fillStyle = PALETTE.hairline;
+        ctx.fillRect(SAFE_LEFT, 264, SAFE_WIDTH, 1.5);
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 7. COLOR-CODED PILL & EQUATION TOKEN RENDERER (ZERO OVERLAP GUARANTEED)
+      // =========================================================================
+      const PILL_STYLES = {
+        goal: { fill: PALETTE.pillGoal, text: PALETTE.inkBlack },
+        deadline: { fill: PALETTE.pillDeadline, text: PALETTE.inkBlack },
+        plan: { fill: PALETTE.pillPlan, text: PALETTE.inkBlack },
+        action: { fill: PALETTE.pillAction, text: PALETTE.inkBlack }
+      };
+
+      // Draws a single rounded highlight pill with spring bounce & optional finale pulse
+      function drawAnimatedPill(ctx, label, centerX, centerY, width, height, progress, finalePulse) {
+        if (progress <= 0.005) return;
+        const spring = easeSpringPop(progress);
+        const scale = clamp(spring, 0, 1.15) * (1 + finalePulse * 0.065);
+        const alpha = clamp(progress * 2.6, 0, 1);
+        const style = PILL_STYLES[label];
+
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = alpha;
+
+        // Crisp subtle offset paper card shadow (pure fill, zero shadowBlur)
+        fillRoundedRect(ctx, -width / 2 + 2, -height / 2 + 3, width, height, 8, 'rgba(17, 17, 17, 0.12)');
+        fillRoundedRect(ctx, -width / 2, -height / 2, width, height, 8, style.fill);
+        strokeRoundedRect(ctx, -width / 2, -height / 2, width, height, 8, 'rgba(17, 17, 17, 0.14)', 1.2);
+
+        ctx.font = "700 23px 'Montserrat', 'Plus Jakarta Sans', sans-serif";
+        ctx.fillStyle = style.text;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, 0, 1);
+
+        ctx.restore();
+      }
+
+      // Draws a sequence of equation items (text or colored pill) centered or left-aligned inside card
+      // Automatically scales down slightly ONLY if row width exceeds cardInnerW (572px)
+      function drawEquationTokenRow(ctx, items, startX, centerY, maxRowW, finalePulse) {
+        ctx.save();
+        ctx.font = "700 23px 'Montserrat', 'Plus Jakarta Sans', sans-serif";
+
+        const pillPadX = 14;
+        const pillH = 38;
+        const gap = 8;
+
+        // Measure natural widths of all items
+        const measured = items.map((item) => {
+          if (item.type === 'pill') {
+            const tw = ctx.measureText(item.label).width;
+            return { ...item, w: tw + pillPadX * 2, h: pillH };
+          } else {
+            const tw = ctx.measureText(item.text).width;
+            return { ...item, w: tw, h: pillH };
+          }
+        });
+
+        let totalW = measured.reduce((acc, m) => acc + m.w, 0) + gap * Math.max(0, measured.length - 1);
+        const fitScale = totalW > maxRowW ? maxRowW / totalW : 1.0;
+
+        ctx.translate(startX, centerY);
+        ctx.scale(fitScale, fitScale);
+
+        let cursorX = 0;
+        let personalSpan = null;
+
+        for (let i = 0; i < measured.length; i++) {
+          const m = measured[i];
+          const p = clamp(m.progress, 0, 1);
+
+          if (m.type === 'pill') {
+            drawAnimatedPill(ctx, m.label, cursorX + m.w / 2, 0, m.w, m.h, p, finalePulse);
+          } else {
+            if (p > 0.005) {
+              const ease = easeOutCubic(p);
+              const slideY = lerp(8, 0, ease);
+              ctx.save();
+              ctx.globalAlpha = ease;
+              ctx.font = m.bold
+                ? "800 24px 'Montserrat', 'Plus Jakarta Sans', sans-serif"
+                : "600 23px 'Montserrat', 'Plus Jakarta Sans', sans-serif";
+              ctx.fillStyle = PALETTE.inkBlack;
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(m.text, cursorX, slideY + 1);
+              ctx.restore();
+            }
+          }
+
+          if (m.underlineKey === 'personal') {
+            personalSpan = { x0: cursorX, x1: cursorX + m.w };
+          }
+
+          cursorX += m.w + gap;
+        }
+
+        // Hand-drawn bold black underline beneath "personal" in Fulfillment row
+        if (personalSpan && items.personalUnderlineProgress > 0) {
+          drawHandBrushUnderline(
+            ctx,
+            personalSpan.x0,
+            personalSpan.x1,
+            21,
+            items.personalUnderlineProgress,
+            PALETTE.inkBlack,
+            4.2
+          );
+        }
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 8. MAIN EQUATION STAGE RENDERER (y = 310..1236, x = 52..668)
+      // =========================================================================
+      function drawMainEquationStage(ctx, loopT) {
+        // Gentle celebratory finale pulse across all colored pills (13.3s -> 14.8s)
+        const finaleWave =
+          loopT >= 13.3
+            ? Math.sin(invLerp(13.3, 14.8, loopT) * Math.PI * 2) * 0.5 + 0.5
+            : 0;
+        const finalePulse = loopT >= 13.3 ? finaleWave * (1 - invLerp(14.5, 15.0, loopT)) : 0;
+
+        // -----------------------------------------------------------------------
+        // 01. STAGE HEADER: "NOTE TO SELF:" + Golden-Yellow Hand-Drawn Brush Stroke
+        //     y = 324..382
+        // -----------------------------------------------------------------------
+        const pHeader = easeOutQuart(invLerp(0.05, 0.65, loopT));
+        const pBrush = invLerp(0.55, 1.45, loopT);
+
+        if (pHeader > 0.005) {
+          ctx.save();
+          const scale = lerp(0.88, 1.0, easeSpringPop(invLerp(0.05, 0.75, loopT)));
+          ctx.translate(SAFE_LEFT, 344);
+          ctx.scale(scale, scale);
+          ctx.globalAlpha = clamp(pHeader * 1.6, 0, 1);
+
+          ctx.font = "800 32px 'Montserrat', 'Plus Jakarta Sans', sans-serif";
+          ctx.fillStyle = PALETTE.inkBlack;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('NOTE TO SELF:', 0, 0);
+
+          const headerTextW = ctx.measureText('NOTE TO SELF:').width;
+          drawHandBrushUnderline(ctx, 2, headerTextW + 4, 22, pBrush, PALETTE.pillGoal, 6.2);
+          ctx.restore();
+        }
+
+        // Right-aligned mini legend badge on header row (keeps balanced editorial framing)
+        if (pHeader > 0.2) {
+          ctx.save();
+          ctx.globalAlpha = clamp((pHeader - 0.2) * 1.4, 0, 1);
+          ctx.font = "600 22px 'Plus Jakarta Sans', sans-serif";
+          ctx.fillStyle = PALETTE.slateLabel;
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('5 EQUATIONS', SAFE_RIGHT, 344);
+          ctx.restore();
+        }
+
+        // -----------------------------------------------------------------------
+        // 5 PROGRESSIVE EQUATION CARDS STACKED CLEANLY INSIDE [52..668, 396..1224]
+        // Each card: height = 148px, vertical gap = 16px (total = 5*148 + 4*16 = 804px)
+        // Row Y centers: 470, 634, 798, 962, 1126
+        // -----------------------------------------------------------------------
+        const cardX = SAFE_LEFT;
+        const cardW = SAFE_WIDTH; // 616px
+        const cardH = 148;
+        const cardGap = 16;
+        const firstCardTop = 398;
+        const innerLeft = cardX + 22;
+        const innerMaxW = cardW - 44; // 572px
+
+        // Helper to draw equation card frame + bold uppercase label ("FANTASY =", etc.)
+        function drawEquationCardShell(rowIndex, labelText, revealT, accentHex) {
+          const p = easeOutQuart(revealT);
+          if (p <= 0.005) return null;
+
+          const topY = firstCardTop + rowIndex * (cardH + cardGap);
+          const slideX = lerp(-24, 0, p);
+
+          ctx.save();
+          ctx.translate(slideX, 0);
+          ctx.globalAlpha = clamp(p * 1.5, 0, 1);
+
+          // Subtle paper card surface + crisp hairline border
+          fillRoundedRect(ctx, cardX, topY, cardW, cardH, 14, PALETTE.cardTint);
+          strokeRoundedRect(ctx, cardX, topY, cardW, cardH, 14, PALETTE.cardBorder, 1.5);
+
+          // Left vertical color-coded accent bar
+          fillRoundedRect(ctx, cardX + 8, topY + 18, 5, cardH - 36, 3, accentHex);
+
+          // Bold uppercase equation label on upper tier of card
+          ctx.font = "800 24px 'Montserrat', 'Plus Jakarta Sans', sans-serif";
+          ctx.fillStyle = PALETTE.inkBlack;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(labelText, innerLeft + 4, topY + 40);
+
+          ctx.restore();
+          return {
+            topY,
+            pillRowY: topY + 98,
+            pillStartX: innerLeft + 4 + slideX
+          };
+        }
+
+        // =======================================================================
+        // LINE 1 (2.0s – 4.5s): FANTASY = a [goal] without a deadline
+        // =======================================================================
+        const card1 = drawEquationCardShell(
+          0,
+          'FANTASY =',
+          invLerp(2.0, 2.55, loopT),
+          PALETTE.pillGoal
+        );
+        if (card1) {
+          const pA = invLerp(2.35, 2.65, loopT);
+          const pGoal = invLerp(2.55, 3.05, loopT);
+          const pWithout = invLerp(2.90, 3.35, loopT);
+          const pUnderline = invLerp(3.35, 4.15, loopT);
+
+          // Draw "a" + [goal] + "without a deadline" cleanly across row
+          ctx.save();
+          ctx.font = "600 23px 'Montserrat', 'Plus Jakarta Sans', sans-serif";
+          const wA = ctx.measureText('a').width;
+          ctx.font = "700 23px 'Montserrat', 'Plus Jakarta Sans', sans-serif";
+          const wGoalPill = ctx.measureText('goal').width + 28;
+          ctx.font = "600 23px 'Montserrat', 'Plus Jakarta Sans', sans-serif";
+          const wPhrase = ctx.measureText('without a deadline').width;
+          const gap = 10;
+
+          let cx = card1.pillStartX;
+
+          // "a"
+          if (pA > 0.005) {
+            ctx.globalAlpha = easeOutCubic(pA);
+            ctx.fillStyle = PALETTE.inkBlack;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('a', cx, card1.pillRowY + 1);
+          }
+          cx += wA + gap;
+
+          // [goal] yellow pill
+          drawAnimatedPill(
+            ctx,
+            'goal',
+            cx + wGoalPill / 2,
+            card1.pillRowY,
+            wGoalPill,
+            38,
+            pGoal,
+            finalePulse
+          );
+          cx += wGoalPill + gap;
+
+          // "without a deadline" + golden-yellow hand-drawn underline
+          if (pWithout > 0.005) {
+            const easeW = easeOutCubic(pWithout);
+            ctx.globalAlpha = easeW;
+            ctx.font = "600 23px 'Montserrat', 'Plus Jakarta Sans', sans-serif";
+            ctx.fillStyle = PALETTE.inkBlack;
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('without a deadline', cx, card1.pillRowY + 1 + lerp(6, 0, easeW));
+
+            drawHandBrushUnderline(
+              ctx,
+              cx,
+              cx + wPhrase,
+              card1.pillRowY + 21,
+              pUnderline,
+              PALETTE.pillGoal,
+              4.6
+            );
+          }
+          ctx.restore();
+        }
+
+        // =======================================================================
+        // LINE 2 (4.5s – 7.0s): OBJECTIVE = [goal] + [deadline]
+        // =======================================================================
+        const card2 = drawEquationCardShell(
+          1,
+          'OBJECTIVE =',
+          invLerp(4.5, 5.05, loopT),
+          PALETTE.pillDeadline
+        );
+        if (card2) {
+          const items2 = [
+            { type: 'text', text: '=', bold: true, progress: invLerp(4.8, 5.1, loopT) },
+            { type: 'pill', label: 'goal', progress: invLerp(5.0, 5.55, loopT) },
+            { type: 'text', text: '+', bold: true, progress: invLerp(5.45, 5.75, loopT) },
+            { type: 'pill', label: 'deadline', progress: invLerp(5.65, 6.25, loopT) }
+          ];
+          drawEquationTokenRow(ctx, items2, card2.pillStartX, card2.pillRowY, innerMaxW - 8, finalePulse);
+        }
+
+        // =======================================================================
+        // LINE 3 (7.0s – 9.5s): INTENTION = [goal] + [deadline] + [plan]
+        // =======================================================================
+        const card3 = drawEquationCardShell(
+          2,
+          'INTENTION =',
+          invLerp(7.0, 7.55, loopT),
+          PALETTE.pillPlan
+        );
+        if (card3) {
+          const items3 = [
+            { type: 'text', text: '=', bold: true, progress: invLerp(7.3, 7.6, loopT) },
+            { type: 'pill', label: 'goal', progress: invLerp(7.45, 7.95, loopT) },
+            { type: 'text', text: '+', bold: true, progress: invLerp(7.85, 8.1, loopT) },
+            { type: 'pill', label: 'deadline', progress: invLerp(8.0, 8.5, loopT) },
+            { type: 'text', text: '+', bold: true, progress: invLerp(8.4, 8.65, loopT) },
+            { type: 'pill', label: 'plan', progress: invLerp(8.55, 9.1, loopT) }
+          ];
+          drawEquationTokenRow(ctx, items3, card3.pillStartX, card3.pillRowY, innerMaxW - 8, finalePulse);
+        }
+
+        // =======================================================================
+        // LINE 4 (9.5s – 12.0s): SUCCESS = [goal] + [deadline] + [plan] + [action]
+        // =======================================================================
+        const card4 = drawEquationCardShell(
+          3,
+          'SUCCESS =',
+          invLerp(9.5, 10.0, loopT),
+          PALETTE.pillAction
+        );
+        if (card4) {
+          const items4 = [
+            { type: 'text', text: '=', bold: true, progress: invLerp(9.75, 10.0, loopT) },
+            { type: 'pill', label: 'goal', progress: invLerp(9.9, 10.35, loopT) },
+            { type: 'text', text: '+', bold: true, progress: invLerp(10.25, 10.45, loopT) },
+            { type: 'pill', label: 'deadline', progress: invLerp(10.35, 10.8, loopT) },
+            { type: 'text', text: '+', bold: true, progress: invLerp(10.7, 10.9, loopT) },
+            { type: 'pill', label: 'plan', progress: invLerp(10.8, 11.25, loopT) },
+            { type: 'text', text: '+', bold: true, progress: invLerp(11.15, 11.35, loopT) },
+            { type: 'pill', label: 'action', progress: invLerp(11.25, 11.75, loopT) }
+          ];
+          drawEquationTokenRow(ctx, items4, card4.pillStartX, card4.pillRowY, innerMaxW - 8, finalePulse);
+        }
+
+        // =======================================================================
+        // LINE 5 (12.0s – 15.0s): FULFILLMENT = personal [goal] + [deadline] + [plan] + [action]
+        // =======================================================================
+        const card5 = drawEquationCardShell(
+          4,
+          'FULFILLMENT =',
+          invLerp(12.0, 12.45, loopT),
+          PALETTE.inkBlack
+        );
+        if (card5) {
+          const items5 = [
+            { type: 'text', text: '=', bold: true, progress: invLerp(12.2, 12.45, loopT) },
+            {
+              type: 'text',
+              text: 'personal',
+              bold: true,
+              underlineKey: 'personal',
+              progress: invLerp(12.35, 12.75, loopT)
+            },
+            { type: 'pill', label: 'goal', progress: invLerp(12.55, 12.95, loopT) },
+            { type: 'text', text: '+', bold: true, progress: invLerp(12.8, 13.0, loopT) },
+            { type: 'pill', label: 'deadline', progress: invLerp(12.88, 13.28, loopT) },
+            { type: 'text', text: '+', bold: true, progress: invLerp(13.12, 13.32, loopT) },
+            { type: 'pill', label: 'plan', progress: invLerp(13.2, 13.6, loopT) },
+            { type: 'text', text: '+', bold: true, progress: invLerp(13.45, 13.65, loopT) },
+            { type: 'pill', label: 'action', progress: invLerp(13.52, 13.95, loopT) }
+          ];
+          items5.personalUnderlineProgress = invLerp(13.25, 14.05, loopT);
+
+          drawEquationTokenRow(ctx, items5, card5.pillStartX, card5.pillRowY, innerMaxW - 8, finalePulse);
+        }
+
+        // =======================================================================
+        // CELEBRATORY CONFETTI SPARKLES ON FINALE (13.35s -> 15.0s)
+        // =======================================================================
+        if (loopT >= 13.35) {
+          const dt = loopT - 13.35;
+          const fadeAlpha = 1 - invLerp(14.45, 15.0, loopT);
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(STAGE_LEFT, STAGE_TOP, STAGE_W, STAGE_H);
+          ctx.clip();
+
+          for (let i = 0; i < FINALE_CONFETTI.length; i++) {
+            const c = FINALE_CONFETTI[i];
+            const px = c.originX + c.vx * dt;
+            const py = c.originY + c.vy * dt + 0.5 * c.gravity * dt * dt;
+            const rot = c.phase + c.rotSpeed * dt;
+
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(rot);
+            ctx.globalAlpha = clamp(fadeAlpha * 0.88, 0, 1);
+            ctx.fillStyle = c.color;
+
+            if (c.isCircle) {
+              ctx.beginPath();
+              ctx.arc(0, 0, c.size * 0.65, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              ctx.fillRect(-c.size, -c.size * 0.45, c.size * 2, c.size * 0.9);
+            }
+            ctx.restore();
+          }
+          ctx.restore();
+        }
+      }
+
+      // =========================================================================
+      // 9. DETERMINISTIC FRAME RENDERER (window.__renderFrame) & WEBCODECS EXPORT
+      // =========================================================================
+      function renderFrameAtTime(t) {
+        const safeT = Number.isFinite(t) && t >= 0 ? t : 0;
+        const loopT = ((safeT % LOOP_DURATION) + LOOP_DURATION) % LOOP_DURATION;
+        const currentScene = getSceneAtTime(loopT);
+
+        // 1. Pre-rendered tactile pure-white matte paper canvas background
+        ctx.drawImage(PAPER_CANVAS, 0, 0);
+
+        // 2. Top progress bar, topic header, scene label, and word-synced karaoke captions
+        drawTopHeaderAndKaraoke(ctx, loopT, currentScene);
+
+        // 3. Downward-shifted 5-tier progressive equation stage [y = 310..1236]
+        drawMainEquationStage(ctx, loopT);
+      }
+
+      window.__renderFrame = function (t) {
+        renderFrameAtTime(t);
+      };
+
+      window.__exportWebCodecsFrames = async function (options) {
+        const opts = options || {};
+        const durationSec = opts.durationSec || LOOP_DURATION;
+        const fps = opts.fps || FPS;
+        const totalFrames = Math.round(durationSec * fps);
+
+        if (typeof VideoEncoder === 'undefined' || typeof VideoFrame === 'undefined') {
+          throw new Error('WebCodecs VideoEncoder is not available in this browser.');
+        }
+
+        const chunks = [];
+        const encoder = new VideoEncoder({
+          output: (chunk, meta) => chunks.push({ chunk, meta }),
+          error: (err) => {
+            throw err;
+          }
+        });
+
+        encoder.configure({
+          codec: opts.codec || 'avc1.42001f',
+          width: WIDTH,
+          height: HEIGHT,
+          bitrate: opts.bitrate || 4_500_000,
+          framerate: fps
+        });
+
+        for (let i = 0; i < totalFrames; i++) {
+          const t = i / fps;
+          window.__renderFrame(t);
+          const frame = new VideoFrame(canvas, { timestamp: Math.round(t * 1_000_000) });
+          encoder.encode(frame, { keyFrame: i % fps === 0 });
+          frame.close();
+        }
+
+        await encoder.flush();
+        encoder.close();
+        return chunks;
+      };
+
+      // =========================================================================
+      // 10. 24FPS MASTER ANIMATION LOOP & AUTOMATIC ENGLISH FEMALE TTS SYNC
+      // =========================================================================
+      let isPlaying = true;
+      let elapsedSec = 0;
+      let lastTimestampMs = null;
+      let accumulatorMs = 0;
+      let lastSceneId = -1;
+
+      function syncNarrationWithClock(t) {
+        const scene = getSceneAtTime(t);
+        if (scene.id !== lastSceneId) {
+          lastSceneId = scene.id;
+          narrator.speakScene(scene.id, true);
+        }
+      }
+
+      function tick(nowMs) {
+        if (lastTimestampMs === null) {
+          lastTimestampMs = nowMs;
+        }
+        const deltaMs = Math.min(nowMs - lastTimestampMs, 250);
+        lastTimestampMs = nowMs;
+
+        if (isPlaying) {
+          accumulatorMs += deltaMs;
+          if (accumulatorMs >= FRAME_MS) {
+            const steps = Math.floor(accumulatorMs / FRAME_MS);
+            accumulatorMs -= steps * FRAME_MS;
+            elapsedSec = (elapsedSec + steps * (1 / FPS)) % LOOP_DURATION;
+
+            syncNarrationWithClock(elapsedSec);
+            renderFrameAtTime(elapsedSec);
+          }
+        }
+
+        requestAnimationFrame(tick);
+      }
+
+      // Clicking/tapping canvas toggles play/pause cleanly with zero UI buttons
+      canvas.addEventListener('click', () => {
+        isPlaying = !isPlaying;
+        if (isPlaying) {
+          lastTimestampMs = performance.now();
+          narrator.resume(elapsedSec);
+        } else {
+          narrator.pause();
+        }
+      });
+
+      function boot() {
+        renderFrameAtTime(elapsedSec);
+        syncNarrationWithClock(elapsedSec);
+      }
+
+      // Immediate boot at t = 0 + startup retries for browser voice initialization
+      boot();
+      requestAnimationFrame(tick);
+
+      document.addEventListener('DOMContentLoaded', boot);
+      window.addEventListener('load', () => {
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(() => renderFrameAtTime(elapsedSec));
+        }
+        boot();
+      });
+
+      setTimeout(() => {
+        if (isPlaying && !narrator.isSpeaking) {
+          narrator.speakScene(getSceneAtTime(elapsedSec).id, true);
+        }
+      }, 150);
+
+      setTimeout(() => {
+        if (isPlaying && !narrator.isSpeaking) {
+          narrator.speakScene(getSceneAtTime(elapsedSec).id, true);
+        }
+      }, 500);
+    })();
+  </script>
+</body>
+</html>
