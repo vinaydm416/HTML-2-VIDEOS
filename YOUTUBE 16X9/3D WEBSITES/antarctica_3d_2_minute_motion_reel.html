@@ -1,0 +1,1485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Antarctica 3D 2-Minute Motion Reel</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #070B14;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    #stage-shell {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #070B14;
+    }
+
+    /* Strict 9:16 vertical mobile viewport */
+    #reel-frame {
+      position: relative;
+      aspect-ratio: 9 / 16;
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+      background: #070B14;
+      overflow: hidden;
+      cursor: pointer;
+      box-shadow: 0 28px 90px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(56, 189, 248, 0.12);
+    }
+
+    #reel-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Hairline 2px top progress bar */
+    #progress-track {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      background: rgba(240, 249, 255, 0.1);
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    #progress-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #38BDF8 0%, #34D399 55%, #FBBF24 100%);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.85);
+      transform-origin: left center;
+    }
+
+    /* Clean top-aligned synced English subtitles */
+    #subtitle-layer {
+      position: absolute;
+      top: 4.5%;
+      left: 6%;
+      right: 6%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    #subtitle-pill {
+      max-width: 94%;
+      padding: 10px 16px;
+      border-radius: 14px;
+      background: rgba(7, 11, 20, 0.56);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      color: #F0F9FF;
+      font-family: 'Inter', sans-serif;
+      font-weight: 500;
+      font-size: clamp(12px, 1.85vh, 17px);
+      line-height: 1.42;
+      text-align: center;
+      letter-spacing: 0.01em;
+      opacity: 0;
+      transform: translateY(-6px);
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1), transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #subtitle-pill.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-shell">
+    <div id="reel-frame">
+      <div id="progress-track">
+        <div id="progress-fill"></div>
+      </div>
+      <div id="subtitle-layer">
+        <div id="subtitle-pill"></div>
+      </div>
+      <canvas id="reel-canvas"></canvas>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // =========================================================================
+      // CENTRAL CONFIGURATION OBJECT (CFG)
+      // =========================================================================
+      const CFG = {
+        refWidth: 1080,
+        refHeight: 1920,
+        duration: 120.0, // Strict 2-minute continuous loop
+        colors: {
+          obsidian: '#070B14',
+          deepNavy: '#0B1324',
+          oceanDark: '#091A32',
+          oceanMid: '#0F2D54',
+          glacialCyan: '#38BDF8',
+          iceBlue: '#0284C7',
+          deepGlacier: '#0369A1',
+          iceAlabaster: '#F0F9FF',
+          snowWhite: '#FFFFFF',
+          rockSlate: '#1E293B',
+          rockRidge: '#334155',
+          auroraEmerald: '#34D399',
+          auroraTeal: '#10B981',
+          solarGold: '#FBBF24',
+          warmCoral: '#FB7185'
+        },
+        particles: {
+          stars: 160,
+          snowCrystals: 150,
+          calvingShards: 46,
+          bubbles: 55
+        },
+        audio: {
+          masterGain: 0.28,
+          windBaseFreq: 210,
+          padRootFreq: 110
+        },
+        // 120-second paced English narration synced with visual camera phases
+        narration: [
+          {
+            start: 0.8,
+            end: 13.5,
+            text: "At the bottom of our planet lies Antarctica—earth's fifth-largest continent, locked beneath a two-kilometer-thick dome of ancient ice."
+          },
+          {
+            start: 14.2,
+            end: 27.5,
+            text: "Descending toward the South Pole, we cross the Southern Ocean into a landmass larger than Europe, sculpted by extreme cold and isolation."
+          },
+          {
+            start: 28.2,
+            end: 42.5,
+            text: "Cutting across the continent rise the Transantarctic Mountains and Vinson Massif, towering jagged peaks piercing the polar ice sheet."
+          },
+          {
+            start: 43.2,
+            end: 57.5,
+            text: "Over millions of years, fallen snow compresses into dense glacial blue ice, flowing rivers of frozen crystal toward the coastline."
+          },
+          {
+            start: 58.2,
+            end: 72.5,
+            text: "Where giant ice shelves meet the sea, colossal icebergs fracture and calve, driven by relentless katabatic winds roaring off the plateau."
+          },
+          {
+            start: 73.2,
+            end: 87.5,
+            text: "Four kilometers beneath the frozen surface hides subglacial Lake Vostok—liquid water sealed from sunlight for fifteen million years."
+          },
+          {
+            start: 88.2,
+            end: 103.5,
+            text: "Antarctica's bright ice reflects solar radiation back to space, while sinking brine powers global ocean currents that regulate Earth's climate."
+          },
+          {
+            start: 104.2,
+            end: 118.8,
+            text: "Beneath shimmering emerald auroras, these silent mountain glaciers safeguard seventy percent of all fresh water on Earth."
+          }
+        ],
+        // Concise 2-5 word kinetic editorial callouts (non-overlapping anchor slots)
+        labels: [
+          { t0: 3.0, t1: 12.5, title: "SOUTHERN POLAR DOME", sub: "98% ICE SHEET COVERAGE", x: 540, y: 1520, align: 'center' },
+          { t0: 15.5, t1: 26.5, title: "14.2 MILLION KM²", sub: "FIFTH LARGEST CONTINENT", x: 540, y: 1540, align: 'center' },
+          { t0: 29.5, t1: 41.5, title: "VINSON MASSIF · 4,892M", sub: "TRANSANTARCTIC RANGE", x: 540, y: 415, align: 'center' },
+          { t0: 44.5, t1: 56.5, title: "COMPRESSED BLUE ICE", sub: "MILLENNIAL GLACIAL STRATA", x: 540, y: 415, align: 'center' },
+          { t0: 59.5, t1: 71.5, title: "GLACIAL CALVING FRONT", sub: "300 KM/H KATABATIC WINDS", x: 540, y: 415, align: 'center' },
+          { t0: 74.5, t1: 86.5, title: "SUBGLACIAL LAKE VOSTOK", sub: "4,000M DEEP LIQUID BASIN", x: 540, y: 415, align: 'center' },
+          { t0: 89.5, t1: 102.5, title: "PLANETARY ALBEDO SHIELD", sub: "THERMOHALINE ENGINE", x: 540, y: 415, align: 'center' },
+          { t0: 105.5, t1: 117.5, title: "70% EARTH FRESHWATER", sub: "AURORA AUSTRALIS", x: 540, y: 415, align: 'center' }
+        ]
+      };
+
+      // =========================================================================
+      // MATH, EASING & SPRING PHYSICS HELPERS
+      // =========================================================================
+      const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const smoothstep = (e0, e1, x) => {
+        const t = clamp((x - e0) / (e1 - e0 || 1e-6));
+        return t * t * (3 - 2 * t);
+      };
+      const easeInOutCubic = (t) => {
+        const c = clamp(t);
+        return c < 0.5 ? 4 * c * c * c : 1 - Math.pow(-2 * c + 2, 3) / 2;
+      };
+      const pulseWindow = (t, s, fi, ho, fo) => {
+        if (t <= s || t >= fo) return 0;
+        if (t < fi) return smoothstep(s, fi, t);
+        if (t <= ho) return 1;
+        return 1 - smoothstep(ho, fo, t);
+      };
+
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      class Spring1D {
+        constructor(value = 0, stiffness = 85, damping = 12) {
+          this.value = value;
+          this.target = value;
+          this.velocity = 0;
+          this.stiffness = stiffness;
+          this.damping = damping;
+        }
+        step(dt) {
+          const force = (this.target - this.value) * this.stiffness;
+          this.velocity = (this.velocity + force * dt) * Math.exp(-this.damping * dt);
+          this.value += this.velocity * dt;
+          return this.value;
+        }
+      }
+
+      // =========================================================================
+      // PROCEDURAL POLAR WEB AUDIO + SPEECH SYNTHESIS ENGINE
+      // =========================================================================
+      class PolarAudioEngine {
+        constructor() {
+          this.ctx = null;
+          this.master = null;
+          this.noiseBuffer = null;
+          this.windFilter = null;
+          this.windGain = null;
+          this.padOsc1 = null;
+          this.padOsc2 = null;
+          this.padGain = null;
+          this.unlocked = false;
+          this.lastIceCrackCycle = -1;
+          this.spokenSet = new Set();
+        }
+
+        unlock() {
+          try {
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (!AudioCtx) return;
+              this.ctx = new AudioCtx();
+              this.master = this.ctx.createGain();
+              this.master.gain.value = CFG.audio.masterGain;
+              this.master.connect(this.ctx.destination);
+
+              // 3-second noise buffer for polar wind & ice fracture
+              const sr = this.ctx.sampleRate;
+              const len = sr * 3;
+              this.noiseBuffer = this.ctx.createBuffer(1, len, sr);
+              const data = this.noiseBuffer.getChannelData(0);
+              for (let i = 0; i < len; i++) {
+                data[i] = Math.random() * 2 - 1;
+              }
+
+              // Katabatic polar wind bandpass loop
+              const windSrc = this.ctx.createBufferSource();
+              windSrc.buffer = this.noiseBuffer;
+              windSrc.loop = true;
+              this.windFilter = this.ctx.createBiquadFilter();
+              this.windFilter.type = 'bandpass';
+              this.windFilter.frequency.value = CFG.audio.windBaseFreq;
+              this.windFilter.Q.value = 3.2;
+              this.windGain = this.ctx.createGain();
+              this.windGain.gain.value = 0.0;
+              windSrc.connect(this.windFilter);
+              this.windFilter.connect(this.windGain);
+              this.windGain.connect(this.master);
+              windSrc.start();
+
+              // Crystalline harmonic pad (A2 + E3 sine/triangle blend)
+              this.padOsc1 = this.ctx.createOscillator();
+              this.padOsc1.type = 'sine';
+              this.padOsc1.frequency.value = CFG.audio.padRootFreq;
+
+              this.padOsc2 = this.ctx.createOscillator();
+              this.padOsc2.type = 'triangle';
+              this.padOsc2.frequency.value = CFG.audio.padRootFreq * 1.498;
+
+              const padFilter = this.ctx.createBiquadFilter();
+              padFilter.type = 'lowpass';
+              padFilter.frequency.value = 420;
+
+              this.padGain = this.ctx.createGain();
+              this.padGain.gain.value = 0.0;
+
+              this.padOsc1.connect(padFilter);
+              this.padOsc2.connect(padFilter);
+              padFilter.connect(this.padGain);
+              this.padGain.connect(this.master);
+
+              this.padOsc1.start();
+              this.padOsc2.start();
+            }
+
+            if (this.ctx && this.ctx.state === 'suspended') {
+              this.ctx.resume();
+            }
+            this.unlocked = true;
+          } catch (_) {}
+        }
+
+        triggerGlacialCrack(intensity = 1.0) {
+          if (!this.unlocked || !this.ctx || this.ctx.state !== 'running') return;
+          try {
+            const now = this.ctx.currentTime;
+            // Deep sub-glacial calving thud
+            const sub = this.ctx.createOscillator();
+            const subG = this.ctx.createGain();
+            sub.type = 'sine';
+            sub.frequency.setValueAtTime(92, now);
+            sub.frequency.exponentialRampToValueAtTime(26, now + 1.4);
+            subG.gain.setValueAtTime(0.001, now);
+            subG.gain.linearRampToValueAtTime(0.55 * intensity, now + 0.03);
+            subG.gain.exponentialRampToValueAtTime(0.001, now + 1.5);
+            sub.connect(subG);
+            subG.connect(this.master);
+            sub.start(now);
+            sub.stop(now + 1.55);
+
+            // High crystalline ice fracture crackle
+            const burst = this.ctx.createBufferSource();
+            burst.buffer = this.noiseBuffer;
+            const bp = this.ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(2400, now);
+            bp.frequency.exponentialRampToValueAtTime(680, now + 0.9);
+            bp.Q.value = 2.8;
+            const bG = this.ctx.createGain();
+            bG.gain.setValueAtTime(0.001, now);
+            bG.gain.linearRampToValueAtTime(0.32 * intensity, now + 0.015);
+            bG.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+            burst.connect(bp);
+            bp.connect(bG);
+            bG.connect(this.master);
+            burst.start(now, 0.2, 1.0);
+          } catch (_) {}
+        }
+
+        update(elapsed, isPlaying, windStrength, auroraPresence, calvingPulse) {
+          if (!this.unlocked || !this.ctx) return;
+          try {
+            const now = this.ctx.currentTime;
+            if (!isPlaying) {
+              this.windGain.gain.setTargetAtTime(0.0, now, 0.1);
+              this.padGain.gain.setTargetAtTime(0.0, now, 0.1);
+              return;
+            }
+
+            // Modulate katabatic wind pitch & loudness
+            const targetWindFreq = 180 + windStrength * 340 + Math.sin(elapsed * 0.7) * 45;
+            const targetWindGain = clamp(0.06 + windStrength * 0.22, 0, 0.34);
+            this.windFilter.frequency.setTargetAtTime(targetWindFreq, now, 0.18);
+            this.windGain.gain.setTargetAtTime(targetWindGain, now, 0.18);
+
+            // Shimmering harmonic pad swells during orbital & aurora sequences
+            const targetPadGain = clamp(0.07 + auroraPresence * 0.14, 0, 0.24);
+            this.padGain.gain.setTargetAtTime(targetPadGain, now, 0.25);
+
+            // Trigger calving ice-crack SFX once per cycle at calving peak
+            const cycle = Math.floor(elapsed / CFG.duration);
+            const localT = elapsed % CFG.duration;
+            if (localT >= 61.5 && localT <= 62.6 && this.lastIceCrackCycle !== cycle) {
+              this.lastIceCrackCycle = cycle;
+              this.triggerGlacialCrack(1.0);
+            }
+          } catch (_) {}
+        }
+
+        syncSpeech(localT, isPlaying, loopReset) {
+          if (!('speechSynthesis' in window)) return;
+          if (loopReset) {
+            this.spokenSet.clear();
+          }
+          if (!isPlaying || !this.unlocked) return;
+
+          try {
+            for (let i = 0; i < CFG.narration.length; i++) {
+              const item = CFG.narration[i];
+              if (localT >= item.start && localT <= item.end && !this.spokenSet.has(i)) {
+                this.spokenSet.add(i);
+                window.speechSynthesis.cancel();
+                const utter = new SpeechSynthesisUtterance(item.text);
+                utter.lang = 'en-US';
+                utter.rate = 0.94;
+                utter.pitch = 0.96;
+                utter.volume = 0.92;
+                window.speechSynthesis.speak(utter);
+              }
+            }
+          } catch (_) {}
+        }
+
+        stopSpeech() {
+          try {
+            if ('speechSynthesis' in window) {
+              window.speechSynthesis.cancel();
+            }
+          } catch (_) {}
+        }
+      }
+
+      // =========================================================================
+      // 3D TERRAIN, GLACIER & PARTICLE WORLD ENGINE
+      // =========================================================================
+      class AntarcticaWorld {
+        constructor() {
+          const rng = mulberry32(20261202);
+          this.rng = rng;
+
+          // Polar starfield
+          this.stars = Array.from({ length: CFG.particles.stars }, () => ({
+            x: rng(),
+            y: rng() * 0.72,
+            r: 0.8 + rng() * 2.1,
+            alpha: 0.2 + rng() * 0.7,
+            speed: 0.6 + rng() * 2.0,
+            phase: rng() * Math.PI * 2,
+            cyan: rng() > 0.78
+          }));
+
+          // 3D Continental Antarctica coastline outline (polar coordinates r, theta)
+          this.antarcticaOutline = Array.from({ length: 48 }, (_, i) => {
+            const a = (i / 48) * Math.PI * 2;
+            // Iconic Antarctic Peninsula jutting around angle -1.9 rad + Ross/Weddell embayments
+            const peninsula = Math.exp(-Math.pow((a - 4.35) / 0.24, 2)) * 0.42;
+            const rossBay = -Math.exp(-Math.pow((a - 1.55) / 0.32, 2)) * 0.24;
+            const weddellBay = -Math.exp(-Math.pow((a - 4.95) / 0.30, 2)) * 0.20;
+            const jag = 0.86 + 0.14 * Math.sin(a * 5 + 0.4) + 0.08 * Math.cos(a * 11);
+            return {
+              angle: a,
+              radiusFactor: clamp(jag + peninsula + rossBay + weddellBay, 0.55, 1.38)
+            };
+          });
+
+          // 3D Transantarctic Mountain Range & Vinson Massif faceted ridge mesh
+          // Arranged as layered 3D peak chains (back, mid, hero foreground peaks)
+          this.mountainChains = [
+            // Far background ridge (Transantarctic high peaks)
+            {
+              zDepth: 0.45,
+              baseY: 960,
+              peaks: [
+                { x: -120, h: 240, w: 280, isVinson: false },
+                { x: 160, h: 310, w: 320, isVinson: false },
+                { x: 460, h: 380, w: 350, isVinson: false },
+                { x: 780, h: 330, w: 320, isVinson: false },
+                { x: 1120, h: 270, w: 300, isVinson: false }
+              ]
+            },
+            // Midground hero ridge featuring Vinson Massif (4,892m)
+            {
+              zDepth: 0.72,
+              baseY: 1060,
+              peaks: [
+                { x: -80, h: 320, w: 310, isVinson: false },
+                { x: 240, h: 410, w: 340, isVinson: false },
+                { x: 540, h: 520, w: 410, isVinson: true },
+                { x: 850, h: 390, w: 330, isVinson: false },
+                { x: 1160, h: 300, w: 310, isVinson: false }
+              ]
+            }
+          ];
+
+          // 3D Glacier tongues & crevasse ribbons flowing down between peaks
+          this.glacierTongues = [
+            { topX: 370, topY: 840, botX: 250, botY: 1360, topW: 72, botW: 195, speed: 1.0 },
+            { topX: 540, topY: 880, botX: 540, botY: 1380, topW: 88, botW: 240, speed: 1.2 },
+            { topX: 710, topY: 840, botX: 830, botY: 1360, topW: 70, botW: 190, speed: 0.95 }
+          ];
+
+          // Katabatic snow & ice crystal particles
+          this.snowParticles = Array.from({ length: CFG.particles.snowCrystals }, () => ({
+            x: rng() * CFG.refWidth,
+            y: rng() * CFG.refHeight,
+            vx: 140 + rng() * 260,
+            vy: 35 + rng() * 90,
+            size: 1.8 + rng() * 4.2,
+            alpha: 0.25 + rng() * 0.65,
+            phase: rng() * Math.PI * 2
+          }));
+
+          // Calving ice shards & splashing sea-spray particles
+          this.calvingShards = Array.from({ length: CFG.particles.calvingShards }, () => ({
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            size: 6 + rng() * 14,
+            rot: rng() * Math.PI * 2,
+            vRot: (rng() - 0.5) * 6,
+            active: false,
+            isSpray: rng() > 0.45
+          }));
+
+          // Subglacial Lake Vostok thermal convection bubbles & ice-core air pockets
+          this.vostokParticles = Array.from({ length: CFG.particles.bubbles }, () => ({
+            xNorm: (rng() - 0.5) * 2,
+            yNorm: rng(),
+            r: 2.5 + rng() * 6.5,
+            phase: rng() * Math.PI * 2,
+            speed: 0.15 + rng() * 0.35
+          }));
+
+          // Springs for organic calving & camera micro-shake
+          this.calveSpring = new Spring1D(0, 65, 10);
+          this.shakeX = new Spring1D(0, 240, 14);
+          this.shakeY = new Spring1D(0, 240, 14);
+          this.calveTriggeredThisLoop = false;
+        }
+
+        projectSphere(lat, lon, R, yaw, pitch) {
+          const cosLat = Math.cos(lat);
+          let x = R * cosLat * Math.cos(lon + yaw);
+          let y = R * Math.sin(lat);
+          let z = R * cosLat * Math.sin(lon + yaw);
+
+          const cosP = Math.cos(pitch);
+          const sinP = Math.sin(pitch);
+          const y2 = y * cosP - z * sinP;
+          const z2 = y * sinP + z * cosP;
+          return { x, y: y2, z: z2 };
+        }
+
+        triggerCalvingBurst(cliffX, cliffY) {
+          for (const s of this.calvingShards) {
+            s.active = true;
+            s.x = cliffX + (Math.random() - 0.5) * 70;
+            s.y = cliffY + (Math.random() - 0.3) * 90;
+            s.vx = (Math.random() - 0.25) * 240;
+            s.vy = -120 - Math.random() * 260;
+            s.rot = Math.random() * Math.PI * 2;
+          }
+        }
+
+        stepPhysics(dt, localT, calvingActive) {
+          if (localT < 5.0) {
+            this.calveTriggeredThisLoop = false;
+          }
+
+          if (calvingActive && !this.calveTriggeredThisLoop) {
+            this.calveTriggeredThisLoop = true;
+            this.calveSpring.target = 1.0;
+            this.triggerCalvingBurst(690, 1295);
+          } else if (!calvingActive && localT > 74.0) {
+            this.calveSpring.target = 0.0;
+          }
+          this.calveSpring.step(dt);
+
+          // Micro-shake right as ice block impacts ocean
+          if (localT >= 61.5 && localT <= 63.2) {
+            const mag = 9.5 * (1 - (localT - 61.5) / 1.7);
+            this.shakeX.target = (Math.random() - 0.5) * 2 * mag;
+            this.shakeY.target = (Math.random() - 0.5) * 2 * mag;
+          } else {
+            this.shakeX.target = 0;
+            this.shakeY.target = 0;
+          }
+          this.shakeX.step(dt);
+          this.shakeY.step(dt);
+
+          // Update calving shards
+          for (const s of this.calvingShards) {
+            if (!s.active) continue;
+            s.vy += 580 * dt;
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.rot += s.vRot * dt;
+            if (s.y > 1490) {
+              s.active = false;
+            }
+          }
+        }
+      }
+
+      // =========================================================================
+      // MAIN CANVAS RENDERER & CONTINUOUS 120-SECOND SCENE GRAPH
+      // =========================================================================
+      const canvas = document.getElementById('reel-canvas');
+      const ctx = canvas.getContext('2d');
+      const progressFill = document.getElementById('progress-fill');
+      const subtitlePill = document.getElementById('subtitle-pill');
+      const reelFrame = document.getElementById('reel-frame');
+
+      const world = new AntarcticaWorld();
+      const audio = new PolarAudioEngine();
+
+      let isPlaying = true;
+      let elapsed = 0;
+      let lastTimestamp = null;
+      let dpr = 1;
+      let viewW = CFG.refWidth;
+      let viewH = CFG.refHeight;
+      let scale = 1;
+      let activeSubtitleText = '';
+
+      function resizeCanvas() {
+        const rect = reelFrame.getBoundingClientRect();
+        dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        viewW = Math.max(1, rect.width);
+        viewH = Math.max(1, rect.height);
+        canvas.width = Math.round(viewW * dpr);
+        canvas.height = Math.round(viewH * dpr);
+        scale = viewW / CFG.refWidth;
+      }
+
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // Tap/click stage to unlock audio/speech and toggle play/pause
+      reelFrame.addEventListener('click', () => {
+        audio.unlock();
+        isPlaying = !isPlaying;
+        if (!isPlaying) {
+          audio.stopSpeech();
+          audio.update(elapsed, false, 0, 0, 0);
+        } else {
+          lastTimestamp = performance.now();
+          audio.syncSpeech(elapsed % CFG.duration, true, false);
+        }
+      });
+
+      function updateSubtitles(localT) {
+        let matched = '';
+        for (const item of CFG.narration) {
+          if (localT >= item.start && localT <= item.end) {
+            matched = item.text;
+            break;
+          }
+        }
+        if (matched !== activeSubtitleText) {
+          activeSubtitleText = matched;
+          if (matched) {
+            subtitlePill.textContent = matched;
+            subtitlePill.classList.add('visible');
+          } else {
+            subtitlePill.classList.remove('visible');
+          }
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // LAYER 0: POLAR SKY, STARFIELD & AURORA AUSTRALIS RIBBONS
+      // -----------------------------------------------------------------------
+      function drawPolarSkyAndAurora(t, auroraStrength, albedoGlow) {
+        ctx.save();
+        ctx.scale(scale, scale);
+
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, CFG.refHeight);
+        skyGrad.addColorStop(0, '#050811');
+        skyGrad.addColorStop(0.45, '#091326');
+        skyGrad.addColorStop(0.8, '#0D213F');
+        skyGrad.addColorStop(1, '#070B14');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, CFG.refWidth, CFG.refHeight);
+
+        // Twinkling polar stars
+        for (const st of world.stars) {
+          const tw = 0.55 + 0.45 * Math.sin(t * st.speed + st.phase);
+          const a = st.alpha * tw;
+          ctx.fillStyle = st.cyan
+            ? `rgba(125, 211, 252, ${a.toFixed(3)})`
+            : `rgba(240, 249, 255, ${a.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(st.x * CFG.refWidth, st.y * CFG.refHeight, st.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Shimmering Aurora Australis curtains
+        if (auroraStrength > 0.01) {
+          for (let band = 0; band < 3; band++) {
+            const baseY = 250 + band * 95;
+            const wavePhase = t * (0.65 + band * 0.22) + band * 1.8;
+            const bandAlpha = auroraStrength * (0.34 - band * 0.07);
+
+            const aurGrad = ctx.createLinearGradient(0, baseY - 120, 0, baseY + 190);
+            aurGrad.addColorStop(0, 'rgba(52, 211, 153, 0)');
+            aurGrad.addColorStop(0.42, `rgba(52, 211, 153, ${bandAlpha.toFixed(3)})`);
+            aurGrad.addColorStop(0.72, `rgba(56, 189, 248, ${(bandAlpha * 0.75).toFixed(3)})`);
+            aurGrad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+
+            ctx.fillStyle = aurGrad;
+            ctx.beginPath();
+            ctx.moveTo(0, baseY + 180);
+            for (let x = 0; x <= CFG.refWidth; x += 36) {
+              const yOff =
+                Math.sin(x * 0.0065 + wavePhase) * 58 +
+                Math.cos(x * 0.014 - wavePhase * 1.3) * 28;
+              ctx.lineTo(x, baseY + yOff - 90);
+            }
+            ctx.lineTo(CFG.refWidth, baseY + 180);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+
+        // Solar radiation & albedo reflection beams (Beat 7: 88s - 103s)
+        if (albedoGlow > 0.01) {
+          const sunX = 210;
+          const sunY = 230;
+          const sunGlow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 210);
+          sunGlow.addColorStop(0, `rgba(254, 243, 199, ${(0.9 * albedoGlow).toFixed(3)})`);
+          sunGlow.addColorStop(0.4, `rgba(251, 191, 36, ${(0.45 * albedoGlow).toFixed(3)})`);
+          sunGlow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+          ctx.fillStyle = sunGlow;
+          ctx.beginPath();
+          ctx.arc(sunX, sunY, 210, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Incoming solar beams & reflected ice albedo rays
+          const pulse = (t * 0.65) % 1;
+          ctx.lineWidth = 3;
+          for (let r = 0; r < 3; r++) {
+            const bx = 420 + r * 145;
+            const by = 990;
+            // Incoming gold beam
+            const inGrad = ctx.createLinearGradient(sunX, sunY, bx, by);
+            inGrad.addColorStop(0, `rgba(251, 191, 36, ${(0.55 * albedoGlow).toFixed(3)})`);
+            inGrad.addColorStop(1, `rgba(251, 191, 36, ${(0.12 * albedoGlow).toFixed(3)})`);
+            ctx.strokeStyle = inGrad;
+            ctx.beginPath();
+            ctx.moveTo(sunX + 20, sunY + 20);
+            ctx.lineTo(bx, by);
+            ctx.stroke();
+
+            // Outgoing reflected cyan-gold beam back toward space
+            const rx = bx + 260;
+            const ry = 210;
+            const outGrad = ctx.createLinearGradient(bx, by, rx, ry);
+            outGrad.addColorStop(0, `rgba(240, 249, 255, ${(0.65 * albedoGlow).toFixed(3)})`);
+            outGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+            ctx.strokeStyle = outGrad;
+            ctx.beginPath();
+            ctx.moveTo(bx, by);
+            ctx.lineTo(rx, ry);
+            ctx.stroke();
+
+            // Traveling photon pulse along reflected beam
+            const px = lerp(bx, rx, pulse);
+            const py = lerp(by, ry, pulse);
+            ctx.fillStyle = `rgba(255, 255, 255, ${(0.85 * albedoGlow).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(px, py, 5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        ctx.restore();
+      }
+
+      // -----------------------------------------------------------------------
+      // PHASE 1 (0s - 28s): 3D ROTATING EARTH TILTING INTO SOUTH POLE ANTARCTICA
+      // -----------------------------------------------------------------------
+      function draw3DEarthPolarDescent(t, visibility, zoomScale, polarTilt, centerY) {
+        if (visibility <= 0.005) return;
+
+        ctx.save();
+        ctx.scale(scale, scale);
+        ctx.globalAlpha = visibility;
+
+        const cx = 540;
+        const cy = centerY;
+        const R = 355 * zoomScale;
+        const yaw = t * 0.22;
+
+        // Atmospheric blue-cyan limb halo
+        const halo = ctx.createRadialGradient(cx, cy, R * 0.92, cx, cy, R * 1.26);
+        halo.addColorStop(0, 'rgba(56, 189, 248, 0.34)');
+        halo.addColorStop(0.55, 'rgba(2, 132, 199, 0.12)');
+        halo.addColorStop(1, 'rgba(7, 11, 20, 0)');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * 1.26, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.clip();
+
+        // Deep Southern Ocean sphere shading
+        const oceanGrad = ctx.createRadialGradient(
+          cx - R * 0.3,
+          cy - R * 0.3,
+          R * 0.08,
+          cx,
+          cy,
+          R * 1.15
+        );
+        oceanGrad.addColorStop(0, '#1D4ED8');
+        oceanGrad.addColorStop(0.45, '#0F2D54');
+        oceanGrad.addColorStop(0.85, '#08182E');
+        oceanGrad.addColorStop(1, '#040A14');
+        ctx.fillStyle = oceanGrad;
+        ctx.fillRect(cx - R * 1.2, cy - R * 1.2, R * 2.4, R * 2.4);
+
+        // Latitude / Longitude 3D graticule rings
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.14)';
+        ctx.lineWidth = 1.4;
+        for (let latDeg = -75; latDeg <= 30; latDeg += 25) {
+          const lat = (latDeg * Math.PI) / 180;
+          ctx.beginPath();
+          let started = false;
+          for (let s = 0; s <= 64; s++) {
+            const lon = (s / 64) * Math.PI * 2;
+            const p = world.projectSphere(lat, lon, R, yaw, polarTilt);
+            if (p.z > -R * 0.05) {
+              if (!started) {
+                ctx.moveTo(cx + p.x, cy + p.y);
+                started = true;
+              } else {
+                ctx.lineTo(cx + p.x, cy + p.y);
+              }
+            } else {
+              started = false;
+            }
+          }
+          ctx.stroke();
+        }
+
+        // Southern tips of South America, Africa & Australia for spatial scale
+        const northernTips = [
+          { lat: -0.58, lon: -1.15, rad: 0.24 },
+          { lat: -0.45, lon: 0.38, rad: 0.28 },
+          { lat: -0.48, lon: 2.35, rad: 0.26 }
+        ];
+        for (const tip of northernTips) {
+          const p = world.projectSphere(tip.lat, tip.lon, R, yaw, polarTilt);
+          if (p.z < 0) continue;
+          const cr = R * tip.rad;
+          ctx.fillStyle = 'rgba(45, 92, 74, 0.78)';
+          ctx.beginPath();
+          ctx.arc(cx + p.x, cy + p.y, cr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 3D Sculpted Antarctica Ice Cap centered at South Pole (lat = -PI/2)
+        ctx.save();
+        const iceGrad = ctx.createRadialGradient(
+          cx - R * 0.12,
+          cy + R * 0.1,
+          R * 0.05,
+          cx,
+          cy + R * 0.25,
+          R * 0.75
+        );
+        iceGrad.addColorStop(0, '#FFFFFF');
+        iceGrad.addColorStop(0.55, '#E0F2FE');
+        iceGrad.addColorStop(0.88, '#7DD3FC');
+        iceGrad.addColorStop(1, '#0284C7');
+
+        ctx.fillStyle = iceGrad;
+        ctx.shadowColor = 'rgba(56, 189, 248, 0.5)';
+        ctx.shadowBlur = 18;
+        ctx.beginPath();
+        let antStarted = false;
+        for (let i = 0; i <= world.antarcticaOutline.length; i++) {
+          const pt = world.antarcticaOutline[i % world.antarcticaOutline.length];
+          const colat = 0.42 * pt.radiusFactor;
+          const lat = -Math.PI / 2 + colat;
+          const p = world.projectSphere(lat, pt.angle, R * 1.005, yaw, polarTilt);
+          const sx = cx + p.x;
+          const sy = cy + p.y;
+          if (i === 0) {
+            ctx.moveTo(sx, sy);
+            antStarted = true;
+          } else if (antStarted) {
+            ctx.lineTo(sx, sy);
+          }
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Transantarctic Mountain spine visible across the 3D polar ice sheet
+        ctx.strokeStyle = 'rgba(30, 41, 59, 0.45)';
+        ctx.lineWidth = 4 * zoomScale;
+        ctx.beginPath();
+        for (let s = 0; s <= 18; s++) {
+          const frac = s / 18;
+          const lat = -Math.PI / 2 + lerp(-0.26, 0.34, frac);
+          const lon = 1.6 + Math.sin(frac * 4) * 0.25;
+          const p = world.projectSphere(lat, lon, R * 1.01, yaw, polarTilt);
+          if (p.z > 0) {
+            if (s === 0) ctx.moveTo(cx + p.x, cy + p.y);
+            else ctx.lineTo(cx + p.x, cy + p.y);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // 3D Spherical shadow terminator
+        const shadow = ctx.createRadialGradient(
+          cx - R * 0.38,
+          cy - R * 0.38,
+          R * 0.35,
+          cx,
+          cy,
+          R * 1.05
+        );
+        shadow.addColorStop(0, 'rgba(0,0,0,0)');
+        shadow.addColorStop(0.75, 'rgba(4, 8, 16, 0.25)');
+        shadow.addColorStop(1, 'rgba(3, 6, 12, 0.72)');
+        ctx.fillStyle = shadow;
+        ctx.fillRect(cx - R * 1.2, cy - R * 1.2, R * 2.4, R * 2.4);
+
+        ctx.restore(); // end sphere clip
+
+        // Crisp rim ring
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.4)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      // -----------------------------------------------------------------------
+      // PHASES 2–4 (26s - 120s): 3D ANTARCTIC MOUNTAIN RANGES, GLACIERS,
+      // CALVING SHELF, SUBGLACIAL LAKE VOSTOK & THERMOHALINE OCEAN CURRENTS
+      // -----------------------------------------------------------------------
+      function draw3DAntarcticaLandscape(
+        t,
+        sceneAlpha,
+        cameraPanX,
+        cameraZoom,
+        strataReveal,
+        vostokReveal,
+        thermohalineReveal,
+        shakeX,
+        shakeY
+      ) {
+        if (sceneAlpha <= 0.005) return;
+
+        ctx.save();
+        ctx.scale(scale, scale);
+        ctx.translate(540 + shakeX, 960 + shakeY);
+        ctx.scale(cameraZoom, cameraZoom);
+        ctx.translate(-540 + cameraPanX, -960);
+        ctx.globalAlpha = sceneAlpha;
+
+        // 1. 3D FACETED TRANSANTARCTIC MOUNTAINS & VINSON MASSIF
+        for (const chain of world.mountainChains) {
+          const parallaxX = cameraPanX * (1 - chain.zDepth) * 0.45;
+          for (const pk of chain.peaks) {
+            const px = pk.x + parallaxX;
+            const by = chain.baseY;
+            const ty = by - pk.h;
+            const halfW = pk.w * 0.5;
+            const ridgeOffset = pk.w * 0.06;
+
+            // Sunlit left facet (icy snow & sunlit granite)
+            const leftGrad = ctx.createLinearGradient(px - halfW, by, px, ty);
+            leftGrad.addColorStop(0, '#334155');
+            leftGrad.addColorStop(0.55, '#94A3B8');
+            leftGrad.addColorStop(1, '#F0F9FF');
+            ctx.fillStyle = leftGrad;
+            ctx.beginPath();
+            ctx.moveTo(px - halfW, by);
+            ctx.lineTo(px, ty);
+            ctx.lineTo(px + ridgeOffset, by);
+            ctx.closePath();
+            ctx.fill();
+
+            // Shadowed right facet (deep polar slate & glacial blue)
+            const rightGrad = ctx.createLinearGradient(px, ty, px + halfW, by);
+            rightGrad.addColorStop(0, '#38BDF8');
+            rightGrad.addColorStop(0.32, '#1E293B');
+            rightGrad.addColorStop(1, '#0F172A');
+            ctx.fillStyle = rightGrad;
+            ctx.beginPath();
+            ctx.moveTo(px, ty);
+            ctx.lineTo(px + halfW, by);
+            ctx.lineTo(px + ridgeOffset, by);
+            ctx.closePath();
+            ctx.fill();
+
+            // Snow cornice highlight along summit ridge
+            ctx.strokeStyle = 'rgba(240, 249, 255, 0.85)';
+            ctx.lineWidth = pk.isVinson ? 3.5 : 2.2;
+            ctx.beginPath();
+            ctx.moveTo(px - halfW * 0.42, lerp(by, ty, 0.58));
+            ctx.lineTo(px, ty);
+            ctx.lineTo(px + ridgeOffset * 0.55, lerp(by, ty, 0.45));
+            ctx.stroke();
+          }
+        }
+
+        // 2. TOWERING 3D GLACIERS DESCENDING BETWEEN MOUNTAIN VALLEYS
+        for (const gl of world.glacierTongues) {
+          const glGrad = ctx.createLinearGradient(gl.topX, gl.topY, gl.botX, gl.botY);
+          glGrad.addColorStop(0, '#F0F9FF');
+          glGrad.addColorStop(0.45, '#BAE6FD');
+          glGrad.addColorStop(0.82, '#38BDF8');
+          glGrad.addColorStop(1, '#0284C7');
+
+          ctx.fillStyle = glGrad;
+          ctx.beginPath();
+          ctx.moveTo(gl.topX - gl.topW * 0.5, gl.topY);
+          ctx.quadraticCurveTo(
+            lerp(gl.topX, gl.botX, 0.5) - gl.botW * 0.42,
+            lerp(gl.topY, gl.botY, 0.5),
+            gl.botX - gl.botW * 0.5,
+            gl.botY
+          );
+          ctx.lineTo(gl.botX + gl.botW * 0.5, gl.botY);
+          ctx.quadraticCurveTo(
+            lerp(gl.topX, gl.botX, 0.5) + gl.botW * 0.42,
+            lerp(gl.topY, gl.botY, 0.5),
+            gl.topX + gl.topW * 0.5,
+            gl.topY
+          );
+          ctx.closePath();
+          ctx.fill();
+
+          // Animated glacial flow & crevasse chevrons
+          ctx.strokeStyle = 'rgba(3, 105, 161, 0.35)';
+          ctx.lineWidth = 2.4;
+          for (let c = 0; c < 6; c++) {
+            const prog = ((c / 6) + t * 0.035 * gl.speed) % 1;
+            const cy = lerp(gl.topY + 30, gl.botY - 25, prog);
+            const cx = lerp(gl.topX, gl.botX, prog);
+            const w = lerp(gl.topW, gl.botW, prog) * 0.36;
+            ctx.beginPath();
+            ctx.moveTo(cx - w, cy - 10);
+            ctx.quadraticCurveTo(cx, cy + 14, cx + w, cy - 10);
+            ctx.stroke();
+          }
+        }
+
+        // 3. FOREGROUND ICE SHELF, COMPRESSED BLUE ICE STRATA & CALVING CLIFF
+        const shelfTopY = 1140;
+        const shelfBotY = 1380;
+        const cliffX = 720;
+
+        // Main ice shelf cross-section block
+        const shelfGrad = ctx.createLinearGradient(0, shelfTopY, 0, shelfBotY);
+        shelfGrad.addColorStop(0, '#F0F9FF');
+        shelfGrad.addColorStop(0.28, '#BAE6FD');
+        shelfGrad.addColorStop(0.68, '#0284C7');
+        shelfGrad.addColorStop(1, '#075985');
+
+        ctx.fillStyle = shelfGrad;
+        ctx.beginPath();
+        ctx.moveTo(-120, shelfTopY + 15);
+        ctx.lineTo(cliffX, shelfTopY);
+        ctx.lineTo(cliffX - 18, shelfBotY);
+        ctx.lineTo(-120, shelfBotY);
+        ctx.closePath();
+        ctx.fill();
+
+        // Top snow surface highlight
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.moveTo(-120, shelfTopY + 15);
+        ctx.lineTo(cliffX, shelfTopY);
+        ctx.lineTo(cliffX - 24, shelfTopY - 26);
+        ctx.lineTo(-120, shelfTopY - 12);
+        ctx.closePath();
+        ctx.fill();
+
+        // Compressed millennial ice-core strata bands (Beat 4 & 6)
+        if (strataReveal > 0.02) {
+          ctx.save();
+          ctx.globalAlpha = sceneAlpha * strataReveal;
+          for (let s = 1; s <= 5; s++) {
+            const sy = lerp(shelfTopY + 28, shelfBotY - 24, s / 6);
+            ctx.strokeStyle = s % 2 === 0
+              ? 'rgba(240, 249, 255, 0.42)'
+              : 'rgba(7, 89, 133, 0.55)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-80, sy + 8);
+            ctx.quadraticCurveTo(320, sy - 6, cliffX - 16, sy);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // Calving Iceberg Block detaching and tilting into the Southern Ocean
+        const calveOffset = world.calveSpring.value;
+        const bergX = cliffX + 26 + calveOffset * 95;
+        const bergY = shelfTopY + 12 + calveOffset * 135;
+        const bergRot = calveOffset * 0.24;
+
+        ctx.save();
+        ctx.translate(bergX, bergY);
+        ctx.rotate(bergRot);
+        const bergGrad = ctx.createLinearGradient(0, 0, 0, 220);
+        bergGrad.addColorStop(0, '#F0F9FF');
+        bergGrad.addColorStop(0.45, '#38BDF8');
+        bergGrad.addColorStop(1, '#0369A1');
+        ctx.fillStyle = bergGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(135, 16);
+        ctx.lineTo(155, 210);
+        ctx.lineTo(-12, 220);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // 4. SUBGLACIAL BEDROCK & LAKE VOSTOK BASIN (Beat 6: 73s - 88s)
+        const bedrockGrad = ctx.createLinearGradient(0, shelfBotY, 0, CFG.refHeight);
+        bedrockGrad.addColorStop(0, '#0F172A');
+        bedrockGrad.addColorStop(1, '#050811');
+        ctx.fillStyle = bedrockGrad;
+        ctx.fillRect(-140, shelfBotY, cliffX + 120, CFG.refHeight - shelfBotY + 80);
+
+        if (vostokReveal > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = sceneAlpha * vostokReveal;
+          const lakeX = 330;
+          const lakeY = 1485;
+          const lakeRx = 265;
+          const lakeRy = 68;
+
+          // Geothermal glow beneath Lake Vostok
+          const lakeGlow = ctx.createRadialGradient(lakeX, lakeY, 15, lakeX, lakeY, lakeRx * 1.25);
+          lakeGlow.addColorStop(0, 'rgba(56, 189, 248, 0.92)');
+          lakeGlow.addColorStop(0.55, 'rgba(2, 132, 199, 0.65)');
+          lakeGlow.addColorStop(1, 'rgba(3, 105, 161, 0)');
+          ctx.fillStyle = lakeGlow;
+          ctx.beginPath();
+          ctx.ellipse(lakeX, lakeY, lakeRx * 1.25, lakeRy * 1.45, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Liquid subglacial water body
+          const waterGrad = ctx.createLinearGradient(lakeX, lakeY - lakeRy, lakeX, lakeY + lakeRy);
+          waterGrad.addColorStop(0, '#7DD3FC');
+          waterGrad.addColorStop(0.5, '#0284C7');
+          waterGrad.addColorStop(1, '#0C4A6E');
+          ctx.fillStyle = waterGrad;
+          ctx.beginPath();
+          ctx.ellipse(lakeX, lakeY, lakeRx, lakeRy, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Convection droplets inside Lake Vostok
+          for (const vp of world.vostokParticles) {
+            const vx = lakeX + vp.xNorm * (lakeRx * 0.78) + Math.sin(t * 1.5 + vp.phase) * 12;
+            const vy = lakeY + Math.sin(t * vp.speed * 4 + vp.phase) * (lakeRy * 0.55);
+            ctx.fillStyle = 'rgba(240, 249, 255, 0.65)';
+            ctx.beginPath();
+            ctx.arc(vx, vy, vp.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // 5. SOUTHERN OCEAN & THERMOHALINE CIRCULATION CURRENTS (Beat 7: 88s - 104s)
+        const seaY = 1345;
+        const seaGrad = ctx.createLinearGradient(0, seaY, 0, CFG.refHeight + 80);
+        seaGrad.addColorStop(0, 'rgba(14, 116, 144, 0.86)');
+        seaGrad.addColorStop(0.35, 'rgba(12, 74, 110, 0.94)');
+        seaGrad.addColorStop(1, '#050B18');
+        ctx.fillStyle = seaGrad;
+        ctx.fillRect(cliffX - 35, seaY, 620, CFG.refHeight - seaY + 80);
+
+        // Animated ocean surface swell
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.65)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let sx = cliffX - 35; sx <= 1220; sx += 24) {
+          const sy = seaY + Math.sin(sx * 0.025 + t * 3.2) * 5;
+          if (sx === cliffX - 35) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.stroke();
+
+        // Sinking dense cold brine & global thermohaline conveyor arrows
+        if (thermohalineReveal > 0.01) {
+          ctx.save();
+          ctx.globalAlpha = sceneAlpha * thermohalineReveal;
+          ctx.lineWidth = 4.5;
+          ctx.lineCap = 'round';
+
+          // Cold dense sinking current (Glacial Cyan)
+          const sinkGrad = ctx.createLinearGradient(790, 1380, 1080, 1780);
+          sinkGrad.addColorStop(0, '#38BDF8');
+          sinkGrad.addColorStop(1, '#0284C7');
+          ctx.strokeStyle = sinkGrad;
+          ctx.beginPath();
+          ctx.moveTo(775, 1390);
+          ctx.bezierCurveTo(810, 1560, 880, 1730, 1140, 1745);
+          ctx.stroke();
+
+          // Warm return upper current (Solar Gold / Coral)
+          const warmGrad = ctx.createLinearGradient(1140, 1470, 790, 1440);
+          warmGrad.addColorStop(0, '#FBBF24');
+          warmGrad.addColorStop(1, '#FB7185');
+          ctx.strokeStyle = warmGrad;
+          ctx.beginPath();
+          ctx.moveTo(1140, 1465);
+          ctx.bezierCurveTo(980, 1460, 880, 1435, 800, 1420);
+          ctx.stroke();
+
+          // Animated flow chevrons along thermohaline loop
+          for (let k = 0; k < 4; k++) {
+            const p = ((k / 4) + t * 0.22) % 1;
+            const cx = lerp(785, 1120, p);
+            const cy = lerp(1410, 1742, Math.pow(p, 0.72));
+            ctx.fillStyle = '#F0F9FF';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // 6. CALVING SHARDS & SPLASHING SEA SPRAY
+        for (const s of world.calvingShards) {
+          if (!s.active) continue;
+          ctx.save();
+          ctx.translate(s.x, s.y);
+          ctx.rotate(s.rot);
+          ctx.fillStyle = s.isSpray ? 'rgba(240, 249, 255, 0.85)' : '#7DD3FC';
+          if (s.isSpray) {
+            ctx.beginPath();
+            ctx.arc(0, 0, s.size * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillRect(-s.size * 0.5, -s.size * 0.5, s.size, s.size * 0.8);
+          }
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      // -----------------------------------------------------------------------
+      // LAYER 3: KATABATIC WIND STREAMLINES & BLOWING ICE CRYSTALS
+      // -----------------------------------------------------------------------
+      function drawKatabaticWindAndSnow(dt, t, windIntensity) {
+        ctx.save();
+        ctx.scale(scale, scale);
+
+        // Sweeping translucent katabatic wind ribbons descending from mountains
+        if (windIntensity > 0.05) {
+          for (let w = 0; w < 5; w++) {
+            const wy = 780 + w * 115;
+            const phase = t * 2.2 + w * 1.4;
+            const wGrad = ctx.createLinearGradient(80, wy, 1000, wy + 130);
+            wGrad.addColorStop(0, 'rgba(240, 249, 255, 0)');
+            wGrad.addColorStop(0.5, `rgba(186, 230, 253, ${(0.22 * windIntensity).toFixed(3)})`);
+            wGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+
+            ctx.strokeStyle = wGrad;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            for (let x = 60; x <= 1020; x += 40) {
+              const y = wy + (x - 60) * 0.14 + Math.sin(x * 0.012 - phase) * 18;
+              if (x === 60) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+          }
+        }
+
+        // Drifting ice crystals & snow particles
+        for (const p of world.snowParticles) {
+          if (isPlaying) {
+            p.x += p.vx * (0.45 + windIntensity * 1.35) * dt;
+            p.y += (p.vy + Math.sin(t * 2 + p.phase) * 24) * dt;
+            if (p.x > CFG.refWidth + 20) p.x = -20;
+            if (p.y > CFG.refHeight + 20) p.y = -20;
+          }
+
+          ctx.fillStyle = `rgba(240, 249, 255, ${(p.alpha * (0.45 + windIntensity * 0.55)).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+
+      // -----------------------------------------------------------------------
+      // LAYER 4: CONCISE KINETIC EDITORIAL CALLOUT LABELS (2–5 WORDS)
+      // -----------------------------------------------------------------------
+      function drawEditorialCallouts(localT) {
+        ctx.save();
+        ctx.scale(scale, scale);
+
+        for (const lbl of CFG.labels) {
+          const alpha = pulseWindow(localT, lbl.t0, lbl.t0 + 0.9, lbl.t1 - 0.9, lbl.t1);
+          if (alpha <= 0.01) continue;
+
+          const slideY = (1 - alpha) * 16;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(lbl.x, lbl.y + slideY);
+
+          // Frosted dark-obsidian editorial badge
+          const boxW = 640;
+          const boxH = 104;
+          ctx.fillStyle = 'rgba(7, 11, 20, 0.68)';
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(-boxW * 0.5, -boxH * 0.5, boxW, boxH, 18);
+          ctx.fill();
+          ctx.stroke();
+
+          // Accent bar on left
+          ctx.fillStyle = '#38BDF8';
+          ctx.beginPath();
+          ctx.roundRect(-boxW * 0.5 + 16, -28, 4, 56, 2);
+          ctx.fill();
+
+          // Primary bold Space Grotesk headline
+          ctx.fillStyle = '#F0F9FF';
+          ctx.font = '700 32px "Space Grotesk", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(lbl.title, 6, -14);
+
+          // Secondary JetBrains Mono telemetry sub-tag
+          ctx.fillStyle = '#38BDF8';
+          ctx.font = '600 20px "JetBrains Mono", monospace';
+          ctx.fillText(lbl.sub, 6, 22);
+
+          ctx.restore();
+        }
+
+        // Subtle cinematic vignette
+        const vig = ctx.createRadialGradient(540, 960, 440, 540, 960, 1180);
+        vig.addColorStop(0, 'rgba(7, 11, 20, 0)');
+        vig.addColorStop(1, 'rgba(4, 7, 14, 0.52)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, CFG.refWidth, CFG.refHeight);
+
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // CONTINUOUS 120-SECOND ANIMATION LOOP
+      // =========================================================================
+      function render(timestamp) {
+        if (lastTimestamp === null) lastTimestamp = timestamp;
+        const dt = Math.min((timestamp - lastTimestamp) / 1000, 0.05);
+        lastTimestamp = timestamp;
+
+        let loopReset = false;
+        if (isPlaying) {
+          elapsed += dt;
+          if (elapsed >= CFG.duration) {
+            elapsed %= CFG.duration;
+            loopReset = true;
+          }
+        }
+
+        const localT = elapsed % CFG.duration;
+        const u = localT / CFG.duration;
+        progressFill.style.width = `${(u * 100).toFixed(2)}%`;
+
+        // Continuous camera & scene morph curves across 120 seconds:
+        // 0s–28s: 3D Earth rotates, tilts toward South Pole, zooms into Antarctica
+        const earthExit = smoothstep(23.0, 29.0, localT);
+        const earthReturn = smoothstep(115.0, 119.5, localT);
+        const earthVisibility = clamp(1 - earthExit + earthReturn);
+        const polarTilt = lerp(0.55, 1.38, easeInOutCubic(clamp(localT / 26.0))) * (1 - earthReturn) + 0.55 * earthReturn;
+        const earthZoom = lerp(1.0, 2.55, easeInOutCubic(clamp(localT / 28.0))) * lerp(1.0, 0.39, earthReturn);
+        const earthCenterY = lerp(880, 960, easeInOutCubic(clamp(localT / 24.0)));
+
+        // 25s–118s: 3D Antarctic Mountain Ranges, Glaciers, Calving, Lake Vostok & Aurora
+        const landEnter = smoothstep(23.5, 29.5, localT);
+        const landExit = smoothstep(115.5, 119.6, localT);
+        const sceneAlpha = clamp(landEnter * (1 - landExit));
+
+        // Continuous camera pan & zoom across the 3D Antarctic landscape
+        const cameraPanX =
+          Math.sin(clamp((localT - 28) / 45) * Math.PI) * -95 +
+          smoothstep(72, 102, localT) * 70;
+        const cameraZoom =
+          1.0 +
+          pulseWindow(localT, 28, 36, 56, 72) * 0.14 +
+          pulseWindow(localT, 72, 78, 88, 96) * 0.16;
+
+        // Feature reveal envelopes
+        const strataReveal = pulseWindow(localT, 42.5, 46.0, 87.0, 92.0);
+        const calvingActive = localT >= 58.5 && localT <= 72.0;
+        const vostokReveal = pulseWindow(localT, 72.5, 76.0, 86.5, 90.0);
+        const albedoGlow = pulseWindow(localT, 88.0, 91.0, 101.5, 104.5);
+        const thermohalineReveal = pulseWindow(localT, 88.5, 91.5, 102.0, 105.0);
+        const auroraStrength = clamp(
+          pulseWindow(localT, 0.0, 2.0, 14.0, 24.0) * 0.55 +
+          pulseWindow(localT, 103.5, 107.0, 117.5, 119.8) * 1.0
+        );
+        const windIntensity = clamp(
+          0.25 +
+          pulseWindow(localT, 28.0, 34.0, 72.0, 80.0) * 0.75 +
+          pulseWindow(localT, 104.0, 108.0, 116.0, 119.5) * 0.35
+        );
+
+        if (isPlaying) {
+          world.stepPhysics(dt, localT, calvingActive);
+        }
+
+        // Render composite layers
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, viewW, viewH);
+
+        drawPolarSkyAndAurora(elapsed, auroraStrength, albedoGlow);
+        draw3DEarthPolarDescent(elapsed, earthVisibility, earthZoom, polarTilt, earthCenterY);
+        draw3DAntarcticaLandscape(
+          elapsed,
+          sceneAlpha,
+          cameraPanX,
+          cameraZoom,
+          strataReveal,
+          vostokReveal,
+          thermohalineReveal,
+          world.shakeX.value,
+          world.shakeY.value
+        );
+        drawKatabaticWindAndSnow(dt, elapsed, windIntensity);
+        drawEditorialCallouts(localT);
+
+        // Sync top subtitles, Web Audio SFX, and 2-minute English narration
+        updateSubtitles(localT);
+        audio.update(elapsed, isPlaying, windIntensity, auroraStrength, calvingActive ? 1 : 0);
+        audio.syncSpeech(localT, isPlaying, loopReset);
+
+        requestAnimationFrame(render);
+      }
+
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
