@@ -4,7 +4,7 @@ A curated collection of HTML-to-video templates, motion graphics styles, and int
 -------
 
 
-### - [index.html](https://vinaydm416.github.io/html-2-videos-templates/)
+### - [INDEX.html](https://vinaydm416.github.io/html-2-videos-templates/)
 
 -----
 ### - [motion_graphics_guide_with_images.html](https://vinaydm416.github.io/html-2-videos-templates/motion_graphics_guide_with_images.html)
