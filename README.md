@@ -3,12 +3,12 @@
 
 # 🎬 HTML-2-VIDEOS Studio
 
-**Total Templates: 161**
+**Total Templates: 143**
 
 | Section | Link | Count |
 | :--- | :--- | :---: |
 | **3D WEBSITES** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/3D%20WEBSITES) | 20 |
-| **EXTRA** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/EXTRA) | 55 |
+| **EXTRA** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/EXTRA) | 37 |
 | **Motion Graphics 50** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/Motion%20Graphics%2050) | 86 |
 
 <details>
@@ -38,28 +38,7 @@
 </details>
 
 <details>
-<summary><b>📁 EXTRA (55)</b></summary>
-
-### 📂 AI_AND_TECH (18)
-
-- [▶ 16 9 brain knowledge map explorer (1)](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/16_9_brain_knowledge_map_explorer%20%281%29.html)
-- [▶ 16 9 brain knowledge map explorer](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/16_9_brain_knowledge_map_explorer.html)
-- [▶ 16 9 brain knowledge map explorer v2](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/16_9_brain_knowledge_map_explorer_v2.html)
-- [▶ 16 9 neural knowledge map brain (1)](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/16_9_neural_knowledge_map_brain%20%281%29.html)
-- [▶ 16 9 neural knowledge map brain (2)](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/16_9_neural_knowledge_map_brain%20%282%29.html)
-- [▶ 16 9 neural knowledge map brain](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/16_9_neural_knowledge_map_brain.html)
-- [▶ ai context window 9 16 motion graphics reel](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/ai_context_window_9_16_motion_graphics_reel.html)
-- [▶ ai protein folding 3d reel](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/ai_protein_folding_3d_reel.html)
-- [▶ ai tokens for user inputs 9 16 animated reel](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/ai_tokens_for_user_inputs_9_16_animated_reel.html)
-- [▶ claude 100 beat 9 16 motion reel](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/claude_100_beat_9_16_motion_reel.html)
-- [▶ claude live repo skill scraping llm thinking map](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/claude_live_repo_skill_scraping_llm_thinking_map.html)
-- [▶ fix syntaxerror in neural knowledge map brain](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/fix_syntaxerror_in_neural_knowledge_map_brain.html)
-- [▶ github 10 000 live channels constellation (1)](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/github_10_000_live_channels_constellation%20%281%29.html)
-- [▶ github explained 9 16 motion reel](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/github_explained_9_16_motion_reel.html)
-- [▶ how dns resolves your domain reel](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/how_dns_resolves_your_domain_reel.html)
-- [▶ inside a hyperscale data center 60s 9 16 motion graphics](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/inside_a_hyperscale_data_center_60s_9_16_motion_graphics.html)
-- [▶ neural knowledge map brain v2](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/neural_knowledge_map_brain_v2.html)
-- [▶ youtube universe map 100 000 channels](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/AI_AND_TECH/youtube_universe_map_100_000_channels.html)
+<summary><b>📁 EXTRA (37)</b></summary>
 
 ### 📂 MOTION_REELS (18)
 
