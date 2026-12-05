@@ -11,7 +11,8 @@
 | **Motion Graphics 50** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/Motion%20Graphics%2050) | 86 |
 | **YOUTUBE 16X9** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/YOUTUBE%2016X9) | 49 |
 
-## 📁 EXTRA (55)
+<details>
+<summary><b>📁 EXTRA (55)</b></summary>
 
 - [▶ 10-Scene Possibility Simulation Reel](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/10-Scene%20Possibility%20Simulation%20Reel.html)
 - [▶ 100 micro beats continuous motion reel](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/100_micro_beats_continuous_motion_reel.html)
@@ -69,7 +70,10 @@
 - [▶ xenobots nanotech inside the body](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/xenobots_nanotech_inside_the_body.html)
 - [▶ youtube universe map 100 000 channels](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/youtube_universe_map_100_000_channels.html)
 
-## 📁 Motion Graphics 50 (86)
+</details>
+
+<details>
+<summary><b>📁 Motion Graphics 50 (86)</b></summary>
 
 - [▶ 3d product cinematic chrono acoustic m1 reel](https://vinaydm416.github.io/html-2-videos-templates/Motion%20Graphics%2050/3d_product_cinematic_chrono_acoustic_m1_reel.html)
 - [▶ Autonomous Port Yard Logistics — Full Bleed Holographic Isometric](https://vinaydm416.github.io/html-2-videos-templates/Motion%20Graphics%2050/Autonomous_Port_Yard_Logistics_%E2%80%94_Full_Bleed_Holographic_Isometric.html)
@@ -158,7 +162,12 @@
 - [▶ why time zones exist vox style 9 16 motion graphics reel](https://vinaydm416.github.io/html-2-videos-templates/Motion%20Graphics%2050/why_time_zones_exist_vox_style_9_16_motion_graphics_reel.html)
 - [▶ zero knowledge proofs soft neumorphic vector diagram reel](https://vinaydm416.github.io/html-2-videos-templates/Motion%20Graphics%2050/zero_knowledge_proofs_soft_neumorphic_vector_diagram_reel.html)
 
-## 📁 YOUTUBE 16X9 (49)
+</details>
+
+<details>
+<summary><b>📁 YOUTUBE 16X9 (49)</b></summary>
+
+### 📂 3D WEBSITES (49)
 
 - [▶ 10-Scene Possibility Simulation Reel](https://vinaydm416.github.io/html-2-videos-templates/YOUTUBE%2016X9/3D%20WEBSITES/10-Scene%20Possibility%20Simulation%20Reel.html)
 - [▶ 100 micro beats continuous motion reel](https://vinaydm416.github.io/html-2-videos-templates/YOUTUBE%2016X9/3D%20WEBSITES/100_micro_beats_continuous_motion_reel.html)
@@ -209,3 +218,5 @@
 - [▶ youtube universe map](https://vinaydm416.github.io/html-2-videos-templates/YOUTUBE%2016X9/3D%20WEBSITES/youtube_universe_map.html)
 - [▶ youtube universe map 100 000 channels (1)](https://vinaydm416.github.io/html-2-videos-templates/YOUTUBE%2016X9/3D%20WEBSITES/youtube_universe_map_100_000_channels%20%281%29.html)
 - [▶ youtube universe map 100 000 channels](https://vinaydm416.github.io/html-2-videos-templates/YOUTUBE%2016X9/3D%20WEBSITES/youtube_universe_map_100_000_channels.html)
+
+</details>
