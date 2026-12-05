@@ -3,12 +3,39 @@
 
 # 🎬 HTML-2-VIDEOS Studio
 
-**Total Templates: 141**
+**Total Templates: 161**
 
 | Section | Link | Count |
 | :--- | :--- | :---: |
+| **3D WEBSITES** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/3D%20WEBSITES) | 20 |
 | **EXTRA** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/EXTRA) | 55 |
 | **Motion Graphics 50** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/Motion%20Graphics%2050) | 86 |
+
+<details>
+<summary><b>📁 3D WEBSITES (20)</b></summary>
+
+- [▶ 10x deeper zoom and thought names in neural knowledge map brain](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/10x_deeper_zoom_and_thought_names_in_neural_knowledge_map_brain.html)
+- [▶ 16 9 brain knowledge map explorer](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/16_9_brain_knowledge_map_explorer.html)
+- [▶ 16 9 neural knowledge map brain (1)](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/16_9_neural_knowledge_map_brain%20%281%29.html)
+- [▶ 16 9 neural knowledge map brain](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/16_9_neural_knowledge_map_brain.html)
+- [▶ 3d neural network live signal communication observatory (1)](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/3d_neural_network_live_signal_communication_observatory%20%281%29.html)
+- [▶ add thousands of big repos per domain](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/add_thousands_of_big_repos_per_domain.html)
+- [▶ claude live repo skill scraping llm thinking map](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/claude_live_repo_skill_scraping_llm_thinking_map.html)
+- [▶ fix syntaxerror in neural knowledge map brain](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/fix_syntaxerror_in_neural_knowledge_map_brain.html)
+- [▶ github 10 000 live channels constellation (1)](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/github_10_000_live_channels_constellation%20%281%29.html)
+- [▶ github 10 000 live channels constellation (2)](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/github_10_000_live_channels_constellation%20%282%29.html)
+- [▶ github 10 000 live channels constellation](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/github_10_000_live_channels_constellation.html)
+- [▶ github 50k constellation](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/github_50k_constellation.html)
+- [▶ github top repos 100 080 active live ecosystem](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/github_top_repos_100_080_active_live_ecosystem.html)
+- [▶ github top repos 100 080 connected live network](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/github_top_repos_100_080_connected_live_network.html)
+- [▶ github top repos 100x live ecosystem](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/github_top_repos_100x_live_ecosystem.html)
+- [▶ organ and sensory neuron pathways in neural knowledge map brain (1)](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/organ_and_sensory_neuron_pathways_in_neural_knowledge_map_brain%20%281%29.html)
+- [▶ social pulse facebook public graph simulation (1)](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/social_pulse_facebook_public_graph_simulation%20%281%29.html)
+- [▶ social pulse facebook public graph simulation](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/social_pulse_facebook_public_graph_simulation.html)
+- [▶ youtube universe map](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/youtube_universe_map.html)
+- [▶ youtube universe map 100 000 channels](https://vinaydm416.github.io/html-2-videos-templates/3D%20WEBSITES/youtube_universe_map_100_000_channels.html)
+
+</details>
 
 <details>
 <summary><b>📁 EXTRA (55)</b></summary>
