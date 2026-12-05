@@ -1,6 +1,5 @@
 # 🎬 HTML-2-VIDEOS Studio
 
-A curated collection of HTML-to-video templates, motion graphics styles, and interactive 3D web experiences.
 -------
 
 
