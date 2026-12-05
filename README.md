@@ -3,12 +3,12 @@
 
 # 🎬 HTML-2-VIDEOS Studio
 
-**Total Templates: 143**
+**Total Templates: 153**
 
 | Section | Link | Count |
 | :--- | :--- | :---: |
 | **3D WEBSITES** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/3D%20WEBSITES) | 20 |
-| **EXTRA** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/EXTRA) | 37 |
+| **EXTRA** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/EXTRA) | 47 |
 | **Motion Graphics 50** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/Motion%20Graphics%2050) | 86 |
 
 <details>
@@ -38,7 +38,18 @@
 </details>
 
 <details>
-<summary><b>📁 EXTRA (37)</b></summary>
+<summary><b>📁 EXTRA (47)</b></summary>
+
+- [▶ 7 style 60s vertical motion graphics reel studio](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/7_style_60s_vertical_motion_graphics_reel_studio.html)
+- [▶ creativity imperfection 9 16 motion graphics](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/creativity_imperfection_9_16_motion_graphics.html)
+- [▶ dark cinematic serif sans radial glow reel (2)](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/dark_cinematic_serif_sans_radial_glow_reel%20%282%29.html)
+- [▶ dark cinematic serif sans radial glow reel](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/dark_cinematic_serif_sans_radial_glow_reel.html)
+- [▶ fantasy vs fulfillment 9 16 equation explainer](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/fantasy_vs_fulfillment_9_16_equation_explainer.html)
+- [▶ resume friction fix 9 16 focus tip video](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/resume_friction_fix_9_16_focus_tip_video.html)
+- [▶ tactile coral paper relief pixel mascot reel (1)](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/tactile_coral_paper_relief_pixel_mascot_reel%20%281%29.html)
+- [▶ tactile coral paper relief pixel mascot reel (2)](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/tactile_coral_paper_relief_pixel_mascot_reel%20%282%29.html)
+- [▶ the two minute rule](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/the_two_minute_rule.html)
+- [▶ what you think you become kinetic typography video](https://vinaydm416.github.io/html-2-videos-templates/EXTRA/what_you_think_you_become_kinetic_typography_video.html)
 
 ### 📂 MOTION_REELS (18)
 
