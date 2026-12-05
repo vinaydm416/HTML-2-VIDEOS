@@ -1,0 +1,1597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>YouTube Universe Map — 100,000 Channels</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #02040a;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      overscroll-behavior: none;
+    }
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #02040a;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: grab;
+    }
+    #stage:active {
+      cursor: grabbing;
+    }
+    canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #bgCanvas {
+      z-index: 1;
+    }
+    #fxCanvas {
+      z-index: 2;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="bgCanvas"></canvas>
+    <canvas id="fxCanvas"></canvas>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. CONSTANTS & 10 HARMONIC GALACTIC SECTIONS (90,000 x 90,000 EXPANSE)
+      // =========================================================================
+      const TOTAL_CHANNELS = 100000;
+      const WORLD_HALF = 45000;
+      const WORLD_SIZE = WORLD_HALF * 2;
+      const WORLD_SPAN = 96000;
+
+      const SECTIONS = [
+        { id: 0, name: 'ENTERTAINMENT',      color: '#ff3b6b', cx:      0, cy:      0, rx: 14800, ry: 12200, arms: 4, icon: 0 },
+        { id: 1, name: 'GAMING',             color: '#a855f7', cx:  24500, cy: -14500, rx: 14200, ry: 11800, arms: 3, icon: 1 },
+        { id: 2, name: 'MUSIC',              color: '#f59e0b', cx:  26500, cy:  15000, rx: 14600, ry: 12000, arms: 4, icon: 2 },
+        { id: 3, name: 'FOOD & CULINARY',    color: '#fb7185', cx:   6500, cy:  29000, rx: 13400, ry: 11200, arms: 3, icon: 3 },
+        { id: 4, name: 'VLOGS & LIFESTYLE',  color: '#38bdf8', cx: -21500, cy:  22500, rx: 14000, ry: 11500, arms: 3, icon: 4 },
+        { id: 5, name: 'ANIMATION & ART',    color: '#f472b6', cx: -29500, cy:   1000, rx: 13600, ry: 11600, arms: 4, icon: 5 },
+        { id: 6, name: 'TECH & EDUCATION',   color: '#22d3ee', cx:  -1500, cy: -29500, rx: 14200, ry: 11200, arms: 3, icon: 6 },
+        { id: 7, name: 'NEWS & COMMENTARY',  color: '#ef4444', cx: -24000, cy: -22500, rx: 13500, ry: 11000, arms: 3, icon: 7 },
+        { id: 8, name: 'SPORTS & FITNESS',   color: '#34d399', cx: -12500, cy:  33000, rx: 13200, ry: 10800, arms: 3, icon: 8 },
+        { id: 9, name: 'SCIENCE & SPACE',    color: '#818cf8', cx:  18500, cy: -31000, rx: 13000, ry: 11000, arms: 3, icon: 9 }
+      ];
+
+      function hexToRgb(hex) {
+        const n = parseInt(hex.slice(1), 16);
+        return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+      }
+
+      SECTIONS.forEach((s) => {
+        s.rgb = hexToRgb(s.color);
+        s.rf = s.rgb.r / 255;
+        s.gf = s.rgb.g / 255;
+        s.bf = s.rgb.b / 255;
+      });
+
+      // 113 Real Flagship Public YouTube Channels: [secId, name, handle, subs, videos]
+      const FLAGSHIPS = [
+        // 0: Entertainment (#ff3b6b)
+        [0, 'MrBeast', '@MrBeast', 370000000, 865],
+        [0, 'T-Series', '@tseries', 292000000, 23200],
+        [0, 'SET India', '@SETIndia', 184000000, 154000],
+        [0, 'Vlad and Niki', '@VladandNiki', 136000000, 845],
+        [0, 'Like Nastya', '@LikeNastyaofficial', 126000000, 985],
+        [0, 'Kids Diana Show', '@KidsDianaShow', 132000000, 1340],
+        [0, 'Dude Perfect', '@dudeperfect', 61200000, 465],
+        [0, 'Sidemen', '@Sidemen', 22400000, 415],
+        [0, "Ryan's World", '@RyansWorld', 39200000, 2910],
+        [0, 'Jimmy Fallon', '@fallontonight', 32400000, 9450],
+        [0, 'Good Mythical Morning', '@GoodMythicalMorning', 19100000, 3650],
+
+        // 1: Gaming (#a855f7)
+        [1, 'PewDiePie', '@PewDiePie', 110500000, 4810],
+        [1, 'Markiplier', '@markiplier', 37600000, 5660],
+        [1, 'jacksepticeye', '@jacksepticeye', 31200000, 5260],
+        [1, 'Techno Gamerz', '@TechnoGamerzOfficial', 45800000, 1130],
+        [1, 'Dream', '@dream', 32500000, 135],
+        [1, 'DanTDM', '@DanTDM', 29300000, 3860],
+        [1, 'VanossGaming', '@VanossGaming', 25900000, 1890],
+        [1, 'Ninja', '@Ninja', 23900000, 2480],
+        [1, 'Fernanfloo', '@Fernanfloo', 48100000, 555],
+        [1, 'ElRubiusOMG', '@elrubiusOMG', 40500000, 790],
+        [1, 'IGN', '@IGN', 18800000, 168000],
+        [1, 'Total Gaming', '@TotalGaming093', 44300000, 1860],
+
+        // 2: Music (#f59e0b)
+        [2, 'BLACKPINK', '@BLACKPINK', 96600000, 625],
+        [2, 'BTS (BANGTANTV)', '@BTS', 80400000, 2760],
+        [2, 'Justin Bieber', '@justinbieber', 75500000, 258],
+        [2, 'Zee Music Company', '@zeemusiccompany', 115000000, 12900],
+        [2, 'Taylor Swift', '@TaylorSwift', 61400000, 695],
+        [2, 'Eminem', '@eminem', 64600000, 215],
+        [2, 'Marshmello', '@marshmello', 57800000, 495],
+        [2, 'Ed Sheeran', '@EdSheeran', 56200000, 545],
+        [2, 'Ariana Grande', '@ArianaGrande', 55800000, 235],
+        [2, 'Bad Bunny', '@BadBunnyPR', 49600000, 198],
+        [2, 'Billie Eilish', '@BillieEilish', 54800000, 165],
+        [2, 'The Weeknd', '@TheWeeknd', 37600000, 195],
+
+        // 3: Food & Culinary (#fb7185)
+        [3, 'Nick DiGiovanni', '@NickDiGiovanni', 23900000, 1090],
+        [3, 'Babish Culinary Universe', '@babishculinaryuniverse', 10300000, 775],
+        [3, 'Joshua Weissman', '@JoshuaWeissman', 10500000, 625],
+        [3, 'Gordon Ramsay', '@gordonramsay', 21500000, 1660],
+        [3, 'Village Cooking Channel', '@VillageCookingChannel', 27800000, 310],
+        [3, 'Tasty', '@buzzfeedtasty', 21200000, 4720],
+        [3, 'Albert can cook', '@albert_cancook', 24200000, 1370],
+        [3, 'Bayashi TV', '@BayashiTV_', 31600000, 1860],
+        [3, 'Uncle Roger', '@mrnigelng', 9900000, 345],
+        [3, 'Guga Foods', '@GugaFoods', 4900000, 920],
+        [3, 'Maangchi', '@Maangchi', 6500000, 435],
+
+        // 4: Vlogs & Lifestyle (#38bdf8)
+        [4, 'Casey Neistat', '@casey', 12700000, 1095],
+        [4, 'Emma Chamberlain', '@emmachamberlain', 12100000, 315],
+        [4, 'David Dobrik', '@DavidDobrik', 17600000, 615],
+        [4, 'Ryan Trahan', '@ryan', 19300000, 410],
+        [4, 'Yes Theory', '@YesTheory', 9400000, 485],
+        [4, 'Airrack', '@Airrack', 10400000, 290],
+        [4, 'Flying Beast', '@FlyingBeast320', 9500000, 1530],
+        [4, 'Sourav Joshi Vlogs', '@souravjvlogs', 33000000, 1850],
+        [4, 'Nas Daily', '@NasDaily', 14600000, 1490],
+        [4, 'Peter McKinnon', '@PeterMcKinnon', 5950000, 640],
+        [4, 'Michelle Khare', '@MichelleKhare', 4850000, 275],
+
+        // 5: Animation & Art (#f472b6)
+        [5, 'Alan Becker', '@alanbecker', 30600000, 225],
+        [5, 'TheOdd1sOut', '@theodd1sout', 20500000, 160],
+        [5, 'Jaiden Animations', '@jaidenanimations', 14500000, 178],
+        [5, 'Kurzgesagt', '@kurzgesagt', 24000000, 260],
+        [5, 'Cocomelon', '@CoComelon', 191000000, 1460],
+        [5, 'Pinkfong', '@Pinkfong', 81400000, 3660],
+        [5, 'ChuChu TV', '@ChuChuTV', 95600000, 875],
+        [5, 'Jazza', '@Jazza', 6800000, 1480],
+        [5, 'SamDoesArts', '@samdoesarts', 1950000, 410],
+        [5, 'OverSimplified', '@OverSimplified', 9000000, 38],
+        [5, 'Domics', '@domics', 7350000, 218],
+
+        // 6: Tech & Education (#22d3ee)
+        [6, 'MKBHD', '@mkbhd', 20000000, 1700],
+        [6, 'Linus Tech Tips', '@LinusTechTips', 16500000, 6680],
+        [6, 'Veritasium', '@veritasium', 17800000, 440],
+        [6, '3Blue1Brown', '@3blue1brown', 7200000, 220],
+        [6, 'Mark Rober', '@MarkRober', 65800000, 215],
+        [6, 'Mrwhosetheboss', '@Mrwhosetheboss', 21000000, 1760],
+        [6, 'Fireship', '@Fireship', 3700000, 690],
+        [6, 'TED-Ed', '@TEDEd', 21500000, 2290],
+        [6, 'Khan Academy', '@khanacademy', 9000000, 8950],
+        [6, 'Dave2D', '@Dave2D', 3750000, 610],
+        [6, 'ElectroBOOM', '@ElectroBOOM', 7450000, 345],
+        [6, 'NetworkChuck', '@NetworkChuck', 4600000, 560],
+
+        // 7: News & Commentary (#ef4444)
+        [7, 'BBC News', '@BBCNews', 17900000, 27600],
+        [7, 'CNN', '@CNN', 18200000, 173000],
+        [7, 'Al Jazeera', '@aljazeeraenglish', 15700000, 139000],
+        [7, 'WION', '@WION', 9900000, 123000],
+        [7, 'Vox', '@Vox', 12600000, 1790],
+        [7, 'Johnny Harris', '@johnnyharris', 6500000, 385],
+        [7, 'Philip DeFranco', '@PhilipDeFranco', 6450000, 3850],
+        [7, 'Vice', '@VICE', 18900000, 6420],
+        [7, 'ABC News', '@ABCNews', 17600000, 118000],
+        [7, 'DW News', '@DWNews', 7200000, 68500],
+        [7, 'The Infographics Show', '@TheInfographicsShow', 14900000, 2650],
+
+        // 8: Sports & Fitness (#34d399)
+        [8, 'NBA', '@NBA', 23200000, 55200],
+        [8, 'WWE', '@WWE', 108500000, 84800],
+        [8, 'FIFA', '@fifa', 23500000, 13900],
+        [8, 'UFC', '@ufc', 19400000, 17200],
+        [8, 'Formula 1', '@Formula1', 11600000, 6950],
+        [8, 'ESPN', '@espn', 13200000, 64500],
+        [8, 'Athlean-X', '@athleanx', 14100000, 1540],
+        [8, 'Chloe Ting', '@ChloeTing', 25700000, 495],
+        [8, 'Chris Heria', '@CHRISHERIA', 5450000, 465],
+        [8, 'F2Freestylers', '@F2Freestylers', 14300000, 680],
+        [8, 'Red Bull', '@redbull', 17900000, 10900],
+
+        // 9: Science & Space (#818cf8)
+        [9, 'NASA', '@NASA', 12400000, 6250],
+        [9, 'SpaceX', '@SpaceX', 6850000, 640],
+        [9, 'Vsauce', '@Vsauce', 22900000, 490],
+        [9, 'SmarterEveryDay', '@smartereveryday', 11800000, 410],
+        [9, 'Everyday Astronaut', '@EverydayAstronaut', 1750000, 385],
+        [9, 'NileRed', '@NileRed', 7850000, 240],
+        [9, 'SciShow', '@SciShow', 8150000, 3950],
+        [9, 'PBS Space Time', '@pbsspacetime', 3350000, 420],
+        [9, 'Real Engineering', '@RealEngineering', 4850000, 175],
+        [9, 'Practical Engineering', '@PracticalEngineeringChannel', 3950000, 215]
+      ];
+
+      const NAME_PARTS = [
+        [['Epic', 'Mega', 'Ultra', 'Hyper', 'Daily', 'Wild', 'Prime', 'Viral', 'Next', 'Bold', 'Royal', 'Turbo'],
+         ['Challenges', 'Squad', 'Crew', 'TV', 'Show', 'Studio', 'Zone', 'Vibes', 'Live', 'World', 'Shorts', 'Empire']],
+        [['Shadow', 'Pixel', 'Neon', 'Pro', 'Cyber', 'Dark', 'Apex', 'Turbo', 'Frost', 'Blaze', 'Nova', 'Zero'],
+         ['Plays', 'Gaming', 'Esports', 'GG', 'Craft', 'FPS', 'Quest', 'Arcade', 'Live', 'Streams', 'XP', 'HD']],
+        [['Velvet', 'Echo', 'Nova', 'Solar', 'Lunar', 'Pulse', 'Beat', 'Bass', 'Indie', 'Soul', 'Vinyl', 'Aura'],
+         ['Records', 'Music', 'Beats', 'Sounds', 'Sessions', 'Official', 'FM', 'Audio', 'Vibes', 'Studio', 'Wave', 'Lab']],
+        [['Chef', 'Spice', 'Sizzle', 'Crispy', 'Golden', 'Street', 'Urban', 'Savory', 'Flame', 'Bistro', 'Umami', 'Fresh'],
+         ['Kitchen', 'Eats', 'Cooks', 'Bites', 'Table', 'Recipes', 'ASMR', 'Grill', 'Bakery', 'Flavors', 'Feast', 'TV']],
+        [['Daily', 'Wander', 'Sunny', 'Nomad', 'Urban', 'Cozy', 'Modern', 'Pure', 'Roam', 'Chasing', 'Living', 'Solo'],
+         ['Vlogs', 'Diaries', 'Life', 'Adventures', 'Travels', 'Days', 'Stories', 'Journal', 'World', 'Moments', 'Crew', 'Now']],
+        [['Ink', 'Sketch', 'Toon', 'Frame', 'Doodle', 'Motion', 'Sprite', 'Paper', 'Vector', 'Story', 'Magic', 'Dream'],
+         ['Toons', 'Animations', 'Drawings', 'Studio', 'Comics', 'Frames', 'Tales', 'World', 'Art', 'Shorts', 'Lab', 'Box']],
+        [['Quantum', 'Circuit', 'Silicon', 'Code', 'Future', 'Byte', 'Logic', 'Core', 'Neural', 'Spark', 'Open', 'Bright'],
+         ['Tech', 'Labs', 'Reviews', 'Bytes', 'Hardware', 'Explained', 'Dev', 'Academy', 'Systems', 'AI', 'HQ', 'School']],
+        [['Global', 'World', 'Inside', 'Frontline', 'Deep', 'Signal', 'Chronicle', 'Dispatch', 'Focus', 'Metro', 'Civic', 'Atlas'],
+         ['News', 'Report', 'Docs', 'Media', 'Brief', 'Watch', 'Network', 'Live', 'Today', 'Files', 'Desk', 'Wire']],
+        [['Iron', 'Peak', 'Titan', 'Kinetic', 'Active', 'Pro', 'Fast', 'Power', 'Elite', 'Strong', 'Flex', 'Sprint'],
+         ['Fitness', 'Sports', 'Athletics', 'Training', 'Highlights', 'FC', 'Gym', 'Workout', 'League', 'Zone', 'Club', 'HD']],
+        [['Astro', 'Orbit', 'Nebula', 'Cosmos', 'Photon', 'Rocket', 'Deep', 'Stellar', 'Horizon', 'Gravity', 'Fusion', 'Exo'],
+         ['Space', 'Science', 'Lab', 'Physics', 'Cosmos', 'Frontier', 'Launch', 'Mission', 'Observatory', 'Horizon', 'Explained', 'TV']]
+      ];
+
+      // =========================================================================
+      // 2. FAST DETERMINISTIC GENERATION INTO FLAT TYPED ARRAYS (<150ms)
+      // =========================================================================
+      let rngState = 0x9e3779b9;
+      function rand() {
+        rngState ^= rngState << 13;
+        rngState ^= rngState >>> 17;
+        rngState ^= rngState << 5;
+        return (rngState >>> 0) / 4294967296;
+      }
+
+      const posX       = new Float32Array(TOTAL_CHANNELS);
+      const posY       = new Float32Array(TOTAL_CHANNELS);
+      const radiusArr  = new Float32Array(TOTAL_CHANNELS);
+      const glowArr    = new Float32Array(TOTAL_CHANNELS);
+      const phaseArr   = new Float32Array(TOTAL_CHANNELS);
+      const colorR     = new Float32Array(TOTAL_CHANNELS);
+      const colorG     = new Float32Array(TOTAL_CHANNELS);
+      const colorB     = new Float32Array(TOTAL_CHANNELS);
+      const subsArr    = new Uint32Array(TOTAL_CHANNELS);
+      const videosArr  = new Uint32Array(TOTAL_CHANNELS);
+      const secIdArr   = new Uint8Array(TOTAL_CHANNELS);
+      const tierArr    = new Uint8Array(TOTAL_CHANNELS); // 2=flagship, 1=mid, 0=rising
+
+      const flagshipNames = new Map();
+      const flagshipHandles = new Map();
+
+      function getChannelName(idx) {
+        if (tierArr[idx] === 2) return flagshipNames.get(idx);
+        const s = secIdArr[idx];
+        const parts = NAME_PARTS[s];
+        const p1 = parts[0][(idx * 2654435761 >>> 0) % parts[0].length];
+        const p2 = parts[1][((idx * 1597334677 + 17) >>> 0) % parts[1].length];
+        const num = (idx % 997) + 1;
+        return num > 140 ? `${p1} ${p2} ${num}` : `${p1} ${p2}`;
+      }
+
+      function getChannelHandle(idx) {
+        if (tierArr[idx] === 2) return flagshipHandles.get(idx);
+        return '@' + getChannelName(idx).replace(/\s+/g, '');
+      }
+
+      let cursor = 0;
+      const secFlagshipCounts = new Uint16Array(SECTIONS.length);
+
+      // Place Flagship Hubs
+      for (let i = 0; i < FLAGSHIPS.length; i++) {
+        const [secId, name, handle, subs, videos] = FLAGSHIPS[i];
+        const sec = SECTIONS[secId];
+        const localIdx = secFlagshipCounts[secId]++;
+        const angle = localIdx * 2.39996 + secId * 0.7;
+        const dist = localIdx === 0 ? 0 : 1200 + Math.sqrt(localIdx) * 2650;
+
+        posX[cursor] = sec.cx + Math.cos(angle) * dist;
+        posY[cursor] = sec.cy + Math.sin(angle) * dist * 0.85;
+        subsArr[cursor] = subs;
+        videosArr[cursor] = videos;
+        secIdArr[cursor] = secId;
+        tierArr[cursor] = 2;
+        const subsM = subs / 1000000;
+        radiusArr[cursor] = 15.0 + Math.pow(Math.log10(Math.max(subsM, 1)), 1.6) * 8.5;
+        colorR[cursor] = sec.rf;
+        colorG[cursor] = sec.gf;
+        colorB[cursor] = sec.bf;
+        glowArr[cursor] = 0.28;
+        phaseArr[cursor] = rand() * Math.PI * 2;
+
+        flagshipNames.set(cursor, name);
+        flagshipHandles.set(cursor, handle);
+        cursor++;
+      }
+
+      // Generate remaining procedural channels in spiral arms & filaments
+      while (cursor < TOTAL_CHANNELS) {
+        const secId = cursor % SECTIONS.length;
+        const sec = SECTIONS[secId];
+
+        const arm = Math.floor(rand() * sec.arms);
+        const u = Math.pow(rand(), 0.72);
+        const armAngle = (arm / sec.arms) * Math.PI * 2 + u * 3.8 + secId * 0.6;
+        const scatter = (rand() - 0.5) * 0.95 + (rand() - 0.5) * 0.55;
+        const angle = armAngle + scatter;
+
+        const rX = u * sec.rx * (0.75 + rand() * 0.55);
+        const rY = u * sec.ry * (0.75 + rand() * 0.55);
+
+        let x = sec.cx + Math.cos(angle) * rX;
+        let y = sec.cy + Math.sin(angle) * rY;
+
+        if (x < -WORLD_HALF + 500) x = -WORLD_HALF + 500 + rand() * 2000;
+        if (x >  WORLD_HALF - 500) x =  WORLD_HALF - 500 - rand() * 2000;
+        if (y < -WORLD_HALF + 500) y = -WORLD_HALF + 500 + rand() * 2000;
+        if (y >  WORLD_HALF - 500) y =  WORLD_HALF - 500 - rand() * 2000;
+
+        posX[cursor] = x;
+        posY[cursor] = y;
+        secIdArr[cursor] = secId;
+
+        const p = rand();
+        const subsM = Math.min(0.01 * Math.pow(1 - p * 0.996, -1.32), 18.0);
+        const subs = Math.max(10000, Math.floor(subsM * 1000000));
+        subsArr[cursor] = subs;
+        tierArr[cursor] = subs >= 500000 ? 1 : 0;
+
+        videosArr[cursor] = Math.floor(50 + Math.pow(rand(), 3.2) * (secId === 7 ? 120000 : 12000));
+        radiusArr[cursor] = 2.8 + Math.max(0, Math.log10(subsM * 100)) * 2.4;
+
+        const tint = 0.82 + rand() * 0.36;
+        colorR[cursor] = Math.min(1, sec.rf * tint);
+        colorG[cursor] = Math.min(1, sec.gf * tint);
+        colorB[cursor] = Math.min(1, sec.bf * tint);
+        glowArr[cursor] = 0.0;
+        phaseArr[cursor] = rand() * Math.PI * 2;
+        cursor++;
+      }
+
+      // =========================================================================
+      // 3. O(1) SPATIAL HASH GRID (FLAT CSR TYPED ARRAYS)
+      // =========================================================================
+      const CELL_SIZE = 1200;
+      const GRID_DIM = Math.ceil(WORLD_SIZE / CELL_SIZE);
+      const TOTAL_CELLS = GRID_DIM * GRID_DIM;
+
+      const cellCount = new Uint32Array(TOTAL_CELLS);
+      const cellStart = new Uint32Array(TOTAL_CELLS);
+      const gridIndices = new Uint32Array(TOTAL_CHANNELS);
+
+      function getCellIndex(x, y) {
+        let gx = Math.floor((x + WORLD_HALF) / CELL_SIZE);
+        let gy = Math.floor((y + WORLD_HALF) / CELL_SIZE);
+        if (gx < 0) gx = 0; else if (gx >= GRID_DIM) gx = GRID_DIM - 1;
+        if (gy < 0) gy = 0; else if (gy >= GRID_DIM) gy = GRID_DIM - 1;
+        return gy * GRID_DIM + gx;
+      }
+
+      for (let i = 0; i < TOTAL_CHANNELS; i++) {
+        cellCount[getCellIndex(posX[i], posY[i])]++;
+      }
+      let sum = 0;
+      for (let c = 0; c < TOTAL_CELLS; c++) {
+        cellStart[c] = sum;
+        sum += cellCount[c];
+      }
+      const cellWrite = new Uint32Array(cellStart);
+      for (let i = 0; i < TOTAL_CHANNELS; i++) {
+        const c = getCellIndex(posX[i], posY[i]);
+        gridIndices[cellWrite[c]++] = i;
+      }
+
+      // =========================================================================
+      // 4. GALACTIC CONNECTIONS (~40,000 EDGES)
+      // =========================================================================
+      const EDGE_COUNT = 40000;
+      const edgeA = new Uint32Array(EDGE_COUNT);
+      const edgeB = new Uint32Array(EDGE_COUNT);
+      let edgePtr = 0;
+
+      const adjacency = new Map();
+      function recordEdge(a, b) {
+        if (edgePtr >= EDGE_COUNT || a === b) return;
+        edgeA[edgePtr] = a;
+        edgeB[edgePtr] = b;
+        edgePtr++;
+        let la = adjacency.get(a);
+        if (!la) { la = []; adjacency.set(a, la); }
+        if (la.length < 10) la.push(b);
+        let lb = adjacency.get(b);
+        if (!lb) { lb = []; adjacency.set(b, lb); }
+        if (lb.length < 10) lb.push(a);
+      }
+
+      for (let i = 0; i < FLAGSHIPS.length; i++) {
+        for (let k = 1; k <= 2; k++) {
+          recordEdge(i, (i + k) % FLAGSHIPS.length);
+        }
+        recordEdge(i, (i * 17 + 13) % FLAGSHIPS.length);
+      }
+
+      for (let i = FLAGSHIPS.length; i < TOTAL_CHANNELS && edgePtr < EDGE_COUNT; i += 2) {
+        const c = getCellIndex(posX[i], posY[i]);
+        const start = cellStart[c];
+        const count = cellCount[c];
+        if (count > 1) {
+          const target = gridIndices[start + Math.floor(rand() * count)];
+          if (target !== i) recordEdge(i, target);
+        }
+      }
+
+      // =========================================================================
+      // 5. DEFENSIVE WEBGL INIT WITH AUTOMATIC 2D CANVAS FALLBACK
+      // =========================================================================
+      const stage = document.getElementById('stage');
+      const bgCanvas = document.getElementById('bgCanvas');
+      const fxCanvas = document.getElementById('fxCanvas');
+      const fxCtx = fxCanvas.getContext('2d');
+
+      let useWebGL = false;
+      let gl = null;
+      let bgCtx = null;
+      let lineProg = null, pointProg = null;
+      let lineVBO = null, pointStaticVBO = null, pointGlowVBO = null;
+      let lLoc = null, pLoc = null;
+      let maxPointSize = 64.0;
+
+      function initWebGL() {
+        try {
+          const opts = { alpha: false, antialias: true, powerPreference: 'high-performance' };
+          gl = bgCanvas.getContext('webgl', opts) || bgCanvas.getContext('experimental-webgl', opts);
+          if (!gl) return false;
+
+          const compile = (type, src) => {
+            const s = gl.createShader(type);
+            if (!s) return null;
+            gl.shaderSource(s, src);
+            gl.compileShader(s);
+            if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+              gl.deleteShader(s);
+              return null;
+            }
+            return s;
+          };
+
+          const link = (vsSrc, fsSrc) => {
+            const vs = compile(gl.VERTEX_SHADER, vsSrc);
+            const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+            if (!vs || !fs) return null;
+            const p = gl.createProgram();
+            if (!p) return null;
+            gl.attachShader(p, vs);
+            gl.attachShader(p, fs);
+            gl.linkProgram(p);
+            if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+              gl.deleteProgram(p);
+              return null;
+            }
+            return p;
+          };
+
+          const lineVS = `
+            attribute vec2 a_pos;
+            attribute vec3 a_color;
+            uniform vec2 u_center;
+            uniform float u_zoom;
+            uniform float u_cos;
+            uniform float u_sin;
+            uniform vec2 u_resolution;
+            varying vec3 v_color;
+            void main() {
+              vec2 rel = a_pos - u_center;
+              vec2 rot = vec2(rel.x * u_cos - rel.y * u_sin, rel.x * u_sin + rel.y * u_cos);
+              vec2 screen = rot * u_zoom;
+              vec2 clip = screen / (u_resolution * 0.5);
+              gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+              v_color = a_color;
+            }
+          `;
+          const lineFS = `
+            precision mediump float;
+            varying vec3 v_color;
+            uniform float u_alpha;
+            void main() {
+              gl_FragColor = vec4(v_color, u_alpha);
+            }
+          `;
+
+          const pointVS = `
+            attribute vec2 a_pos;
+            attribute vec3 a_color;
+            attribute float a_size;
+            attribute float a_glow;
+            uniform vec2 u_center;
+            uniform float u_zoom;
+            uniform float u_cos;
+            uniform float u_sin;
+            uniform vec2 u_resolution;
+            uniform float u_dpr;
+            uniform float u_maxPointSize;
+            varying vec3 v_color;
+            varying float v_glow;
+            void main() {
+              vec2 rel = a_pos - u_center;
+              vec2 rot = vec2(rel.x * u_cos - rel.y * u_sin, rel.x * u_sin + rel.y * u_cos);
+              vec2 screen = rot * u_zoom;
+              vec2 clip = screen / (u_resolution * 0.5);
+              gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
+              float scaled = a_size * pow(max(u_zoom, 0.001), 0.52) * 2.5 * u_dpr;
+              float flareBoost = a_glow * 24.0 * u_dpr;
+              float safeMin = 2.2 * u_dpr;
+              gl_PointSize = clamp(max(safeMin, scaled + flareBoost), safeMin, u_maxPointSize);
+              v_color = a_color;
+              v_glow = a_glow;
+            }
+          `;
+          const pointFS = `
+            precision mediump float;
+            varying vec3 v_color;
+            varying float v_glow;
+            void main() {
+              vec2 d = gl_PointCoord - vec2(0.5);
+              float dist = length(d) * 2.0;
+              if (dist > 1.0) discard;
+              float core = smoothstep(0.55, 0.0, dist);
+              float halo = pow(1.0 - dist, 2.2) * (0.65 + v_glow * 0.95);
+              vec3 col = mix(v_color, vec3(1.0, 0.98, 0.93), core * 0.65 + v_glow * 0.55);
+              float alpha = clamp(core * 0.95 + halo, 0.0, 1.0);
+              gl_FragColor = vec4(col, alpha);
+            }
+          `;
+
+          lineProg = link(lineVS, lineFS);
+          pointProg = link(pointVS, pointFS);
+          if (!lineProg || !pointProg) return false;
+
+          const range = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE);
+          if (range && range.length >= 2 && isFinite(range[1]) && range[1] >= 4) {
+            maxPointSize = Math.min(88.0, range[1]);
+          }
+
+          const lineData = new Float32Array(edgePtr * 10);
+          for (let i = 0; i < edgePtr; i++) {
+            const a = edgeA[i], b = edgeB[i], o = i * 10;
+            lineData[o]     = posX[a]; lineData[o + 1] = posY[a];
+            lineData[o + 2] = colorR[a]; lineData[o + 3] = colorG[a]; lineData[o + 4] = colorB[a];
+            lineData[o + 5] = posX[b]; lineData[o + 6] = posY[b];
+            lineData[o + 7] = colorR[b]; lineData[o + 8] = colorG[b]; lineData[o + 9] = colorB[b];
+          }
+          lineVBO = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, lineVBO);
+          gl.bufferData(gl.ARRAY_BUFFER, lineData, gl.STATIC_DRAW);
+
+          const staticPointData = new Float32Array(TOTAL_CHANNELS * 6);
+          for (let i = 0; i < TOTAL_CHANNELS; i++) {
+            const o = i * 6;
+            staticPointData[o]     = posX[i];
+            staticPointData[o + 1] = posY[i];
+            staticPointData[o + 2] = colorR[i];
+            staticPointData[o + 3] = colorG[i];
+            staticPointData[o + 4] = colorB[i];
+            staticPointData[o + 5] = radiusArr[i];
+          }
+          pointStaticVBO = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, pointStaticVBO);
+          gl.bufferData(gl.ARRAY_BUFFER, staticPointData, gl.STATIC_DRAW);
+
+          pointGlowVBO = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, pointGlowVBO);
+          gl.bufferData(gl.ARRAY_BUFFER, glowArr, gl.DYNAMIC_DRAW);
+
+          lLoc = {
+            pos: gl.getAttribLocation(lineProg, 'a_pos'),
+            color: gl.getAttribLocation(lineProg, 'a_color'),
+            center: gl.getUniformLocation(lineProg, 'u_center'),
+            zoom: gl.getUniformLocation(lineProg, 'u_zoom'),
+            cos: gl.getUniformLocation(lineProg, 'u_cos'),
+            sin: gl.getUniformLocation(lineProg, 'u_sin'),
+            res: gl.getUniformLocation(lineProg, 'u_resolution'),
+            alpha: gl.getUniformLocation(lineProg, 'u_alpha')
+          };
+          pLoc = {
+            pos: gl.getAttribLocation(pointProg, 'a_pos'),
+            color: gl.getAttribLocation(pointProg, 'a_color'),
+            size: gl.getAttribLocation(pointProg, 'a_size'),
+            glow: gl.getAttribLocation(pointProg, 'a_glow'),
+            center: gl.getUniformLocation(pointProg, 'u_center'),
+            zoom: gl.getUniformLocation(pointProg, 'u_zoom'),
+            cos: gl.getUniformLocation(pointProg, 'u_cos'),
+            sin: gl.getUniformLocation(pointProg, 'u_sin'),
+            res: gl.getUniformLocation(pointProg, 'u_resolution'),
+            dpr: gl.getUniformLocation(pointProg, 'u_dpr'),
+            maxPointSize: gl.getUniformLocation(pointProg, 'u_maxPointSize')
+          };
+
+          return true;
+        } catch (err) {
+          return false;
+        }
+      }
+
+      useWebGL = initWebGL();
+      if (!useWebGL) {
+        bgCtx = bgCanvas.getContext('2d');
+      }
+
+      // =========================================================================
+      // 6. 0x0-SAFE VIEWPORT, RESIZE OBSERVER & ADAPTIVE CAMERA
+      // =========================================================================
+      let width = Math.max(1, window.innerWidth || document.documentElement.clientWidth || 1);
+      let height = Math.max(1, window.innerHeight || document.documentElement.clientHeight || 1);
+      let dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+
+      function getFitZoom() {
+        const z = Math.min(width, height) / WORLD_SPAN;
+        return Number.isFinite(z) && z > 0 ? Math.max(0.0085, z) : 0.01;
+      }
+
+      const camera = {
+        x: 0,
+        y: 0,
+        zoom: getFitZoom(),
+        angle: 0,
+        cos: 1,
+        sin: 0,
+        vx: 0,
+        vy: 0,
+        targetX: null,
+        targetY: null,
+        targetZoom: null,
+        targetAngle: null
+      };
+
+      function syncCameraTrig() {
+        camera.cos = Math.cos(camera.angle);
+        camera.sin = Math.sin(camera.angle);
+      }
+
+      function normalizeAngleDelta(d) {
+        while (d > Math.PI) d -= Math.PI * 2;
+        while (d < -Math.PI) d += Math.PI * 2;
+        return d;
+      }
+
+      function clearCameraTargets() {
+        camera.targetX = null;
+        camera.targetY = null;
+        camera.targetZoom = null;
+        camera.targetAngle = null;
+      }
+
+      function resetCameraSmooth() {
+        camera.targetX = 0;
+        camera.targetY = 0;
+        camera.targetZoom = getFitZoom();
+        camera.targetAngle = 0;
+        camera.vx = 0;
+        camera.vy = 0;
+      }
+
+      let lastCanvasW = 0;
+      let lastCanvasH = 0;
+      let lastDpr = 0;
+
+      function ensureViewport(forceFitCheck = true) {
+        const w = Math.max(1, window.innerWidth || document.documentElement.clientWidth || stage.clientWidth || 1);
+        const h = Math.max(1, window.innerHeight || document.documentElement.clientHeight || stage.clientHeight || 1);
+        const curDpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+
+        if (w === lastCanvasW && h === lastCanvasH && curDpr === lastDpr) return;
+
+        const prevFit = getFitZoom();
+        const wasAtOverview = forceFitCheck && Math.abs(camera.zoom - prevFit) < prevFit * 0.12 && Math.hypot(camera.x, camera.y) < 600;
+
+        width = w;
+        height = h;
+        dpr = curDpr;
+        lastCanvasW = w;
+        lastCanvasH = h;
+        lastDpr = curDpr;
+
+        const pw = Math.max(1, Math.floor(width * dpr));
+        const ph = Math.max(1, Math.floor(height * dpr));
+
+        bgCanvas.width = pw;
+        bgCanvas.height = ph;
+        fxCanvas.width = pw;
+        fxCanvas.height = ph;
+
+        if (useWebGL && gl) {
+          gl.viewport(0, 0, pw, ph);
+        }
+
+        if (wasAtOverview || !Number.isFinite(camera.zoom) || camera.zoom <= 0) {
+          camera.zoom = getFitZoom();
+        }
+      }
+
+      ensureViewport(true);
+      window.addEventListener('resize', () => ensureViewport(true));
+      window.addEventListener('orientationchange', () => setTimeout(() => ensureViewport(true), 60));
+      if (typeof ResizeObserver !== 'undefined') {
+        const ro = new ResizeObserver(() => ensureViewport(true));
+        ro.observe(document.body);
+      }
+
+      function screenToWorld(sx, sy) {
+        const rx = (sx - width * 0.5) / camera.zoom;
+        const ry = (sy - height * 0.5) / camera.zoom;
+        return {
+          x: rx * camera.cos + ry * camera.sin + camera.x,
+          y: -rx * camera.sin + ry * camera.cos + camera.y
+        };
+      }
+
+      function worldToScreen(wx, wy) {
+        const dx = wx - camera.x;
+        const dy = wy - camera.y;
+        const rx = dx * camera.cos - dy * camera.sin;
+        const ry = dx * camera.sin + dy * camera.cos;
+        return {
+          x: rx * camera.zoom + width * 0.5,
+          y: ry * camera.zoom + height * 0.5
+        };
+      }
+
+      function rotateAroundScreen(sx, sy, deltaAngle) {
+        const before = screenToWorld(sx, sy);
+        camera.angle = normalizeAngleDelta(camera.angle + deltaAngle);
+        syncCameraTrig();
+        const after = screenToWorld(sx, sy);
+        camera.x += before.x - after.x;
+        camera.y += before.y - after.y;
+      }
+
+      function zoomAroundScreen(sx, sy, factor) {
+        if (!Number.isFinite(factor) || factor <= 0) return;
+        const before = screenToWorld(sx, sy);
+        camera.zoom = Math.max(0.008, Math.min(35.0, camera.zoom * factor));
+        const after = screenToWorld(sx, sy);
+        camera.x += before.x - after.x;
+        camera.y += before.y - after.y;
+      }
+
+      function findNodeAtScreen(sx, sy) {
+        const w = screenToWorld(sx, sy);
+        const searchR = Math.max(24 / camera.zoom, 14);
+        const minGx = Math.max(0, Math.floor((w.x - searchR + WORLD_HALF) / CELL_SIZE));
+        const maxGx = Math.min(GRID_DIM - 1, Math.floor((w.x + searchR + WORLD_HALF) / CELL_SIZE));
+        const minGy = Math.max(0, Math.floor((w.y - searchR + WORLD_HALF) / CELL_SIZE));
+        const maxGy = Math.min(GRID_DIM - 1, Math.floor((w.y + searchR + WORLD_HALF) / CELL_SIZE));
+
+        let bestIdx = -1;
+        let bestScore = Infinity;
+
+        for (let gy = minGy; gy <= maxGy; gy++) {
+          for (let gx = minGx; gx <= maxGx; gx++) {
+            const c = gy * GRID_DIM + gx;
+            const start = cellStart[c];
+            const end = start + cellCount[c];
+            for (let k = start; k < end; k++) {
+              const idx = gridIndices[k];
+              const dx = posX[idx] - w.x;
+              const dy = posY[idx] - w.y;
+              const d = Math.hypot(dx, dy);
+              const hitR = Math.max(radiusArr[idx] * 1.4, 15 / camera.zoom);
+              if (d <= hitR) {
+                const score = d - (tierArr[idx] === 2 ? hitR * 0.35 : 0);
+                if (score < bestScore) {
+                  bestScore = score;
+                  bestIdx = idx;
+                }
+              }
+            }
+          }
+        }
+        return bestIdx;
+      }
+
+      // =========================================================================
+      // 7. UNIFIED POINTER EVENTS (DESKTOP + ANDROID MULTI-TOUCH) & KEYBOARD
+      // =========================================================================
+      const activePointers = new Map();
+      let primaryPointerId = null;
+      let dragMode = 'none';
+      let dragMoved = false;
+      let pointerX = -9999;
+      let pointerY = -9999;
+      let hoveredIdx = -1;
+      let lastTapTime = 0;
+      let lastTapX = 0;
+      let lastTapY = 0;
+
+      let prevPinchDist = 0;
+      let prevPinchAngle = 0;
+      let prevPinchMidX = 0;
+      let prevPinchMidY = 0;
+
+      stage.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      function getTwoPointers() {
+        const it = activePointers.values();
+        return [it.next().value, it.next().value];
+      }
+
+      stage.addEventListener('pointerdown', (e) => {
+        try { stage.setPointerCapture(e.pointerId); } catch (_) {}
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+        clearCameraTargets();
+        camera.vx = 0;
+        camera.vy = 0;
+        pointerX = e.clientX;
+        pointerY = e.clientY;
+
+        if (activePointers.size === 1) {
+          primaryPointerId = e.pointerId;
+          dragMoved = false;
+          dragMode = (e.button === 2 || (e.button === 0 && e.shiftKey)) ? 'rotate' : 'pan';
+        } else if (activePointers.size === 2) {
+          dragMode = 'pinch';
+          dragMoved = true;
+          const [p1, p2] = getTwoPointers();
+          prevPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+          prevPinchAngle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+          prevPinchMidX = (p1.x + p2.x) * 0.5;
+          prevPinchMidY = (p1.y + p2.y) * 0.5;
+        }
+      });
+
+      stage.addEventListener('pointermove', (e) => {
+        pointerX = e.clientX;
+        pointerY = e.clientY;
+        if (!activePointers.has(e.pointerId)) return;
+
+        const prev = activePointers.get(e.pointerId);
+        const dx = e.clientX - prev.x;
+        const dy = e.clientY - prev.y;
+        prev.x = e.clientX;
+        prev.y = e.clientY;
+
+        if (activePointers.size === 1 && e.pointerId === primaryPointerId) {
+          if (Math.hypot(dx, dy) > 2.5) dragMoved = true;
+
+          if (dragMode === 'rotate') {
+            camera.angle = normalizeAngleDelta(camera.angle + dx * 0.0065);
+            syncCameraTrig();
+          } else if (dragMode === 'pan') {
+            const wx = (dx * camera.cos + dy * camera.sin) / camera.zoom;
+            const wy = (-dx * camera.sin + dy * camera.cos) / camera.zoom;
+            camera.x -= wx;
+            camera.y -= wy;
+            camera.vx = -wx;
+            camera.vy = -wy;
+          }
+        } else if (activePointers.size === 2 && dragMode === 'pinch') {
+          const [p1, p2] = getTwoPointers();
+          const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+          const angle = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+          const midX = (p1.x + p2.x) * 0.5;
+          const midY = (p1.y + p2.y) * 0.5;
+
+          const mdx = midX - prevPinchMidX;
+          const mdy = midY - prevPinchMidY;
+          const wx = (mdx * camera.cos + mdy * camera.sin) / camera.zoom;
+          const wy = (-mdx * camera.sin + mdy * camera.cos) / camera.zoom;
+          camera.x -= wx;
+          camera.y -= wy;
+
+          if (prevPinchDist > 4) {
+            zoomAroundScreen(midX, midY, dist / prevPinchDist);
+          }
+
+          const dAngle = normalizeAngleDelta(angle - prevPinchAngle);
+          if (Math.abs(dAngle) > 0.0001) {
+            rotateAroundScreen(midX, midY, dAngle);
+          }
+
+          prevPinchDist = dist;
+          prevPinchAngle = angle;
+          prevPinchMidX = midX;
+          prevPinchMidY = midY;
+        }
+      });
+
+      function handlePointerEnd(e) {
+        const wasSingleTap = activePointers.size === 1 && !dragMoved && dragMode === 'pan';
+        const isTouch = e.pointerType === 'touch';
+        activePointers.delete(e.pointerId);
+
+        if (wasSingleTap) {
+          const now = performance.now();
+          if (isTouch && now - lastTapTime < 300 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 42) {
+            resetCameraSmooth();
+            lastTapTime = 0;
+          } else {
+            if (isTouch) {
+              lastTapTime = now;
+              lastTapX = e.clientX;
+              lastTapY = e.clientY;
+            }
+            const hit = findNodeAtScreen(e.clientX, e.clientY);
+            if (hit !== -1) {
+              camera.targetX = posX[hit];
+              camera.targetY = posY[hit];
+              camera.targetZoom = Math.max(camera.zoom, tierArr[hit] === 2 ? 1.8 : 4.2);
+              camera.targetAngle = camera.angle;
+              triggerLiveUpload(hit, true);
+            }
+          }
+        }
+
+        if (activePointers.size === 1) {
+          const [remainingId] = activePointers.keys();
+          primaryPointerId = remainingId;
+          dragMode = 'pan';
+          dragMoved = true;
+        } else if (activePointers.size === 0) {
+          primaryPointerId = null;
+          dragMode = 'none';
+        }
+      }
+
+      stage.addEventListener('pointerup', handlePointerEnd);
+      stage.addEventListener('pointercancel', handlePointerEnd);
+      stage.addEventListener('dblclick', () => resetCameraSmooth());
+
+      stage.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        clearCameraTargets();
+        if (e.altKey) {
+          rotateAroundScreen(e.clientX, e.clientY, e.deltaY * 0.0028);
+        } else {
+          const sensitivity = e.ctrlKey ? 0.0045 : 0.00145;
+          zoomAroundScreen(e.clientX, e.clientY, Math.exp(-e.deltaY * sensitivity));
+        }
+      }, { passive: false });
+
+      const keysDown = new Set();
+      window.addEventListener('keydown', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'r') {
+          resetCameraSmooth();
+          return;
+        }
+        if (k === '+' || k === '=' || k === '-' || k === '_' || k === 'q' || k === 'e' ||
+            k === 'w' || k === 'a' || k === 's' || k === 'd' ||
+            k === 'arrowup' || k === 'arrowdown' || k === 'arrowleft' || k === 'arrowright') {
+          clearCameraTargets();
+          keysDown.add(k);
+        }
+      });
+      window.addEventListener('keyup', (e) => keysDown.delete(e.key.toLowerCase()));
+      window.addEventListener('blur', () => keysDown.clear());
+
+      // =========================================================================
+      // 8. LIVE UPLOADS, GLOW DECAY, SHOCKWAVES & COMETS (IMMEDIATE FRAME-1)
+      // =========================================================================
+      const activeGlowNodes = [];
+      const shockwaves = [];
+      const comets = [];
+      const floaters = [];
+
+      function triggerLiveUpload(idx, forceRing = false) {
+        videosArr[idx]++;
+        if (glowArr[idx] <= 0.001) activeGlowNodes.push(idx);
+        glowArr[idx] = 1.0;
+
+        const sec = SECTIONS[secIdArr[idx]];
+        const s = worldToScreen(posX[idx], posY[idx]);
+        const inView = s.x > -120 && s.x < width + 120 && s.y > -120 && s.y < height + 120;
+
+        if ((inView || forceRing) && shockwaves.length < 90) {
+          const mega = tierArr[idx] === 2;
+          shockwaves.push({
+            wx: posX[idx],
+            wy: posY[idx],
+            r: 4,
+            maxR: mega ? 74 : 34,
+            alpha: mega ? 0.95 : 0.72,
+            color: mega ? '#FFF3C4' : sec.color
+          });
+        }
+
+        const nbrs = adjacency.get(idx);
+        if (nbrs && nbrs.length > 0 && comets.length < 65) {
+          const target = nbrs[Math.floor(Math.random() * nbrs.length)];
+          comets.push({
+            ax: posX[idx], ay: posY[idx],
+            bx: posX[target], by: posY[target],
+            t: 0,
+            speed: 0.85 + Math.random() * 0.85,
+            color: sec.color
+          });
+        }
+
+        if (inView && camera.zoom >= 0.45 && floaters.length < 35) {
+          floaters.push({
+            wx: posX[idx],
+            wy: posY[idx],
+            offsetY: -14,
+            life: 1.0,
+            color: tierArr[idx] === 2 ? '#FFD426' : sec.color
+          });
+        }
+      }
+
+      // Seed immediate frame-1 visual activity across the galaxy
+      for (let i = 0; i < 24; i++) {
+        const idx = i < 12 ? (i * 9) % FLAGSHIPS.length : Math.floor(rand() * TOTAL_CHANNELS);
+        triggerLiveUpload(idx, true);
+      }
+
+      // =========================================================================
+      // 9. FORMATTING & CUSTOM UPRIGHT VECTOR ICONS (CANVAS 2D)
+      // =========================================================================
+      function fmtSubs(n) {
+        if (n >= 100000000) return `${Math.round(n / 1000000)}M`;
+        if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
+        return `${Math.round(n / 1000)}K`;
+      }
+
+      function fmtVideos(v) {
+        if (v >= 1000) return `${(v / 1000).toFixed(1)}K`;
+        return `${v}`;
+      }
+
+      function drawSectionIcon(ctx, iconId, x, y, r, color) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = Math.max(1.2, r * 0.14);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        const s = r * 0.56;
+        ctx.beginPath();
+
+        switch (iconId) {
+          case 0: // Entertainment: Play badge
+            ctx.moveTo(-s * 0.45, -s * 0.65);
+            ctx.lineTo(s * 0.68, 0);
+            ctx.lineTo(-s * 0.45, s * 0.65);
+            ctx.closePath();
+            ctx.fill();
+            break;
+          case 1: // Gaming: Gamepad
+            ctx.moveTo(-s * 0.9, s * 0.1);
+            ctx.quadraticCurveTo(-s * 0.9, -s * 0.55, -s * 0.3, -s * 0.55);
+            ctx.lineTo(s * 0.3, -s * 0.55);
+            ctx.quadraticCurveTo(s * 0.9, -s * 0.55, s * 0.9, s * 0.1);
+            ctx.lineTo(s * 0.65, s * 0.6); ctx.lineTo(s * 0.28, s * 0.22);
+            ctx.lineTo(-s * 0.28, s * 0.22); ctx.lineTo(-s * 0.65, s * 0.6); ctx.closePath();
+            ctx.stroke();
+            break;
+          case 2: // Music: Note
+            ctx.moveTo(-s * 0.25, s * 0.5); ctx.lineTo(-s * 0.25, -s * 0.65);
+            ctx.lineTo(s * 0.65, -s * 0.8); ctx.lineTo(s * 0.65, s * 0.3);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(-s * 0.45, s * 0.5, s * 0.22, 0, Math.PI * 2);
+            ctx.arc(s * 0.45, s * 0.3, s * 0.22, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+          case 3: // Food: Fork & Knife
+            ctx.moveTo(-s * 0.45, -s * 0.8); ctx.lineTo(-s * 0.45, -s * 0.1);
+            ctx.moveTo(-s * 0.25, -s * 0.8); ctx.lineTo(-s * 0.25, -s * 0.1);
+            ctx.moveTo(-s * 0.65, -s * 0.8); ctx.lineTo(-s * 0.65, -s * 0.1);
+            ctx.moveTo(-s * 0.65, -s * 0.1); ctx.lineTo(-s * 0.25, -s * 0.1);
+            ctx.moveTo(-s * 0.45, -s * 0.1); ctx.lineTo(-s * 0.45, s * 0.85);
+            ctx.moveTo(s * 0.45, -s * 0.8); ctx.lineTo(s * 0.45, s * 0.85);
+            ctx.moveTo(s * 0.45, -s * 0.8); ctx.quadraticCurveTo(s * 0.8, -s * 0.35, s * 0.45, s * 0.05);
+            ctx.stroke();
+            break;
+          case 4: // Vlogs: Camera
+            ctx.rect(-s * 0.8, -s * 0.45, s * 1.1, s * 0.9);
+            ctx.moveTo(s * 0.3, -s * 0.15); ctx.lineTo(s * 0.85, -s * 0.42);
+            ctx.lineTo(s * 0.85, s * 0.42); ctx.lineTo(s * 0.3, s * 0.15);
+            ctx.stroke();
+            break;
+          case 5: // Animation & Art: Brush
+            ctx.moveTo(s * 0.72, -s * 0.72); ctx.lineTo(-s * 0.15, s * 0.15);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(-s * 0.15, s * 0.15);
+            ctx.quadraticCurveTo(-s * 0.75, s * 0.25, -s * 0.78, s * 0.78);
+            ctx.quadraticCurveTo(-s * 0.25, s * 0.75, -s * 0.15, s * 0.15);
+            ctx.fill();
+            break;
+          case 6: // Tech & Education: Microchip
+            ctx.rect(-s * 0.48, -s * 0.48, s * 0.96, s * 0.96);
+            ctx.moveTo(-s * 0.22, -s * 0.48); ctx.lineTo(-s * 0.22, -s * 0.85);
+            ctx.moveTo(s * 0.22, -s * 0.48); ctx.lineTo(s * 0.22, -s * 0.85);
+            ctx.moveTo(-s * 0.22, s * 0.48); ctx.lineTo(-s * 0.22, s * 0.85);
+            ctx.moveTo(s * 0.22, s * 0.48); ctx.lineTo(s * 0.22, s * 0.85);
+            ctx.stroke();
+            break;
+          case 7: // News: Globe / Signal
+            ctx.arc(0, 0, s * 0.8, 0, Math.PI * 2);
+            ctx.moveTo(-s * 0.8, 0); ctx.lineTo(s * 0.8, 0);
+            ctx.ellipse(0, 0, s * 0.36, s * 0.8, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            break;
+          case 8: // Sports: Trophy
+            ctx.moveTo(-s * 0.55, -s * 0.7); ctx.lineTo(s * 0.55, -s * 0.7);
+            ctx.quadraticCurveTo(s * 0.5, s * 0.15, 0, s * 0.25);
+            ctx.quadraticCurveTo(-s * 0.5, s * 0.15, -s * 0.55, -s * 0.7);
+            ctx.moveTo(0, s * 0.25); ctx.lineTo(0, s * 0.72);
+            ctx.moveTo(-s * 0.4, s * 0.72); ctx.lineTo(s * 0.4, s * 0.72);
+            ctx.stroke();
+            break;
+          default: // Science & Space: Planet / Atom
+            ctx.ellipse(0, 0, s * 0.88, s * 0.32, Math.PI / 5, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(0, 0, s * 0.32, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // =========================================================================
+      // 10. 2D CANVAS FALLBACK RENDERER (IF WEBGL IS UNAVAILABLE)
+      // =========================================================================
+      function render2DFallback() {
+        if (!bgCtx) return;
+        bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        bgCtx.fillStyle = '#02040a';
+        bgCtx.fillRect(0, 0, width, height);
+
+        // Draw sampled edges
+        bgCtx.lineWidth = 0.8;
+        bgCtx.globalAlpha = Math.min(0.2, 0.05 + camera.zoom * 0.12);
+        const edgeStep = camera.zoom < 0.08 ? 16 : 6;
+        for (let i = 0; i < edgePtr; i += edgeStep) {
+          const a = edgeA[i], b = edgeB[i];
+          const sa = worldToScreen(posX[a], posY[a]);
+          const sb = worldToScreen(posX[b], posY[b]);
+          if ((sa.x < -50 && sb.x < -50) || (sa.x > width + 50 && sb.x > width + 50) ||
+              (sa.y < -50 && sb.y < -50) || (sa.y > height + 50 && sb.y > height + 50)) continue;
+          bgCtx.strokeStyle = SECTIONS[secIdArr[a]].color;
+          bgCtx.beginPath();
+          bgCtx.moveTo(sa.x, sa.y);
+          bgCtx.lineTo(sb.x, sb.y);
+          bgCtx.stroke();
+        }
+        bgCtx.globalAlpha = 1.0;
+
+        // Draw stars via spatial grid or stride
+        const stride = camera.zoom < 0.05 ? 8 : camera.zoom < 0.2 ? 4 : 1;
+        for (let i = 0; i < TOTAL_CHANNELS; i += stride) {
+          const s = worldToScreen(posX[i], posY[i]);
+          if (s.x < -12 || s.x > width + 12 || s.y < -12 || s.y > height + 12) continue;
+          const r = Math.max(1.3, Math.min(10, radiusArr[i] * Math.pow(camera.zoom, 0.52) * 0.8 + glowArr[i] * 5));
+          bgCtx.fillStyle = glowArr[i] > 0.35 ? '#ffffff' : SECTIONS[secIdArr[i]].color;
+          bgCtx.beginPath();
+          bgCtx.arc(s.x, s.y, r, 0, Math.PI * 2);
+          bgCtx.fill();
+        }
+      }
+
+      // =========================================================================
+      // 11. MAIN 60 FPS HYBRID RENDER LOOP WITH VISIBILITY LIFECYCLE
+      // =========================================================================
+      let lastTime = performance.now();
+      let rafId = null;
+
+      function frame(now) {
+        if (document.hidden) {
+          rafId = null;
+          return;
+        }
+        rafId = requestAnimationFrame(frame);
+
+        ensureViewport(false);
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+
+        // 1. Keyboard Navigation
+        if (keysDown.size > 0) {
+          const panSpeed = (650 * dt) / camera.zoom;
+          let sx = 0, sy = 0;
+          if (keysDown.has('w') || keysDown.has('arrowup')) sy -= panSpeed;
+          if (keysDown.has('s') || keysDown.has('arrowdown')) sy += panSpeed;
+          if (keysDown.has('a') || keysDown.has('arrowleft')) sx -= panSpeed;
+          if (keysDown.has('d') || keysDown.has('arrowright')) sx += panSpeed;
+          if (sx !== 0 || sy !== 0) {
+            camera.x += sx * camera.cos + sy * camera.sin;
+            camera.y += -sx * camera.sin + sy * camera.cos;
+          }
+          if (keysDown.has('q')) {
+            camera.angle = normalizeAngleDelta(camera.angle - 1.55 * dt);
+            syncCameraTrig();
+          }
+          if (keysDown.has('e')) {
+            camera.angle = normalizeAngleDelta(camera.angle + 1.55 * dt);
+            syncCameraTrig();
+          }
+          if (keysDown.has('+') || keysDown.has('=')) {
+            zoomAroundScreen(width * 0.5, height * 0.5, Math.exp(1.6 * dt));
+          }
+          if (keysDown.has('-') || keysDown.has('_')) {
+            zoomAroundScreen(width * 0.5, height * 0.5, Math.exp(-1.6 * dt));
+          }
+        }
+
+        // 2. Smooth Fly-To or Inertial Pan
+        if (camera.targetX !== null) {
+          const ease = 1 - Math.exp(-6.5 * dt);
+          camera.x += (camera.targetX - camera.x) * ease;
+          camera.y += (camera.targetY - camera.y) * ease;
+          camera.zoom += (camera.targetZoom - camera.zoom) * ease;
+          if (camera.targetAngle !== null) {
+            const dA = normalizeAngleDelta(camera.targetAngle - camera.angle);
+            camera.angle = normalizeAngleDelta(camera.angle + dA * ease);
+            syncCameraTrig();
+          }
+          if (
+            Math.abs(camera.targetX - camera.x) < 1 &&
+            Math.abs(camera.targetY - camera.y) < 1 &&
+            Math.abs(camera.targetZoom - camera.zoom) < 0.002 &&
+            (camera.targetAngle === null || Math.abs(normalizeAngleDelta(camera.targetAngle - camera.angle)) < 0.003)
+          ) {
+            if (camera.targetAngle !== null) {
+              camera.angle = camera.targetAngle;
+              syncCameraTrig();
+            }
+            clearCameraTargets();
+          }
+        } else if (activePointers.size === 0) {
+          camera.x += camera.vx * 0.92;
+          camera.y += camera.vy * 0.92;
+          camera.vx *= Math.pow(0.04, dt);
+          camera.vy *= Math.pow(0.04, dt);
+        }
+
+        // 3. Weighted Live Uploads
+        if (Math.random() < 0.72) {
+          const idx = Math.random() < 0.18
+            ? Math.floor(Math.random() * FLAGSHIPS.length)
+            : Math.floor(Math.random() * TOTAL_CHANNELS);
+          triggerLiveUpload(idx, false);
+        }
+
+        // 4. Decay Active Glows
+        for (let i = activeGlowNodes.length - 1; i >= 0; i--) {
+          const idx = activeGlowNodes[i];
+          glowArr[idx] -= dt * 0.85;
+          if (glowArr[idx] <= 0) {
+            glowArr[idx] = 0;
+            activeGlowNodes[i] = activeGlowNodes[activeGlowNodes.length - 1];
+            activeGlowNodes.pop();
+          }
+        }
+
+        // 5. Hover Hit-Test
+        hoveredIdx = activePointers.size > 0 ? -1 : findNodeAtScreen(pointerX, pointerY);
+        stage.style.cursor = activePointers.size > 0 ? 'grabbing' : hoveredIdx !== -1 ? 'pointer' : 'grab';
+
+        // =====================================================================
+        // LAYER 1: #bgCanvas (WEBGL OR AUTOMATIC 2D FALLBACK)
+        // =====================================================================
+        if (useWebGL && gl) {
+          gl.clearColor(0.008, 0.016, 0.039, 1.0); // #02040a
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+
+          gl.useProgram(lineProg);
+          gl.bindBuffer(gl.ARRAY_BUFFER, lineVBO);
+          gl.enableVertexAttribArray(lLoc.pos);
+          gl.vertexAttribPointer(lLoc.pos, 2, gl.FLOAT, false, 20, 0);
+          gl.enableVertexAttribArray(lLoc.color);
+          gl.vertexAttribPointer(lLoc.color, 3, gl.FLOAT, false, 20, 8);
+          gl.uniform2f(lLoc.center, camera.x, camera.y);
+          gl.uniform1f(lLoc.zoom, camera.zoom);
+          gl.uniform1f(lLoc.cos, camera.cos);
+          gl.uniform1f(lLoc.sin, camera.sin);
+          gl.uniform2f(lLoc.res, width, height);
+          gl.uniform1f(lLoc.alpha, Math.min(0.20, 0.045 + camera.zoom * 0.14));
+          gl.drawArrays(gl.LINES, 0, edgePtr * 2);
+
+          gl.useProgram(pointProg);
+          gl.bindBuffer(gl.ARRAY_BUFFER, pointStaticVBO);
+          gl.enableVertexAttribArray(pLoc.pos);
+          gl.vertexAttribPointer(pLoc.pos, 2, gl.FLOAT, false, 24, 0);
+          gl.enableVertexAttribArray(pLoc.color);
+          gl.vertexAttribPointer(pLoc.color, 3, gl.FLOAT, false, 24, 8);
+          gl.enableVertexAttribArray(pLoc.size);
+          gl.vertexAttribPointer(pLoc.size, 1, gl.FLOAT, false, 24, 20);
+
+          gl.bindBuffer(gl.ARRAY_BUFFER, pointGlowVBO);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, glowArr);
+          gl.enableVertexAttribArray(pLoc.glow);
+          gl.vertexAttribPointer(pLoc.glow, 1, gl.FLOAT, false, 0, 0);
+
+          gl.uniform2f(pLoc.center, camera.x, camera.y);
+          gl.uniform1f(pLoc.zoom, camera.zoom);
+          gl.uniform1f(pLoc.cos, camera.cos);
+          gl.uniform1f(pLoc.sin, camera.sin);
+          gl.uniform2f(pLoc.res, width, height);
+          gl.uniform1f(pLoc.dpr, dpr);
+          gl.uniform1f(pLoc.maxPointSize, maxPointSize);
+          gl.drawArrays(gl.POINTS, 0, TOTAL_CHANNELS);
+        } else {
+          render2DFallback();
+        }
+
+        // =====================================================================
+        // LAYER 2: #fxCanvas (TRANSPARENT OVERLAY: NEBULAE, ICONS, LABELS, FX)
+        // =====================================================================
+        fxCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        fxCtx.clearRect(0, 0, width, height);
+
+        // A. Glowing Multi-Hue Radial Nebula Clouds (Immediate Frame-1 Richness)
+        fxCtx.save();
+        fxCtx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < SECTIONS.length; i++) {
+          const sec = SECTIONS[i];
+          const s = worldToScreen(sec.cx, sec.cy);
+          const nebR = Math.max(45, sec.rx * camera.zoom * 1.15);
+          if (s.x + nebR < 0 || s.x - nebR > width || s.y + nebR < 0 || s.y - nebR > height) continue;
+          const grad = fxCtx.createRadialGradient(s.x, s.y, 0, s.x, s.y, nebR);
+          const alpha = Math.max(0.05, Math.min(0.22, 0.22 - camera.zoom * 0.14));
+          grad.addColorStop(0, `rgba(${sec.rgb.r}, ${sec.rgb.g}, ${sec.rgb.b}, ${alpha})`);
+          grad.addColorStop(0.45, `rgba(${sec.rgb.r}, ${sec.rgb.g}, ${sec.rgb.b}, ${alpha * 0.38})`);
+          grad.addColorStop(1, `rgba(${sec.rgb.r}, ${sec.rgb.g}, ${sec.rgb.b}, 0)`);
+          fxCtx.fillStyle = grad;
+          fxCtx.beginPath();
+          fxCtx.arc(s.x, s.y, nebR, 0, Math.PI * 2);
+          fxCtx.fill();
+        }
+        fxCtx.restore();
+
+        // B. Macro Section Nebula Titles (always upright)
+        if (camera.zoom < 0.35) {
+          const titleAlpha = Math.max(0.08, Math.min(0.62, 0.65 - camera.zoom * 1.4));
+          fxCtx.textAlign = 'center';
+          fxCtx.textBaseline = 'middle';
+          for (let i = 0; i < SECTIONS.length; i++) {
+            const sec = SECTIONS[i];
+            const s = worldToScreen(sec.cx, sec.cy);
+            if (s.x < -300 || s.x > width + 300 || s.y < -100 || s.y > height + 100) continue;
+            const fontSize = Math.max(11, Math.min(26, 12 + camera.zoom * 90));
+            fxCtx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+            fxCtx.fillStyle = sec.color;
+            fxCtx.globalAlpha = titleAlpha;
+            fxCtx.fillText(sec.name, s.x, s.y);
+          }
+          fxCtx.globalAlpha = 1.0;
+        }
+
+        // C. Traveling Live-Upload Comets
+        for (let i = comets.length - 1; i >= 0; i--) {
+          const c = comets[i];
+          c.t += dt * c.speed;
+          if (c.t >= 1) {
+            comets.splice(i, 1);
+            continue;
+          }
+          const hx = c.ax + (c.bx - c.ax) * c.t;
+          const hy = c.ay + (c.by - c.ay) * c.t;
+          const tTail = Math.max(0, c.t - 0.18);
+          const tx = c.ax + (c.bx - c.ax) * tTail;
+          const ty = c.ay + (c.by - c.ay) * tTail;
+
+          const hs = worldToScreen(hx, hy);
+          const ts = worldToScreen(tx, ty);
+          if (hs.x < -60 || hs.x > width + 60 || hs.y < -60 || hs.y > height + 60) continue;
+
+          const grad = fxCtx.createLinearGradient(ts.x, ts.y, hs.x, hs.y);
+          grad.addColorStop(0, 'rgba(255,255,255,0)');
+          grad.addColorStop(1, c.color);
+          fxCtx.strokeStyle = grad;
+          fxCtx.lineWidth = 2.2;
+          fxCtx.beginPath();
+          fxCtx.moveTo(ts.x, ts.y);
+          fxCtx.lineTo(hs.x, hs.y);
+          fxCtx.stroke();
+
+          fxCtx.fillStyle = '#ffffff';
+          fxCtx.beginPath();
+          fxCtx.arc(hs.x, hs.y, 2.2, 0, Math.PI * 2);
+          fxCtx.fill();
+        }
+
+        // D. Expanding Neon Shockwave Rings
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          const sw = shockwaves[i];
+          sw.r += dt * 75;
+          const p = sw.r / sw.maxR;
+          if (p >= 1) {
+            shockwaves.splice(i, 1);
+            continue;
+          }
+          const s = worldToScreen(sw.wx, sw.wy);
+          if (s.x < -100 || s.x > width + 100 || s.y < -100 || s.y > height + 100) continue;
+          fxCtx.strokeStyle = sw.color;
+          fxCtx.globalAlpha = sw.alpha * (1 - p) * (1 - p);
+          fxCtx.lineWidth = 1.8;
+          fxCtx.beginPath();
+          fxCtx.arc(s.x, s.y, sw.r, 0, Math.PI * 2);
+          fxCtx.stroke();
+        }
+        fxCtx.globalAlpha = 1.0;
+
+        // E. Mid-Sector & Close-Up Semantic Details (Rotation-Aware Frustum Culling)
+        if (camera.zoom >= 0.08) {
+          const c1 = screenToWorld(-80, -80);
+          const c2 = screenToWorld(width + 80, -80);
+          const c3 = screenToWorld(width + 80, height + 80);
+          const c4 = screenToWorld(-80, height + 80);
+          const minX = Math.min(c1.x, c2.x, c3.x, c4.x);
+          const maxX = Math.max(c1.x, c2.x, c3.x, c4.x);
+          const minY = Math.min(c1.y, c2.y, c3.y, c4.y);
+          const maxY = Math.max(c1.y, c2.y, c3.y, c4.y);
+
+          const minGx = Math.max(0, Math.floor((minX + WORLD_HALF) / CELL_SIZE));
+          const maxGx = Math.min(GRID_DIM - 1, Math.floor((maxX + WORLD_HALF) / CELL_SIZE));
+          const minGy = Math.max(0, Math.floor((minY + WORLD_HALF) / CELL_SIZE));
+          const maxGy = Math.min(GRID_DIM - 1, Math.floor((maxY + WORLD_HALF) / CELL_SIZE));
+
+          const isCloseUp = camera.zoom >= 0.8;
+          let drawnLabels = 0;
+          const maxLabels = isCloseUp ? 65 : 35;
+
+          fxCtx.textAlign = 'center';
+          fxCtx.textBaseline = 'top';
+
+          for (let gy = minGy; gy <= maxGy && drawnLabels < maxLabels; gy++) {
+            for (let gx = minGx; gx <= maxGx && drawnLabels < maxLabels; gx++) {
+              const c = gy * GRID_DIM + gx;
+              const start = cellStart[c];
+              const end = start + cellCount[c];
+              for (let k = start; k < end && drawnLabels < maxLabels; k++) {
+                const idx = gridIndices[k];
+                const isFlag = tierArr[idx] === 2;
+                if (!isCloseUp && !isFlag) continue;
+                if (isCloseUp && !isFlag && subsArr[idx] < (camera.zoom > 3.5 ? 10000 : 400000)) continue;
+
+                const s = worldToScreen(posX[idx], posY[idx]);
+                if (s.x < -60 || s.x > width + 60 || s.y < -60 || s.y > height + 60) continue;
+
+                const sec = SECTIONS[secIdArr[idx]];
+                const nodeR = Math.max(8, Math.min(34, radiusArr[idx] * Math.pow(camera.zoom, 0.52) * 0.95));
+
+                if (nodeR >= 10) {
+                  fxCtx.fillStyle = '#060914';
+                  fxCtx.beginPath();
+                  fxCtx.arc(s.x, s.y, nodeR, 0, Math.PI * 2);
+                  fxCtx.fill();
+
+                  fxCtx.strokeStyle = sec.color;
+                  fxCtx.lineWidth = isFlag ? 1.8 : 1.2;
+                  fxCtx.beginPath();
+                  fxCtx.arc(s.x, s.y, nodeR, 0, Math.PI * 2);
+                  fxCtx.stroke();
+
+                  drawSectionIcon(fxCtx, sec.icon, s.x, s.y, nodeR * 0.92, sec.color);
+                }
+
+                if (idx !== hoveredIdx) {
+                  fxCtx.font = `600 ${isFlag ? 12.5 : 11}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+                  fxCtx.fillStyle = 'rgba(240, 246, 255, 0.92)';
+                  fxCtx.fillText(getChannelName(idx), s.x, s.y + nodeR + 5);
+
+                  fxCtx.font = '500 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+                  fxCtx.fillStyle = sec.color;
+                  const meta = isCloseUp
+                    ? `${fmtSubs(subsArr[idx])} subs · ${fmtVideos(videosArr[idx])} videos`
+                    : `${fmtSubs(subsArr[idx])} subs`;
+                  fxCtx.fillText(meta, s.x, s.y + nodeR + 20);
+                  drawnLabels++;
+                }
+              }
+            }
+          }
+        }
+
+        // F. Floating "+1" Live Upload Indicators
+        for (let i = floaters.length - 1; i >= 0; i--) {
+          const f = floaters[i];
+          f.offsetY -= dt * 26;
+          f.life -= dt * 0.72;
+          if (f.life <= 0) {
+            floaters.splice(i, 1);
+            continue;
+          }
+          const s = worldToScreen(f.wx, f.wy);
+          fxCtx.globalAlpha = f.life;
+          fxCtx.font = '700 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+          fxCtx.textAlign = 'center';
+          fxCtx.fillStyle = f.color;
+          fxCtx.fillText('▶ +1', s.x, s.y + f.offsetY);
+        }
+        fxCtx.globalAlpha = 1.0;
+
+        // G. Hover Spotlight: Glowing Curved Connections + Borderless Typography
+        if (hoveredIdx !== -1) {
+          const hs = worldToScreen(posX[hoveredIdx], posY[hoveredIdx]);
+          const sec = SECTIONS[secIdArr[hoveredIdx]];
+
+          const nbrs = adjacency.get(hoveredIdx);
+          if (nbrs) {
+            fxCtx.strokeStyle = sec.color;
+            fxCtx.lineWidth = 1.6;
+            fxCtx.globalAlpha = 0.78;
+            for (let i = 0; i < nbrs.length; i++) {
+              const ns = worldToScreen(posX[nbrs[i]], posY[nbrs[i]]);
+              const mx = (hs.x + ns.x) * 0.5;
+              const my = (hs.y + ns.y) * 0.5 - 24;
+              fxCtx.beginPath();
+              fxCtx.moveTo(hs.x, hs.y);
+              fxCtx.quadraticCurveTo(mx, my, ns.x, ns.y);
+              fxCtx.stroke();
+            }
+            fxCtx.globalAlpha = 1.0;
+          }
+
+          fxCtx.strokeStyle = '#ffffff';
+          fxCtx.lineWidth = 2.2;
+          fxCtx.beginPath();
+          fxCtx.arc(hs.x, hs.y, 14, 0, Math.PI * 2);
+          fxCtx.stroke();
+
+          const tx = hs.x + 22;
+          const ty = hs.y - 24;
+          fxCtx.save();
+          fxCtx.textAlign = 'left';
+          fxCtx.textBaseline = 'top';
+          fxCtx.shadowColor = 'rgba(2, 4, 10, 0.96)';
+          fxCtx.shadowBlur = 12;
+
+          fxCtx.font = '700 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+          fxCtx.fillStyle = sec.color;
+          fxCtx.fillText(`${sec.name}  ·  ${getChannelHandle(hoveredIdx)}`, tx, ty);
+
+          fxCtx.font = '800 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+          fxCtx.fillStyle = '#ffffff';
+          fxCtx.fillText(getChannelName(hoveredIdx), tx, ty + 14);
+
+          fxCtx.font = '500 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+          fxCtx.fillStyle = 'rgba(225, 236, 255, 0.94)';
+          fxCtx.fillText(
+            `${fmtSubs(subsArr[hoveredIdx])} Subscribers   ·   ${videosArr[hoveredIdx].toLocaleString()} Videos`,
+            tx,
+            ty + 39
+          );
+          fxCtx.restore();
+        }
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && rafId === null) {
+          lastTime = performance.now();
+          rafId = requestAnimationFrame(frame);
+        }
+      });
+
+      // Start immediately without waiting on window.onload
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
