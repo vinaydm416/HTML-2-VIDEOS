@@ -1,0 +1,79 @@
+name: Auto-Update README
+
+on:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+jobs:
+  update-readme:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate README.md
+        run: |
+          python3 - << 'EOF'
+          import os, urllib.parse
+          from collections import defaultdict
+
+          exclude = {'index.html', 'motion_graphics_guide_with_images.html'}
+          groups = defaultdict(list)
+
+          for root, dirs, files in os.walk('.'):
+              dirs[:] = [d for d in dirs if not d.startswith('.')]
+              for f in files:
+                  if f.endswith('.html'):
+                      rel = os.path.relpath(os.path.join(root, f), '.').replace('\\', '/')
+                      if rel in exclude or '/' not in rel:
+                          continue
+                      sec = rel.split('/')[0]
+                      groups[sec].append(rel)
+
+          for sec in groups:
+              groups[sec].sort()
+
+          total = sum(len(v) for v in groups.values())
+          sections = sorted(groups.keys())
+
+          lines = [
+              '- [index.html](https://vinaydm416.github.io/html-2-videos-templates/)',
+              '- [motion_graphics_guide_with_images.html](https://vinaydm416.github.io/html-2-videos-templates/motion_graphics_guide_with_images.html)',
+              '',
+              '# 🎬 HTML-2-VIDEOS Studio',
+              '',
+              f'**Total Templates: {total}**',
+              '',
+              '| Section | Link | Count |',
+              '| :--- | :--- | :---: |',
+          ]
+          for sec in sections:
+              enc = urllib.parse.quote(sec)
+              lines.append(f'| **{sec}** | [Open Folder](https://github.com/vinaydm416/html-2-videos-templates/tree/main/{enc}) | {len(groups[sec])} |')
+          lines.append('')
+
+          for sec in sections:
+              lines.append(f'## 📁 {sec} ({len(groups[sec])})')
+              lines.append('')
+              for rel in groups[sec]:
+                  enc_path = '/'.join(urllib.parse.quote(p) for p in rel.split('/'))
+                  label = os.path.basename(rel)[:-5].replace('_', ' ')
+                  lines.append(f'- [▶ {label}](https://vinaydm416.github.io/html-2-videos-templates/{enc_path})')
+              lines.append('')
+
+          with open('README.md', 'w', encoding='utf-8') as out:
+              out.write('\n'.join(lines))
+          EOF
+
+      - name: Commit README.md if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add README.md
+          if ! git diff --cached --quiet; then
+            git commit -m "Auto-update README.md [skip ci]"
+            git push
+          fi
