@@ -458,11 +458,9 @@
                   </div>
                   <button class='btn-icon' onclick='renameCard(this)' title='Edit display name'>✎</button>
                 </div>
-                <div class='preview-9x16'>
-                  <iframe src='${encPath}' loading='lazy'></iframe>
-                </div>
+                <div class='preview-9x16' data-src='${encPath}'></div>
                 <div class='card-actions'>
-                  <button class='btn btn-play playing' onclick='togglePlay(this.closest(".card").querySelector(".preview-9x16"), this)'>⏸ Pause</button>
+                  <button class='btn btn-play' onclick='togglePlay(this.closest(".card").querySelector(".preview-9x16"), this)'>▶ Play</button>
                   <a class='btn btn-open' href='${encPath}' target='_blank'>↗ Open</a>
                   <a class='btn btn-edit' href='https://github.com/${REPO}/edit/${BRANCH}/${encPath}' target='_blank'>✏️ Edit</a>
                   <a class='btn btn-del' href='https://github.com/${REPO}/delete/${BRANCH}/${encPath}' target='_blank'>🗑️ Del</a>
@@ -475,6 +473,33 @@
           mainHtml += `</section>`;
         }
         document.getElementById('mainGrid').innerHTML = mainHtml;
+
+        const previewObserver = new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            const el = entry.target;
+            const card = el.closest('.card');
+            const btn = card ? card.querySelector('.btn-play') : null;
+            if (entry.isIntersecting) {
+              if (!el.dataset.paused && !el.querySelector('iframe')) {
+                const iframe = document.createElement('iframe');
+                iframe.src = el.dataset.src;
+                el.appendChild(iframe);
+                if (btn) {
+                  btn.textContent = '⏸ Pause';
+                  btn.classList.add('playing');
+                }
+              }
+            } else {
+              const existing = el.querySelector('iframe');
+              if (existing) existing.remove();
+              if (btn) {
+                btn.textContent = '▶ Play';
+                btn.classList.remove('playing');
+              }
+            }
+          }
+        }, { rootMargin: '200px 0px' });
+        document.querySelectorAll('.preview-9x16').forEach(el => previewObserver.observe(el));
       } catch (err) {
         document.getElementById('mainGrid').innerHTML = `<div class="loading-msg">⚠️ Failed to load repo files: ${err.message}</div>`;
       }
@@ -497,17 +522,18 @@
     }
     function togglePlay(previewEl, btnEl) {
       const card = previewEl.closest('.card');
-      const url = card.dataset.url;
+      const url = previewEl.dataset.src || card.dataset.url;
       const playBtn = btnEl || card.querySelector('.btn-play');
       const existing = previewEl.querySelector('iframe');
       if (existing) {
         existing.remove();
+        previewEl.dataset.paused = 'true';
         playBtn.textContent = '▶ Play';
         playBtn.classList.remove('playing');
       } else {
+        delete previewEl.dataset.paused;
         const iframe = document.createElement('iframe');
         iframe.src = url;
-        iframe.loading = 'lazy';
         previewEl.appendChild(iframe);
         playBtn.textContent = '⏸ Pause';
         playBtn.classList.add('playing');
